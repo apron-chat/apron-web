@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TextAlignStart from '@lucide/svelte/icons/text-align-start';
@@ -29,7 +29,9 @@
 		onexpand?: (event: MouseEvent) => void;
 		/** Offer the pencil beside × to edit the description. */
 		onedit?: () => void;
-		/** Hears whether its first lines are cut off, as measured and as that changes. */
+		/** The pencil shows but can't be pressed yet (the room isn't ready), so the text keeps its place. */
+		editDisabled?: boolean;
+		/** Hears whether its first lines are cut off, as measured and as that changes, and not once they're gone. */
 		onclip?: (clipped: boolean) => void;
 		/** An edit of the description is kept as a draft: Unsaved draft, which takes it up (`ondraft`). */
 		draft?: boolean;
@@ -37,12 +39,15 @@
 		/** Classes for its `<section>`, added to its own. */
 		class?: ClassValue;
 	}
-	let { description, children, label = 'Thread description', ondismiss, onexpand, onedit, onclip, draft = false, ondraft, class: className }: Props = $props();
+	let { description, children, label = 'Thread description', ondismiss, onexpand, onedit, editDisabled = false, onclip, draft = false, ondraft, class: className }: Props = $props();
 	/** More of it than its first lines show: Read all at its foot, over its last lines, faded; and it opens the whole. */
 	let clipped = $state(false);
 	let opens = $derived(Boolean(onexpand) && clipped);
 	/** Unsaved draft shows: a row is kept for it at its foot. */
 	let drafted = $derived(draft && Boolean(ondraft));
+
+	// Gone (put away, or making way for the composer), its first lines are measured no more: nothing of them is cut off.
+	$effect(() => () => untrack(() => onclip)?.(false));
 
 	/** Cut off, a click on it opens the whole, but not one on a link, a mention or a button, nor the end of selecting text. */
 	function click(event: MouseEvent): void {
@@ -67,7 +72,7 @@
 		</div>
 	{/if}
 	{#if onedit}
-		<button class="ap-iconbtn ap-description-edit" type="button" aria-label="Edit description" title="Edit description" onclick={onedit}>
+		<button class="ap-iconbtn ap-description-edit" type="button" aria-label="Edit description" title="Edit description" disabled={editDisabled} onclick={onedit}>
 			<!-- Static markup (Icons), not lucide's component: drawn with each room's or thread's first lines (perf budget: open-thread). -->
 			{@render pencil()}
 		</button>

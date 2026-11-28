@@ -911,6 +911,10 @@
 	function clipDescription(id: string, cut: boolean): void {
 		if (cut) descriptionCut = id;
 		else if (descriptionCut === id) descriptionCut = undefined;
+		// Back from the keyboard into first lines that came back just now: Read all comes once they're measured cut off.
+		const from = refocusFrom;
+		refocusFrom = undefined;
+		if (cut && from) void tick().then(() => document.activeElement === from && focusDescription());
 	}
 	/** Shows the description over the pane, to read; put away and edited since, it is news no more. */
 	function openDescription(event?: MouseEvent): void {
@@ -944,14 +948,30 @@
 	/**
 	 * Shut from the keyboard (Escape, or ×, Show less or Cancel pressed with Enter), the keyboard goes back to what opens
 	 * the description again, as a dialog's goes back to what opened it: its first lines' Read all, or their pencil where
-	 * they show it all, or the header's Description. Shut by the pointer, focus stays put, so no ring is drawn where nobody
-	 * is typing.
+	 * they show it all (or their × where there's no pencil), or the header's Description. First lines that come back with
+	 * it (Show less once they were put away) are measured after they're drawn: focus goes to what they have, and on to
+	 * Read all once they're found cut off (`refocusFrom`). Shut by the pointer, focus stays put, so no ring is drawn
+	 * where nobody is typing.
 	 */
 	function refocusDescription(): void {
 		void tick().then(() => {
-			const pane = document.querySelector('.ap-shell-main');
-			(pane?.querySelector<HTMLElement>('.ap-description :is(.ap-description-more, .ap-description-edit)') ?? pane?.querySelector<HTMLElement>('.ap-roomhead-show'))?.focus();
+			const first = focusDescription();
+			if (!first?.closest('.ap-description') || first.matches('.ap-description-more')) return;
+			// Measured as their first frame is laid out: past the next, there's no Read all coming.
+			refocusFrom = first;
+			requestAnimationFrame(() => requestAnimationFrame(() => {
+				if (refocusFrom === first) refocusFrom = undefined;
+			}));
 		});
+	}
+	/** The control focus went to in first lines just back, until they're measured: Read all takes over if they're cut off. */
+	let refocusFrom: HTMLElement | undefined;
+	/** Focuses what opens the description again, as `refocusDescription` lists; returns it. */
+	function focusDescription(): HTMLElement | undefined {
+		const pane = document.querySelector('.ap-shell-main');
+		const control = pane?.querySelector<HTMLElement>('.ap-description :is(.ap-description-more, .ap-description-edit:not(:disabled), .ap-description-close)') ?? pane?.querySelector<HTMLElement>('.ap-roomhead-show');
+		control?.focus();
+		return control ?? undefined;
 	}
 	/** Read, folds the description back into its first lines under the header, there again as when it was new. */
 	function foldDescription(event?: MouseEvent): void {
@@ -4030,7 +4050,7 @@
 				{@const pinned = pinnedDescription}
 				{#key pinned.id}
 					<ThreadDescription description={pinned.description} thread={Boolean(activeThread)} onopenroom={openMentionedRoom} ondismiss={() => (hiddenDescriptions = hideDescription(hiddenDescriptions, draftKey(pinned.id), pinned.description))}
-						onexpand={openDescription} onedit={canEditPane && paneReady ? editDescription : undefined} onclip={(cut) => clipDescription(pinned.id, cut)} draft={descriptionDrafted && canEditPane} ondraft={editDescription} />
+						onexpand={openDescription} onedit={canEditPane ? editDescription : undefined} editDisabled={!paneReady} onclip={(cut) => clipDescription(pinned.id, cut)} draft={descriptionDrafted && canEditPane} ondraft={editDescription} />
 				{/key}
 			{/if}
 

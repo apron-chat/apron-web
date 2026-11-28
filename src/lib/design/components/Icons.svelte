@@ -3,9 +3,10 @@
 	 * The design system's icons drawn as static markup, each one of lucide's (ISC) under its lucide name (camelCased,
 	 * `squareCheckBig` for `square-check-big`), copied from @lucide/svelte's data: where an icon is drawn often (a toolbar
 	 * built as the pointer crosses each row, each thread's lines, each room's description) or plainly, a static `<svg>`
-	 * is only cloned, where lucide's components work out every attribute of every one. The only place an icon's shapes
-	 * are written: anywhere else, an icon is one of these or lucide's own component, so the two can't drift apart
-	 * (Icons.test.ts checks each against lucide's data, and that no other component draws one).
+	 * is only cloned, where lucide's components work out every attribute of every one. The only component that writes an
+	 * icon's shapes: in any other, an icon is one of these or lucide's own component, so the two can't drift apart
+	 * (Icons.test.ts checks each against lucide's data, and that no other component draws one). apron.css still draws a
+	 * few as mask data URIs (the media ask's, the room-kind glyphs), which that test doesn't see.
 	 *
 	 * Each is an `.ap-icon`: its stroke from apron.css, its size `--ap-icon-size` (16px unless where it sits says so, as
 	 * `--ap-icon-stroke` says its stroke), and hidden from assistive tech: what holds it names it.

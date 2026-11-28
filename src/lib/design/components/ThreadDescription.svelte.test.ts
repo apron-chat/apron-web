@@ -21,9 +21,10 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-function render(props: Record<string, unknown>): void {
-	dom.render(ThreadDescription, props);
+function render(props: Record<string, unknown>): HTMLElement {
+	const root = dom.render(ThreadDescription, props);
 	flushSync();
+	return root;
 }
 
 describe('ThreadDescription', () => {
@@ -68,6 +69,23 @@ describe('ThreadDescription', () => {
 		expect(onexpand).not.toHaveBeenCalled();
 		expect(onclip).toHaveBeenLastCalledWith(clipped);
 		expect(dom.queryByRole('button', 'Read all') !== null).toBe(clipped);
+	});
+
+	it('keeps its pencil in place, unpressable, while editing waits', () => {
+		const onedit = vi.fn();
+		render({ description: 'Say hello.', onedit, editDisabled: true });
+		const pencil = dom.button('Edit description') as HTMLButtonElement;
+		expect(pencil.disabled).toBe(true);
+		expect(document.querySelector('section')?.classList.contains('ap-description-edits')).toBe(true);
+	});
+
+	it('says it is cut off no more once it is gone', () => {
+		cut = true;
+		const onclip = vi.fn();
+		const root = render({ description: 'Say hello.', onclip });
+		expect(onclip).toHaveBeenLastCalledWith(true);
+		dom.unmount(root);
+		expect(onclip).toHaveBeenLastCalledWith(false);
 	});
 
 	it('says an edit of it is kept as a draft, which takes it up', () => {

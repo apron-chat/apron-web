@@ -207,6 +207,18 @@ test.describe('a description its first lines show all of', () => {
 		await expect(button(preview)).toHaveCount(0);
 	});
 
+	test('put away and cut off, Show less pressed brings its first lines back with the keyboard on their Read all', async ({ preview, page }) => {
+		await putAway(preview);
+		await preview.describe('general', LONG);
+		const sheet = page.getByTestId('description-sheet');
+		await button(preview).focus();
+		await page.keyboard.press('Enter');
+		await sheet.getByRole('button', { name: 'Show less' }).focus();
+		await page.keyboard.press('Enter');
+		await expect(sheet).toHaveCount(0);
+		await expect(readAll(preview)).toBeFocused();
+	});
+
 	test('put away, Description shows it whole, where Show less brings its first lines back', async ({ preview, page }) => {
 		await putAway(preview);
 		await preview.describe('general', 'Say hello, and keep it kind.');
@@ -226,24 +238,31 @@ test.describe('a description at the lengths where its first lines just get cut, 
 		await preview.open();
 		const sheet = page.getByTestId('description-sheet');
 		const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
-		let seen = { cut: 0, whole: 0 };
+		// Whether the first lines' text runs past its box, asked of the layout itself.
+		const runsOver = () => page.locator('.ap-description-text').evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+		const seen = { cut: 0, whole: 0 };
 		for (let n = 8; n <= 64; n += 4) {
 			await preview.describe('general', words(n));
 			await expect(pinned(preview)).toContainText(`word${n - 1}`);
-			await page.waitForTimeout(100);
-			if ((await readAll(preview).count()) === 0) {
+			const cut = await runsOver();
+			await expect(readAll(preview)).toHaveCount(cut ? 1 : 0);
+			if (!cut) {
 				seen.whole++;
 				continue;
 			}
 			seen.cut++;
 			await readAll(preview).click();
-			await expect(sheet.getByRole('button', { name: 'Show less' })).toBeVisible();
 			await sheet.getByRole('button', { name: 'Show less' }).click();
 			await expect(pinned(preview)).toBeVisible();
 		}
 		// The sweep crossed the cut: some lengths showed whole, some cut off.
 		expect(seen.cut).toBeGreaterThan(0);
 		expect(seen.whole).toBeGreaterThan(0);
+		// Read whole and shut, cut-off first lines retire.
+		await readAll(preview).click();
+		await page.keyboard.press('Escape');
+		await expect(sheet).toHaveCount(0);
+		await expect(pinned(preview)).toHaveCount(0);
 	});
 });
 

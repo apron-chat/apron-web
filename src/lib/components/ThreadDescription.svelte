@@ -15,13 +15,14 @@
 		ondismiss: () => void;
 		onexpand: (event: MouseEvent) => void;
 		onedit?: () => void;
+		editDisabled?: boolean;
 		onclip?: (clipped: boolean) => void;
 		draft?: boolean;
 		ondraft?: () => void;
 	}
-	let { description, thread, onopenroom, ondismiss, onexpand, onedit, onclip, draft = false, ondraft }: Props = $props();
+	let { description, thread, onopenroom, ondismiss, onexpand, onedit, editDisabled = false, onclip, draft = false, ondraft }: Props = $props();
 </script>
 
-<Description label={thread ? 'Thread description' : 'Room description'} {ondismiss} {onexpand} {onedit} {onclip} {draft} {ondraft}>
+<Description label={thread ? 'Thread description' : 'Room description'} {ondismiss} {onexpand} {onedit} {editDisabled} {onclip} {draft} {ondraft}>
 	<DescriptionText {description} {onopenroom} testid="pane-description" />
 </Description>
