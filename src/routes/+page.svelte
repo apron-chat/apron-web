@@ -941,7 +941,7 @@
 		if (!shown) return true;
 		const target = editTarget?.id === shown.id ? editTarget : undefined;
 		if (!roomEdit.close(target, Boolean(activeThread))) return false;
-		if (target?.description && descriptionCut === target.id && !descriptionPutAway) hiddenDescriptions = hideDescription(hiddenDescriptions, draftKey(target.id), target.description);
+		if (target?.description && target.id === pinnedDescription?.id && descriptionShowsCut) hiddenDescriptions = hideDescription(hiddenDescriptions, draftKey(target.id), target.description);
 		if (event?.detail === 0) refocusDescription();
 		return true;
 	}
@@ -1009,6 +1009,11 @@
 	 * (a selection, a read-only pane), it stays.
 	 */
 	let descriptionMakesWay = $derived(Boolean(composer?.isExpanded() || (appHeight < SHORT_PANE_PX && composer?.isGrown())));
+	/**
+	 * The open pane's first lines show and are cut off. Only while they show: gone (put away, or making way for the
+	 * composer), they're measured no more, and what they last said is no guide; back, they're measured again at once.
+	 */
+	let descriptionShowsCut = $derived(Boolean(pinnedDescription && !descriptionMakesWay && descriptionCut === pinnedDescription.id));
 	/** Adding and removing other members of the open pane's room (§4.2.2), until the server says it can't. */
 	let canChangeMembers = $derived(session.canManageRooms && !session.readOnly && paneSteady);
 	/**
@@ -4023,7 +4028,7 @@
 			{#if sheetShown && editTarget && descriptionSheet.component}
 				{@const DescriptionSheet = descriptionSheet.component}
 				{#key editTarget.id}
-					<DescriptionSheet room={editTarget} thread={Boolean(activeThread)} edit={roomEdit} {people} rooms={roomSuggestions} onmention={refreshMembers} onopenroom={openMentionedRoom} onsave={saveDescription} onclose={closeDescription} onescape={descriptionEscape} onfold={descriptionPutAway || descriptionCut === editTarget.id ? foldDescription : undefined} pointer={descriptionByPointer} />
+					<DescriptionSheet room={editTarget} thread={Boolean(activeThread)} edit={roomEdit} {people} rooms={roomSuggestions} onmention={refreshMembers} onopenroom={openMentionedRoom} onsave={saveDescription} onclose={closeDescription} onescape={descriptionEscape} onfold={descriptionPutAway || descriptionShowsCut ? foldDescription : undefined} pointer={descriptionByPointer} />
 				{/key}
 			{/if}
 

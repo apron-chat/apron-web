@@ -79,15 +79,6 @@ describe('ThreadDescription', () => {
 		expect(document.querySelector('section')?.classList.contains('ap-description-edits')).toBe(true);
 	});
 
-	it('says it is cut off no more once it is gone', () => {
-		cut = true;
-		const onclip = vi.fn();
-		const root = render({ description: 'Say hello.', onclip });
-		expect(onclip).toHaveBeenLastCalledWith(true);
-		dom.unmount(root);
-		expect(onclip).toHaveBeenLastCalledWith(false);
-	});
-
 	it('says an edit of it is kept as a draft, which takes it up', () => {
 		const ondraft = vi.fn();
 		render({ description: 'Say hello.', draft: true, ondraft });

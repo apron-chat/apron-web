@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
+	import type { Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TextAlignStart from '@lucide/svelte/icons/text-align-start';
@@ -31,7 +31,7 @@
 		onedit?: () => void;
 		/** The pencil shows but can't be pressed yet (the room isn't ready), so the text keeps its place. */
 		editDisabled?: boolean;
-		/** Hears whether its first lines are cut off, as measured and as that changes, and not once they're gone. */
+		/** Hears whether its first lines are cut off, as measured and as that changes. */
 		onclip?: (clipped: boolean) => void;
 		/** An edit of the description is kept as a draft: Unsaved draft, which takes it up (`ondraft`). */
 		draft?: boolean;
@@ -45,9 +45,6 @@
 	let opens = $derived(Boolean(onexpand) && clipped);
 	/** Unsaved draft shows: a row is kept for it at its foot. */
 	let drafted = $derived(draft && Boolean(ondraft));
-
-	// Gone (put away, or making way for the composer), its first lines are measured no more: nothing of them is cut off.
-	$effect(() => () => untrack(() => onclip)?.(false));
 
 	/** Cut off, a click on it opens the whole, but not one on a link, a mention or a button, nor the end of selecting text. */
 	function click(event: MouseEvent): void {
