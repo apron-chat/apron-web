@@ -1,4 +1,6 @@
 <script module lang="ts">
+	import Lock from '@lucide/svelte/icons/lock';
+	import X from '@lucide/svelte/icons/x';
 	import type { MessageHandlers } from './types';
 	import { longPress } from './hold';
 
@@ -369,9 +371,9 @@
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<article class={['ap-notice', view.scope === 'private' && 'ap-notice-private']} data-message-id={view.id} data-scope={view.scope} data-timeline-item="" data-testid={testids?.row} tabindex="-1" onclick={click}>
 		<div class="ap-notice-head">
-			{#if view.scope === 'private'}{@render icons.lock()}{/if}
+			{#if view.scope === 'private'}<Lock class="ap-icon" />{/if}
 			<span class="ap-notice-title">{view.sender.name}</span>{#if t.short}<time class="ap-notice-time" datetime={t.iso} title={t.exact}>{t.short}</time>{/if}
-			{#if on.dismiss}<button type="button" class="ap-iconbtn ap-notice-dismiss" aria-label="Dismiss notice" title="Dismiss" onclick={() => on.dismiss?.(view)}>{@render icons.x()}</button>{/if}
+			{#if on.dismiss}<button type="button" class="ap-iconbtn ap-notice-dismiss" aria-label="Dismiss notice" title="Dismiss" onclick={() => on.dismiss?.(view)}><X class="ap-icon" /></button>{/if}
 		</div>
 		<div class="ap-notice-body">{#if view.deleted}<span class="ap-msg-tomb">Message deleted</span>{:else}<div class={['ap-msg-text', !view.body?.markdown && 'ap-msg-plain']} {@attach view.body?.code && code}>{@html view.body?.html ?? ''}</div>{/if}</div>
 	</article>

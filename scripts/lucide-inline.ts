@@ -185,7 +185,7 @@ function codeOnly(script: string): string {
 /** Whether code can still use `name`: in a script, an expression in the markup (`{…}`) or a tag; not in its text. */
 function refersTo(code: string, name: string): boolean {
 	const word = new RegExp(`(?<![\\w$.])${name}(?![\\w$])`);
-	if (new RegExp(`<${name}(?=[\\s/>])`).test(code)) return true;
+	if (new RegExp(`<${name}(?=[\\s/>])`).test(code.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''))) return true;
 	let i = 0;
 	while (i < code.length) {
 		const script = /<script\b[^>]*>/g;

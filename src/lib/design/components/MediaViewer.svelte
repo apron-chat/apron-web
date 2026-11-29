@@ -1,5 +1,7 @@
 <script lang="ts">
-	import * as icons from './Icons.svelte';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import type { ClassValue } from 'svelte/elements';
 	import type { MediaItem } from './types';
 	import ViewerDialog from './ViewerDialog.svelte';
@@ -319,7 +321,7 @@
 		{#if many}<span class="ap-viewer-count" aria-live="polite">{index + 1} of {items.length}</span>{/if}
 		{#if item?.href}
 			<a class="ap-viewer-btn" href={item.href} target="_blank" rel="noreferrer noopener" aria-label="Open original in a new tab" title="Open original">
-				{@render icons.externalLink()}
+				<ExternalLink class="ap-icon" />
 			</a>
 		{/if}
 	{/snippet}
@@ -336,10 +338,10 @@
 				ontransitionend={() => (easing = false)} />{/key}
 			{#if many}
 				<button class="ap-viewer-btn ap-viewer-nav ap-viewer-prev" type="button" aria-label="Previous image" title="Previous (←)" disabled={index === 0} onclick={() => step(-1)}>
-					{@render icons.chevronLeft()}
+					<ChevronLeft class="ap-icon" />
 				</button>
 				<button class="ap-viewer-btn ap-viewer-nav ap-viewer-next" type="button" aria-label="Next image" title="Next (→)" disabled={index === items.length - 1} onclick={() => step(1)}>
-					{@render icons.chevronRight()}
+					<ChevronRight class="ap-icon" />
 				</button>
 			{/if}
 		</div>

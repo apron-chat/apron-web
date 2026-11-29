@@ -4,7 +4,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TextAlignStart from '@lucide/svelte/icons/text-align-start';
 	import X from '@lucide/svelte/icons/x';
-	import { pencil } from './Icons.svelte';
+	import Pencil from '@lucide/svelte/icons/pencil';
 	import { fades } from './fades';
 
 	/**
@@ -70,8 +70,7 @@
 	{/if}
 	{#if onedit}
 		<button class="ap-iconbtn ap-description-edit" type="button" aria-label="Edit description" title="Edit description" disabled={editDisabled} onclick={onedit}>
-			<!-- Static markup (Icons), not lucide's component: drawn with each room's or thread's first lines (perf budget: open-thread). -->
-			{@render pencil()}
+			<Pencil class="ap-icon" />
 		</button>
 	{/if}
 	{#if ondismiss}

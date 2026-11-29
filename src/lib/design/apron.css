@@ -1888,7 +1888,7 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 .ap-menu-item-open { background: var(--hover); }
 /* As a picker (`selected`): radio items, a check before the current one; `lead` draws before each label, such as a status dot. */
 .ap-menu-label { display: inline-flex; align-items: baseline; gap: var(--space-2); }
-.ap-menu-lead { --ap-icon-size: 15px; display: inline-grid; place-items: center; align-self: center; min-width: 10px; }
+.ap-menu-lead { display: inline-grid; place-items: center; align-self: center; min-width: 10px; }
 .ap-menu-pick .ap-menu-item { position: relative; padding-inline-start: calc(var(--space-3) + var(--space-4)); }
 .ap-menu-item-on::before { content: ''; position: absolute; inset-inline-start: 11px; top: 50%; width: 8px; height: 4px; border-left: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: translateY(-75%) rotate(-45deg); }
 

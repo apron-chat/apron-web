@@ -1,5 +1,6 @@
 <script lang="ts">
-	import * as icons from './Icons.svelte';
+	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
+	import TextAlignStart from '@lucide/svelte/icons/text-align-start';
 
 	interface Props {
 		/** The thread's `description` (§3.4) as text, marked by a text icon. */
@@ -19,4 +20,4 @@
 	const descriptionText = $derived(multi ? description?.trim() : description?.replace(/\s+/g, ' ').trim());
 </script>
 
-{#if descriptionText}<span class={['ap-tline', 'ap-tline-description', multi && 'ap-tline-multi']} style:--ap-tline-lines={multi ? descriptionLines : undefined} data-testid={descriptionTestid}><span class="ap-tline-icon" role="img" aria-label="Description">{@render icons.textAlignStart()}</span><span class="ap-tline-text">{descriptionText}</span></span>{/if}{#if latest}<span class="ap-tline ap-tline-latest" data-testid={latestTestid}><span class="ap-tline-icon" role="img" aria-label="Latest message">{@render icons.cornerDownRight()}</span><span class="ap-tline-text">{#if latest.sender}<span class="ap-tline-sender">{latest.sender}</span>{' '}{/if}{latest.text}</span></span>{/if}
+{#if descriptionText}<span class={['ap-tline', 'ap-tline-description', multi && 'ap-tline-multi']} style:--ap-tline-lines={multi ? descriptionLines : undefined} data-testid={descriptionTestid}><span class="ap-tline-icon" role="img" aria-label="Description"><TextAlignStart class="ap-icon" /></span><span class="ap-tline-text">{descriptionText}</span></span>{/if}{#if latest}<span class="ap-tline ap-tline-latest" data-testid={latestTestid}><span class="ap-tline-icon" role="img" aria-label="Latest message"><CornerDownRight class="ap-icon" /></span><span class="ap-tline-text">{#if latest.sender}<span class="ap-tline-sender">{latest.sender}</span>{' '}{/if}{latest.text}</span></span>{/if}
