@@ -28,7 +28,12 @@ export interface IconData {
 
 // Node's fs and module resolution, without Node's types (the app has none).
 const fsModule = 'node:fs';
-const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync(path: URL, encoding: 'utf8'): string };
+const { readFileSync, readdirSync } = (await import(/* @vite-ignore */ fsModule)) as {
+	readFileSync(path: URL, encoding: 'utf8'): string;
+	readdirSync(path: URL, options: { recursive: true }): string[];
+};
+const cryptoModule = 'node:crypto';
+const { createHash } = (await import(/* @vite-ignore */ cryptoModule)) as { createHash(algorithm: 'sha256'): { update(data: string): { digest(encoding: 'hex'): string } } };
 const moduleModule = 'node:module';
 const { createRequire } = (await import(/* @vite-ignore */ moduleModule)) as { createRequire(from: string | URL): { resolve(id: string): string } };
 const urlModule = 'node:url';
@@ -122,7 +127,7 @@ const unquote = (value: string) => value.slice(1, -1);
  * `viewBox`, `lucide` and its own classes, its own fill and stroke as its `style` (`.lucide` has lucide's), and hidden
  * from assistive tech unless it's named. None if it can't be drawn so.
  */
-export function lucideMarkup(icon: IconData, props: Attribute[]): string | undefined {
+export function lucideMarkup(icon: IconData, props: Attribute[], sprite?: string): string | undefined {
 	const box = icon.size ?? 24;
 	let size: string | undefined, width: string | undefined, height: string | undefined, color: string | undefined, stroke: string | undefined;
 	let className: string | null = null;
@@ -158,8 +163,13 @@ export function lucideMarkup(icon: IconData, props: Attribute[]): string | undef
 	if (!rest.some(([name]) => name.startsWith('aria-') || name === 'role' || name === 'title')) attrs.set('aria-hidden', '"true"');
 	for (const [name, value] of rest) attrs.set(name, value);
 	const open = [...attrs].map(([name, value]) => (value === null ? name : `${name}=${value}`)).join(' ');
-	const shapes = icon.node.map(([tag, shape]) => `<${tag} ${Object.entries(shape).filter(([name]) => name !== 'key').map(([name, value]) => `${name}="${value}"`).join(' ')}/>`).join('');
-	return `<svg ${open}>${shapes}</svg>`;
+	// With a sprite, its symbol for the icon (`sprite` is where the sprite is: a URL, or '' for one in the page).
+	return `<svg ${open}>${sprite === undefined ? shapes(icon) : `<use href="${sprite}#lucide-${icon.name}"/>`}</svg>`;
+}
+
+/** An icon's shapes as markup. */
+function shapes(icon: IconData): string {
+	return icon.node.map(([tag, shape]) => `<${tag} ${Object.entries(shape).filter(([name]) => name !== 'key').map(([name, value]) => `${name}="${value}"`).join(' ')}/>`).join('');
 }
 
 /** A value written as a number in braces: `{15}`, `{1.8}`. */
@@ -168,7 +178,7 @@ const isNumber = (value: string) => /^\{\s*-?[\d.]+\s*\}$/.test(value);
 const IMPORT = /^[ \t]*import\s+(\w+)\s+from\s+['"]@lucide\/svelte\/icons\/([a-z0-9-]+)['"];?[ \t]*\r?\n/gm;
 
 /** A component's source with its lucide icons inlined, as much as can be (see the top of this file): the edits. */
-export function lucideEdits(code: string, icon: (name: string) => IconData = lucideIcon): MagicString | undefined {
+export function lucideEdits(code: string, icon: (name: string) => IconData = lucideIcon, sprite?: string): MagicString | undefined {
 	const scripts = [...code.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/g)].map((m) => [m.index, m.index + m[0].length]);
 	const inScript = (at: number) => scripts.some(([start, end]) => at >= start && at < end);
 	const imports = [...code.matchAll(IMPORT)].filter((m) => inScript(m.index));
@@ -179,7 +189,7 @@ export function lucideEdits(code: string, icon: (name: string) => IconData = luc
 		for (const tag of code.matchAll(new RegExp(`<${local}(?=[\\s/>])`, 'g'))) {
 			if (inScript(tag.index)) continue;
 			const parsed = parseTag(code, tag.index + local.length + 1);
-			const markup = parsed && lucideMarkup(icon(name), parsed.attrs);
+			const markup = parsed && lucideMarkup(icon(name), parsed.attrs, sprite);
 			if (!parsed || !markup) continue;
 			edits.overwrite(tag.index, parsed.end, markup);
 			inlined = true;
@@ -220,15 +230,49 @@ function namesUsed(code: string): Set<string> | undefined {
 	return names;
 }
 
-/** The Vite plugin: each `.svelte` file's lucide icons inlined before Svelte compiles it. */
-export function lucideInline(): Plugin {
+/**
+ * A sprite of every lucide icon the components import, each a `<symbol id="lucide-<name>">` of its shapes once: what
+ * `<use href="…#lucide-<name>">` draws. Its icons inherit fill and stroke from the `<svg>` that uses them (`.lucide`).
+ */
+export function lucideSprite(): string {
+	const src = new URL('../src/', import.meta.url);
+	const names = new Set<string>();
+	for (const file of readdirSync(src, { recursive: true })) {
+		if (!file.endsWith('.svelte')) continue;
+		for (const [, name] of readFileSync(new URL(file, src), 'utf8').matchAll(/from ['"]@lucide\/svelte\/icons\/([a-z0-9-]+)['"]/g)) names.add(name);
+	}
+	const icons = new Map([...names].map((name) => lucideIcon(name)).map((icon) => [icon.name, icon]));
+	const symbols = [...icons.values()].toSorted((a, b) => a.name.localeCompare(b.name)).map((icon) => `<symbol id="lucide-${icon.name}" viewBox="0 0 ${icon.size ?? 24} ${icon.size ?? 24}">${shapes(icon)}</symbol>`);
+	return `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">${symbols.join('')}</svg>`;
+}
+
+/**
+ * The Vite plugin: each `.svelte` file's lucide icons inlined before Svelte compiles it. With `sprite`, each icon is
+ * `<use>` of a sprite instead of its shapes: `file`, the sprite a file of its own, hashed and cached as the app's code
+ * is; `dom`, the sprite drawn once in the page, at the root layout's end.
+ */
+export function lucideInline(options: { sprite?: 'file' | 'dom' } = {}): Plugin {
+	const sprite = options.sprite ? lucideSprite() : undefined;
+	const file = sprite && `_app/immutable/assets/lucide.${createHash('sha256').update(sprite).digest('hex').slice(0, 8)}.svg`;
+	const href = options.sprite === 'file' ? `/${file}` : options.sprite === 'dom' ? '' : undefined;
 	return {
 		name: 'apron:lucide-inline',
 		enforce: 'pre',
 		transform(code, id) {
 			if (!id.endsWith('.svelte') || id.includes('/node_modules/')) return;
-			const edits = lucideEdits(code);
+			const edits = lucideEdits(code, lucideIcon, href);
+			if (options.sprite === 'dom' && /[\\/]src[\\/]routes[\\/]\+layout\.svelte$/.test(id)) {
+				const layout = edits ?? new MagicString(code);
+				layout.append(`\n${sprite}\n`);
+				return { code: layout.toString(), map: layout.generateMap({ hires: true, source: id, includeContent: true }) };
+			}
 			return edits && { code: edits.toString(), map: edits.generateMap({ hires: true, source: id, includeContent: true }) };
+		},
+		generateBundle() {
+			if (options.sprite === 'file' && file && sprite) this.emitFile({ type: 'asset', fileName: file, source: sprite });
+		},
+		configureServer(server) {
+			if (options.sprite === 'file' && sprite) server.middlewares.use(`/${file}`, (_request, response) => response.setHeader('Content-Type', 'image/svg+xml').end(sprite));
 		}
 	};
 }

@@ -230,7 +230,8 @@ export default defineConfig(({ command }) => {
 			markdownItUnusedRules(),
 			markdownItUnusedParts(),
 			// Before sveltekit, which compiles what this hands on: each lucide icon a component draws, as static markup.
-			lucideInline(),
+			// APRON_ICON_SPRITE (file, dom): draw icons from a sprite instead, a prototype to measure (scripts/lucide-inline.ts).
+			lucideInline({ sprite: env.APRON_ICON_SPRITE === 'file' || env.APRON_ICON_SPRITE === 'dom' ? env.APRON_ICON_SPRITE : undefined }),
 			lucideSharedIcon(),
 			sveltekit({
 				compilerOptions: {
