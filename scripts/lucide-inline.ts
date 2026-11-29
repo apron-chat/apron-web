@@ -7,9 +7,13 @@
  *
  * A tag is inlined when it closes itself (`<X ... />`) and passes no spread or `absoluteStrokeWidth`; one that doesn't
  * is left to lucide's component (`lucideSharedIcon` in vite.config.ts), as is an icon passed around as a value. Once
- * none of an import's tags or other uses are left, the import goes. `lucide-inline.test.ts` checks that every
- * component's icons are inlined.
+ * none of an import's tags or other uses are left (as Svelte's parser reads what's left), the import goes. The
+ * edits come with a source map, so stack traces and Svelte's dev warnings point where the code is written.
+ * `src/lib/design/lucide-inline.svelte.test.ts` checks the markup against lucide's and that every component's icons
+ * are inlined.
  */
+import MagicString from 'magic-string';
+import { parse } from 'svelte/compiler';
 import type { Plugin } from 'vite';
 
 /** A shape of an icon: its element and attributes (`['path', { d: '…' }]`), as lucide lists them. */
@@ -52,10 +56,11 @@ export function lucideIcon(name: string): IconData {
 
 /**
  * Lucide's `defaultAttributes` other than its size, set once in apron.css on `.lucide` (`fill: none`, `stroke:
- * currentColor`, `stroke-width: 2`, round caps and joins) rather than on each icon: an icon given its own (`fill`,
- * `stroke`, `strokeWidth`) has them in its `style`, which outranks that rule as lucide's attributes outrank nothing.
+ * currentColor`, `stroke-width: 2`, round caps and joins) rather than on each icon. An icon given its own has them in
+ * its `style`, which outranks that rule as lucide's attributes outranked nothing: by lucide's prop names, or as
+ * attributes written as such (`stroke-width="3"`).
  */
-const STYLED: Record<string, string> = { fill: 'fill', stroke: 'stroke', color: 'stroke', strokeWidth: 'stroke-width' };
+const STYLED: Record<string, string> = { fill: 'fill', strokeWidth: 'stroke-width', 'stroke-width': 'stroke-width', 'stroke-linecap': 'stroke-linecap', 'stroke-linejoin': 'stroke-linejoin' };
 
 /** An attribute as written: its name, and its value as written (`"…"`, `'…'` or `{…}`), or none (`disabled`). */
 type Attribute = [name: string, value: string | null];
@@ -118,28 +123,37 @@ const unquote = (value: string) => value.slice(1, -1);
  * from assistive tech unless it's named. None if it can't be drawn so.
  */
 export function lucideMarkup(icon: IconData, props: Attribute[]): string | undefined {
-	const size = `"${icon.size ?? 24}"`;
-	const attrs = new Map<string, string | null>([['width', '"24"'], ['height', '"24"'], ['viewBox', `"0 0 ${size.slice(1, -1)} ${size.slice(1, -1)}"`]]);
-	const styles: string[] = [];
-	const directives: [string, string][] = [];
-	const rest: Attribute[] = [];
+	const box = icon.size ?? 24;
+	let size: string | undefined, width: string | undefined, height: string | undefined, color: string | undefined, stroke: string | undefined;
 	let className: string | null = null;
+	const styled = new Map<string, string>();
+	const rest: Attribute[] = [];
 	for (const [name, value] of props) {
 		if (['absoluteStrokeWidth', 'nonScalingStroke', 'iconNode', 'icon', 'children', 'style'].includes(name)) return undefined;
 		if (value === null) rest.push([name, value]);
-		else if (name === 'size') attrs.set('width', value).set('height', value);
-		else if (name === 'width' || name === 'height') attrs.set(name, value);
-		else if (name in STYLED) {
-			// A literal (`"currentColor"`, `{1.8}`) goes into `style`; an expression, a `style:` directive.
-			const literal = quoted(value) ? unquote(value) : /^\{\s*-?[\d.]+\s*\}$/.test(value) ? value.slice(1, -1).trim() : undefined;
-			if (literal !== undefined) styles.push(`${STYLED[name]}:${literal}`);
-			else directives.push([`style:${STYLED[name]}`, value]);
-		} else if (name === 'class') className = value;
+		else if (name === 'size') size = value;
+		else if (name === 'width') width = value;
+		else if (name === 'height') height = value;
+		else if (name === 'color') color = value;
+		else if (name === 'stroke') stroke = value;
+		else if (name in STYLED) styled.set(STYLED[name], value);
+		else if (name === 'class') className = value;
 		else rest.push([name, value]);
 	}
+	// As lucide has it: `size` sets both, `width` and `height` over it, and 24 where an expression gives none; `stroke`
+	// over `color`.
+	const dimension = (value: string | undefined) => (value === undefined || quoted(value) || isNumber(value) ? value : `{(${value.slice(1, -1)}) ?? ${box}}`);
+	const attrs = new Map<string, string | null>([
+		['width', dimension(width) ?? dimension(size) ?? `"${box}"`],
+		['height', dimension(height) ?? dimension(size) ?? `"${box}"`],
+		['viewBox', `"0 0 ${box} ${box}"`]
+	]);
+	if (stroke ?? color) styled.set('stroke', (stroke ?? color)!);
 	attrs.set('class', className === null ? '"lucide"' : quoted(className) ? `"lucide ${unquote(className)}"` : `{["lucide", ${className.slice(1, -1)}]}`);
-	if (styles.length) attrs.set('style', `"${styles.join(';')}"`);
-	for (const [name, value] of directives) attrs.set(name, value);
+	// A literal (`"currentColor"`, `{1.8}`) goes into `style`; an expression, a `style:` directive.
+	const literal = [...styled].filter(([, value]) => quoted(value) || isNumber(value)).map(([name, value]) => `${name}:${quoted(value) ? unquote(value) : value.slice(1, -1).trim()}`);
+	if (literal.length) attrs.set('style', `"${literal.join(';')}"`);
+	for (const [name, value] of styled) if (!quoted(value) && !isNumber(value)) attrs.set(`style:${name}`, value);
 	// Hidden from assistive tech unless it's named or given a role, as lucide's `hasA11yProp` decides.
 	if (!rest.some(([name]) => name.startsWith('aria-') || name === 'role' || name === 'title')) attrs.set('aria-hidden', '"true"');
 	for (const [name, value] of rest) attrs.set(name, value);
@@ -148,63 +162,62 @@ export function lucideMarkup(icon: IconData, props: Attribute[]): string | undef
 	return `<svg ${open}>${shapes}</svg>`;
 }
 
+/** A value written as a number in braces: `{15}`, `{1.8}`. */
+const isNumber = (value: string) => /^\{\s*-?[\d.]+\s*\}$/.test(value);
+
 const IMPORT = /^[ \t]*import\s+(\w+)\s+from\s+['"]@lucide\/svelte\/icons\/([a-z0-9-]+)['"];?[ \t]*\r?\n/gm;
 
-/** A component's source with its lucide icons inlined, as much as can be (see the top of this file). */
-export function inlineLucide(code: string, icon: (name: string) => IconData = lucideIcon): string {
+/** A component's source with its lucide icons inlined, as much as can be (see the top of this file): the edits. */
+export function lucideEdits(code: string, icon: (name: string) => IconData = lucideIcon): MagicString | undefined {
 	const scripts = [...code.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/g)].map((m) => [m.index, m.index + m[0].length]);
 	const inScript = (at: number) => scripts.some(([start, end]) => at >= start && at < end);
 	const imports = [...code.matchAll(IMPORT)].filter((m) => inScript(m.index));
-	if (imports.length === 0) return code;
-	const edits: [start: number, end: number, text: string][] = [];
+	if (imports.length === 0) return undefined;
+	const edits = new MagicString(code);
+	let inlined = false;
 	for (const [, local, name] of imports) {
 		for (const tag of code.matchAll(new RegExp(`<${local}(?=[\\s/>])`, 'g'))) {
 			if (inScript(tag.index)) continue;
 			const parsed = parseTag(code, tag.index + local.length + 1);
 			const markup = parsed && lucideMarkup(icon(name), parsed.attrs);
-			if (parsed && markup) edits.push([tag.index, parsed.end, markup]);
+			if (!parsed || !markup) continue;
+			edits.overwrite(tag.index, parsed.end, markup);
+			inlined = true;
 		}
 	}
-	let out = code;
-	for (const [start, end, text] of edits.sort((a, b) => b[0] - a[0])) out = out.slice(0, start) + text + out.slice(end);
-	// An import none of whose uses are left goes, so lucide's module isn't bundled for it.
-	for (const [line, local] of imports) {
-		const rest = out.replace(line, '');
-		if (!refersTo(rest, local)) out = rest;
-	}
-	return out;
+	if (!inlined) return undefined;
+	// An import none of whose uses are left goes, so lucide's module isn't bundled for it: as Svelte reads what's left,
+	// so a use in a regex, a string's `${…}` or a tag it doesn't inline keeps it. Unread, every import stays.
+	const used = namesUsed(edits.toString());
+	for (const match of imports) if (used && !used.has(match[1])) edits.remove(match.index, match.index + match[0].length);
+	return edits;
 }
 
-/** A script without its comments and its strings' text (a template's `${…}` kept), so a word in them isn't a use. */
-function codeOnly(script: string): string {
-	return script.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|\$\{[^}]*\}|[^`\\])*`/g, (match) =>
-		match.startsWith('`') ? ` ${match.match(/\$\{[^}]*\}/g)?.join(' ') ?? ''} ` : ' '
-	);
+/** A component's source with its lucide icons inlined. */
+export function inlineLucide(code: string, icon: (name: string) => IconData = lucideIcon): string {
+	return lucideEdits(code, icon)?.toString() ?? code;
 }
 
-/** Whether code can still use `name`: in a script, an expression in the markup (`{…}`) or a tag; not in its text. */
-function refersTo(code: string, name: string): boolean {
-	const word = new RegExp(`(?<![\\w$.])${name}(?![\\w$])`);
-	if (new RegExp(`<${name}(?=[\\s/>])`).test(code.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, ''))) return true;
-	let i = 0;
-	while (i < code.length) {
-		const script = /<script\b[^>]*>/g;
-		script.lastIndex = i;
-		const open = code.indexOf('{', i);
-		const tag = script.exec(code);
-		if (tag && (open < 0 || tag.index < open)) {
-			const end = code.indexOf('</script>', tag.index);
-			if (word.test(codeOnly(code.slice(tag.index + tag[0].length, end < 0 ? undefined : end)))) return true;
-			i = end < 0 ? code.length : end + 9;
-			continue;
-		}
-		if (open < 0) return false;
-		const end = braceEnd(code, open);
-		if (end < 0) return word.test(code.slice(open));
-		if (word.test(codeOnly(code.slice(open, end + 1)))) return true;
-		i = end + 1;
+/** The names a component's code uses (identifiers and components, its imports aside), as Svelte parses it; none if it can't. */
+function namesUsed(code: string): Set<string> | undefined {
+	let ast: unknown;
+	try {
+		ast = parse(code, { modern: true });
+	} catch {
+		return undefined;
 	}
-	return false;
+	const names = new Set<string>();
+	const seen = new Set<object>();
+	const walk = (node: unknown): void => {
+		if (!node || typeof node !== 'object' || seen.has(node)) return;
+		seen.add(node);
+		const { type, name } = node as { type?: string; name?: unknown };
+		if (type === 'ImportDeclaration') return;
+		if ((type === 'Identifier' || type === 'Component') && typeof name === 'string') names.add(name.split('.')[0]);
+		for (const value of Object.values(node)) walk(value);
+	};
+	walk(ast);
+	return names;
 }
 
 /** The Vite plugin: each `.svelte` file's lucide icons inlined before Svelte compiles it. */
@@ -214,8 +227,8 @@ export function lucideInline(): Plugin {
 		enforce: 'pre',
 		transform(code, id) {
 			if (!id.endsWith('.svelte') || id.includes('/node_modules/')) return;
-			const out = inlineLucide(code);
-			return out === code ? undefined : { code: out, map: null };
+			const edits = lucideEdits(code);
+			return edits && { code: edits.toString(), map: edits.generateMap({ hires: true, source: id, includeContent: true }) };
 		}
 	};
 }

@@ -24,12 +24,13 @@ function lucideByShapes(): Map<string, string> {
 	return new Map(names.map((name) => [markup(lucideIcon(name).node), name]));
 }
 
-/** Each icon a stylesheet draws as a data URI: where, and its shapes as written. */
-function cssIcons(): { where: string; shapes: string }[] {
+/** Each icon a stylesheet draws as a data URI: where, its `<svg>`'s own attributes and its shapes as written. */
+function cssIcons(): { where: string; svg: Record<string, string>; shapes: string }[] {
 	return CSS.flatMap(([file, css]) => [...css.matchAll(/([.\w-]+)\s*\{[^{}]*?url\("data:image\/svg\+xml,([^"]*)"\)/g)].map(([, selector, data]) => {
 		const svg = decodeURIComponent(data);
-		const shapes = [...svg.matchAll(/<(\w+) ([^>]*?)\s*\/>/g)].map(([, tag, attrs]) => [tag, Object.fromEntries([...attrs.matchAll(/([\w-]+)='([^']*)'/g)].map(([, k, v]) => [k, v]))] as Shape);
-		return { where: `${file} ${selector}`, shapes: markup(shapes) };
+		const attrs = (text: string) => Object.fromEntries([...text.matchAll(/([\w-]+)='([^']*)'/g)].map(([, k, v]) => [k, v]));
+		const shapes = [...svg.matchAll(/<(\w+) ([^>]*?)\s*\/>/g)].map(([, tag, text]) => [tag, attrs(text)] as Shape);
+		return { where: `${file} ${selector}`, svg: attrs(/^<svg ([^>]*)>/.exec(svg)?.[1] ?? ''), shapes: markup(shapes) };
 	}));
 }
 
@@ -53,9 +54,14 @@ describe('Icons', () => {
 
 	it('draws each icon a stylesheet draws as one of lucide’s, exactly', () => {
 		const icons = cssIcons();
-		expect(icons.length).toBeGreaterThan(0);
+		// Every one is read: none written another way (unquoted, in single quotes) slips past.
+		expect(icons.length).toBe(CSS.reduce((count, [, css]) => count + (css.match(/data:image\/svg\+xml/g)?.length ?? 0), 0));
 		const lucide = lucideByShapes();
 		expect(icons.filter(({ shapes }) => !lucide.has(shapes)).map(({ where }) => where)).toEqual([]);
+		// Drawn as lucide draws: its box, stroke width, caps and joins (the mask takes its colour from the text).
+		for (const { where, svg } of icons) {
+			expect({ ...svg, stroke: undefined }, where).toEqual({ xmlns: 'http://www.w3.org/2000/svg', viewBox: '0 0 24 24', fill: 'none', stroke: undefined, 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+		}
 	});
 
 	it('lists every icon in use and where (icons.md; `npx vitest run src/lib/design/components/Icons.test.ts -u` rewrites it)', async () => {

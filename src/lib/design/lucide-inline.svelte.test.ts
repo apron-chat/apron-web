@@ -6,7 +6,8 @@ import Bold from '@lucide/svelte/icons/bold';
 import Pencil from '@lucide/svelte/icons/pencil';
 import Play from '@lucide/svelte/icons/play';
 import Smile from '@lucide/svelte/icons/smile';
-import { inlineLucide, lucideIcon, lucideMarkup } from '../../../scripts/lucide-inline';
+import X from '@lucide/svelte/icons/x';
+import { inlineLucide, lucideEdits, lucideIcon, lucideMarkup } from '../../../scripts/lucide-inline';
 import * as dom from '$lib/test/dom';
 
 /**
@@ -16,8 +17,12 @@ import * as dom from '$lib/test/dom';
  * calls each to draw).
  */
 
-/** Lucide's own attributes but for the size, which apron.css sets on `.lucide` for an inlined icon. */
-const LUCIDE_CSS = { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+// Lucide's own attributes but for the size, as apron.css sets them on `.lucide` for an inlined icon: read from it, so a
+// change there is a change here. (Read from disk: Vitest hands CSS imports over empty, and the app has no Node types.)
+const fsModule = 'node:fs';
+const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as { readFileSync: (path: string, encoding: 'utf8') => string };
+const rule = /^\.lucide \{([^}]*)\}/m.exec(readFileSync('src/lib/design/apron.css', 'utf8'))?.[1] ?? '';
+const LUCIDE_CSS = Object.fromEntries(rule.split(';').map((part) => part.split(':').map((side) => side.trim())).filter(([name]) => name));
 
 /**
  * What an `<svg>` draws: its attributes (an inlined one's with `.lucide`'s and its `style` as lucide sets them), the
@@ -53,7 +58,8 @@ describe('lucide icons inlined', () => {
 		['bold, as it comes', Bold, 'bold', {}, []],
 		['sized, its stroke set, hidden, with classes', Pencil, 'pencil', { size: 15, strokeWidth: 1.8, 'aria-hidden': 'true', class: 'ap-icon mine' }, [['size', '{15}'], ['strokeWidth', '{1.8}'], ['aria-hidden', '"true"'], ['class', '"ap-icon mine"']]],
 		['filled and stroked, named and given a role', Play, 'play', { size: 16, fill: 'currentColor', role: 'img', 'aria-label': 'Play' }, [['size', '{16}'], ['fill', '"currentColor"'], ['role', '"img"'], ['aria-label', '"Play"']]],
-		['an old name, as the icon it now is', Smile, 'smile', { size: 18 }, [['size', '"18"']]]
+		['an old name, as the icon it now is', Smile, 'smile', { size: 18 }, [['size', '"18"']]],
+		['width over size, stroke over color, a stroke width written as its attribute', X, 'x', { size: 20, width: 10, color: 'red', stroke: 'blue', 'stroke-width': '3' }, [['size', '{20}'], ['width', '{10}'], ['color', '"red"'], ['stroke', '"blue"'], ['stroke-width', '"3"']]]
 	] as const)('draws %s as lucide does', (_, component, name, props, written) => {
 		expect(inlined(name, written as never)).toEqual(drawn(component as Component<never>, props));
 	});
@@ -76,6 +82,37 @@ describe('lucide icons inlined', () => {
 		// Spread, and passed around as a value: left to lucide's component, its import kept.
 		expect(out).toContain('<Play {...rest} />');
 		expect(out).toContain('icons/play');
+	});
+
+	it('keeps an import used where only a parser sees it, and sizes an icon whose size is an expression as lucide would', () => {
+		const source = [
+			'<script lang="ts">',
+			"\timport Link from '@lucide/svelte/icons/link';",
+			"\tconst pick = (s: string) => (/^https?:\\/\\//.test(s) ? Link : undefined);",
+			'</script>',
+			'<Link size={big ? 20 : undefined} />'
+		].join('\n');
+		const out = inlineLucide(source);
+		expect(out).toContain('icons/link');
+		expect(out).toContain('width={(big ? 20 : undefined) ?? 24}');
+	});
+
+	it('maps what it hands on back to where it was written', () => {
+		const source = ['<script lang="ts">', "\timport Bold from '@lucide/svelte/icons/bold';", '\tconst after = 1;', '</script>', '<Bold size={18} /><p>{after}</p>'].join('\n');
+		const edits = lucideEdits(source)!;
+		const out = edits.toString();
+		const { mappings } = edits.generateDecodedMap({ hires: true });
+		// Where the text at `needle` in what's handed on was written: its line (from 1) and column.
+		const at = (needle: string) => {
+			const index = out.indexOf(needle);
+			const line = out.slice(0, index).split('\n').length - 1;
+			const column = index - out.lastIndexOf('\n', index - 1) - 1;
+			const segment = mappings[line].findLast(([generated]) => generated <= column)!;
+			return { line: segment[2]! + 1, column: segment[3]! + (column - segment[0]) };
+		};
+		// The import is gone, a line up; and the <p> follows a longer <svg>: both still point where they're written.
+		expect(at('const after')).toMatchObject({ line: 3, column: 1 });
+		expect(at('<p>')).toMatchObject({ line: 5, column: source.split('\n')[4].indexOf('<p>') });
 	});
 
 	it('leaves no component drawing a lucide icon at run time', () => {
