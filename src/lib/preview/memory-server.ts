@@ -865,8 +865,9 @@ export class MemoryProtocolServer {
 				p = { ...p, ext: { ...(isJsonObject(p.ext) ? p.ext : {}), editors: grant } };
 			}
 		}
+		// A creation's `log_id` is its `message_id` (§2.2); a save's is the next one.
 		const id = typeof p.message_id === 'string' ? p.message_id : this.nextLog(room);
-		const log = this.nextLog(room);
+		const log = typeof p.message_id === 'string' ? this.nextLog(room) : id;
 		const previous = typeof p.message_id === 'string' ? this.findMessage(id) : undefined;
 		// Live text: new embeds get their URLs, kept ones their server-owned fields; a tombstone ends any still live.
 		const lived = isJsonObject(p.body) && !p.deleted ? this.liveEmbeds(p.body, previous?.message) : undefined;

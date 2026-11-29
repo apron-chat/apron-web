@@ -378,6 +378,41 @@ test.describe('a task list', () => {
 	});
 });
 
+test.describe('an edited message', () => {
+	test.use(DEVICES.desktop);
+
+	test('says "(edited)" after its last line, and copying its text leaves that out', async ({ preview, page, context }) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('Deploy at 4');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('Deploy at 4');
+		await expect(mine).toBeVisible();
+		await expect(mine.getByTestId('message-edited')).toHaveCount(0);
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		await expect(page.getByRole('textbox', { name: 'Edit message', exact: true })).toBeFocused();
+		await page.keyboard.press('Backspace');
+		await page.keyboard.type('5');
+		await page.keyboard.press('Enter');
+		const edited = preview.message('Deploy at 5');
+		const mark = edited.getByTestId('message-edited');
+		await expect(mark).toHaveAttribute('title', /^Edited · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+		expect(await mark.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('(edited)');
+		// On the text's own line.
+		const [line, tag] = await Promise.all([edited.locator('.ap-msg-text').boundingBox(), mark.boundingBox()]);
+		expect(tag!.y + tag!.height).toBeLessThanOrEqual(line!.y + line!.height + 1);
+		// Select the text and copy it: the mark stays behind.
+		await edited.locator('.ap-msg-text').evaluate((text) => getSelection()!.selectAllChildren(text));
+		await page.keyboard.press('ControlOrMeta+C');
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Deploy at 5');
+	});
+});
+
 test.describe('a message shared with those it mentions (ext:editors)', () => {
 	test.use({ ...DEVICES.desktop, knobs: { capabilities: ['ext:editors'] } });
 
@@ -391,7 +426,8 @@ test.describe('a message shared with those it mentions (ext:editors)', () => {
 		await box.check();
 		const edit = await preview.waitForSent('message', (params) => params.message_id !== undefined);
 		expect(edit.body).toMatchObject({ text: 'Lunch, @preview_guest:\n\n- [x] Soup' });
-		await expect(preview.message('Lunch, ').getByTestId('message-edited-by')).toHaveText(/edited by/);
+		// "(edited by You)" after its last line: drawn by CSS, so it is the mark's name that says so.
+		await expect(preview.message('Lunch, ').getByTestId('message-edited')).toHaveAttribute('title', /^Edited by /);
 		// Its text is yours to edit too, but not to delete.
 		await preview.message('Lunch, ').hover();
 		await expect(preview.message('Lunch, ').getByRole('button', { name: 'Edit message' })).toBeVisible();

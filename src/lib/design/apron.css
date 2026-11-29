@@ -315,7 +315,16 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
    Each line it wraps onto gets its own ends. */
 :is(.ap-msg-text, .ap-servcard-description, .ap-profcard-bio) a.ap-link-labelled { color: var(--term-cyan); background: color-mix(in srgb, var(--term-cyan) 14%, transparent); border-radius: var(--radius-sm); padding: 0 var(--space-1); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* Who else saved a message's text (`ext:editors`): a quiet line under it. */
-.ap-msg-edited { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
+/*
+ * "(edited)" after a message's last line (withEditedMark): words drawn by CSS on an empty span, so selecting and
+ * copying the text leaves them out. What follows the slash is what a screen reader says. The name of whoever else
+ * saved the text (`ext:editors`) keeps the full ink, so their words don't pass as the sender's.
+ */
+.ap-msg-edited { margin-inline-start: var(--space-1); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 400; font-style: normal; color: var(--ink-muted); white-space: nowrap; unicode-bidi: isolate; cursor: default; }
+.ap-msg-edited::after { content: '(edited)'; content: '(edited)' / 'edited'; }
+.ap-msg-edited-by::before { content: '(edited by '; content: '(edited by ' / 'edited by '; }
+.ap-msg-edited-by::after { content: ')'; content: ')' / ''; }
+.ap-msg-edited-by > span::after { content: attr(data-by); color: var(--ink); font-weight: 600; }
 /* A message whose text is still arriving (an `append` embed, §4.8.5): a quiet line under what has come so far. */
 .ap-msg-writing { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-emoji { font-family: var(--font-emoji); }

@@ -176,6 +176,42 @@ export function times(timestamp?: number, time?: string): Times {
 	};
 }
 
+const ATTRIBUTE = /[&"<>]/g;
+const ENTITY: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
+const attribute = (value: string) => value.replace(ATTRIBUTE, (c) => ENTITY[c]);
+
+/** Inline elements a body's last line can close with: the mark goes after them, on that line. */
+const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'del', 'em', 'i', 'ins', 'kbd', 'mark', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'u']);
+const LAST_CLOSE = /<\/([a-z][a-z0-9]*)>\s*$/i;
+
+/**
+ * Sanitized body markup with an edited mark after its last line: "(edited)", or "(edited by Name)" with `by`. The
+ * mark is an empty span whose words are drawn by CSS (`.ap-msg-edited`), so selecting and copying the text leaves it
+ * out. It goes inside the last paragraph or list item, after any inline elements closing there; where the body ends
+ * in another block (a code block, a table, a heading) it takes a line of its own after it.
+ */
+export function withEditedMark(html: string, by?: string, at?: number, testid?: string): string {
+	const when = at === undefined ? undefined : times(at).exact;
+	const title = [by ? `Edited by ${by}` : 'Edited', when].filter(Boolean).join(' · ');
+	const id = testid ? ` data-testid="${attribute(testid)}"` : '';
+	const mark = by
+		? `<span class="ap-msg-edited ap-msg-edited-by" title="${attribute(title)}"${id}><span data-by="${attribute(by)}"></span></span>`
+		: `<span class="ap-msg-edited" title="${attribute(title)}"${id}></span>`;
+	// The closing tags the markup ends with, outermost first, walked inward to the last line's container.
+	let end = html.length;
+	const closes: { tag: string; at: number }[] = [];
+	for (let match = LAST_CLOSE.exec(html.slice(0, end)); match; match = LAST_CLOSE.exec(html.slice(0, end))) {
+		end = match.index;
+		closes.push({ tag: match[1].toLowerCase(), at: end });
+	}
+	for (let index = closes.length - 1; index >= 0; index--) {
+		const { tag, at: before } = closes[index];
+		if (tag === 'p' || tag === 'li') return html.slice(0, before) + mark + html.slice(before);
+		if (!INLINE.has(tag)) break;
+	}
+	return html + mark;
+}
+
 /** Only https/http, small inline images, local blob: previews and in-page anchors are rendered. */
 export function safeHttp(u: unknown): string | undefined {
 	return typeof u === 'string' && /^(https?:|data:image\/(png|jpeg|gif|webp);base64,|blob:|#)/i.test(u) ? u : undefined;

@@ -128,6 +128,28 @@ interface Drawn {
 	timestamp?: number;
 	/** Who saved this snapshot, by name, when someone it mentions did (`ext:editors`). */
 	editedBy?: string;
+	/** A later snapshot than its creation that looks like an edit (`wasEdited`). */
+	edited?: true;
+	/** That snapshot's time, from its `log_id`, where the log ID is one. */
+	editedAt?: number;
+}
+
+/**
+ * Embeds whose writes the server finishes with a snapshot of its own (§4.8.3): an upload completing, a terminal's
+ * output ending, live text gaining its `url`. A message with one may be newer for no edit at all.
+ */
+const SERVER_SNAPSHOTS = new Set(['upload', 'terminal', 'append']);
+
+/**
+ * Whether this snapshot looks edited, best effort from it alone: it is later than the one that created the message
+ * (§2.2: `log_id == message_id` marks the creation), and no server snapshot explains it, a move's (`prev_room_id`) or a
+ * write's (`SERVER_SNAPSHOTS`). It can't tell an edit from what it can't see: the save that finishes a message typed
+ * live, or the snapshot that ends a streamed reply, read as edits; an edit to a message with a file reads as none.
+ */
+function wasEdited(event: MessageRecord): boolean {
+	if (event.deleted || typeof event.log_id !== 'string' || event.log_id === event.message_id || event.prev_room_id !== undefined) return false;
+	for (const embed of embedsOf(event)) if (SERVER_SNAPSHOTS.has(embed.kind)) return false;
+	return true;
 }
 
 /** At most this many link cards under one message. */
@@ -170,6 +192,11 @@ function draw(event: MessageRecord): Drawn {
 	const by = event.ext && !event.deleted ? editedBy(event) : undefined;
 	// Name (@user_id) where another user shows under the same name (§3.3), so no editor passes as the sender.
 	if (by) next.editedBy = directory.sharesName({ user_id: by }) ? `${directory.name({ user_id: by })} (@${by})` : directory.name({ user_id: by });
+	if (body && wasEdited(event)) {
+		next.edited = true;
+		const at = idMillis(event.log_id);
+		if (at !== undefined) next.editedAt = at;
+	}
 	drawn.set(event, next);
 	return next;
 }
@@ -405,6 +432,10 @@ export function messageView(event: MessageRecord, row: MessageRow, context: Mess
 	if (row.editing) view.editing = true;
 	if (row.seenBy?.length) view.seenBy = row.seenBy;
 	if (seen.editedBy && !system && context.editors) view.editedBy = seen.editedBy;
+	if (seen.edited && !system) {
+		view.edited = true;
+		if (seen.editedAt !== undefined) view.editedAt = seen.editedAt;
+	}
 	const last = made.get(event);
 	if (last && sameView(last, view)) return last;
 	made.set(event, view);
@@ -422,7 +453,7 @@ export function noticeView(notice: Notice): MessageView {
 	};
 }
 
-const KEYS = ['id', 'timestamp', 'time', 'grouped', 'deleted', 'system', 'scope', 'mention', 'pinged', 'highlighted', 'selecting', 'selected', 'editing', 'writing', 'waiting', 'editedBy'] as const;
+const KEYS = ['id', 'timestamp', 'time', 'grouped', 'deleted', 'system', 'scope', 'mention', 'pinged', 'highlighted', 'selecting', 'selected', 'editing', 'writing', 'waiting', 'editedBy', 'edited', 'editedAt'] as const;
 
 function sameFields<T extends object>(a: T | undefined, b: T | undefined): boolean {
 	if (a === b) return true;

@@ -3150,7 +3150,7 @@
 	/** The test ids interop finds a message's parts by. */
 	/** The embeds an editor of someone else's shared text sees: none, since only the text is theirs to change. */
 	const NO_EMBEDS: Embed[] = [];
-	const MESSAGE_TESTIDS: MessageTestids = { handle: 'sender-handle', reply: 'reply-reference', reactions: 'reactions', chip: 'reaction-chip', select: 'select-message', writing: 'message-writing', editedBy: 'message-edited-by', waiting: 'message-waiting', receipts: 'read-receipts' };
+	const MESSAGE_TESTIDS: MessageTestids = { handle: 'sender-handle', reply: 'reply-reference', reactions: 'reactions', chip: 'reaction-chip', select: 'select-message', writing: 'message-writing', edited: 'message-edited', waiting: 'message-waiting', receipts: 'read-receipts' };
 
 	/** What every row reads from, each field only where a row needs it. */
 	const messageContext: MessageContext = {
