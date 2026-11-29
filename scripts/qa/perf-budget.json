@@ -10,7 +10,7 @@
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 195750,
+			"calls": 179102,
 			"heapMB": 8.4
 		},
 		"load-busy": {
@@ -19,7 +19,7 @@
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
-			"calls": 1368953,
+			"calls": 1356450,
 			"heapMB": 10.9
 		},
 		"load-phone": {
@@ -28,7 +28,7 @@
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
-			"calls": 170257,
+			"calls": 153422,
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
@@ -37,13 +37,13 @@
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
-			"calls": 1027634,
+			"calls": 1015160,
 			"heapMB": 10.6
 		},
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 83950
+			"calls": 81267
 		},
 		"send-message-busy": {
 			"layouts": 38,
@@ -68,12 +68,12 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 65045
+			"calls": 62536
 		},
 		"open-preferences": {
 			"layouts": 3,
 			"styleRecalcs": 9,
-			"calls": 4724
+			"calls": 4674
 		},
 		"scroll-timeline": {
 			"layouts": 6,
@@ -88,7 +88,7 @@
 		"type-composer": {
 			"layouts": 36,
 			"styleRecalcs": 6,
-			"calls": 30270
+			"calls": 27858
 		},
 		"hover-messages": {
 			"layouts": 6,
@@ -112,7 +112,7 @@
 	},
 	"production": {
 		"startupFiles": 13,
-		"startupJsKB": 881,
-		"startupJsBrotliKB": 247.8
+		"startupJsKB": 891.2,
+		"startupJsBrotliKB": 247.9
 	}
 }

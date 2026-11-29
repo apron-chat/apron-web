@@ -9,7 +9,10 @@
 	import type { ClassValue } from 'svelte/elements';
 	import { composing } from './compose';
 	import AudioPlayer from './AudioPlayer.svelte';
-	import * as icons from './Icons.svelte';
+	import File from '@lucide/svelte/icons/file';
+	import Link from '@lucide/svelte/icons/link';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import X from '@lucide/svelte/icons/x';
 
 	interface Props {
 		name: string;
@@ -89,7 +92,7 @@
 			<span class={['ap-attachment-meta', detailClass]}>
 				{#if detail}<span class="ap-attachment-detail">{detail}</span>{/if}
 				<span class="ap-attachment-renamehint" aria-hidden="true">
-					{@render icons.pencil()}<span class="ap-attachment-renametext">Rename</span>
+					<Pencil class="ap-icon" /><span class="ap-attachment-renametext">Rename</span>
 				</span>
 			</span>
 		</button>
@@ -116,9 +119,9 @@
 		<div class="ap-embed ap-embed-card ap-embed-file">
 			<span class="ap-embed-fileglyph">
 				{#if kind === 'link'}
-					{@render icons.link()}
+					<Link class="ap-icon" />
 				{:else}
-					{@render icons.file()}
+					<File class="ap-icon" />
 				{/if}
 			</span>
 			<span class="ap-embed-cardtext">{@render label('ap-embed-title', 'ap-embed-detail')}</span>
@@ -127,7 +130,7 @@
 	{#if onremove && !renaming}
 		{@const removeText = removeLabel ?? `Remove ${name}`}
 		<button type="button" class="ap-embed-remove" aria-label={removeText} title={removeText} onclick={onremove}>
-			{@render icons.x()}
+			<X class="ap-icon" />
 		</button>
 	{/if}
 </div>

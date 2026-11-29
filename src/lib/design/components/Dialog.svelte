@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as icons from './Icons.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 
@@ -85,7 +85,7 @@
 				{#if subtitle}<p class="ap-dialog-sub">{subtitle}</p>{/if}
 			</div>
 			<button class="ap-iconbtn ap-dialog-close" type="button" aria-label={closeLabel} disabled={locked} onclick={() => dialog?.close()}>
-				{@render icons.x()}
+				<X class="ap-icon" />
 			</button>
 		</header>
 		<div class={['ap-dialog-body', flush && 'ap-dialog-body-flush']}>

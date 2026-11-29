@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as icons from './Icons.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import type { ClassValue } from 'svelte/elements';
 
 	/**
@@ -70,7 +70,7 @@
 			{#if live}<span class="ap-embed-livebadge" role="status"><i aria-hidden="true"></i>Live</span>
 			{:else}<span class="ap-viewer-detail">{status || 'Finished'}</span>{/if}
 			<button bind:this={closeButton} class="ap-viewer-btn" type="button" aria-label="Close" title="Close" onclick={() => (open = false)}>
-				{@render icons.x()}
+				<X class="ap-icon" />
 			</button>
 		</header>
 		<div class="ap-termviewer-stage">

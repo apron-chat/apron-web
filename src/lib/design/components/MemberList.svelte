@@ -76,10 +76,10 @@
 	const menuId = $props.id();
 
 	function choicesFor(person: MemberListPerson): ContextMenuChoice[] {
-		const choices: ContextMenuChoice[] = [{ value: 'profile', label: 'Profile', icon: UserRound }];
+		const choices: ContextMenuChoice[] = [{ value: 'profile', label: 'Profile', icon: profileIcon }];
 		if (person.you || busy) return choices;
-		if (onmessage && !person.system) choices.push({ value: 'message', label: 'Direct message', icon: MessageCircle });
-		if (onremove) choices.push({ value: 'remove', label: 'Remove from room', danger: true, icon: UserMinus });
+		if (onmessage && !person.system) choices.push({ value: 'message', label: 'Direct message', icon: messageIcon });
+		if (onremove) choices.push({ value: 'remove', label: 'Remove from room', danger: true, icon: removeIcon });
 		return choices;
 	}
 
@@ -143,6 +143,11 @@
 		else if (value === 'remove') onremove?.(person.user_id);
 	}
 </script>
+
+<!-- Its menu's icons (ContextMenu's `icon`). -->
+{#snippet profileIcon()}<UserRound size={16} aria-hidden="true" />{/snippet}
+{#snippet messageIcon()}<MessageCircle size={16} aria-hidden="true" />{/snippet}
+{#snippet removeIcon()}<UserMinus size={16} aria-hidden="true" />{/snippet}
 
 <aside aria-label="Room member list" class={['ap-memberlist', open && 'ap-memberlist-open', className]}>
 	<div class="ap-memberlist-head">

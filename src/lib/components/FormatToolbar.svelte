@@ -30,24 +30,37 @@
 
 	const groups = [
 		['Text', [
-			{ label: 'Bold', icon: Bold, change: (edit: TextEdit) => wrap(edit, '**') },
-			{ label: 'Italic', icon: Italic, change: (edit: TextEdit) => wrap(edit, '*') },
-			{ label: 'Strikethrough', icon: Strikethrough, change: (edit: TextEdit) => wrap(edit, '~~') },
-			{ label: 'Spoiler', icon: EyeOff, change: (edit: TextEdit) => wrap(edit, '||') },
-			{ label: 'Link', icon: Link, change: link }
+			{ label: 'Bold', icon: boldIcon, change: (edit: TextEdit) => wrap(edit, '**') },
+			{ label: 'Italic', icon: italicIcon, change: (edit: TextEdit) => wrap(edit, '*') },
+			{ label: 'Strikethrough', icon: strikethroughIcon, change: (edit: TextEdit) => wrap(edit, '~~') },
+			{ label: 'Spoiler', icon: eyeOffIcon, change: (edit: TextEdit) => wrap(edit, '||') },
+			{ label: 'Link', icon: linkIcon, change: link }
 		]],
 		['Lists', [
-			{ label: 'Bulleted list', icon: List, change: (edit: TextEdit) => prefixLines(edit, 'bullet') },
-			{ label: 'Numbered list', icon: ListOrdered, change: (edit: TextEdit) => prefixLines(edit, 'number') },
-			{ label: 'Checklist', icon: ListChecks, change: (edit: TextEdit) => prefixLines(edit, 'task') },
-			{ label: 'Quote', icon: TextQuote, change: (edit: TextEdit) => prefixLines(edit, 'quote') }
+			{ label: 'Bulleted list', icon: listIcon, change: (edit: TextEdit) => prefixLines(edit, 'bullet') },
+			{ label: 'Numbered list', icon: listOrderedIcon, change: (edit: TextEdit) => prefixLines(edit, 'number') },
+			{ label: 'Checklist', icon: listChecksIcon, change: (edit: TextEdit) => prefixLines(edit, 'task') },
+			{ label: 'Quote', icon: textQuoteIcon, change: (edit: TextEdit) => prefixLines(edit, 'quote') }
 		]],
 		['Code', [
-			{ label: 'Inline code', icon: Code, change: (edit: TextEdit) => wrap(edit, '`') },
-			{ label: 'Code block', icon: SquareCode, change: codeBlock }
+			{ label: 'Inline code', icon: codeIcon, change: (edit: TextEdit) => wrap(edit, '`') },
+			{ label: 'Code block', icon: squareCodeIcon, change: codeBlock }
 		]]
 	] as const;
 </script>
+
+<!-- Its tools' icons. -->
+{#snippet boldIcon()}<Bold size={18} aria-hidden="true" />{/snippet}
+{#snippet italicIcon()}<Italic size={18} aria-hidden="true" />{/snippet}
+{#snippet strikethroughIcon()}<Strikethrough size={18} aria-hidden="true" />{/snippet}
+{#snippet eyeOffIcon()}<EyeOff size={18} aria-hidden="true" />{/snippet}
+{#snippet linkIcon()}<Link size={18} aria-hidden="true" />{/snippet}
+{#snippet listIcon()}<List size={18} aria-hidden="true" />{/snippet}
+{#snippet listOrderedIcon()}<ListOrdered size={18} aria-hidden="true" />{/snippet}
+{#snippet listChecksIcon()}<ListChecks size={18} aria-hidden="true" />{/snippet}
+{#snippet textQuoteIcon()}<TextQuote size={18} aria-hidden="true" />{/snippet}
+{#snippet codeIcon()}<Code size={18} aria-hidden="true" />{/snippet}
+{#snippet squareCodeIcon()}<SquareCode size={18} aria-hidden="true" />{/snippet}
 
 <!-- spread: `focusgroup`, which Svelte's types don't know yet -->
 <div class="ap-composer-format" role="toolbar" aria-label="Formatting" {...focusgroup} {@attach rovingToolbar}>
@@ -57,7 +70,7 @@
 			{#each tools as tool (tool.label)}
 				<!-- Pressing one leaves the focus, and the selection, in the field. -->
 				<button type="button" class="ap-iconbtn" aria-label={tool.label} title={tool.label} {disabled} onmousedown={(event) => event.preventDefault()} onclick={() => apply(tool.change)}>
-					<tool.icon size={18} aria-hidden="true" />
+					{@render tool.icon()}
 				</button>
 			{/each}
 		</div>

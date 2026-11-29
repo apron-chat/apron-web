@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { check, ellipsis } from './Icons.svelte';
+	import { check } from './Icons.svelte';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import type { MessageAction } from './types';
 
 	/** How long a `done` action says so before the ⋯ actions close. */
@@ -191,5 +192,5 @@
 			onclick={(event) => press(it, event)}
 		>{#if icon}{@render icon()}<span class="ap-actions-label">{said ? (said.glyph ?? said.label) : (it.glyph ?? it.label)}</span>{:else}{said ? (said.glyph ?? said.label) : (it.glyph ?? it.label)}{/if}</button>
 	{/each}
-	{#if hasMore}<button class="ap-actions-btn ap-actions-icon" type="button" aria-label="More actions" aria-expanded="false" title="More" onclick={showMore}>{@render ellipsis()}</button>{/if}
+	{#if hasMore}<button class="ap-actions-btn ap-actions-icon" type="button" aria-label="More actions" aria-expanded="false" title="More" onclick={showMore}><Ellipsis class="ap-icon" /></button>{/if}
 </div>

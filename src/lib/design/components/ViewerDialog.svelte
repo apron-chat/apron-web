@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as icons from './Icons.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 
@@ -119,7 +119,7 @@
 			</div>
 			{@render actions?.()}
 			<button bind:this={closeButton} class="ap-viewer-btn" type="button" aria-label="Close" title="Close" onclick={() => (open = false)}>
-				{@render icons.x()}
+				<X class="ap-icon" />
 			</button>
 		</header>
 		{@render children?.()}
