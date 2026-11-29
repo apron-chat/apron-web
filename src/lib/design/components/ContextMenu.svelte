@@ -111,7 +111,7 @@
 		{#each choices as choice (choice.value)}
 			<li role="none">
 				<button class={['ap-menu-item', choice.danger && 'ap-menu-item-danger']} type="button" tabindex="-1" role="menuitem" data-testid={choice.testid} onclick={() => choose(choice.value)}>
-					<span class="ap-menu-label">{#if choice.icon}<span class="ap-menu-lead"><choice.icon size={16} aria-hidden="true" /></span>{/if}{choice.label}</span>{#if choice.hint}<span class="ap-menu-hint">{choice.hint}</span>{/if}
+					<span class="ap-menu-label">{#if choice.icon}<span class="ap-menu-lead">{@render choice.icon()}</span>{/if}{choice.label}</span>{#if choice.hint}<span class="ap-menu-hint">{choice.hint}</span>{/if}
 				</button>
 			</li>
 		{/each}

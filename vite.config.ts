@@ -3,6 +3,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { normalizePath, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { UPDATE_POLL_MS } from './src/lib/ui/update-poll';
+import { lucideInline } from './scripts/lucide-inline';
 
 // Node's fs, without Node's types (the app has none): only to sort the test files below.
 const fsModule = 'node:fs';
@@ -228,6 +229,8 @@ export default defineConfig(({ command }) => {
 			markdownItPlainFields(),
 			markdownItUnusedRules(),
 			markdownItUnusedParts(),
+			// Before sveltekit, which compiles what this hands on: each lucide icon a component draws, as static markup.
+			lucideInline(),
 			lucideSharedIcon(),
 			sveltekit({
 				compilerOptions: {

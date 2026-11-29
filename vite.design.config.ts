@@ -3,9 +3,10 @@
    Run through `npm run design:bundle`, which also writes bundle.css and the header the design system reads. */
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
+import { lucideInline } from './scripts/lucide-inline';
 
 export default defineConfig({
-	plugins: [svelte({ configFile: false, compilerOptions: { runes: true, css: 'external' } })],
+	plugins: [lucideInline(), svelte({ configFile: false, compilerOptions: { runes: true, css: 'external' } })],
 	build: {
 		outDir: 'dist-design',
 		emptyOutDir: true,

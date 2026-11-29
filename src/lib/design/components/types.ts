@@ -1,4 +1,4 @@
-import type { Component, Snippet } from 'svelte';
+import type { Snippet } from 'svelte';
 import type { ClassValue } from 'svelte/elements';
 import type { MediaSrc, Sender } from './util';
 export type { MediaSrc, Sender };
@@ -638,9 +638,9 @@ export interface MenuChoice {
 	choices?: MenuChoice[];
 }
 
-/** A ContextMenu's choice: a MenuChoice, led by an `icon` (a Lucide icon, or one that takes `size`) and `danger` for one that takes something away. */
+/** A ContextMenu's choice: a MenuChoice, led by an `icon` (a snippet drawing a 16px icon, hidden from assistive tech) and `danger` for one that takes something away. */
 export interface ContextMenuChoice extends MenuChoice {
-	icon?: Component<{ size?: number; 'aria-hidden'?: boolean | 'true' }>;
+	icon?: Snippet;
 	danger?: boolean;
 }
 
