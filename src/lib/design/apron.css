@@ -661,6 +661,8 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-actions-btn { font: inherit; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 500; min-width: var(--control-md); height: var(--control-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); cursor: pointer; }
 .ap-actions-btn:hover { background: var(--hover); color: var(--ink); }
 .ap-actions-danger:hover { color: var(--danger); }
+/* Lucide's icons, inlined at build time (scripts/lucide-inline.ts): lucide's own attributes, but for the size, set once here. */
+.lucide { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* An icon (Icons): 16px unless where it sits sets --ap-icon-size (and --ap-icon-stroke, to draw a small one bolder). */
 .ap-icon { flex: none; width: var(--ap-icon-size, 16px); height: var(--ap-icon-size, 16px); fill: none; stroke: currentColor; stroke-width: var(--ap-icon-stroke, 2); stroke-linecap: round; stroke-linejoin: round; }
 .ap-actions-touch .ap-icon { width: 20px; height: 20px; }

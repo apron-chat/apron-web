@@ -16,10 +16,18 @@ import * as dom from '$lib/test/dom';
  * calls each to draw).
  */
 
-/** What an `<svg>` is: its attributes, its classes as a set, and its shapes. */
+/** Lucide's own attributes but for the size, which apron.css sets on `.lucide` for an inlined icon. */
+const LUCIDE_CSS = { fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+
+/**
+ * What an `<svg>` draws: its attributes (an inlined one's with `.lucide`'s and its `style` as lucide sets them), the
+ * classes it's given (lucide's naming ones aside: `lucide-<name>`, `lucide-icon`), and its shapes.
+ */
 function described(svg: Element) {
-	const attrs = Object.fromEntries([...svg.attributes].filter((a) => a.name !== 'class').map((a) => [a.name, a.value]));
-	const classes = [...svg.classList].toSorted();
+	const own = Object.fromEntries([...svg.attributes].filter((a) => !['class', 'style', 'xmlns'].includes(a.name)).map((a) => [a.name, a.value]));
+	const styled = Object.fromEntries((svg.getAttribute('style') ?? '').split(';').filter(Boolean).map((rule) => rule.split(':').map((part) => part.trim())));
+	const attrs = svg.classList.contains('lucide') && !svg.hasAttribute('stroke') ? { ...LUCIDE_CSS, ...own, ...styled } : { ...own, ...styled };
+	const classes = [...svg.classList].filter((name) => name === 'lucide' || !name.startsWith('lucide')).toSorted();
 	const shapes = [...svg.children].map((child) => [child.tagName.toLowerCase(), Object.fromEntries([...child.attributes].map((a) => [a.name, a.value]))]);
 	return { attrs, classes, shapes };
 }
@@ -44,7 +52,7 @@ describe('lucide icons inlined', () => {
 	it.each([
 		['bold, as it comes', Bold, 'bold', {}, []],
 		['sized, its stroke set, hidden, with classes', Pencil, 'pencil', { size: 15, strokeWidth: 1.8, 'aria-hidden': 'true', class: 'ap-icon mine' }, [['size', '{15}'], ['strokeWidth', '{1.8}'], ['aria-hidden', '"true"'], ['class', '"ap-icon mine"']]],
-		['filled, named and given a role', Play, 'play', { size: 16, fill: 'currentColor', role: 'img', 'aria-label': 'Play' }, [['size', '{16}'], ['fill', '"currentColor"'], ['role', '"img"'], ['aria-label', '"Play"']]],
+		['filled and stroked, named and given a role', Play, 'play', { size: 16, fill: 'currentColor', role: 'img', 'aria-label': 'Play' }, [['size', '{16}'], ['fill', '"currentColor"'], ['role', '"img"'], ['aria-label', '"Play"']]],
 		['an old name, as the icon it now is', Smile, 'smile', { size: 18 }, [['size', '"18"']]]
 	] as const)('draws %s as lucide does', (_, component, name, props, written) => {
 		expect(inlined(name, written as never)).toEqual(drawn(component as Component<never>, props));
@@ -63,7 +71,7 @@ describe('lucide icons inlined', () => {
 		].join('\n');
 		const out = inlineLucide(source);
 		expect(out).not.toContain('icons/bold');
-		expect(out).toMatch(/<svg [^>]*class=\{\["lucide lucide-bold lucide-icon", \["a", on && "b"\]\]\}/);
+		expect(out).toMatch(/<svg [^>]*class=\{\["lucide", \["a", on && "b"\]\]\}/);
 		expect(out).toContain('<p>Bold text</p>');
 		// Spread, and passed around as a value: left to lucide's component, its import kept.
 		expect(out).toContain('<Play {...rest} />');

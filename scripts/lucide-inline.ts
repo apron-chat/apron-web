@@ -50,18 +50,12 @@ export function lucideIcon(name: string): IconData {
 	return data;
 }
 
-/** Lucide's `defaultAttributes`, in its order. */
-const DEFAULTS: [string, string][] = [
-	['xmlns', '"http://www.w3.org/2000/svg"'],
-	['width', '"24"'],
-	['height', '"24"'],
-	['viewBox', '"0 0 24 24"'],
-	['fill', '"none"'],
-	['stroke', '"currentColor"'],
-	['stroke-width', '"2"'],
-	['stroke-linecap', '"round"'],
-	['stroke-linejoin', '"round"']
-];
+/**
+ * Lucide's `defaultAttributes` other than its size, set once in apron.css on `.lucide` (`fill: none`, `stroke:
+ * currentColor`, `stroke-width: 2`, round caps and joins) rather than on each icon: an icon given its own (`fill`,
+ * `stroke`, `strokeWidth`) has them in its `style`, which outranks that rule as lucide's attributes outrank nothing.
+ */
+const STYLED: Record<string, string> = { fill: 'fill', stroke: 'stroke', color: 'stroke', strokeWidth: 'stroke-width' };
 
 /** An attribute as written: its name, and its value as written (`"…"`, `'…'` or `{…}`), or none (`disabled`). */
 type Attribute = [name: string, value: string | null];
@@ -118,33 +112,39 @@ function parseTag(code: string, start: number): { attrs: Attribute[]; end: numbe
 const quoted = (value: string) => /^["']/.test(value);
 const unquote = (value: string) => value.slice(1, -1);
 
-/** The `<svg>` lucide's `Icon` draws for `icon` with these props (`buildLucideIconNode`), as markup; none if it can't. */
+/**
+ * The `<svg>` lucide's `Icon` draws for `icon` with these props (`buildLucideIconNode`), as markup: its size and
+ * `viewBox`, `lucide` and its own classes, its own fill and stroke as its `style` (`.lucide` has lucide's), and hidden
+ * from assistive tech unless it's named. None if it can't be drawn so.
+ */
 export function lucideMarkup(icon: IconData, props: Attribute[]): string | undefined {
-	const attrs = new Map(DEFAULTS);
+	const size = `"${icon.size ?? 24}"`;
+	const attrs = new Map<string, string | null>([['width', '"24"'], ['height', '"24"'], ['viewBox', `"0 0 ${size.slice(1, -1)} ${size.slice(1, -1)}"`]]);
+	const styles: string[] = [];
+	const directives: [string, string][] = [];
 	const rest: Attribute[] = [];
 	let className: string | null = null;
 	for (const [name, value] of props) {
-		if (value === null && name !== 'aria-hidden') {
-			rest.push([name, value]);
-			continue;
-		}
-		if (name === 'absoluteStrokeWidth' || name === 'nonScalingStroke' || name === 'iconNode' || name === 'icon' || name === 'children') return undefined;
-		if (name === 'size') attrs.set('width', value!).set('height', value!);
-		else if (name === 'strokeWidth') attrs.set('stroke-width', value!);
-		else if (name === 'color') attrs.set('stroke', value!);
-		else if (name === 'width' || name === 'height') attrs.set(name, value!);
-		else if (name === 'class') className = value;
+		if (['absoluteStrokeWidth', 'nonScalingStroke', 'iconNode', 'icon', 'children', 'style'].includes(name)) return undefined;
+		if (value === null) rest.push([name, value]);
+		else if (name === 'size') attrs.set('width', value).set('height', value);
+		else if (name === 'width' || name === 'height') attrs.set(name, value);
+		else if (name in STYLED) {
+			// A literal (`"currentColor"`, `{1.8}`) goes into `style`; an expression, a `style:` directive.
+			const literal = quoted(value) ? unquote(value) : /^\{\s*-?[\d.]+\s*\}$/.test(value) ? value.slice(1, -1).trim() : undefined;
+			if (literal !== undefined) styles.push(`${STYLED[name]}:${literal}`);
+			else directives.push([`style:${STYLED[name]}`, value]);
+		} else if (name === 'class') className = value;
 		else rest.push([name, value]);
 	}
-	const own = ['lucide', `lucide-${icon.name}`, ...(icon.aliases ?? []).filter(Boolean).map((alias) => `lucide-${alias}`), 'lucide-icon'].join(' ');
-	attrs.set('class', className === null ? `"${own}"` : quoted(className) ? `"${own} ${unquote(className)}"` : `{[${JSON.stringify(own)}, ${className.slice(1, -1)}]}`);
-	attrs.set('viewBox', `"0 0 ${icon.size ?? 24} ${icon.size ?? 24}"`);
+	attrs.set('class', className === null ? '"lucide"' : quoted(className) ? `"lucide ${unquote(className)}"` : `{["lucide", ${className.slice(1, -1)}]}`);
+	if (styles.length) attrs.set('style', `"${styles.join(';')}"`);
+	for (const [name, value] of directives) attrs.set(name, value);
 	// Hidden from assistive tech unless it's named or given a role, as lucide's `hasA11yProp` decides.
 	if (!rest.some(([name]) => name.startsWith('aria-') || name === 'role' || name === 'title')) attrs.set('aria-hidden', '"true"');
-	// What else it's given comes last, over lucide's own (`fill`, `stroke`), as lucide spreads it.
-	for (const [name, value] of rest) attrs.set(name, value as string);
+	for (const [name, value] of rest) attrs.set(name, value);
 	const open = [...attrs].map(([name, value]) => (value === null ? name : `${name}=${value}`)).join(' ');
-	const shapes = icon.node.map(([tag, shape]) => `<${tag} ${Object.entries(shape).filter(([name]) => name !== 'key').map(([name, value]) => `${name}="${value}"`).join(' ')} />`).join('');
+	const shapes = icon.node.map(([tag, shape]) => `<${tag} ${Object.entries(shape).filter(([name]) => name !== 'key').map(([name, value]) => `${name}="${value}"`).join(' ')}/>`).join('');
 	return `<svg ${open}>${shapes}</svg>`;
 }
 
