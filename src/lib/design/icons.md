@@ -21,7 +21,6 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `code` | components/FormatToolbar.svelte |
 | `copy` | design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/ProfileCard.svelte |
 | `corner-down-right` | design/apron.css .ap-linkchip-thread<br>design/components/LinkCard.svelte<br>design/components/SearchPanel.svelte<br>design/components/ThreadLines.svelte |
-| `door-open` | design/components/RoomRow.svelte |
 | `download` | design/components/DocViewer.svelte |
 | `ellipsis` | components/InstallPrompt.svelte<br>design/components/FoldPill.svelte<br>design/components/MessageActions.svelte<br>design/components/RoomHeader.svelte |
 | `ellipsis-vertical` | components/InstallPrompt.svelte |
@@ -44,7 +43,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `list-ordered` | components/FormatToolbar.svelte |
 | `lock` | design/components/LinkCard.svelte<br>design/components/Message.svelte<br>design/components/PrivateIntro.svelte<br>design/components/RoomHeader.svelte<br>design/components/RoomRow.svelte<br>design/components/SearchPanel.svelte<br>design/components/ThreadMarker.svelte |
 | `log-in` | design/components/RoomRow.svelte |
-| `log-out` | design/components/AddedBanner.svelte<br>design/components/RoomHeader.svelte |
+| `log-out` | design/components/AddedBanner.svelte<br>design/components/RoomHeader.svelte<br>design/components/RoomRow.svelte |
 | `maximize-2` | design/components/Composer.svelte<br>design/components/EmbedTerminal.svelte |
 | `message-circle` | design/components/MemberList.svelte<br>design/components/ProfileCard.svelte |
 | `message-square` | design/apron.css .ap-linkchip-message<br>design/components/LinkCard.svelte |
