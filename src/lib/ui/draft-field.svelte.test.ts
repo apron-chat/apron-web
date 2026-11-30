@@ -2,7 +2,7 @@
 import { flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { MentionPerson } from '$lib/protocol/markdown';
-import { DraftField, LOSS_KEEP, LOSS_MIN } from './draft-field.svelte';
+import { countWords, DraftField, LOSS_MIN_WORDS, SWAP_MIN_WORDS } from './draft-field.svelte';
 import { commandCompletion, commandInfo } from './command-autocomplete';
 import type { OfferedCommand } from './command-query';
 
@@ -315,44 +315,67 @@ describe('DraftField', () => {
 		f.done();
 	});
 
-	it('keeps the draft as it was when one change takes a lot out, which Undo puts back, chips and all, the caret where it was', () => {
+	it('keeps the draft as it was when one change takes a lot out, which Restore puts back, chips and all, the caret where it was', () => {
 		const head = 'Dear @alan ';
-		const body = 'x'.repeat(LOSS_MIN + 1);
+		const body = 'word '.repeat(LOSS_MIN_WORDS + 2).trim();
 		const f = field({ value: true });
 		f.type(`${head}${body} the end`);
 		expect(f.element.querySelector('[data-user-id="alan"]')).not.toBeNull();
-		// A small delete keeps nothing.
-		f.lines(f.element.innerHTML.replace(' the end', ' the en'));
+		// Fewer words than that keep nothing, however many characters.
+		f.lines(f.element.innerHTML.replace(' the end', ''));
+		f.lines(f.element.innerHTML.replace('word word ', ''));
 		expect(f.draft.loss).toBeUndefined();
-		// The body selected and typed over: what's taken out is kept.
-		f.lines(f.element.innerHTML.replace(body, 'y'));
-		expect(f.value()).toBe(`${head}y the en`);
-		expect(f.draft.loss).toMatchObject({ removed: LOSS_MIN });
+		const kept = f.value();
+		// The rest of the body selected and typed over: what's taken out is kept, and stays kept as typing goes on.
+		const rest = 'word '.repeat(LOSS_MIN_WORDS).trim();
+		f.lines(f.element.innerHTML.replace(rest, 'y'));
+		expect(f.value()).toBe(`${head}y`);
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS });
+		f.type(' and a good deal more typed after it, which goes on and on');
+		expect(f.draft.loss).toBeDefined();
 		f.draft.restore();
 		flushSync();
-		expect(f.value()).toBe(`${head}${body} the en`);
+		expect(f.value()).toBe(kept);
 		expect(f.mentions()).toEqual(['alan']);
 		expect(f.element.querySelector('[data-user-id="alan"]')).not.toBeNull();
-		expect(f.selected()).toEqual([head.length + body.length, head.length + body.length]);
+		expect(f.selected()).toEqual([kept.length, kept.length]);
+		f.done();
+	});
+
+	it('offers back, in the same words, the draft a restore replaced, so the two swap; a stray key typed over it all, it doesn’t', () => {
+		const long = 'word '.repeat(LOSS_MIN_WORDS + 5).trim();
+		const f = field({ value: true });
+		f.type(long);
+		f.lines('oops typed over it');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+		expect(f.draft.loss).toMatchObject({ words: 4 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe('oops typed over it');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+
+		// Fewer than SWAP_MIN_WORDS typed over it: restored, nothing to offer back.
+		f.lines('k'.concat(' k'.repeat(SWAP_MIN_WORDS - 2)));
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
 		expect(f.draft.loss).toBeUndefined();
 		f.done();
 	});
 
-	it('lets a loss go once enough is typed after it, as it’s dismissed, or as the draft is sent', () => {
-		const long = 'z'.repeat(LOSS_MIN + 10);
+	it('lets the kept draft go as ✕ is pressed, or as the draft is sent', () => {
 		const f = field({ value: true });
 		const lose = () => {
-			f.type(long);
+			f.type('word '.repeat(LOSS_MIN_WORDS));
 			f.lines('a');
 			expect(f.draft.loss).toBeDefined();
 		};
-		lose();
-		f.type('b'.repeat(LOSS_KEEP));
-		expect(f.draft.loss, 'typing on, up to its allowance, keeps it').toBeDefined();
-		f.type('c');
-		expect(f.draft.loss).toBeUndefined();
-
-		f.set('');
 		lose();
 		f.draft.forgetLoss();
 		flushSync();
@@ -363,6 +386,11 @@ describe('DraftField', () => {
 		f.set('');
 		expect(f.draft.loss, 'sent').toBeUndefined();
 		f.done();
+	});
+
+	it('counts words as the language splits them, one written without spaces too', () => {
+		expect(countWords('hello, world: two words')).toBe(4);
+		expect(countWords('今日は良い天気です')).toBeGreaterThan(1);
 	});
 
 	it('offers people who aren’t here after those who are, and only once something is typed', () => {

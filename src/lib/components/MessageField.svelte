@@ -113,7 +113,7 @@
 		return draft.apply(change);
 	}
 
-	/** A press on the Undo bar's buttons leaves the focus, and the phone's keyboard, where they are. */
+	/** A press on the Restore bar's buttons leaves the focus, and the phone's keyboard, where they are. */
 	function keepFocus(event: MouseEvent): void {
 		event.preventDefault();
 	}
@@ -148,10 +148,10 @@
 {/if}
 <!-- `loss` first: while nothing was lost, it is all this reads. -->
 {#if draft.loss && !(draft.pickerOpen || draft.roomPickerOpen || draft.emojiPickerOpen || draft.commandPickerOpen || draft.infoOpen)}
-	<!-- Where the picker sits: one change took a lot of the draft out (`DraftLoss`), which Undo puts back, on a phone too. -->
+	<!-- Where the picker sits: one change took a lot of the draft out (`DraftLoss`), which Restore puts back, on a phone too; restoring offers back what it replaced, in the same words. -->
 	<div class="ap-mpick ap-draft-undo" role="status" data-testid="draft-undo">
-		<span class="ap-draft-undo-text">{draft.loss.removed.toLocaleString()} characters removed</span>
-		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Undo</button>
+		<span class="ap-draft-undo-text">{draft.loss.words.toLocaleString()} words removed</span>
+		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Restore</button>
 		<button type="button" class="ap-iconbtn" aria-label="Dismiss" title="Dismiss" onmousedown={keepFocus} onclick={draft.forgetLoss}><X size={16} aria-hidden="true" /></button>
 	</div>
 {/if}

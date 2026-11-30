@@ -35,15 +35,18 @@ export type MentionMatch = MentionPerson | RoleSuggestion;
 /** The draft as the field holds it, and the caret in it: what one read of the field gives. */
 type Read = { parts: DraftPart[]; caret: number | undefined };
 
-/** A change that takes at least this many characters out of the draft at once is one Undo offers to take back (`DraftLoss`). */
-export const LOSS_MIN = 100;
-/** Undo stays while what's typed after the loss adds fewer than this many characters to what was left. */
-export const LOSS_KEEP = 40;
+/** A change that takes at least this many words out of the draft at once keeps the draft as it was, to restore (`DraftLoss`). */
+export const LOSS_MIN_WORDS = 20;
+/** Restoring offers back the draft it replaced only when that takes at least this many words out: more than a stray key. */
+export const SWAP_MIN_WORDS = 3;
+/** No change takes `LOSS_MIN_WORDS` out while it shortens the draft by less, a word being a character at least: most keys stop here. */
+const LOSS_MIN_CHARS = LOSS_MIN_WORDS;
 
 /**
- * The draft as it was before one change took a lot of it out (`LOSS_MIN`): selecting it all and typing over it, cutting
- * or deleting it, or a mention or an emoji put over a selection. What Undo puts back (`DraftField.restore`): on a phone
- * too, where there's no Ctrl+Z, and after the changes the field draws itself, which the browser's undo doesn't know of.
+ * The draft as it was before one change took a lot of it out (`LOSS_MIN_WORDS`): selecting it all and typing over it,
+ * cutting or deleting it. Restore (`DraftField.restore`) puts it back: on a phone too, where there's no Ctrl+Z, and after
+ * the changes the field draws itself, which the browser's undo doesn't know of. Restoring keeps the draft it replaces
+ * the same way, so the two swap back and forth and nothing is lost.
  */
 export interface DraftLoss {
 	/** The draft as it was. */
@@ -52,8 +55,25 @@ export interface DraftLoss {
 	readonly length: number;
 	/** Where the caret goes as it's put back: the end of what the change took out. */
 	readonly caret: number;
-	/** How many characters the change took out. */
-	readonly removed: number;
+	/** How many words the change took out (`countWords`): what the bar says. */
+	readonly words: number;
+}
+
+/** Where `after` differs from `before`: past what both start with, up to what both end with, as positions in `before`. */
+function changed(before: string, after: string): { from: number; to: number } {
+	let from = 0;
+	while (from < after.length && from < before.length && before[from] === after[from]) from++;
+	let same = 0;
+	while (same < after.length - from && same < before.length - from && before[before.length - 1 - same] === after[after.length - 1 - same]) same++;
+	return { from, to: before.length - same };
+}
+
+/** The words in `text`, as the reader's language splits them (`Intl.Segmenter`, which a language written without spaces needs). */
+export function countWords(text: string): number {
+	if (typeof Intl.Segmenter !== 'function') return text.split(/\s+/).filter(Boolean).length;
+	let words = 0;
+	for (const segment of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) if (segment.isWordLike) words++;
+	return words;
 }
 
 /** How far back an `@` can start a mention query: `mentionQuery` takes up to 64 characters after it. */
@@ -175,12 +195,10 @@ export class DraftField {
 	private shown: { field: HTMLElement; text: string } | undefined;
 	/** The draft's parts as last published (`commit`): what a loss keeps to put back. */
 	private shownParts: DraftPart[] = [];
-	/** The last change that took a lot of the draft out, while Undo can put it back: its bar is drawn over the field. */
+	/** The draft kept from a change that took a lot of it out, which Restore puts back: its bar is drawn over the field. */
 	loss = $state.raw<DraftLoss | undefined>();
-	/** `loss`, as a plain field: what every key's `commit` reads, where reading the state would cost a call a key. */
+	/** `loss`, as a plain field: what `commit` and `restore` read, where reading the state would cost a call. */
 	private lost: DraftLoss | undefined;
-	/** The shortest the draft has been since the loss: typing `LOSS_KEEP` characters past it lets the loss go. */
-	private lostLeft = 0;
 	/** The selection in the draft text when the field last lost focus: where a picked emoji or a mention goes. */
 	private lastSelection: { start: number; end: number } | undefined;
 	/** A phone or tablet, where Enter starts a new line (`enterAction`). */
@@ -370,23 +388,30 @@ export class DraftField {
 	}
 
 	/**
-	 * Undo: puts back the draft as it was before the change that took a lot of it out (`loss`), the caret where that
-	 * change was, and focuses the field. What was typed since goes.
+	 * Restore: puts back the draft kept from a change that took a lot of it out (`loss`), the caret where that change
+	 * was, and focuses the field. The draft it replaces is kept the same way, to restore in turn, unless it takes fewer
+	 * than `SWAP_MIN_WORDS` out (a stray key typed over everything): nothing is lost, back and forth.
 	 */
 	restore = (): void => {
 		const field = this.element;
 		const lost = this.lost;
 		if (!field || !lost || this.host.disabled) return;
-		this.setLoss(undefined);
+		const replaced = this.shownParts;
+		const now = this.shown?.text ?? '';
+		const back = draftText(lost.parts);
+		const { from, to } = changed(now, back);
+		const words = countWords(now.slice(from, to));
 		this.closeCompletions();
 		this.lastSelection = undefined;
 		field.focus();
 		this.draw(field, lost.parts, lost.caret);
 		this.commit(field, lost.parts, true);
+		// After `commit`, which may take the swap for a loss of its own: this is what it is.
+		this.setLoss(words >= SWAP_MIN_WORDS ? { parts: replaced, length: now.length, caret: to, words } : undefined);
 		revealCaret(field);
 	};
 
-	/** Lets the loss go: its Undo is put away. */
+	/** ✕: lets the kept draft go, and its bar with it. */
 	forgetLoss = (): void => {
 		this.setLoss(undefined);
 	};
@@ -398,25 +423,14 @@ export class DraftField {
 	}
 
 	/**
-	 * A typed change from `before` to `text` that takes `LOSS_MIN` characters or more out, or any while a loss is kept
-	 * (`commit`): the draft as it was is kept for Undo, unless the one kept already holds more; typing `LOSS_KEEP`
-	 * characters past the shortest the draft has been since lets it go.
+	 * A typed change from `before` to `text` that shortens the draft by `LOSS_MIN_CHARS` or more (`commit`): when it took
+	 * `LOSS_MIN_WORDS` or more out, the draft as it was is kept to restore, unless the one kept already holds more.
 	 */
 	private noteLoss(before: string, text: string): void {
-		const lost = this.lost;
-		if (before.length - text.length >= LOSS_MIN && !(lost && lost.length >= before.length)) {
-			// Where the change was: the end of what it took out, past what both drafts start and end with.
-			let from = 0;
-			while (from < text.length && before[from] === text[from]) from++;
-			let same = 0;
-			while (same < text.length - from && before[before.length - 1 - same] === text[text.length - 1 - same]) same++;
-			this.lostLeft = text.length;
-			this.setLoss({ parts: this.shownParts, length: before.length, caret: before.length - same, removed: before.length - text.length });
-			return;
-		}
-		if (!lost) return;
-		this.lostLeft = Math.min(this.lostLeft, text.length);
-		if (text.length > this.lostLeft + LOSS_KEEP) this.setLoss(undefined);
+		if (this.lost && this.lost.length >= before.length) return;
+		const { from, to } = changed(before, text);
+		const words = countWords(before.slice(from, to));
+		if (words >= LOSS_MIN_WORDS) this.setLoss({ parts: this.shownParts, length: before.length, caret: to, words });
 	}
 
 	/**
@@ -944,8 +958,8 @@ export class DraftField {
 	private commit(root: HTMLElement, parts: DraftPart[], typed: boolean): void {
 		const text = draftText(parts);
 		const before = this.shown?.text;
-		// A change that takes a lot out is kept for Undo, and one kept follows the draft. Most keys compare two lengths.
-		if (typed && before !== undefined && (this.lost !== undefined || before.length - text.length >= LOSS_MIN)) this.noteLoss(before, text);
+		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths.
+		if (typed && before !== undefined && before.length - text.length >= LOSS_MIN_CHARS) this.noteLoss(before, text);
 		this.shownParts = parts;
 		this.shown = { field: root, text };
 		this.empty = parts.length === 0;

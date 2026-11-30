@@ -909,9 +909,10 @@ test.describe('link previews a message is sent with', () => {
 	});
 });
 
-test.describe('a long draft kept from a Mention, and Undo after one change takes a lot of it out', () => {
+test.describe('a long draft kept from a Mention, and Restore after one change takes a lot of it out', () => {
 	const LINE = 'A long paragraph of the reply, which took a while to write and would hurt to lose.';
-	const undo = (preview: Preview) => preview.page.getByTestId('draft-undo');
+	const bar = (preview: Preview) => preview.page.getByTestId('draft-undo');
+	const restore = (preview: Preview) => bar(preview).getByRole('button', { name: 'Restore', exact: true });
 	const draft = (preview: Preview) => preview.composer().evaluate((el) => (el as HTMLElement).innerText.trim());
 	const mentionLinus = async (preview: Preview, tap: (target: ReturnType<Preview['composer']>) => Promise<void>) => {
 		await tap(preview.page.getByTestId('message-list').getByRole('button', { name: 'Linus', exact: true }).first());
@@ -921,40 +922,55 @@ test.describe('a long draft kept from a Mention, and Undo after one change takes
 	test.describe('on a computer', () => {
 		test.use(DEVICES.desktop);
 
-		test('Mention on a profile card goes after a selection no longer shown, never over it; typing over it all offers Undo, which puts it back', async ({ preview, page }) => {
+		test('Mention on a profile card goes after a selection no longer shown, never over it; Restore puts back a draft typed over, and swaps back', async ({ preview, page }) => {
 			await preview.open();
 			await preview.composer().click();
 			await page.keyboard.type(`${LINE} ${LINE}`);
+			const written = `${LINE} ${LINE} @Linus`;
 
 			await test.step('everything selected, then a name clicked: Mention puts the chip after the draft, a space before it', async () => {
 				await page.keyboard.press('ControlOrMeta+a');
 				await mentionLinus(preview, (target) => target.click());
 				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
-				expect(await draft(preview)).toBe(`${LINE} ${LINE} @Linus`);
-				await expect(undo(preview)).toHaveCount(0);
+				expect(await draft(preview)).toBe(written);
+				await expect(bar(preview)).toHaveCount(0);
 			});
 
-			await test.step('everything selected and typed over: Undo puts it back, chip and all, and the field keeps the keyboard', async () => {
+			await test.step('everything selected and a key typed over it: Restore puts it back, chip and all, and the key isn’t offered back', async () => {
 				await page.keyboard.press('ControlOrMeta+a');
 				await page.keyboard.type('o');
 				expect(await draft(preview)).toBe('o');
-				await expect(undo(preview)).toContainText('characters removed');
-				await undo(preview).getByRole('button', { name: 'Undo', exact: true }).click();
-				await expect(undo(preview)).toHaveCount(0);
-				expect(await draft(preview)).toBe(`${LINE} ${LINE} @Linus`);
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
 				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
 				await expect(preview.composer()).toBeFocused();
+				await expect(bar(preview)).toHaveCount(0);
 			});
 
-			await test.step('Dismiss puts it away, as sending does', async () => {
+			await test.step('a sentence typed over it, kept as typing goes on: Restore swaps the two, back and forth, in the same words', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.type('Never mind, I will write it later.');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+				await expect(bar(preview)).toHaveText(/7 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe('Never mind, I will write it later.');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+			});
+
+			await test.step('✕ puts it away, as sending does', async () => {
 				await page.keyboard.press('ControlOrMeta+a');
 				await page.keyboard.press('Backspace');
-				await undo(preview).getByRole('button', { name: 'Dismiss', exact: true }).click();
-				await expect(undo(preview)).toHaveCount(0);
+				await bar(preview).getByRole('button', { name: 'Dismiss', exact: true }).click();
+				await expect(bar(preview)).toHaveCount(0);
 				await page.keyboard.type('short');
 				await page.keyboard.press('Enter');
 				await preview.waitForSent('message', (p) => p.body?.text === 'short');
-				await expect(undo(preview)).toHaveCount(0);
+				await expect(bar(preview)).toHaveCount(0);
 			});
 		});
 	});
@@ -962,7 +978,7 @@ test.describe('a long draft kept from a Mention, and Undo after one change takes
 	test.describe('on a phone', () => {
 		test.use(DEVICES.phone);
 
-		test('a draft of many lines, all selected as the keyboard goes: Mention keeps it; typed over, a tap on Undo puts it back', async ({ preview, page }) => {
+		test('a draft of many lines, all selected as the keyboard goes: Mention keeps it; typed over, a tap on Restore puts it back', async ({ preview, page }) => {
 			await preview.open();
 			await preview.press(preview.composer());
 			for (let line = 0; line < 8; line++) {
@@ -980,11 +996,11 @@ test.describe('a long draft kept from a Mention, and Undo after one change takes
 				expect(await draft(preview)).toBe(`${written} @Linus`);
 			});
 
-			await test.step('Select all and a key typed by mistake: a tap on Undo puts it all back', async () => {
+			await test.step('Select all and a key typed by mistake: a tap on Restore puts it all back', async () => {
 				await page.keyboard.press('ControlOrMeta+a');
 				await page.keyboard.type('k');
 				expect(await draft(preview)).toBe('k');
-				await preview.press(undo(preview).getByRole('button', { name: 'Undo', exact: true }));
+				await preview.press(restore(preview));
 				expect(await draft(preview)).toBe(`${written} @Linus`);
 				await expect(preview.composer()).toBeFocused();
 			});
