@@ -2,7 +2,7 @@
 import { flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { MentionPerson } from '$lib/protocol/markdown';
-import { DraftField } from './draft-field.svelte';
+import { DraftField, LOSS_KEEP, LOSS_MIN } from './draft-field.svelte';
 import { commandCompletion, commandInfo } from './command-autocomplete';
 import type { OfferedCommand } from './command-query';
 
@@ -81,7 +81,12 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 		};
 		return [at(range.startContainer, range.startOffset), at(range.endContainer, range.endOffset)];
 	};
-	return { draft, submit, key, type, enter, lines, selected, element, value: () => value, mentions: () => mentions, done: () => { stop(); element.remove(); } };
+	/** The draft set from outside, as sending it (`''`) or opening another pane's does. */
+	const set = (text: string) => {
+		value = text;
+		flushSync();
+	};
+	return { draft, submit, key, type, enter, lines, selected, set, element, value: () => value, mentions: () => mentions, done: () => { stop(); element.remove(); } };
 }
 
 describe('DraftField', () => {
@@ -280,6 +285,83 @@ describe('DraftField', () => {
 		flushSync();
 		expect(f.value()).toBe('**bold** me');
 		expect(f.selected()).toEqual([2, 6]);
+		f.done();
+	});
+
+	it('puts a mention from outside the field after a selection it had as it lost focus, never over it, a space before it', () => {
+		const long = 'A reply long enough to matter. '.repeat(10).trim();
+		const f = field({ value: true });
+		f.type(long);
+		// Everything selected, then something else clicked: the field loses focus, and the selection no longer shows.
+		document.getSelection()!.selectAllChildren(f.element);
+		f.draft.blur();
+		document.getSelection()!.removeAllRanges();
+		f.draft.mention('alan');
+		flushSync();
+		expect(f.value()).toBe(`${long} @alan `);
+		expect(f.mentions()).toEqual(['alan']);
+		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('puts an emoji from outside the field after a selection it had as it lost focus, never over it', () => {
+		const f = field({ value: true });
+		f.type('keep all of this');
+		document.getSelection()!.setBaseAndExtent(f.element.firstChild!, 0, f.element.firstChild!, 4);
+		f.draft.blur();
+		f.draft.insert('🎉');
+		flushSync();
+		expect(f.value()).toBe('keep🎉 all of this');
+		f.done();
+	});
+
+	it('keeps the draft as it was when one change takes a lot out, which Undo puts back, chips and all, the caret where it was', () => {
+		const head = 'Dear @alan ';
+		const body = 'x'.repeat(LOSS_MIN + 1);
+		const f = field({ value: true });
+		f.type(`${head}${body} the end`);
+		expect(f.element.querySelector('[data-user-id="alan"]')).not.toBeNull();
+		// A small delete keeps nothing.
+		f.lines(f.element.innerHTML.replace(' the end', ' the en'));
+		expect(f.draft.loss).toBeUndefined();
+		// The body selected and typed over: what's taken out is kept.
+		f.lines(f.element.innerHTML.replace(body, 'y'));
+		expect(f.value()).toBe(`${head}y the en`);
+		expect(f.draft.loss).toMatchObject({ removed: LOSS_MIN });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(`${head}${body} the en`);
+		expect(f.mentions()).toEqual(['alan']);
+		expect(f.element.querySelector('[data-user-id="alan"]')).not.toBeNull();
+		expect(f.selected()).toEqual([head.length + body.length, head.length + body.length]);
+		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('lets a loss go once enough is typed after it, as it’s dismissed, or as the draft is sent', () => {
+		const long = 'z'.repeat(LOSS_MIN + 10);
+		const f = field({ value: true });
+		const lose = () => {
+			f.type(long);
+			f.lines('a');
+			expect(f.draft.loss).toBeDefined();
+		};
+		lose();
+		f.type('b'.repeat(LOSS_KEEP));
+		expect(f.draft.loss, 'typing on, up to its allowance, keeps it').toBeDefined();
+		f.type('c');
+		expect(f.draft.loss).toBeUndefined();
+
+		f.set('');
+		lose();
+		f.draft.forgetLoss();
+		flushSync();
+		expect(f.draft.loss).toBeUndefined();
+
+		f.set('');
+		lose();
+		f.set('');
+		expect(f.draft.loss, 'sent').toBeUndefined();
 		f.done();
 	});
 

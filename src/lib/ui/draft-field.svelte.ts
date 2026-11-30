@@ -35,6 +35,27 @@ export type MentionMatch = MentionPerson | RoleSuggestion;
 /** The draft as the field holds it, and the caret in it: what one read of the field gives. */
 type Read = { parts: DraftPart[]; caret: number | undefined };
 
+/** A change that takes at least this many characters out of the draft at once is one Undo offers to take back (`DraftLoss`). */
+export const LOSS_MIN = 100;
+/** Undo stays while what's typed after the loss adds fewer than this many characters to what was left. */
+export const LOSS_KEEP = 40;
+
+/**
+ * The draft as it was before one change took a lot of it out (`LOSS_MIN`): selecting it all and typing over it, cutting
+ * or deleting it, or a mention or an emoji put over a selection. What Undo puts back (`DraftField.restore`): on a phone
+ * too, where there's no Ctrl+Z, and after the changes the field draws itself, which the browser's undo doesn't know of.
+ */
+export interface DraftLoss {
+	/** The draft as it was. */
+	readonly parts: DraftPart[];
+	/** Its length, as it shows (a chip as its `@user_id`). */
+	readonly length: number;
+	/** Where the caret goes as it's put back: the end of what the change took out. */
+	readonly caret: number;
+	/** How many characters the change took out. */
+	readonly removed: number;
+}
+
 /** How far back an `@` can start a mention query: `mentionQuery` takes up to 64 characters after it. */
 const MENTION_REACH = 65;
 
@@ -152,6 +173,14 @@ export class DraftField {
 	private anchor = 0;
 	/** The draft text the field shows, and the field showing it. */
 	private shown: { field: HTMLElement; text: string } | undefined;
+	/** The draft's parts as last published (`commit`): what a loss keeps to put back. */
+	private shownParts: DraftPart[] = [];
+	/** The last change that took a lot of the draft out, while Undo can put it back: its bar is drawn over the field. */
+	loss = $state.raw<DraftLoss | undefined>();
+	/** `loss`, as a plain field: what every key's `commit` reads, where reading the state would cost a call a key. */
+	private lost: DraftLoss | undefined;
+	/** The shortest the draft has been since the loss: typing `LOSS_KEEP` characters past it lets the loss go. */
+	private lostLeft = 0;
 	/** The selection in the draft text when the field last lost focus: where a picked emoji or a mention goes. */
 	private lastSelection: { start: number; end: number } | undefined;
 	/** A phone or tablet, where Enter starts a new line (`enterAction`). */
@@ -266,6 +295,8 @@ export class DraftField {
 			untrack(() => {
 				const cleared = !text && Boolean(this.shown?.text);
 				this.lastSelection = undefined;
+				// Sent, or another draft: what was taken out is no longer this draft's to put back.
+				this.setLoss(undefined);
 				// Nobody typed it: its `@user_id`s become chips, the last one too, and a name in plain text stays text.
 				const collapsed = collapseMentions([text], this.host.people, { caret: text.length, final: true, names: false, isUser: this.isUser, rooms: this.roomIds, roles: this.chipRoles(text) });
 				const parts = chipTasks(collapsed.parts);
@@ -295,13 +326,20 @@ export class DraftField {
 		revealCaret(field);
 	}
 
-	/** Puts a mention chip for this user where the caret was (else at the end), as picking them would, and focuses the field. */
+	/**
+	 * Puts a mention chip for this user where the caret was (else at the end), as picking them would, and focuses the
+	 * field. A selection the field had as it lost focus stays, the chip after it: it no longer shows once something else
+	 * is clicked, and Mention on a profile card is never meant to write over the draft. A space goes before the chip
+	 * where it would run on from a word.
+	 */
 	mention(userId: string): void {
 		const field = this.element;
 		if (!field || this.host.disabled) return;
 		const { parts } = readDraft(field);
-		const end = draftLength(parts);
-		const inserted = insertMention(parts, this.lastSelection?.start ?? end, this.lastSelection?.end ?? end, userId);
+		const at = this.kept(parts);
+		const before = positionText(parts)[at - 1];
+		const spaced = before === undefined || /\s/.test(before) ? { parts, caret: at } : insertText(parts, at, at, ' ');
+		const inserted = insertMention(spaced.parts, spaced.caret, spaced.caret, userId);
 		this.lastSelection = undefined;
 		this.closeCompletions();
 		field.focus();
@@ -309,17 +347,76 @@ export class DraftField {
 		this.commit(field, inserted.parts, true);
 	}
 
-	/** Puts text (a picked emoji) where the caret was, over any selection, and the caret after it, as typing it would. */
+	/**
+	 * Puts text (a picked emoji) where the caret was, and the caret after it, as typing it would. A selection the field
+	 * had as it lost focus stays, the text after it, as `mention` leaves it.
+	 */
 	insert(text: string): void {
 		const field = this.element;
 		if (!field || this.host.disabled) return;
 		const { parts } = readDraft(field);
-		const end = draftLength(parts);
-		const inserted = insertText(parts, this.lastSelection?.start ?? end, this.lastSelection?.end ?? end, text);
+		const at = this.kept(parts);
+		const inserted = insertText(parts, at, at, text);
 		this.lastSelection = undefined;
 		field.focus();
 		this.draw(field, inserted.parts, inserted.caret);
 		this.refresh(this.collapse(false));
+	}
+
+	/** Where what's put in from outside the field goes: the end of the selection it had as it lost focus, else the draft's end. */
+	private kept(parts: DraftPart[]): number {
+		const end = draftLength(parts);
+		return Math.min(this.lastSelection?.end ?? end, end);
+	}
+
+	/**
+	 * Undo: puts back the draft as it was before the change that took a lot of it out (`loss`), the caret where that
+	 * change was, and focuses the field. What was typed since goes.
+	 */
+	restore = (): void => {
+		const field = this.element;
+		const lost = this.lost;
+		if (!field || !lost || this.host.disabled) return;
+		this.setLoss(undefined);
+		this.closeCompletions();
+		this.lastSelection = undefined;
+		field.focus();
+		this.draw(field, lost.parts, lost.caret);
+		this.commit(field, lost.parts, true);
+		revealCaret(field);
+	};
+
+	/** Lets the loss go: its Undo is put away. */
+	forgetLoss = (): void => {
+		this.setLoss(undefined);
+	};
+
+	private setLoss(loss: DraftLoss | undefined): void {
+		if (loss === this.lost) return;
+		this.lost = loss;
+		this.loss = loss;
+	}
+
+	/**
+	 * A typed change from `before` to `text` that takes `LOSS_MIN` characters or more out, or any while a loss is kept
+	 * (`commit`): the draft as it was is kept for Undo, unless the one kept already holds more; typing `LOSS_KEEP`
+	 * characters past the shortest the draft has been since lets it go.
+	 */
+	private noteLoss(before: string, text: string): void {
+		const lost = this.lost;
+		if (before.length - text.length >= LOSS_MIN && !(lost && lost.length >= before.length)) {
+			// Where the change was: the end of what it took out, past what both drafts start and end with.
+			let from = 0;
+			while (from < text.length && before[from] === text[from]) from++;
+			let same = 0;
+			while (same < text.length - from && before[before.length - 1 - same] === text[text.length - 1 - same]) same++;
+			this.lostLeft = text.length;
+			this.setLoss({ parts: this.shownParts, length: before.length, caret: before.length - same, removed: before.length - text.length });
+			return;
+		}
+		if (!lost) return;
+		this.lostLeft = Math.min(this.lostLeft, text.length);
+		if (text.length > this.lostLeft + LOSS_KEEP) this.setLoss(undefined);
 	}
 
 	/**
@@ -846,6 +943,10 @@ export class DraftField {
 	/** Publishes what the field shows as the draft. */
 	private commit(root: HTMLElement, parts: DraftPart[], typed: boolean): void {
 		const text = draftText(parts);
+		const before = this.shown?.text;
+		// A change that takes a lot out is kept for Undo, and one kept follows the draft. Most keys compare two lengths.
+		if (typed && before !== undefined && (this.lost !== undefined || before.length - text.length >= LOSS_MIN)) this.noteLoss(before, text);
+		this.shownParts = parts;
 		this.shown = { field: root, text };
 		this.empty = parts.length === 0;
 		const facts = draftFacts(text);

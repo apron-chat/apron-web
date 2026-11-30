@@ -908,3 +908,86 @@ test.describe('link previews a message is sent with', () => {
 		expect(sent.body.embeds).toEqual([{ kind: 'link', url: VIDEO, og: { site_name: 'YouTube', image: { url: THUMBNAIL, type: 'image/jpeg', width: 480, height: 360 } } }]);
 	});
 });
+
+test.describe('a long draft kept from a Mention, and Undo after one change takes a lot of it out', () => {
+	const LINE = 'A long paragraph of the reply, which took a while to write and would hurt to lose.';
+	const undo = (preview: Preview) => preview.page.getByTestId('draft-undo');
+	const draft = (preview: Preview) => preview.composer().evaluate((el) => (el as HTMLElement).innerText.trim());
+	const mentionLinus = async (preview: Preview, tap: (target: ReturnType<Preview['composer']>) => Promise<void>) => {
+		await tap(preview.page.getByTestId('message-list').getByRole('button', { name: 'Linus', exact: true }).first());
+		await tap(preview.page.getByTestId('profile-card').getByRole('button', { name: 'Mention', exact: true }));
+	};
+
+	test.describe('on a computer', () => {
+		test.use(DEVICES.desktop);
+
+		test('Mention on a profile card goes after a selection no longer shown, never over it; typing over it all offers Undo, which puts it back', async ({ preview, page }) => {
+			await preview.open();
+			await preview.composer().click();
+			await page.keyboard.type(`${LINE} ${LINE}`);
+
+			await test.step('everything selected, then a name clicked: Mention puts the chip after the draft, a space before it', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await mentionLinus(preview, (target) => target.click());
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				expect(await draft(preview)).toBe(`${LINE} ${LINE} @Linus`);
+				await expect(undo(preview)).toHaveCount(0);
+			});
+
+			await test.step('everything selected and typed over: Undo puts it back, chip and all, and the field keeps the keyboard', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.type('o');
+				expect(await draft(preview)).toBe('o');
+				await expect(undo(preview)).toContainText('characters removed');
+				await undo(preview).getByRole('button', { name: 'Undo', exact: true }).click();
+				await expect(undo(preview)).toHaveCount(0);
+				expect(await draft(preview)).toBe(`${LINE} ${LINE} @Linus`);
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				await expect(preview.composer()).toBeFocused();
+			});
+
+			await test.step('Dismiss puts it away, as sending does', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('Backspace');
+				await undo(preview).getByRole('button', { name: 'Dismiss', exact: true }).click();
+				await expect(undo(preview)).toHaveCount(0);
+				await page.keyboard.type('short');
+				await page.keyboard.press('Enter');
+				await preview.waitForSent('message', (p) => p.body?.text === 'short');
+				await expect(undo(preview)).toHaveCount(0);
+			});
+		});
+	});
+
+	test.describe('on a phone', () => {
+		test.use(DEVICES.phone);
+
+		test('a draft of many lines, all selected as the keyboard goes: Mention keeps it; typed over, a tap on Undo puts it back', async ({ preview, page }) => {
+			await preview.open();
+			await preview.press(preview.composer());
+			for (let line = 0; line < 8; line++) {
+				await page.keyboard.type(LINE);
+				await page.keyboard.press('Enter');
+			}
+			await page.keyboard.type('The end.');
+			const written = await draft(preview);
+			expect(written.split('\n')).toHaveLength(9);
+
+			await test.step('Select all, then a tap on a name and Mention: the draft stays, the chip after it', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await mentionLinus(preview, (target) => preview.press(target));
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				expect(await draft(preview)).toBe(`${written} @Linus`);
+			});
+
+			await test.step('Select all and a key typed by mistake: a tap on Undo puts it all back', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.type('k');
+				expect(await draft(preview)).toBe('k');
+				await preview.press(undo(preview).getByRole('button', { name: 'Undo', exact: true }));
+				expect(await draft(preview)).toBe(`${written} @Linus`);
+				await expect(preview.composer()).toBeFocused();
+			});
+		});
+	});
+});

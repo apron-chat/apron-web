@@ -8,6 +8,7 @@
 	import type { CommandOffer } from '$lib/ui/command-query';
 	import type { TextEdit } from '$lib/ui/text-edit';
 	import { autocompletePicker, commandCard } from './lazy';
+	import X from '@lucide/svelte/icons/x';
 
 	/**
 	 * Where a message is written, in the composer and in the message editor
@@ -92,7 +93,7 @@
 		draft.mention(userId);
 	}
 
-	/** Puts text (a picked emoji) where the caret was, over any selection. */
+	/** Puts text (a picked emoji) where the caret was, after any selection it had. */
 	export function insert(text: string): void {
 		draft.insert(text);
 	}
@@ -110,6 +111,11 @@
 	/** Makes a formatting change to the draft and its selection, as typing it would (`DraftField.apply`). */
 	export function apply(change: (edit: TextEdit) => TextEdit | undefined): boolean {
 		return draft.apply(change);
+	}
+
+	/** A press on the Undo bar's buttons leaves the focus, and the phone's keyboard, where they are. */
+	function keepFocus(event: MouseEvent): void {
+		event.preventDefault();
 	}
 
 	/** Closes the picker: the field is changing under it. */
@@ -139,6 +145,15 @@
 	{@const CommandCard = commandCard.component}
 	<CommandCard command={draft.commandInfo} id="{draft.pickerId}-card" testid="command-card" onshow={draft.describeCard} />
 {/if}
+{/if}
+<!-- `loss` first: while nothing was lost, it is all this reads. -->
+{#if draft.loss && !(draft.pickerOpen || draft.roomPickerOpen || draft.emojiPickerOpen || draft.commandPickerOpen || draft.infoOpen)}
+	<!-- Where the picker sits: one change took a lot of the draft out (`DraftLoss`), which Undo puts back, on a phone too. -->
+	<div class="ap-mpick ap-draft-undo" role="status" data-testid="draft-undo">
+		<span class="ap-draft-undo-text">{draft.loss.removed.toLocaleString()} characters removed</span>
+		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Undo</button>
+		<button type="button" class="ap-iconbtn" aria-label="Dismiss" title="Dismiss" onmousedown={keepFocus} onclick={draft.forgetLoss}><X size={16} aria-hidden="true" /></button>
+	</div>
 {/if}
 <!-- spread: the field's own attributes (an `id`, a `data-testid`, its label and class, `onpaste`), which the caller decides -->
 <ComposerEditable
