@@ -402,7 +402,7 @@ test.describe('an edited message', () => {
 		const edited = preview.message('Deploy at 5');
 		const mark = edited.getByTestId('message-edited');
 		await expect(mark).toHaveAttribute('title', /^Edited · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
-		const pill = mark.locator('.ap-msg-edited-pill');
+		const pill = mark;
 		expect(await pill.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('edited');
 		// Closed, the pill is the dot, and its grey lets the ground through.
 		await preview.composer().click();
@@ -435,7 +435,7 @@ test.describe('an edited message on a touch screen', () => {
 		const id = await preview.post('general', 'ada', 'Rolling to prod at 4');
 		await preview.edit(id, 'Rolling to prod at 4:30\n\nAfter the canary.');
 		const row = preview.message('Rolling to prod at 4:30');
-		const pill = row.getByTestId('message-edited').locator('.ap-msg-edited-pill');
+		const pill = row.getByTestId('message-edited');
 		const clip = () => pill.evaluate((el) => getComputedStyle(el).clipPath);
 		await expect.poll(clip).toMatch(/^inset\(6px 0px 6px/);
 		// Held below where the menu opens, so the finger lifts off the message, not one of the menu's buttons.

@@ -316,25 +316,23 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 :is(.ap-msg-text, .ap-servcard-description, .ap-profcard-bio) a.ap-link-labelled { color: var(--term-cyan); background: color-mix(in srgb, var(--term-cyan) 14%, transparent); border-radius: var(--radius-sm); padding: 0 var(--space-1); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* Who else saved a message's text (`ext:editors`): a quiet line under it. */
 /*
- * Edited (withEditedMark): a dot at the far end of a message's last line, its grey letting the ground through for the
- * sender's own edit, full ink for someone else's (`ext:editors`). Hovering, focusing or holding the message opens it
- * into a pill of its own colour that says "edited" or "edited by Name". The pill sits over the line, so opening it
- * moves nothing; its words are drawn by CSS, so copying the text leaves them out, and what follows the slash is what a
- * screen reader says, whether or not it is open.
+ * Edited: one element, a dot at the far end of a message's last line that opens into a pill saying "edited" or
+ * "edited by Name" when the message is hovered, focused or held. Closed, it is clipped to a 6px circle in
+ * --ap-edited-dot (the grey letting the ground through for the sender's own edit, full ink for someone else's,
+ * `ext:editors`); open, it shows whole in --ap-edited-pill. It sits on the text's last line (the text keeps room for
+ * the dot at its end), over it when open, so opening it moves nothing. Its words are drawn by CSS, so copying the text
+ * leaves them out; what follows the slash is what a screen reader says, open or not.
  */
-/* The dot is the closed pill's 6px stub: --ap-edited-dot while closed, --ap-edited-pill once open. */
-.ap-msg-edited { --ap-edited-dot: color-mix(in srgb, var(--ink-muted) 60%, transparent); --ap-edited-pill: var(--ink-muted); float: inline-end; position: relative; inline-size: 6px; block-size: 6px; margin-block-start: 8px; margin-inline-start: var(--space-2); cursor: default; }
+.ap-msg-text-edited { position: relative; padding-inline-end: calc(6px + var(--space-2)); }
+.ap-msg-edited { --ap-edited-dot: color-mix(in srgb, var(--ink-muted) 60%, transparent); --ap-edited-pill: var(--ink-muted); position: absolute; inset-inline-end: 0; inset-block-end: calc((var(--leading-body) - var(--leading-ui)) / 2); block-size: var(--leading-ui); padding-inline: var(--space-2); border-radius: var(--radius-full); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 400; font-style: normal; line-height: var(--leading-ui); white-space: nowrap; unicode-bidi: isolate; user-select: none; background: var(--ap-edited-dot); color: var(--bg-100); clip-path: inset(6px 0 6px calc(100% - 6px) round 3px); transition: clip-path var(--duration-slow) ease-out, background-color var(--duration-slow) ease-out; cursor: default; }
 .ap-msg-edited-by { --ap-edited-dot: var(--ink); --ap-edited-pill: var(--ink); }
-/* After a code block, a table or a heading: a row of its own, holding the dot's float. */
-.ap-msg-edited-row { display: flow-root; }
-.ap-msg-edited-pill { position: absolute; inset-inline-end: 0; inset-block-start: 50%; translate: 0 -50%; block-size: 18px; padding-inline: var(--space-2); border-radius: var(--radius-full); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 400; font-style: normal; line-height: var(--leading-ui); white-space: nowrap; unicode-bidi: isolate; background: var(--ap-edited-dot); color: var(--bg-100); clip-path: inset(6px 0 6px calc(100% - 6px) round 3px); transition: clip-path var(--duration-slow) ease-out, background-color var(--duration-slow) ease-out; }
 /* Mirrored, the dot is at the line's left end, and the pill grows rightwards from it. */
-:where([dir='rtl']) .ap-msg-edited-pill { clip-path: inset(6px calc(100% - 6px) 6px 0 round 3px); }
-.ap-msg-edited-pill::before { content: 'edited'; content: 'edited' / ', edited'; }
-.ap-msg-edited-by .ap-msg-edited-pill::before { content: 'edited by '; content: 'edited by ' / ', edited by '; }
-.ap-msg-edited-by .ap-msg-edited-pill::after { content: attr(data-by); font-weight: 600; }
-.ap-msg:is(:hover, :focus-visible, .ap-msg-held):not(.ap-msg-dismissed) .ap-msg-edited-pill { clip-path: inset(0 round 9px); background: var(--ap-edited-pill); }
-@media (prefers-reduced-motion: reduce) { .ap-msg-edited-pill { transition: none; } }
+:where([dir='rtl']) .ap-msg-edited { clip-path: inset(6px calc(100% - 6px) 6px 0 round 3px); }
+.ap-msg-edited::before { content: 'edited'; content: 'edited' / ', edited'; }
+.ap-msg-edited-by::before { content: 'edited by '; content: 'edited by ' / ', edited by '; }
+.ap-msg-edited-by::after { content: attr(data-by); font-weight: 600; }
+.ap-msg:is(:hover, :focus-visible, .ap-msg-held):not(.ap-msg-dismissed) .ap-msg-edited { clip-path: inset(0 round 9px); background: var(--ap-edited-pill); }
+@media (prefers-reduced-motion: reduce) { .ap-msg-edited { transition: none; } }
 /* A message whose text is still arriving (an `append` embed, §4.8.5): a quiet line under what has come so far. */
 .ap-msg-writing { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-emoji { font-family: var(--font-emoji); }

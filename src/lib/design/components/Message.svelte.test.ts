@@ -42,23 +42,29 @@ describe('a message row', () => {
 		dom.cleanup();
 	});
 
-	it('marks an edited message at the end of its last line, says who else edited it, and marks none while its text is still coming', () => {
+	it('marks an edited message after its text, says who else edited it, and marks none while its text is still coming', () => {
 		const text = (row: Element) => row.querySelector('.ap-msg-text')!;
 		let row = render({ body: { html: '<p>one</p><p>two</p>', markdown: true }, edited: true, editedAt: new Date(2026, 10, 29, 15, 51, 7).getTime() }, {}, { testids: { edited: 'edited' } });
-		const mark = text(row).querySelector('p:last-child > [data-testid="edited"]')!;
+		const mark = text(row).lastElementChild!;
+		expect(mark.getAttribute('data-testid')).toBe('edited');
 		expect(mark.className).toBe('ap-msg-edited');
 		expect(mark.getAttribute('title')).toBe('Edited · 2026-11-29 15:51:07');
+		expect(text(row).classList.contains('ap-msg-text-edited')).toBe(true);
 		// Its words are drawn by CSS, so copying the text leaves them out.
 		expect(text(row).textContent).toBe('onetwo');
 		dom.cleanup();
 		row = render({ editedBy: 'Bob' });
-		expect(text(row).querySelector('.ap-msg-edited-by > .ap-msg-edited-pill[data-by="Bob"]')).not.toBeNull();
+		expect(text(row).querySelector('.ap-msg-edited.ap-msg-edited-by')?.getAttribute('data-by')).toBe('Bob');
 		dom.cleanup();
 		for (const live of [{ writing: true }, { waiting: true }]) {
-			expect(text(render({ edited: true, editedBy: 'Bob', ...live })).querySelector('.ap-msg-edited')).toBeNull();
+			row = render({ edited: true, editedBy: 'Bob', ...live });
+			expect(text(row).querySelector('.ap-msg-edited')).toBeNull();
+			expect(text(row).classList.contains('ap-msg-text-edited')).toBe(false);
 			dom.cleanup();
 		}
-		expect(text(render()).innerHTML).toBe('hi');
+		row = render();
+		expect(text(row).querySelector('.ap-msg-edited')).toBeNull();
+		expect(text(row).textContent).toBe('hi');
 	});
 
 	it('keeps its header to the name, handle, badges and time in that order', () => {

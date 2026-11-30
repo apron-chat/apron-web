@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chain, cssPx, fitRoles, roleMore, times, waitLabel, waitWords, withEditedMark } from './util';
+import { chain, cssPx, editedMark, fitRoles, roleMore, times, waitLabel, waitWords } from './util';
 
 describe('cssPx', () => {
 	it('reads a plain length, and the math a computed min-width leaves unresolved, leaving what it can’t resolve to the caller', () => {
@@ -111,27 +111,11 @@ describe('times', () => {
 	});
 });
 
-describe('withEditedMark', () => {
-	const MARK = '<span class="ap-msg-edited" title="Edited"><span class="ap-msg-edited-pill"></span></span>';
-
-	it('puts the mark on the last line: inside the last paragraph or list item, after the inline elements closing it', () => {
-		expect(withEditedMark('plain text', undefined)).toBe(`plain text${MARK}`);
-		expect(withEditedMark('see <a href="#">this</a>')).toBe(`see <a href="#">this</a>${MARK}`);
-		expect(withEditedMark('<p>one</p>\n<p>two <code>x</code></p>\n')).toBe(`<p>one</p>\n<p>two <code>x</code>${MARK}</p>\n`);
-		expect(withEditedMark('<ul><li>a<ul><li><strong>b</strong></li></ul></li></ul>')).toBe(`<ul><li>a<ul><li><strong>b</strong>${MARK}</li></ul></li></ul>`);
-		expect(withEditedMark('<blockquote><p>q</p></blockquote>')).toBe(`<blockquote><p>q${MARK}</p></blockquote>`);
-	});
-
-	it('gives it a row of its own after a body that ends in another block', () => {
-		const row = `<div class="ap-msg-edited-row">${MARK}</div>`;
-		expect(withEditedMark('<p>run:</p><pre><code>make</code></pre>')).toBe(`<p>run:</p><pre><code>make</code></pre>${row}`);
-		expect(withEditedMark('<table><tbody><tr><td>1</td></tr></tbody></table>')).toBe(`<table><tbody><tr><td>1</td></tr></tbody></table>${row}`);
-		expect(withEditedMark('<h3>Plan</h3>')).toBe(`<h3>Plan</h3>${row}`);
-	});
-
-	it('names who else edited it, and when, escaped for its attributes', () => {
+describe('editedMark', () => {
+	it('is one empty span that says, in its tooltip, who else edited it and when, escaped for its attributes', () => {
 		const at = new Date(2026, 10, 29, 15, 51, 7).getTime();
-		expect(withEditedMark('hi', undefined, at, 'message-edited')).toBe('hi<span class="ap-msg-edited" title="Edited · 2026-11-29 15:51:07" data-testid="message-edited"><span class="ap-msg-edited-pill"></span></span>');
-		expect(withEditedMark('hi', 'Ada "<b>" & co')).toBe('hi<span class="ap-msg-edited ap-msg-edited-by" title="Edited by Ada &quot;&lt;b&gt;&quot; &amp; co"><span class="ap-msg-edited-pill" data-by="Ada &quot;&lt;b&gt;&quot; &amp; co"></span></span>');
+		expect(editedMark()).toBe('<span class="ap-msg-edited" title="Edited"></span>');
+		expect(editedMark(undefined, at, 'message-edited')).toBe('<span class="ap-msg-edited" title="Edited · 2026-11-29 15:51:07" data-testid="message-edited"></span>');
+		expect(editedMark('Ada "<b>" & co')).toBe('<span class="ap-msg-edited ap-msg-edited-by" title="Edited by Ada &quot;&lt;b&gt;&quot; &amp; co" data-by="Ada &quot;&lt;b&gt;&quot; &amp; co"></span>');
 	});
 });

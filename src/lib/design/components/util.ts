@@ -180,37 +180,14 @@ const ATTRIBUTE = /[&"<>]/g;
 const ENTITY: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
 const attribute = (value: string) => value.replace(ATTRIBUTE, (c) => ENTITY[c]);
 
-/** Inline elements a body's last line can close with: the mark goes after them, on that line. */
-const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'del', 'em', 'i', 'ins', 'kbd', 'mark', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'u']);
-const LAST_CLOSE = /<\/([a-z][a-z0-9]*)>\s*$/i;
-
 /**
- * Sanitized body markup with an edited mark at the end of its last line: a dot that opens into a pill saying
- * "edited", or "edited by Name" with `by` (`.ap-msg-edited`). The words are drawn by CSS on empty spans, so selecting
- * and copying the text leaves them out. The mark goes inside the last paragraph or list item, after any inline
- * elements closing there, and floats to the line's far end; where the body ends in another block (a code block, a
- * table, a heading) it takes a row of its own after it.
+ * The edited mark, to follow a message's body: one empty span, the dot that opens into a pill saying "edited", or
+ * "edited by Name" with `by` (`.ap-msg-edited`). Its words are drawn by CSS, so copying the text leaves them out. Its
+ * tooltip says who and when. Markup rather than a block in the row's template, so rows that aren't edited pay nothing.
  */
-export function withEditedMark(html: string, by?: string, at?: number, testid?: string): string {
-	const when = at === undefined ? undefined : times(at).exact;
-	const title = [by ? `Edited by ${by}` : 'Edited', when].filter(Boolean).join(' · ');
-	const id = testid ? ` data-testid="${attribute(testid)}"` : '';
-	const mark = by
-		? `<span class="ap-msg-edited ap-msg-edited-by" title="${attribute(title)}"${id}><span class="ap-msg-edited-pill" data-by="${attribute(by)}"></span></span>`
-		: `<span class="ap-msg-edited" title="${attribute(title)}"${id}><span class="ap-msg-edited-pill"></span></span>`;
-	// The closing tags the markup ends with, outermost first, walked inward to the last line's container.
-	let end = html.length;
-	const closes: { tag: string; at: number }[] = [];
-	for (let match = LAST_CLOSE.exec(html.slice(0, end)); match; match = LAST_CLOSE.exec(html.slice(0, end))) {
-		end = match.index;
-		closes.push({ tag: match[1].toLowerCase(), at: end });
-	}
-	for (let index = closes.length - 1; index >= 0; index--) {
-		const { tag, at: before } = closes[index];
-		if (tag === 'p' || tag === 'li') return html.slice(0, before) + mark + html.slice(before);
-		if (!INLINE.has(tag)) return `${html}<div class="ap-msg-edited-row">${mark}</div>`;
-	}
-	return html + mark;
+export function editedMark(by?: string, at?: number, testid?: string): string {
+	const title = [by ? `Edited by ${by}` : 'Edited', at === undefined ? undefined : times(at).exact].filter(Boolean).join(' · ');
+	return `<span class="ap-msg-edited${by ? ' ap-msg-edited-by' : ''}" title="${attribute(title)}"${by ? ` data-by="${attribute(by)}"` : ''}${testid ? ` data-testid="${attribute(testid)}"` : ''}></span>`;
 }
 
 /** Only https/http, small inline images, local blob: previews and in-page anchors are rendered. */
