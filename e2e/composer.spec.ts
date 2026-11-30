@@ -982,8 +982,20 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 				await expect(bar(preview)).toHaveCount(0);
 				await preview.openRoom('general');
 				await expect(bar(preview)).toHaveText(/35 words removed/);
+				// And between drafts that differ: a word left in engineering.
+				await preview.openRoom('engineering');
+				await preview.composer().click();
+				await page.keyboard.type('hello');
+				await expect(bar(preview)).toHaveCount(0);
+				await preview.openRoom('general');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
 				await restore(preview).click();
 				expect(await draft(preview)).toBe(written);
+				await preview.openRoom('engineering');
+				await expect(preview.composer()).toHaveText('hello');
+				await expect(bar(preview)).toHaveCount(0);
+				await preview.openRoom('general');
+				await preview.composer().click();
 			});
 
 			await test.step('✕ puts it away, as sending does', async () => {

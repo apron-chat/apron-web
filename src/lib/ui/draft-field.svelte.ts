@@ -210,6 +210,11 @@ export class DraftField {
 	private lostPane: string | undefined;
 	/** The drafts kept to restore for the other panes, each shown again as the field comes back to its pane. */
 	private readonly paneLosses = new Map<string | undefined, DraftLoss>();
+	/**
+	 * The draft another pane opened on (`reset`), until it is drawn or typed in: drawn, it is that pane's, not a draft
+	 * sent. Read as the pane changes, not in an effect, which would run with every key.
+	 */
+	private opened: string | undefined;
 	/** The selection in the draft text when the field last lost focus: where a picked emoji or a mention goes. */
 	private lastSelection: { start: number; end: number } | undefined;
 	/** A phone or tablet, where Enter starts a new line (`enterAction`). */
@@ -325,8 +330,11 @@ export class DraftField {
 			untrack(() => {
 				const cleared = !text && Boolean(this.shown?.text);
 				this.lastSelection = undefined;
-				// Another pane's draft: its own kept draft shows. Else sent, or set anew: there's nothing to restore.
-				if (!this.showPane(this.host.pane)) this.setLoss(undefined);
+				// Another pane's draft (`reset` shows its kept draft as the page opens it): else sent, or set anew, with
+				// nothing left to restore.
+				const opened = this.opened === text;
+				this.opened = undefined;
+				if (!this.showPane(this.host.pane) && !opened) this.setLoss(undefined);
 				// Nobody typed it: its `@user_id`s become chips, the last one too, and a name in plain text stays text.
 				const collapsed = collapseMentions([text], this.host.people, { caret: text.length, final: true, names: false, isUser: this.isUser, rooms: this.roomIds, roles: this.chipRoles(text) });
 				const parts = chipTasks(collapsed.parts);
@@ -338,12 +346,6 @@ export class DraftField {
 					this.host.oncleared?.();
 				}
 			});
-		});
-		// Another pane whose draft reads the same as the last one's (both empty, most often), which the effect above
-		// doesn't run for. After it, so that where both change it is the one that tells a new pane from a draft sent.
-		$effect(() => {
-			const pane = host.pane;
-			untrack(() => this.showPane(pane));
 		});
 	}
 
@@ -512,9 +514,11 @@ export class DraftField {
 		return document.execCommand('insertText', false, changed.text.slice(from, changed.text.length - kept));
 	}
 
-	/** Closes the picker and forgets where the caret was: the field is changing under it. */
+	/** Closes the picker and forgets where the caret was: the field is changing under it, perhaps to another pane's draft. */
 	reset(): void {
 		this.closeCompletions();
+		// Another pane, its draft open: its kept draft shows, even where its draft reads the same as the last (both empty).
+		if (this.showPane(this.host.pane)) this.opened = this.host.value;
 		this.dismissedAutocomplete = undefined;
 		this.commandDismissed = undefined;
 		this.lastSelection = undefined;
@@ -992,6 +996,7 @@ export class DraftField {
 		if (typed && before !== undefined && before.length - text.length >= LOSS_MIN_CHARS) this.noteLoss(parts);
 		// Back as it was, by the browser's own undo, say: there's nothing left to restore.
 		else if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
+		if (typed) this.opened = undefined;
 		this.shownParts = parts;
 		this.shown = { field: root, text };
 		this.empty = parts.length === 0;

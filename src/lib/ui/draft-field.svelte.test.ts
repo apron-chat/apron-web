@@ -88,10 +88,11 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 		value = text;
 		flushSync();
 	};
-	/** Another pane opened, its draft shown, as the page does: both change at once. */
+	/** Another pane opened, its draft shown, as the page does: both change at once, and the field is reset. */
 	const open = (next: string, text: string) => {
 		pane = next;
 		value = text;
+		draft.reset();
 		flushSync();
 	};
 	return { draft, submit, key, type, enter, lines, selected, set, open, element, value: () => value, mentions: () => mentions, done: () => { stop(); element.remove(); } };
