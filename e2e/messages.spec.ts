@@ -404,6 +404,10 @@ test.describe('an edited message', () => {
 		await expect(mark).toHaveAttribute('title', /^Edited · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
 		const pill = mark.locator('.ap-msg-edited-pill');
 		expect(await pill.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('edited');
+		// Closed, the pill is the dot, and its grey lets the ground through.
+		await preview.composer().click();
+		await page.mouse.move(0, 0);
+		await expect.poll(() => pill.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/ 0\.\d+\)$/);
 		// At the far end of the text's own line, the row no taller for it.
 		const [line, dot] = await Promise.all([edited.locator('.ap-msg-text').boundingBox(), mark.boundingBox()]);
 		expect(dot!.y + dot!.height).toBeLessThanOrEqual(line!.y + line!.height + 1);
