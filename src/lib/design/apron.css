@@ -319,7 +319,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
  * "edited by Name". One element paints it (.ap-msg-edited-pill): clipped to a 6px circle in --ap-edited-dot (a faint
  * grey for the sender's own edit, amber for someone else's, `ext:editors`, rare and worth a "heads up"), and shown
  * whole once open, at once (a pill growing out of it drew the eye), in --ap-edited-pill: the dot's own faint colour,
- * or a faint amber, with its words in full ink. Around it, .ap-msg-edited paints nothing: a 24px target, so the pointer opens
+ * or a faint amber, mixed with the page's ground rather than see-through, so the line it covers doesn't show through
+ * its words, which are in full ink. Around it, .ap-msg-edited paints nothing: a 24px target, so the pointer opens
  * the pill only from the dot, never from text it rests on while reading; a long press or keyboard focus opens it from
  * anywhere on the message. It sits on the text's last line, over it when open, so opening it moves nothing. The
  * edited message keeps the dot's spot at its far end clear: its text stops short of it, and where its read receipts
@@ -330,10 +331,10 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-msg-is-edited .ap-msg-main > .ap-msg-text { position: relative; padding-inline-end: var(--ap-edited-room); }
 /* Only on a follower: elsewhere its receipts sit beside the header, never on the dot's line. */
 .ap-msg-grouped.ap-msg-is-edited .ap-msg-main > .ap-msg-receipts { margin-inline-end: var(--ap-edited-room); }
-.ap-msg-edited { --ap-edited-dot: color-mix(in srgb, var(--ink-muted) 25%, transparent); --ap-edited-pill: var(--ap-edited-dot); position: absolute; inset-inline-end: -9px; inset-block-end: calc(var(--leading-body) / 2 - 12px); inline-size: 24px; block-size: 24px; user-select: none; cursor: default; }
-.ap-msg-edited-by { --ap-edited-dot: var(--warn-mark); --ap-edited-pill: color-mix(in srgb, var(--warn-mark) 30%, transparent); }
+.ap-msg-edited { --ap-edited-dot: color-mix(in srgb, var(--ink-muted) 25%, transparent); --ap-edited-pill: color-mix(in srgb, var(--ink-muted) 25%, var(--bg-100)); position: absolute; inset-inline-end: -9px; inset-block-end: calc(var(--leading-body) / 2 - 12px); inline-size: 24px; block-size: 24px; user-select: none; cursor: default; }
+.ap-msg-edited-by { --ap-edited-dot: var(--warn-mark); --ap-edited-pill: color-mix(in srgb, var(--warn-mark) 30%, var(--bg-100)); }
 .ap-msg-edited-pill { position: absolute; inset-inline-end: 9px; inset-block-start: 50%; translate: 0 -50%; block-size: var(--leading-ui); padding-inline: var(--space-2); border-radius: var(--radius-full); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 400; font-style: normal; line-height: var(--leading-ui); white-space: nowrap; unicode-bidi: isolate; background: var(--ap-edited-dot); color: var(--ink); clip-path: inset(6px 0 6px calc(100% - 6px) round 3px); pointer-events: none; }
-/* Mirrored, the dot is at the line's left end, and the pill grows rightwards from it. */
+/* Mirrored, the dot is at the line's left end, and the pill opens rightwards from it. */
 :where([dir='rtl']) .ap-msg-edited-pill { clip-path: inset(6px calc(100% - 6px) 6px 0 round 3px); }
 .ap-msg-edited-pill::before { content: 'edited'; content: 'edited' / ', edited'; }
 .ap-msg-edited-by .ap-msg-edited-pill::before { content: 'edited by '; content: 'edited by ' / ', edited by '; }
