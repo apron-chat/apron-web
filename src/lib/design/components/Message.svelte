@@ -310,7 +310,12 @@
 	// What its body's decorations follow, each a value of its own: a new view with the same body (select mode, a
 	// reaction) changes none of them, so the code blocks aren't decorated again. The html is the body with its edited
 	// mark, as drawn: the mark coming or going redraws the body, which is then decorated again.
-	const bodyHtml = $derived(view.body && ((view.edited || view.editedBy) && !view.writing && !view.waiting ? view.body.html + editedMark(view.editedBy, view.editedAt, testids?.edited) : view.body.html));
+	// `view` read once: each read of a prop is a call, on every row (perf budget).
+	const bodyHtml = $derived.by(() => {
+		const { body, edited, editedBy, editedAt, writing, waiting } = view;
+		if (!body) return undefined;
+		return (edited || editedBy) && !writing && !waiting ? body.html + editedMark(editedBy, editedAt, testids?.edited) : body.html;
+	});
 	const bodyCode = $derived(Boolean(view.body?.code));
 	const bodyTasks = $derived(Boolean(view.body?.tasks));
 	const notice = $derived(Boolean(view.system && view.scope));
@@ -389,7 +394,7 @@
 {:else}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<article
-		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held', view.body && (view.edited || view.editedBy) && !view.writing && !view.waiting && !view.deleted && !editor && 'ap-msg-is-edited']}
+		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held', (view.edited || view.editedBy) && view.body && !view.writing && !view.waiting && !view.deleted && !editor && 'ap-msg-is-edited']}
 		data-message-id={view.id}
 		data-timeline-item=""
 		data-testid={testids?.row}
