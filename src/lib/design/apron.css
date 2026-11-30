@@ -318,14 +318,15 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 /*
  * Edited: one element, a dot at the far end of a message's last line that opens into a pill saying "edited" or
  * "edited by Name" when the message is hovered, focused or held. Closed, it is clipped to a 6px circle in
- * --ap-edited-dot, both letting the ground through: a faint grey for the sender's own edit, half ink for someone
- * else's (`ext:editors`), which should catch the eye sooner; open, it shows whole in --ap-edited-pill. It sits on the text's last line (the text keeps room for
+ * --ap-edited-dot: a faint grey letting the ground through for the sender's own edit, amber for someone else's
+ * (`ext:editors`), which is rare and says "heads up"; open, it shows whole in --ap-edited-pill (for someone else's,
+ * --warn, whose words read at their size). It sits on the text's last line (the text keeps room for
  * the dot at its end), over it when open, so opening it moves nothing. Its words are drawn by CSS, so copying the text
  * leaves them out; what follows the slash is what a screen reader says, open or not.
  */
 .ap-msg-text-edited { position: relative; padding-inline-end: calc(6px + var(--space-2)); }
 .ap-msg-edited { --ap-edited-dot: color-mix(in srgb, var(--ink-muted) 25%, transparent); --ap-edited-pill: var(--ink-muted); position: absolute; inset-inline-end: 0; inset-block-end: calc((var(--leading-body) - var(--leading-ui)) / 2); block-size: var(--leading-ui); padding-inline: var(--space-2); border-radius: var(--radius-full); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 400; font-style: normal; line-height: var(--leading-ui); white-space: nowrap; unicode-bidi: isolate; user-select: none; background: var(--ap-edited-dot); color: var(--bg-100); clip-path: inset(6px 0 6px calc(100% - 6px) round 3px); transition: clip-path var(--duration-slow) ease-out, background-color var(--duration-slow) ease-out; cursor: default; }
-.ap-msg-edited-by { --ap-edited-dot: color-mix(in srgb, var(--ink) 50%, transparent); --ap-edited-pill: var(--ink); }
+.ap-msg-edited-by { --ap-edited-dot: var(--warn-mark); --ap-edited-pill: var(--warn); }
 /* Mirrored, the dot is at the line's left end, and the pill grows rightwards from it. */
 :where([dir='rtl']) .ap-msg-edited { clip-path: inset(6px calc(100% - 6px) 6px 0 round 3px); }
 .ap-msg-edited::before { content: 'edited'; content: 'edited' / ', edited'; }
