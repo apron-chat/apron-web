@@ -22,7 +22,7 @@ export interface WebPushPreference {
 	heldBy?: string;
 	/** The server offers push, but only to a signed-in account, and this is a guest. */
 	signIn?: boolean;
-	/** The wake scopes the server advertises for web push (§4.9.2); empty when it lists none. */
+	/** The triggers the server advertises for web push (§4.9.2); empty when it lists none. */
 	offered: string[];
 	/** The browser offers to install Apron (`beforeinstallprompt`), and it isn't installed. */
 	installable: boolean;
@@ -30,15 +30,15 @@ export interface WebPushPreference {
 }
 
 /**
- * The wake scopes a server advertises for web push in `server.push.webpush.wake`
- * (§4.9.2; a server of version 10's `server.push.wake`, `webPushConfig`), ours
- * or third-party (`ext:`), that it pushes for you: `joined` only while
- * `joined` is true, so it reads as alerting only while open otherwise, and
- * isn't registered.
+ * The triggers a server advertises for web push in `server.push.webpush.triggers`
+ * (§4.9.2; an earlier server's wake scopes, `webPushConfig`), ours or
+ * third-party (`ext:`), that it pushes for you: `joined` only while `joined`
+ * is true, so it reads as alerting only while open otherwise, and isn't
+ * registered.
  */
-export function offeredWake(server: ServerParams | undefined, joined = true): string[] {
-	const wake = webPushConfig(server)?.wake ?? [];
-	return wake.filter((scope): scope is string => typeof scope === 'string' && scope !== '' && (joined || scope !== 'joined'));
+export function offeredTriggers(server: ServerParams | undefined, joined = true): string[] {
+	const triggers = webPushConfig(server)?.triggers ?? [];
+	return triggers.filter((trigger): trigger is string => typeof trigger === 'string' && trigger !== '' && (joined || trigger !== 'joined'));
 }
 
 /**
@@ -103,14 +103,17 @@ export function pushHeldBy(owner: { account: string; key: string } | undefined, 
 
 /**
  * The `push_register` params for a subscription (`PushSubscription.toJSON()`),
- * if it is complete, with its `push_id` and the `wake` scopes (undefined: the
- * server's defaults). Undefined for an empty `wake` too, which a server
- * refuses (§4.9.2): waking for nothing is no registration.
+ * if it is complete, with its `push_id` and `triggers` (undefined: the
+ * server's defaults), in version 11's terms (§4.9.3): the subscription's
+ * `keys` go as `subscription_keys`. `ChatClient` sends them to a server of
+ * version 10 as `keys` and `wake` (`pushRegisterParams`). Undefined for empty
+ * `triggers` too, which a server refuses (§4.9.2): pushing for nothing is no
+ * registration.
  */
-export function webPushRegistration(subscription: PushSubscriptionJSON, pushId?: string, wake?: readonly string[]): PushRegistration | undefined {
+export function webPushRegistration(subscription: PushSubscriptionJSON, pushId?: string, triggers?: readonly string[]): PushRegistration | undefined {
 	const { endpoint, keys } = subscription;
-	if (!endpoint || !keys?.p256dh || !keys.auth || wake?.length === 0) return undefined;
-	return { kind: 'webpush', url: endpoint, ...(pushId ? { push_id: pushId } : {}), keys: { p256dh: keys.p256dh, auth: keys.auth }, ...(wake ? { wake: [...wake] } : {}) };
+	if (!endpoint || !keys?.p256dh || !keys.auth || triggers?.length === 0) return undefined;
+	return { kind: 'webpush', url: endpoint, ...(pushId ? { push_id: pushId } : {}), subscription_keys: { p256dh: keys.p256dh, auth: keys.auth }, ...(triggers ? { triggers: [...triggers] } : {}) };
 }
 
 /** One account on one server, as push is turned on for it. */
@@ -218,14 +221,14 @@ export class WebPushSync {
 
 	/**
 	 * Subscribes with the server's key and registers the subscription for the
-	 * account `userId` on `client`'s server, waking for `wake` (§4.9.2; undefined: the server's defaults). `current`
-	 * says whether that is still the account signed in there. An empty `wake`
-	 * wakes for nothing, which a server refuses: the subscription is kept for
+	 * account `userId` on `client`'s server, pushing for `triggers` (§4.9.2; undefined: the server's defaults). `current`
+	 * says whether that is still the account signed in there. Empty `triggers`
+	 * push for nothing, which a server refuses: the subscription is kept for
 	 * the account, but unregistered (`setPushOff`, after each `auth`), until
-	 * a `wake` the server pushes registers it. Resolves whether it took the
+	 * triggers the server pushes for register it. Resolves whether it took the
 	 * subscription; rejects if the browser couldn't subscribe.
 	 */
-	async enable(client: PushClient, key: string, userId: string, current: () => boolean = () => true, wake?: readonly string[]): Promise<boolean> {
+	async enable(client: PushClient, key: string, userId: string, current: () => boolean = () => true, triggers?: readonly string[]): Promise<boolean> {
 		const run = ++this.run;
 		const url = client.url;
 		const live = () => run === this.run && client.url === url && current();
@@ -233,12 +236,12 @@ export class WebPushSync {
 		const id = this.pushIdOf(webPushAccount(url, userId));
 		const subscription = await this.serially(async () => (live() ? this.browser.subscribe(key) : undefined));
 		if (!subscription || !live()) return false;
-		if (wake?.length === 0) {
+		if (triggers?.length === 0) {
 			client.setPushRegistration(undefined);
 			client.setPushOff(subscription.endpoint);
 			return true;
 		}
-		const registration = webPushRegistration(subscription, id, wake);
+		const registration = webPushRegistration(subscription, id, triggers);
 		if (!registration) throw new Error('The browser returned an incomplete push subscription');
 		client.setPushRegistration(registration, userId);
 		return true;

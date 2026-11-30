@@ -604,8 +604,8 @@ room or its threads) and All messages in joined rooms (a joined room or its
 threads). Messages of your own never notify. At
 least one stays checked: until you choose, mentions, replies and all messages
 in private rooms, so a conversation started from a profile card alerts from
-its first message, and push sends `private` in its `wake` (§4.9.2) for it to
-push; the switches below turn notifications off. The choice is kept per account on each server,
+its first message, and push sends `private` in its `triggers` (§4.9.2) for it
+to push; the switches below turn notifications off. The choice is kept per account on each server,
 and for a server's guests together (their `user_id`s change with each
 connection), and applies in other tabs. The earlier device-wide "Everything"
 carries over as every scope.
@@ -723,8 +723,9 @@ reconnects. It is per account on each server, off until turned on, and
 turning it on or off in one tab applies in the others. Turning it on (with the
 Notifications switch, or its button) subscribes this browser with the
 server's key (replacing a subscription made with another key), and sends
-`push_register` `{kind: "webpush", url, push_id, keys: {p256dh, auth}, wake}`
-from the subscription after each `auth` as that account. Turning it off sends
+`push_register` `{kind: "webpush", url, push_id, subscription_keys: {p256dh, auth}, triggers}`
+from the subscription after each `auth` as that account (to a server of
+version 10, `keys` and `wake` in their place). Turning it off sends
 `push_unregister`. This browser has one subscription for all accounts: it goes
 once no account here has push on (also checked on load, for one turned off
 while offline), and accounts on servers with the same key share it. When
@@ -760,14 +761,14 @@ that account here even when the server can't be told; a sign-out that fails
 (with requests still pending, say) leaves push on. A registration the server refuses shows its
 message in the setting.
 
-Push's `wake` is the checked scopes that `server.push.webpush.wake` lists
-(from a server of version 10 without it, `server.push.wake`; a version 11
-server's is for version 10 clients and isn't read); when the server lists
-none, no `wake` goes and the server's defaults apply. While push is on, a
-checked scope the server doesn't push is marked "Only while open" beside its
-title. When none of the checked scopes is pushed, push stays on and keeps the
-subscription but isn't registered, as a `wake` that selects nothing is
-refused (§4.9.2): its endpoint is unregistered after each `auth`, as while push
+Push's `triggers` are the checked scopes that `server.push.webpush.triggers`
+lists (without it, an early version 11 server's `webpush.wake`, then a
+version 10 server's `server.push.wake`; a version 11 server's is for version
+10 clients and isn't read); when the server lists none, no `triggers` go and
+the server's defaults apply. While push is on, a checked scope the server
+doesn't push is marked "Only while open" beside its title. When none of the
+checked scopes is pushed, push stays on and keeps the subscription but isn't
+registered, as `triggers` that select nothing are refused (§4.9.2): its endpoint is unregistered after each `auth`, as while push
 is off, and the setting says that none of the choices alert when Apron is
 closed. A change to the choice registers again at once, with the same `url`.
 Other push kinds the server offers, such as a bot's `webhook` (§4.9.4), are

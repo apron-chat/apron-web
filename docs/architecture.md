@@ -268,14 +268,15 @@ client emits it, while what's in flight is still pending in it, to tell a room
 someone else added you to from one this page asked for; `faces.ts` turns
 people into the design system's `Faces` (`faceOf`, `facesOf`) through `directory`,
 `notify-scopes.ts` decides which arriving messages the page notifies about from
-the checked scopes, and which of them push sends as `wake`, and
+the checked scopes, and which of them push sends as `triggers`, and
 `push-store.ts` keeps in IndexedDB, for the service worker too, the enabled
 `push_id`s and the newest message each notification group notified about,
 `web-push.ts` keeps this browser's push subscription for the server's key
 (`webPushConfig` in `client-views.ts` reads `server.push.webpush`'s `vapid_key`
-and `wake`, or a version 10 server's `key` and `server.push.wake`;
+and `triggers`, or an earlier server's `webpush.wake`, or a version 10 server's
+`key` and `server.push.wake`;
 `WebPushSync` runs subscribing and unsubscribing one at a time, under a Web
-Lock, and registers nothing for an empty `wake`), `push-settings.svelte.ts` (`PushSettings`) turns push on and off per
+Lock, and registers nothing for empty `triggers`), `push-settings.svelte.ts` (`PushSettings`) turns push on and off per
 account and shares the one subscription between accounts and tabs, and
 `sw-handlers.ts` holds the service worker's push and click handlers, apart
 from the worker so tests can run them. `media-settings.svelte.ts`
@@ -461,7 +462,8 @@ resume as the same user still shows the dropped ones in the snapshot's
 those users in `heldStatuses`, since they are no longer kept.
 `setPushRegistration(params, userId)` keeps the `push_register` params (§4.9)
 and sends them after each `auth` as that account while `server.push` offers
-their `kind`. A replaced or cleared registration is unregistered, after the
+their `kind`, in version 11's terms, or with `wake` and `keys` for `triggers`
+and `subscription_keys` to a server of version 10 (`pushRegisterParams`). A replaced or cleared registration is unregistered, after the
 next `auth` as the account it belonged to if it can't be at once
 (`pushUnregisters` keeps each `url` with its user). `pushRequest` chains
 requests for the same `url` on a connection, each after the last one's reply
@@ -469,7 +471,7 @@ requests for the same `url` on a connection, each after the last one's reply
 unregister queued for its user until answered, so one lost with the replaced
 connection goes again after that user's next `auth`; switching
 servers forgets it. `setPushOff(url)` unregisters this browser's endpoint after
-each `auth` while push is off for the account (or wakes for nothing), and a refused `push_register`
+each `auth` while push is off for the account (or pushes for nothing), and a refused `push_register`
 is the snapshot's `pushError`.
 
 Edits, moves, and deletion use the same `message` request as creation, with an

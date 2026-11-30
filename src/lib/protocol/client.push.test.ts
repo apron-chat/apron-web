@@ -23,12 +23,12 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-const webpush = { kind: 'webpush', url: 'https://push.example/a', push_id: 'a1', keys: { p256dh: 'BPk', auth: 'c2Vj' } };
+const webpush = { kind: 'webpush', url: 'https://push.example/a', push_id: 'a1', subscription_keys: { p256dh: 'BPk', auth: 'c2Vj' } };
 const sent = (method: string) => socket.sent.filter((frame) => frame.method === method).map((frame) => frame.params);
 
-async function greet(push?: Record<string, unknown>, you = 'ada'): Promise<void> {
+async function greet(push?: Record<string, unknown>, you = 'ada', apron = 11): Promise<void> {
 	socket.open();
-	socket.receive({ method: 'server', params: { apron: 11, auth: ['token', 'guest'], capabilities: [], ...(push ? { push } : {}) } });
+	socket.receive({ method: 'server', params: { apron, auth: ['token', 'guest'], capabilities: [], ...(push ? { push } : {}) } });
 	// Nothing is registered before auth.
 	expect(sent('push_register')).toEqual([]);
 	await socket.reply('auth', { you: { user_id: you, name: you } });
@@ -40,11 +40,11 @@ function reconnect(): void {
 }
 
 /** Signs in to an account with a pasted token: a new connection, greeted. */
-async function signIn(push: Record<string, unknown> = { webpush: { vapid_key: 'BNcR' } }, you = 'ada'): Promise<void> {
+async function signIn(push: Record<string, unknown> = { webpush: { vapid_key: 'BNcR' } }, you = 'ada', apron = 11): Promise<void> {
 	client.useToken('apron_token');
 	vi.advanceTimersByTime(0);
 	socket = FakeSocket.latest();
-	await greet(push, you);
+	await greet(push, you, apron);
 }
 
 describe('push registration', () => {
@@ -57,7 +57,7 @@ describe('push registration', () => {
 		await signIn();
 		expect(sent('push_register')).toEqual([webpush]);
 		// The same registration again sends nothing.
-		client.setPushRegistration({ ...webpush, keys: { auth: 'c2Vj', p256dh: 'BPk' }, push_id: 'a1' }, 'ada');
+		client.setPushRegistration({ ...webpush, subscription_keys: { auth: 'c2Vj', p256dh: 'BPk' }, push_id: 'a1' }, 'ada');
 		expect(sent('push_register')).toHaveLength(1);
 		await socket.reply('push_register', {});
 		// A new subscription (another key) unregisters the old endpoint.
@@ -78,22 +78,41 @@ describe('push registration', () => {
 		// (§4.9.4) is another kind, and a server of version 10's top-level `wake` isn't one at all.
 		client.setPushRegistration(renewed, 'ada');
 		reconnect();
-		await greet({ webhook: { signature_keys: ['whpk_MCow'], wake: ['mentions', 'records'] }, wake: ['mentions'] });
+		await greet({ webhook: { signature_keys: ['whpk_MCow'], triggers: ['mentions', 'records'] }, wake: ['mentions'] });
 		expect(sent('push_register')).toEqual([]);
 		socket.receive({ method: 'server', params: { apron: 11, auth: ['token', 'guest'], capabilities: [], push: { webpush: { vapid_key: 'BNcR' } } } });
 		expect(sent('push_register')).toEqual([renewed]);
 	});
 
-	it('registers again, on the same url, when the wake scopes change, once the last registration is answered', async () => {
-		client.setPushRegistration({ ...webpush, wake: ['mentions', 'replies'] }, 'ada');
-		await signIn({ webpush: { vapid_key: 'BNcR', wake: ['mentions', 'replies', 'private'] } });
-		client.setPushRegistration({ ...webpush, wake: ['private'] }, 'ada');
-		// One request for a url at a time (§1): the new scopes go after the reply.
-		expect(sent('push_register')).toEqual([{ ...webpush, wake: ['mentions', 'replies'] }]);
-		await socket.reply('push_register', {});
-		expect(sent('push_register')).toEqual([{ ...webpush, wake: ['mentions', 'replies'] }, { ...webpush, wake: ['private'] }]);
+	it('registers again, on the same url, when the triggers change, once the last registration is answered', async () => {
+		client.setPushRegistration({ ...webpush, triggers: ['mentions', 'replies'] }, 'ada');
+		await signIn({ webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies', 'private'] } });
+		client.setPushRegistration({ ...webpush, triggers: ['private'] }, 'ada');
+		// One request for a url at a time (§1): the new triggers go after the reply.
+		expect(sent('push_register')).toEqual([{ ...webpush, triggers: ['mentions', 'replies'] }]);
+		await socket.reply('push_register', { state: 'on' });
+		expect(sent('push_register')).toEqual([{ ...webpush, triggers: ['mentions', 'replies'] }, { ...webpush, triggers: ['private'] }]);
 		// The same url: nothing to unregister.
 		expect(sent('push_unregister')).toEqual([]);
+	});
+
+	it('registers with version 11\'s `triggers` and `subscription_keys`, and with `wake` and `keys` on a server of version 10', async () => {
+		const registration = { ...webpush, triggers: ['mentions', 'private'] };
+		client.setPushRegistration(registration, 'ada');
+		await signIn({ webpush: { key: 'BNcR' }, wake: ['mentions', 'replies', 'private'] }, 'ada', 10);
+		expect(sent('push_register')).toEqual([{ kind: 'webpush', url: webpush.url, push_id: 'a1', keys: { p256dh: 'BPk', auth: 'c2Vj' }, wake: ['mentions', 'private'] }]);
+		await socket.reply('push_register', {});
+		// The server updated to version 11: the next connection registers in its terms.
+		reconnect();
+		await greet({ webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies', 'private'] } });
+		expect(sent('push_register')).toEqual([registration]);
+		expect(socket.request('push_register').params).not.toHaveProperty('keys');
+		expect(socket.request('push_register').params).not.toHaveProperty('wake');
+		// The server's defaults (no `triggers`) send no `wake` to version 10 either.
+		client.setPushRegistration(webpush, 'ada');
+		reconnect();
+		await greet({ webpush: { key: 'BNcR' } }, 'ada', 10);
+		expect(sent('push_register')).toEqual([{ kind: 'webpush', url: webpush.url, push_id: 'a1', keys: { p256dh: 'BPk', auth: 'c2Vj' } }]);
 	});
 
 	it('registers only for the account it was made for', async () => {

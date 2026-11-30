@@ -125,7 +125,7 @@ describe('push settings', () => {
 		await settings.turnOn(client, 'ada', 'K1', ['mentions'], true);
 		expect(settings.accounts).toEqual([ada]);
 		expect(state.subscribed).toBe(true);
-		expect(client.registrations.at(-1)).toMatchObject({ kind: 'webpush', push_id: 'id-ada', wake: ['mentions'] });
+		expect(client.registrations.at(-1)).toMatchObject({ kind: 'webpush', push_id: 'id-ada', triggers: ['mentions'] });
 		expect(settings.owner).toEqual({ account: ada, key: 'K1' });
 		expect(ids).toHaveBeenLastCalledWith(['id-ada']);
 	});
@@ -134,7 +134,7 @@ describe('push settings', () => {
 		const { browser, state } = fakeBrowser();
 		const { settings } = tab(browser);
 		const client = fakeClient();
-		// A `wake` that selects nothing is refused (§4.9.2): push stays on and keeps the subscription, unregistered.
+		// `triggers` that select nothing are refused (§4.9.2): push stays on and keeps the subscription, unregistered.
 		await settings.turnOn(client, 'ada', 'K1', [], true);
 		expect(state.subscribed).toBe(true);
 		expect(settings.owner).toEqual({ account: ada, key: 'K1' });
@@ -144,7 +144,7 @@ describe('push settings', () => {
 		// Checking a scope the server pushes registers at once.
 		await settings.enable(client, 'K1', 'ada', ['mentions']);
 		expect(client.off.at(-1)).toBeUndefined();
-		expect(client.registrations.at(-1)).toMatchObject({ kind: 'webpush', url: 'https://push.example/1', wake: ['mentions'] });
+		expect(client.registrations.at(-1)).toMatchObject({ kind: 'webpush', url: 'https://push.example/1', triggers: ['mentions'] });
 	});
 
 	it('turns push off for an account signing out while offline, and drops the subscription once no account has push on', async () => {

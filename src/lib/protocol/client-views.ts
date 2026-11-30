@@ -378,29 +378,48 @@ export function mediaLimit(types: MediaTypes, type: string): MediaLimit | undefi
 }
 
 /**
- * Whether to read a server's version 10 push fields (`server.push.wake`, `webpush.key`) where its
- * version 11 ones are missing: only from a server of an earlier version (§4.9 lets clients read them
- * from a version 10 server and ignore them from others; versions 8 and 9 sent the same fields).
+ * Whether a server speaks version 10's push (§4.9): only a server of an earlier version than 11. From it, the client
+ * reads `server.push.wake` and `webpush.key` where the version 11 fields are missing, and registers with `wake` and
+ * `keys` where version 11 has `triggers` and `subscription_keys` (versions 8 and 9 used the same fields).
  */
 function readsVersion10Push(server: ServerParams): boolean {
 	return server.apron < 11;
 }
 
 /**
- * The server's `webpush` push kind configuration (§4.9.3), if it offers one: its VAPID public key
- * (base64url, `vapid_key`) and the wake scopes it supports for it (`wake`, as the server lists them;
- * undefined when it lists none, which version 11 requires it to: its defaults apply). From a server of version 10, which sent the key as `key` and the
+ * The server's `webpush` push kind configuration (§4.9.3), if it offers one: its VAPID public key (base64url,
+ * `vapid_key`) and the triggers it supports for it (`triggers`, as the server lists them; undefined when it lists
+ * none, which version 11 requires it to: its defaults apply). An early version 11 server's `webpush.wake` stands in
+ * for missing `triggers`, and from a server of version 10, which sent the key as `key` and the triggers as wake
  * scopes at `server.push.wake`, those stand in for missing ones.
  */
-export function webPushConfig(server: ServerParams | undefined): { key: string; wake?: unknown[] } | undefined {
+export function webPushConfig(server: ServerParams | undefined): { key: string; triggers?: unknown[] } | undefined {
 	const push = server?.push;
 	const webpush = push?.webpush;
 	if (!server || !push || !isJsonObject(webpush)) return undefined;
 	const old = readsVersion10Push(server);
 	const key = typeof webpush.vapid_key === 'string' ? webpush.vapid_key : old ? webpush.key : undefined;
 	if (typeof key !== 'string' || !key) return undefined;
-	const wake = Array.isArray(webpush.wake) ? webpush.wake : old && Array.isArray(push.wake) ? push.wake : undefined;
-	return { key, ...(wake ? { wake } : {}) };
+	const triggers = Array.isArray(webpush.triggers) ? webpush.triggers
+		: Array.isArray(webpush.wake) ? webpush.wake
+		: old && Array.isArray(push.wake) ? push.wake
+		: undefined;
+	return { key, ...(triggers ? { triggers } : {}) };
+}
+
+/**
+ * The `push_register` params (§4.9.1) to send `server` for a registration, which is kept in version 11's terms:
+ * as they are, or for a server of version 10 (`readsVersion10Push`), with `triggers` sent as `wake` and a
+ * `webpush` registration's `subscription_keys` as `keys`.
+ */
+export function pushRegisterParams<T extends JsonObject>(registration: T, server: ServerParams | undefined): T {
+	if (!server || !readsVersion10Push(server)) return registration;
+	const { triggers, subscription_keys: keys, ...rest } = registration;
+	return {
+		...rest,
+		...(keys !== undefined ? (registration.kind === 'webpush' ? { keys } : { subscription_keys: keys }) : {}),
+		...(triggers !== undefined ? { wake: triggers } : {})
+	} as T;
 }
 
 /** The VAPID public key (base64url) of the server's `webpush` push kind (§4.9.3), if it offers one. */

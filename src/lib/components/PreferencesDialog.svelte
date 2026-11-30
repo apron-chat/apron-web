@@ -17,7 +17,7 @@
 	import { pausedUntilLabel, type PausedUntil } from '$lib/ui/pause';
 	import PauseNotifications from './PauseNotifications.svelte';
 	import StatusPicker from './StatusPicker.svelte';
-	import { NOTIFY_SCOPES, notifyScopeNotes, pushWake } from '$lib/ui/notify-scopes';
+	import { NOTIFY_SCOPES, notifyScopeNotes, pushTriggers } from '$lib/ui/notify-scopes';
 	import type { WebPushPreference } from '$lib/ui/web-push';
 
 	interface Props {
@@ -83,8 +83,8 @@
 	];
 	/** While push is on, checked scopes this server doesn't push say they are desktop only. */
 	let scopeNotes = $derived(notifyScopeNotes(notifyScopes, webPush?.offered ?? [], webPush?.enabled === true));
-	/** Push is on, but `wake` (the checked scopes the server pushes) is empty: nothing to wake for, so it isn't registered. */
-	let pushesNothing = $derived(pushWake(notifyScopes, webPush?.offered ?? [])?.length === 0);
+	/** Push is on, but the `triggers` it would send (the checked scopes the server pushes for) are empty: nothing to push for, so it isn't registered. */
+	let pushesNothing = $derived(pushTriggers(notifyScopes, webPush?.offered ?? [])?.length === 0);
 	/** The theme's CSS as edited; applying it makes it the custom theme. */
 	let themeDraft = $state('');
 	let themeError = $state('');

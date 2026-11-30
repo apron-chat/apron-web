@@ -4,8 +4,8 @@ import { isOwn } from './messages';
 
 /**
  * What to notify about: one set of scopes for desktop notifications and push.
- * They are the wake scopes of §4.9. The page applies them itself, and push
- * sends the ones the server pushes as `wake`.
+ * They are the triggers of §4.9.2. The page applies them itself, and push
+ * sends the ones the server pushes for as `triggers`.
  */
 export const NOTIFY_SCOPES = [
 	{ value: 'mentions', title: 'Mentions' },
@@ -17,7 +17,7 @@ export const NOTIFY_SCOPES = [
 type NotifyScope = (typeof NOTIFY_SCOPES)[number]['value'];
 
 /**
- * Until an account chooses: mentions and replies, the protocol's default wake scopes, and every message in a private
+ * Until an account chooses: mentions and replies, the protocol's default triggers, and every message in a private
  * room, where a conversation with one person or a few is what everything said is for.
  */
 const DEFAULT_NOTIFY_SCOPES: readonly NotifyScope[] = ['mentions', 'replies', 'private'];
@@ -86,10 +86,11 @@ export function inNotifyScopes(event: MessageRecord, scopes: readonly string[], 
 }
 
 /**
- * The `wake` push sends (§4.9.2): the checked scopes the server pushes; undefined when it lists none (its defaults
- * apply). Empty when it pushes none of them: a `wake` the server refuses, so push isn't registered (`WebPushSync`).
+ * The `triggers` push sends (§4.9.2): the checked scopes the server pushes for; undefined when it lists none (its
+ * defaults apply). Empty when it pushes for none of them: `triggers` the server refuses, so push isn't registered
+ * (`WebPushSync`).
  */
-export function pushWake(scopes: readonly string[], offered: readonly string[]): string[] | undefined {
+export function pushTriggers(scopes: readonly string[], offered: readonly string[]): string[] | undefined {
 	return offered.length ? scopes.filter((scope) => offered.includes(scope)) : undefined;
 }
 

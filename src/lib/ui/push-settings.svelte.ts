@@ -29,7 +29,7 @@ interface Enabled {
 	client: PushSettingsClient;
 	key: string;
 	userId: string;
-	wake: readonly string[] | undefined;
+	triggers: readonly string[] | undefined;
 	current: () => boolean;
 }
 
@@ -124,12 +124,12 @@ export class PushSettings {
 	 * on `client`'s server; `current` says whether that is still the account
 	 * signed in. Takes the subscription over from another account.
 	 */
-	async enable(client: PushSettingsClient, key: string, userId: string, wake: readonly string[] | undefined, current: () => boolean = () => true): Promise<void> {
+	async enable(client: PushSettingsClient, key: string, userId: string, triggers: readonly string[] | undefined, current: () => boolean = () => true): Promise<void> {
 		const account = webPushAccount(client.url, userId);
-		this.enabled = { client, key, userId, wake, current };
+		this.enabled = { client, key, userId, triggers, current };
 		try {
 			client.setPushOff(undefined);
-			if (!await this.sync.enable(client, key, userId, current, wake)) return;
+			if (!await this.sync.enable(client, key, userId, current, triggers)) return;
 			this.owner = { account, key };
 			saveWebPushOwner(this.owner);
 			this.error = undefined;
@@ -144,11 +144,11 @@ export class PushSettings {
 	}
 
 	/** Turns push on for the account signed in on `client` (`userId`), subscribing at once when it can. */
-	async turnOn(client: PushSettingsClient, userId: string, key: string | undefined, wake: readonly string[] | undefined, ready: boolean): Promise<void> {
+	async turnOn(client: PushSettingsClient, userId: string, key: string | undefined, triggers: readonly string[] | undefined, ready: boolean): Promise<void> {
 		this.error = undefined;
 		this.accounts = saveWebPushEnabled(this.accounts, webPushAccount(client.url, userId), true);
 		await this.mirror();
-		if (key && ready) await this.enable(client, key, userId, wake);
+		if (key && ready) await this.enable(client, key, userId, triggers);
 	}
 
 	/**
@@ -198,7 +198,7 @@ export class PushSettings {
 		this.replaced = true;
 		const last = this.enabled;
 		if (!last || !last.current() || this.heldBy(webPushAccount(last.client.url, last.userId), last.key) !== undefined) return;
-		await this.enable(last.client, last.key, last.userId, last.wake, last.current);
+		await this.enable(last.client, last.key, last.userId, last.triggers, last.current);
 	}
 
 	/** Hears the service worker say the subscription was replaced (`PUSH_RESUBSCRIBED`); once per page. */

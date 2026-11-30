@@ -139,7 +139,7 @@ import {
 	type TypingState,
 	type ValidHistoryResponse
 } from './client-internals';
-import { capabilitiesOf, parseServerParams, peopleTitle, PRIVATE_ROOM, sameRoomSnapshot, serverAddress, serverSettings, yourPermissions } from './client-views';
+import { capabilitiesOf, parseServerParams, peopleTitle, PRIVATE_ROOM, pushRegisterParams, sameRoomSnapshot, serverAddress, serverSettings, yourPermissions } from './client-views';
 import { reactionKey } from './custom-emoji';
 import { HistoryQueue } from './history-queue';
 import { toggleTask } from './task-list';
@@ -2473,7 +2473,7 @@ export class ChatClient {
 		if (this.you?.user_id !== this.pushUser) return;
 		this.pushSent = true;
 		const user = this.pushUser;
-		this.pushRequest('push_register', registration, () => this.pushRegistration === registration && this.you?.user_id === user).then(() => {
+		this.pushRequest('push_register', pushRegisterParams(registration, this.server), () => this.pushRegistration === registration && this.you?.user_id === user).then(() => {
 			if (this.pushRegistration !== registration || this.pushError === undefined) return;
 			this.pushError = undefined;
 			this.emit();
