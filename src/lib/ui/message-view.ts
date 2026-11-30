@@ -144,7 +144,10 @@ const SERVER_SNAPSHOTS = new Set(['upload', 'terminal', 'append']);
  * Whether this snapshot looks edited, best effort from it alone: it is later than the one that created the message
  * (§2.2: `log_id == message_id` marks the creation), and no server snapshot explains it, a move's (`prev_room_id`) or a
  * write's (`SERVER_SNAPSHOTS`). It can't tell an edit from what it can't see: the save that finishes a message typed
- * live, or the snapshot that ends a streamed reply, read as edits; an edit to a message with a file reads as none.
+ * live, the snapshot that ends a streamed reply, and the one that drops an upload that failed or a write that never
+ * started (§4.8.3) read as edits; an edit to a message with a file, and one moved after its edit (the move's
+ * `prev_room_id`), read as none. Comparing with the snapshot before would tell, but history keeps only the latest, so a
+ * mark seen live would vanish on a reload.
  */
 function wasEdited(event: MessageRecord): boolean {
 	if (event.deleted || typeof event.log_id !== 'string' || event.log_id === event.message_id || event.prev_room_id !== undefined) return false;

@@ -509,9 +509,9 @@ export interface MessageView {
 	time?: string;
 	/** ALREADY SANITIZED markup of the text; absent when a message has none. `code` when it holds code blocks to decorate, `tasks` task list checkboxes. */
 	body?: { html: string; markdown?: boolean; code?: boolean; tasks?: boolean };
-	/** Who saved its text, by name, when someone other than its sender did (`ext:editors`): a full-ink edited dot that opens to "edited by Name", so their words don't read as the sender's. */
+	/** Who saved its text, by name, when someone other than its sender did (`ext:editors`): an amber edited dot that opens to "edited by Name", so their words don't read as the sender's. */
 	editedBy?: string;
-	/** Changed since it was sent, as best the app can tell: a grey dot at the end of its last line that opens to "edited" on hover, focus or a long press. */
+	/** Changed since it was sent, as best the app can tell: a grey dot at the end of its last line that opens to "edited" when pointed at, or the message is focused or held. */
 	edited?: boolean;
 	/** Epoch ms of the edit, for the mark's tooltip. */
 	editedAt?: number;

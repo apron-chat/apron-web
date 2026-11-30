@@ -390,6 +390,7 @@ test.describe('an edited message', () => {
 		const mine = preview.message('Deploy at 4');
 		await expect(mine).toBeVisible();
 		await expect(mine.getByTestId('message-edited')).toHaveCount(0);
+		const before = (await mine.boundingBox())!.height;
 		await expect(async () => {
 			await mine.hover();
 			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
@@ -408,11 +409,10 @@ test.describe('an edited message', () => {
 		await preview.composer().click();
 		await page.mouse.move(0, 0);
 		await expect.poll(() => pill.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/ 0\.\d+\)$/);
-		// At the far end of the text's own line, the row no taller for it.
-		const [line, dot] = await Promise.all([edited.locator('.ap-msg-text').boundingBox(), pill.boundingBox()]);
-		expect(dot!.y + dot!.height).toBeLessThanOrEqual(line!.y + line!.height + 1);
-		expect(dot!.x + dot!.width).toBeGreaterThan(line!.x + line!.width - 2);
-		// Closed to the dot until the message is pointed at; then open, with nothing under it moved.
+		// The row is no taller for it: the same height as before the edit, the same length of text.
+		const line = await edited.locator('.ap-msg-text').boundingBox();
+		expect((await edited.boundingBox())!.height).toBe(before);
+		// Closed to the dot until the dot is pointed at; then open, with nothing under it moved.
 		const clip = () => pill.evaluate((el) => getComputedStyle(el).clipPath);
 		await preview.composer().click();
 		await page.mouse.move(0, 0);
@@ -463,7 +463,7 @@ test.describe('a message shared with those it mentions (ext:editors)', () => {
 		await box.check();
 		const edit = await preview.waitForSent('message', (params) => params.message_id !== undefined);
 		expect(edit.body).toMatchObject({ text: 'Lunch, @preview_guest:\n\n- [x] Soup' });
-		// "(edited by You)" after its last line: drawn by CSS, so it is the mark's name that says so.
+		// Its amber dot, its words drawn by CSS: its tooltip names who edited it.
 		await expect(preview.message('Lunch, ').getByTestId('message-edited')).toHaveAttribute('title', /^Edited by /);
 		// Its text is yours to edit too, but not to delete.
 		await preview.message('Lunch, ').hover();

@@ -230,6 +230,20 @@ describe('a message row', () => {
 		expect(cleanup).toHaveBeenCalledOnce();
 	});
 
+	it('decorates the code blocks again when the edited mark comes to a body that stays the same', () => {
+		const code = vi.fn();
+		const body = { html: '<pre><code>a</code></pre>', markdown: true, code: true };
+		const props = $state({ view: view({ body }), on: { code } });
+		dom.render(Message, props);
+		expect(code).toHaveBeenCalledOnce();
+		// A link preview removed, say: a later snapshot with the same text, so the mark comes and the body is drawn again.
+		props.view = view({ body, edited: true });
+		flushSync();
+		expect(code).toHaveBeenCalledTimes(2);
+		expect(code).toHaveBeenLastCalledWith(document.querySelector('pre')!.parentElement, false);
+		expect(document.querySelector('.ap-msg-text .ap-msg-edited')).not.toBeNull();
+	});
+
 	it('says Writing… under a body still arriving, and nothing once it is whole', () => {
 		const row = render({ body: { html: '<p>Here is the plan</p>', markdown: true }, writing: true });
 		const writing = row.querySelector('.ap-msg-writing')!;
