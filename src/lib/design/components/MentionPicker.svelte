@@ -11,7 +11,7 @@
 	import Avatar from './Avatar.svelte';
 	import type { PickerCommand, PickerEmoji, PickerRole, PickerRoom, Sender } from './types';
 	type PickerPerson = Sender & { outside?: string };
-	import { uid } from './util';
+	import { clipOf, uid } from './util';
 
 	/** Between the list and its field, and a margin to spare from the edge that clips it. */
 	const PICKER_GAP = 8;
@@ -99,14 +99,6 @@
 		const space = Math.floor((below ? room.below : room.above) - PICKER_GAP);
 		cap = space < height ? Math.max(space, PICKER_LEAST) : undefined;
 	});
-
-	/** The edges of the nearest box around `node` that clips what overflows it, else the window's. */
-	function clipOf(node: Element): { top: number; bottom: number } {
-		for (let at = node.parentElement; at; at = at.parentElement) {
-			if (getComputedStyle(at).overflowY !== 'visible') return at.getBoundingClientRect();
-		}
-		return { top: 0, bottom: window.innerHeight };
-	}
 
 	// The highlighted option stays in view as the keys move it through a list that scrolls: the list alone scrolls, as
 	// `scrollIntoView` would scroll what is around it too (the timeline, a dialog), moving the field away as it opens.

@@ -4168,6 +4168,7 @@
 				<Composer
 					bind:this={composer}
 					bind:value={drafts.text}
+					pane={draftKey(activeThread ?? selectedRoomId ?? activeRoom.id)}
 					bind:mentions={composerMentions}
 					bind:dismissed={drafts.dismissed}
 					placeholder={activeThread ? `Reply in ${threadTitle(activeThread)}` : `Message ${activeRoom.title}`}

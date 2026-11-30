@@ -7,8 +7,9 @@ import { commandCompletion, commandInfo } from './command-autocomplete';
 import type { OfferedCommand } from './command-query';
 
 /** A field for `@` mentions of Alan, whose picker shows only while `shown` says so (its code loads on demand). */
-function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; outsiders?: MentionPerson[]; people?: MentionPerson[]; commands?: () => readonly OfferedCommand[] | undefined; oncommand?: () => void; onbrowse?: () => void; disabled?: { value: boolean } } = {}) {
+function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; outsiders?: MentionPerson[]; people?: MentionPerson[]; commands?: () => readonly OfferedCommand[] | undefined; oncommand?: () => void; onbrowse?: () => void; disabled?: { value: boolean }; pane?: string } = {}) {
 	let value = $state('');
+	let pane = $state(options.pane);
 	let mentions = $state<string[]>([]);
 	const submit = vi.fn();
 	/** The caller's own keys (`DraftHost.key`): it takes none here. */
@@ -23,6 +24,7 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 			people: options.people ?? [{ id: 'alan', name: 'Alan Turing' }],
 			outsiders: options.outsiders,
 			rooms: [],
+			get pane() { return pane; },
 			get disabled() { return options.disabled?.value ?? false; },
 			submit,
 			key: (event) => key(event),
@@ -86,7 +88,13 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 		value = text;
 		flushSync();
 	};
-	return { draft, submit, key, type, enter, lines, selected, set, element, value: () => value, mentions: () => mentions, done: () => { stop(); element.remove(); } };
+	/** Another pane opened, its draft shown, as the page does: both change at once. */
+	const open = (next: string, text: string) => {
+		pane = next;
+		value = text;
+		flushSync();
+	};
+	return { draft, submit, key, type, enter, lines, selected, set, open, element, value: () => value, mentions: () => mentions, done: () => { stop(); element.remove(); } };
 }
 
 describe('DraftField', () => {
@@ -385,6 +393,58 @@ describe('DraftField', () => {
 		lose();
 		f.set('');
 		expect(f.draft.loss, 'sent').toBeUndefined();
+		f.done();
+	});
+
+	it('keeps each pane’s kept draft with it as the field goes from pane to pane, and lets it go as it is sent', () => {
+		const long = 'word '.repeat(LOSS_MIN_WORDS + 5).trim();
+		const f = field({ value: true }, { pane: 'a' });
+		f.type(long);
+		f.lines('');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		// A pane whose draft reads the same (empty): its own, with nothing kept.
+		f.open('b', '');
+		expect(f.draft.loss).toBeUndefined();
+		f.open('c', 'a draft of its own');
+		expect(f.draft.loss).toBeUndefined();
+		f.open('a', '');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+		// Typed over again, then sent, in its own pane: nothing left to restore, there or on coming back.
+		f.lines('k');
+		expect(f.draft.loss).toBeDefined();
+		f.set('');
+		expect(f.draft.loss).toBeUndefined();
+		f.open('b', '');
+		f.open('a', '');
+		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('puts the caret back after what was taken out beside a chip, counting the chip as its `@user_id`', () => {
+		const body = ' word'.repeat(LOSS_MIN_WORDS + 2);
+		const f = field({ value: true });
+		f.lines(`Hi<span data-user-id="alan">Alan</span>${body} end`);
+		f.lines(`Hi<span data-user-id="alan">Alan</span> end`);
+		expect(f.draft.loss).toBeDefined();
+		f.draft.restore();
+		flushSync();
+		// Just before ` end`: the space either side of what was taken out stays, and the chip counts as its `@user_id`.
+		const at = 'Hi@alan'.length + body.length + 1;
+		expect(f.selected()).toEqual([at, at]);
+		f.done();
+	});
+
+	it('lets the kept draft go as the draft comes back to it another way, as the browser’s own undo brings it', () => {
+		const f = field({ value: true });
+		const html = `${'word '.repeat(LOSS_MIN_WORDS + 2)}end`;
+		f.lines(html);
+		f.lines('k');
+		expect(f.draft.loss).toBeDefined();
+		f.lines(html);
+		expect(f.draft.loss).toBeUndefined();
 		f.done();
 	});
 

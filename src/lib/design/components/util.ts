@@ -268,3 +268,11 @@ export async function readCapped(response: Response, max: number): Promise<Array
 	}
 	return bytes.buffer;
 }
+
+/** The edges of the nearest box around `node` that clips what overflows it, else the window's: where a popover over a field has room. */
+export function clipOf(node: Element): { top: number; bottom: number } {
+	for (let at = node.parentElement; at; at = at.parentElement) {
+		if (getComputedStyle(at).overflowY !== 'visible') return at.getBoundingClientRect();
+	}
+	return { top: 0, bottom: window.innerHeight };
+}

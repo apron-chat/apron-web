@@ -254,6 +254,17 @@ test.describe('the message editor\u2019s picker', () => {
 		expect(box!.y + box!.height).toBeLessThanOrEqual(timeline!.y + timeline!.height);
 		await expect(list).toHaveClass(/ap-mpick-below/);
 		expect((await editor.boundingBox())!.y).toBeLessThan(box!.y);
+
+		// The Restore bar, where the picker went: below the field, in view.
+		await page.keyboard.press('Escape');
+		await page.keyboard.type(' and then a great many more words, enough to count as a real loss of writing if they were all lost at once by mistake.');
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.type('x');
+		const bar = page.getByTestId('message-editor').getByTestId('draft-undo');
+		await expect(bar).toHaveClass(/ap-mpick-below/);
+		await expect(bar).toBeInViewport({ ratio: 1 });
+		await bar.getByRole('button', { name: 'Restore', exact: true }).click();
+		await expect(editor).toContainText('a real loss of writing');
 	});
 });
 
@@ -957,6 +968,19 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 				await expect(bar(preview)).toHaveText(/7 words removed/);
 				await restore(preview).click();
 				expect(await draft(preview)).toBe('Never mind, I will write it later.');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+			});
+
+			await test.step('kept with its room: gone in another room with an empty draft, back on returning, and Restore works there', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('Backspace');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await preview.openRoom('engineering');
+				await expect(preview.composer()).toHaveText('');
+				await expect(bar(preview)).toHaveCount(0);
+				await preview.openRoom('general');
 				await expect(bar(preview)).toHaveText(/35 words removed/);
 				await restore(preview).click();
 				expect(await draft(preview)).toBe(written);
