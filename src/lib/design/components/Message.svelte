@@ -309,8 +309,9 @@
 
 	// What its body's decorations follow, each a value of its own: a new view with the same body (select mode, a
 	// reaction) changes none of them, so the code blocks aren't decorated again. The html is the body with its edited
-	// mark, as drawn: the mark coming or going redraws the body, which is then decorated again.
-	// `view` read once: each read of a prop is a call, on every row (perf budget).
+	// mark, as the template draws it: the mark coming or going redraws the body, which is then decorated again. Only
+	// the decorations read it, so a row with neither code nor tasks never works it out (perf budget): the template
+	// writes the same expression inline.
 	const bodyHtml = $derived.by(() => {
 		const { body, edited, editedBy, editedAt, writing, waiting } = view;
 		if (!body) return undefined;
@@ -435,7 +436,7 @@
 			{:else}
 				<!-- An absent format is plain (§3.5); only an explicit `markdown` body is rendered as Markdown. -->
 				<!-- The edited dot, or who else saved its text (`ext:editors`), at the end of its last line: never while its live text is still coming, which no one else may save over. Its words are CSS's, so copying the text leaves them out. -->
-				{#if view.body}<div class={['ap-msg-text', view.body.markdown ? 'ap-msg-markdown' : 'ap-msg-plain']} {@attach (view.body.code || view.body.tasks) && decorate}>{@html bodyHtml}</div>{/if}
+				{#if view.body}<div class={['ap-msg-text', view.body.markdown ? 'ap-msg-markdown' : 'ap-msg-plain']} {@attach (view.body.code || view.body.tasks) && decorate}>{@html (view.edited || view.editedBy) && !view.writing && !view.waiting ? view.body.html + editedMark(view.editedBy, view.editedAt, testids?.edited) : view.body.html}</div>{/if}
 				{#if view.writing}<div class="ap-msg-writing" role="status" data-testid={testids?.writing}><TypingDots />Writing…</div>
 				{:else if view.waiting}<div class="ap-msg-writing" role="status" data-testid={testids?.waiting}>Waiting to stream…</div>{/if}
 				{#if view.linkCards?.length}<div class="ap-msg-linkcards">{#each view.linkCards as card (card.href)}<LinkCard {card} data-testid={testids?.linkCard} />{/each}</div>{/if}
