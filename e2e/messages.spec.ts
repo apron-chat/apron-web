@@ -237,9 +237,8 @@ test.describe('the message toolbar, phone', () => {
 	test('a long press opens the menu over the row\'s top edge, where the finger is, not above it as the pointer\'s', async ({ preview }) => {
 		await preview.open();
 		const row = preview.message('Try markdown');
-		// Held below where the menu opens, so the finger lifts off the message, not one of the menu's buttons.
 		await row.scrollIntoViewIfNeeded();
-		await preview.hold(row.getByText('After the canary.'));
+		await preview.hold(row);
 		const menu = row.getByRole('toolbar', { name: 'Message actions' });
 		await expect(menu).toBeVisible();
 		const [bar, at] = await Promise.all([menu.boundingBox(), row.boundingBox()]);
