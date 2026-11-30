@@ -388,7 +388,7 @@
 {:else}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<article
-		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held']}
+		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held', (view.edited || view.editedBy) && !view.writing && !view.waiting && !view.deleted && !editor && 'ap-msg-is-edited']}
 		data-message-id={view.id}
 		data-timeline-item=""
 		data-testid={testids?.row}
@@ -429,7 +429,7 @@
 			{:else}
 				<!-- An absent format is plain (§3.5); only an explicit `markdown` body is rendered as Markdown. -->
 				<!-- The edited dot, or who else saved its text (`ext:editors`), at the end of its last line: never while its live text is still coming, which no one else may save over. Its words are CSS's, so copying the text leaves them out. -->
-				{#if view.body}<div class={['ap-msg-text', view.body.markdown ? 'ap-msg-markdown' : 'ap-msg-plain', (view.edited || view.editedBy) && !view.writing && !view.waiting && 'ap-msg-text-edited']} {@attach (view.body.code || view.body.tasks) && decorate}>{@html (view.edited || view.editedBy) && !view.writing && !view.waiting ? view.body.html + editedMark(view.editedBy, view.editedAt, testids?.edited) : view.body.html}</div>{/if}
+				{#if view.body}<div class={['ap-msg-text', view.body.markdown ? 'ap-msg-markdown' : 'ap-msg-plain']} {@attach (view.body.code || view.body.tasks) && decorate}>{@html (view.edited || view.editedBy) && !view.writing && !view.waiting ? view.body.html + editedMark(view.editedBy, view.editedAt, testids?.edited) : view.body.html}</div>{/if}
 				{#if view.writing}<div class="ap-msg-writing" role="status" data-testid={testids?.writing}><TypingDots />Writing…</div>
 				{:else if view.waiting}<div class="ap-msg-writing" role="status" data-testid={testids?.waiting}>Waiting to stream…</div>{/if}
 				{#if view.linkCards?.length}<div class="ap-msg-linkcards">{#each view.linkCards as card (card.href)}<LinkCard {card} data-testid={testids?.linkCard} />{/each}</div>{/if}

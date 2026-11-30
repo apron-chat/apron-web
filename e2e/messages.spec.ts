@@ -381,7 +381,7 @@ test.describe('a task list', () => {
 test.describe('an edited message', () => {
 	test.use(DEVICES.desktop);
 
-	test('gets a dot at the end of its last line that opens to "edited" on hover, and copying its text leaves it out', async ({ preview, page, context }) => {
+	test('gets a dot at the end of its last line that opens to "edited" when pointed at, and copying its text leaves it out', async ({ preview, page, context }) => {
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await preview.open();
 		await preview.composer().click();
@@ -402,14 +402,14 @@ test.describe('an edited message', () => {
 		const edited = preview.message('Deploy at 5');
 		const mark = edited.getByTestId('message-edited');
 		await expect(mark).toHaveAttribute('title', /^Edited · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
-		const pill = mark;
+		const pill = mark.locator('.ap-msg-edited-pill');
 		expect(await pill.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('edited');
 		// Closed, the pill is the dot, and its grey lets the ground through.
 		await preview.composer().click();
 		await page.mouse.move(0, 0);
 		await expect.poll(() => pill.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/ 0\.\d+\)$/);
 		// At the far end of the text's own line, the row no taller for it.
-		const [line, dot] = await Promise.all([edited.locator('.ap-msg-text').boundingBox(), mark.boundingBox()]);
+		const [line, dot] = await Promise.all([edited.locator('.ap-msg-text').boundingBox(), pill.boundingBox()]);
 		expect(dot!.y + dot!.height).toBeLessThanOrEqual(line!.y + line!.height + 1);
 		expect(dot!.x + dot!.width).toBeGreaterThan(line!.x + line!.width - 2);
 		// Closed to the dot until the message is pointed at; then open, with nothing under it moved.
@@ -417,7 +417,11 @@ test.describe('an edited message', () => {
 		await preview.composer().click();
 		await page.mouse.move(0, 0);
 		await expect.poll(clip).toMatch(/^inset\(6px 0px 6px/);
-		await edited.locator('.ap-msg-text').hover();
+		// Resting on the text, as while reading, leaves it closed; pointing at the dot opens it.
+		await edited.locator('.ap-msg-text').hover({ position: { x: 10, y: 10 } });
+		await page.waitForTimeout(300);
+		expect(await clip()).toMatch(/^inset\(6px 0px 6px/);
+		await mark.hover();
 		await expect.poll(clip).toBe('inset(0px round 9px)');
 		expect(await edited.locator('.ap-msg-text').boundingBox()).toEqual(line);
 		// Select the text and copy it: the mark stays behind.
@@ -435,7 +439,7 @@ test.describe('an edited message on a touch screen', () => {
 		const id = await preview.post('general', 'ada', 'Rolling to prod at 4');
 		await preview.edit(id, 'Rolling to prod at 4:30\n\nAfter the canary.');
 		const row = preview.message('Rolling to prod at 4:30');
-		const pill = row.getByTestId('message-edited');
+		const pill = row.getByTestId('message-edited').locator('.ap-msg-edited-pill');
 		const clip = () => pill.evaluate((el) => getComputedStyle(el).clipPath);
 		await expect.poll(clip).toMatch(/^inset\(6px 0px 6px/);
 		// Held below where the menu opens, so the finger lifts off the message, not one of the menu's buttons.

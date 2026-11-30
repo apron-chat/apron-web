@@ -49,17 +49,18 @@ describe('a message row', () => {
 		expect(mark.getAttribute('data-testid')).toBe('edited');
 		expect(mark.className).toBe('ap-msg-edited');
 		expect(mark.getAttribute('title')).toBe('Edited · 2026-11-29 15:51:07');
-		expect(text(row).classList.contains('ap-msg-text-edited')).toBe(true);
+		// The row keeps the dot's spot clear: its text stops short of it, and its read receipts shift over.
+		expect(row.classList.contains('ap-msg-is-edited')).toBe(true);
 		// Its words are drawn by CSS, so copying the text leaves them out.
 		expect(text(row).textContent).toBe('onetwo');
 		dom.cleanup();
 		row = render({ editedBy: 'Bob' });
-		expect(text(row).querySelector('.ap-msg-edited.ap-msg-edited-by')?.getAttribute('data-by')).toBe('Bob');
+		expect(text(row).querySelector('.ap-msg-edited-by > .ap-msg-edited-pill')?.getAttribute('data-by')).toBe('Bob');
 		dom.cleanup();
 		for (const live of [{ writing: true }, { waiting: true }]) {
 			row = render({ edited: true, editedBy: 'Bob', ...live });
 			expect(text(row).querySelector('.ap-msg-edited')).toBeNull();
-			expect(text(row).classList.contains('ap-msg-text-edited')).toBe(false);
+			expect(row.classList.contains('ap-msg-is-edited')).toBe(false);
 			dom.cleanup();
 		}
 		row = render();

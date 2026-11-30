@@ -112,10 +112,10 @@ describe('times', () => {
 });
 
 describe('editedMark', () => {
-	it('is one empty span that says, in its tooltip, who else edited it and when, escaped for its attributes', () => {
+	it('is the pill in its target, empty, saying in its tooltip who else edited it and when, escaped for its attributes', () => {
 		const at = new Date(2026, 10, 29, 15, 51, 7).getTime();
-		expect(editedMark()).toBe('<span class="ap-msg-edited" title="Edited"></span>');
-		expect(editedMark(undefined, at, 'message-edited')).toBe('<span class="ap-msg-edited" title="Edited · 2026-11-29 15:51:07" data-testid="message-edited"></span>');
-		expect(editedMark('Ada "<b>" & co')).toBe('<span class="ap-msg-edited ap-msg-edited-by" title="Edited by Ada &quot;&lt;b&gt;&quot; &amp; co" data-by="Ada &quot;&lt;b&gt;&quot; &amp; co"></span>');
+		expect(editedMark()).toBe('<span class="ap-msg-edited" title="Edited"><span class="ap-msg-edited-pill"></span></span>');
+		expect(editedMark(undefined, at, 'message-edited')).toBe('<span class="ap-msg-edited" title="Edited · 2026-11-29 15:51:07" data-testid="message-edited"><span class="ap-msg-edited-pill"></span></span>');
+		expect(editedMark('Ada "<b>" & co')).toBe('<span class="ap-msg-edited ap-msg-edited-by" title="Edited by Ada &quot;&lt;b&gt;&quot; &amp; co"><span class="ap-msg-edited-pill" data-by="Ada &quot;&lt;b&gt;&quot; &amp; co"></span></span>');
 	});
 });
