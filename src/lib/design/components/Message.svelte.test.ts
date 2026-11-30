@@ -42,7 +42,7 @@ describe('a message row', () => {
 		dom.cleanup();
 	});
 
-	it('marks an edited message after its last line, says who else edited it, and marks none while its text is still coming', () => {
+	it('marks an edited message at the end of its last line, says who else edited it, and marks none while its text is still coming', () => {
 		const text = (row: Element) => row.querySelector('.ap-msg-text')!;
 		let row = render({ body: { html: '<p>one</p><p>two</p>', markdown: true }, edited: true, editedAt: new Date(2026, 10, 29, 15, 51, 7).getTime() }, {}, { testids: { edited: 'edited' } });
 		const mark = text(row).querySelector('p:last-child > [data-testid="edited"]')!;
@@ -52,7 +52,7 @@ describe('a message row', () => {
 		expect(text(row).textContent).toBe('onetwo');
 		dom.cleanup();
 		row = render({ editedBy: 'Bob' });
-		expect(text(row).querySelector('.ap-msg-edited-by > [data-by="Bob"]')).not.toBeNull();
+		expect(text(row).querySelector('.ap-msg-edited-by > .ap-msg-edited-pill[data-by="Bob"]')).not.toBeNull();
 		dom.cleanup();
 		for (const live of [{ writing: true }, { waiting: true }]) {
 			expect(text(render({ edited: true, editedBy: 'Bob', ...live })).querySelector('.ap-msg-edited')).toBeNull();

@@ -185,18 +185,19 @@ const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'del', 'em', 'i
 const LAST_CLOSE = /<\/([a-z][a-z0-9]*)>\s*$/i;
 
 /**
- * Sanitized body markup with an edited mark after its last line: "(edited)", or "(edited by Name)" with `by`. The
- * mark is an empty span whose words are drawn by CSS (`.ap-msg-edited`), so selecting and copying the text leaves it
- * out. It goes inside the last paragraph or list item, after any inline elements closing there; where the body ends
- * in another block (a code block, a table, a heading) it takes a line of its own after it.
+ * Sanitized body markup with an edited mark at the end of its last line: a dot that opens into a pill saying
+ * "edited", or "edited by Name" with `by` (`.ap-msg-edited`). The words are drawn by CSS on empty spans, so selecting
+ * and copying the text leaves them out. The mark goes inside the last paragraph or list item, after any inline
+ * elements closing there, and floats to the line's far end; where the body ends in another block (a code block, a
+ * table, a heading) it takes a row of its own after it.
  */
 export function withEditedMark(html: string, by?: string, at?: number, testid?: string): string {
 	const when = at === undefined ? undefined : times(at).exact;
 	const title = [by ? `Edited by ${by}` : 'Edited', when].filter(Boolean).join(' · ');
 	const id = testid ? ` data-testid="${attribute(testid)}"` : '';
 	const mark = by
-		? `<span class="ap-msg-edited ap-msg-edited-by" title="${attribute(title)}"${id}><span data-by="${attribute(by)}"></span></span>`
-		: `<span class="ap-msg-edited" title="${attribute(title)}"${id}></span>`;
+		? `<span class="ap-msg-edited ap-msg-edited-by" title="${attribute(title)}"${id}><span class="ap-msg-edited-pill" data-by="${attribute(by)}"></span></span>`
+		: `<span class="ap-msg-edited" title="${attribute(title)}"${id}><span class="ap-msg-edited-pill"></span></span>`;
 	// The closing tags the markup ends with, outermost first, walked inward to the last line's container.
 	let end = html.length;
 	const closes: { tag: string; at: number }[] = [];
@@ -207,7 +208,7 @@ export function withEditedMark(html: string, by?: string, at?: number, testid?: 
 	for (let index = closes.length - 1; index >= 0; index--) {
 		const { tag, at: before } = closes[index];
 		if (tag === 'p' || tag === 'li') return html.slice(0, before) + mark + html.slice(before);
-		if (!INLINE.has(tag)) break;
+		if (!INLINE.has(tag)) return `${html}<div class="ap-msg-edited-row">${mark}</div>`;
 	}
 	return html + mark;
 }

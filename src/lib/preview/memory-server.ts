@@ -431,6 +431,13 @@ export class MemoryProtocolServer {
 		return id;
 	}
 
+	/** Its sender saves a message again with a new body (§4.4), as if they did it now: a new snapshot, delivered live. */
+	edit(messageId: string, body: string | JsonObject): void {
+		const found = this.findMessage(messageId);
+		if (!found) throw new Error(`Unknown message: ${messageId}`);
+		this.republish(found.room, found.message, { body: typeof body === 'string' ? { text: body, format: 'markdown' } : body });
+	}
+
 	/** How many requests adding others `holdJoins` holds now. */
 	get heldJoinCount(): number {
 		return this.heldJoins.length;
