@@ -10,7 +10,7 @@ import type {
 	MessageRecord,
 	ServerParams
 } from './types';
-import type { Capabilities, ClientSnapshot, RoomSnapshot } from './client-types';
+import type { Capabilities, ClientSnapshot, PushStatus, RoomSnapshot } from './client-types';
 
 const CAPABILITIES: Capability[] = ['history', 'edit', 'rooms', 'reactions', 'activity', 'embed:upload', 'embed:append', 'embed:terminal', 'command', 'status', 'ext', 'ext:settings', 'ext:limits', 'ext:media', 'ext:permissions', 'ext:bio', 'ext:archive', 'ext:editors', 'ext:command_list'];
 
@@ -420,6 +420,17 @@ export function pushRegisterParams<T extends JsonObject>(registration: T, server
 		...(keys !== undefined ? (registration.kind === 'webpush' ? { keys } : { subscription_keys: keys }) : {}),
 		...(triggers !== undefined ? { wake: triggers } : {})
 	} as T;
+}
+
+/**
+ * A `push_register` result's `state` and `reason` (§4.9.1), which every result of version 11 carries. Undefined
+ * without a `state`, as a version 10 server's `{}`. A `reason` that isn't a non-empty string is left out.
+ */
+export function pushStatusOf(result: JsonObject | undefined): PushStatus | undefined {
+	const state = result?.state;
+	if (typeof state !== 'string' || !state) return undefined;
+	const reason = result?.reason;
+	return { state, ...(typeof reason === 'string' && reason.trim() ? { reason } : {}) };
 }
 
 /** The VAPID public key (base64url) of the server's `webpush` push kind (§4.9.3), if it offers one. */

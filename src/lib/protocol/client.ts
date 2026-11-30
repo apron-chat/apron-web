@@ -61,6 +61,7 @@ import {
 	type Notice,
 	type OperationHandle,
 	type PushRegistration,
+	type PushStatus,
 	type RestoredState,
 	type RoomListing,
 	type RoomPatch,
@@ -139,7 +140,7 @@ import {
 	type TypingState,
 	type ValidHistoryResponse
 } from './client-internals';
-import { capabilitiesOf, parseServerParams, peopleTitle, PRIVATE_ROOM, pushRegisterParams, sameRoomSnapshot, serverAddress, serverSettings, yourPermissions } from './client-views';
+import { capabilitiesOf, parseServerParams, peopleTitle, PRIVATE_ROOM, pushRegisterParams, pushStatusOf, sameRoomSnapshot, serverAddress, serverSettings, yourPermissions } from './client-views';
 import { reactionKey } from './custom-emoji';
 import { HistoryQueue } from './history-queue';
 import { toggleTask } from './task-list';
@@ -309,6 +310,11 @@ export class ChatClient {
 	private pushOffSent = false;
 	/** Why the server refused the last `push_register`, until one succeeds. */
 	private pushError: string | undefined;
+	/**
+	 * The latest `push_register` result's `state` and `reason` (§4.9.1), for the account `user` and the
+	 * registration's `url`: one object while it holds, so a snapshot that carries it again is the same.
+	 */
+	private pushStatus: { user: string; url: string; status: PushStatus } | undefined;
 	/** Ends the earliest room pause, then the next. */
 	private roomMuteTimer: ReturnType<typeof setTimeout> | undefined;
 	/** The `room_id` of the server's default room once known (without capability `rooms`). */
@@ -554,6 +560,7 @@ export class ChatClient {
 		// A registration belongs to the server it was made for.
 		this.pushRegistration = undefined;
 		this.pushUser = undefined;
+		this.pushStatus = undefined;
 		this.pushUnregisters.clear();
 		this.resetSession('Server URL changed; pending requests were cancelled');
 		// After the reset, which forgets the old server's session: this server's own comes back.
@@ -754,6 +761,7 @@ export class ChatClient {
 			...(this.mutedUntil !== undefined ? { mutedUntil: this.mutedUntil } : {}),
 			...(roomMutes.length ? { roomMutes: Object.fromEntries(roomMutes) } : {}),
 			...(this.pushError !== undefined ? { pushError: this.pushError } : {}),
+			...(this.pushStatus && this.pushStatus.user === this.you?.user_id && this.pushStatus.user === this.pushUser && this.pushStatus.url === this.pushRegistration?.url ? { pushStatus: this.pushStatus.status } : {}),
 			error: this.error,
 			server: this.server,
 			capabilities: capabilitiesOf(this.server),
@@ -2432,6 +2440,11 @@ export class ChatClient {
 			this.pushError = undefined;
 			this.emit();
 		}
+		// Registering the same `url` again keeps its state (§4.9.1); another `url` or account starts without one.
+		if (this.pushStatus && (this.pushStatus.url !== registration?.url || this.pushStatus.user !== user)) {
+			this.pushStatus = undefined;
+			this.emit();
+		}
 		this.syncPush();
 	}
 
@@ -2473,8 +2486,13 @@ export class ChatClient {
 		if (this.you?.user_id !== this.pushUser) return;
 		this.pushSent = true;
 		const user = this.pushUser;
-		this.pushRequest('push_register', pushRegisterParams(registration, this.server), () => this.pushRegistration === registration && this.you?.user_id === user).then(() => {
-			if (this.pushRegistration !== registration || this.pushError === undefined) return;
+		this.pushRequest('push_register', pushRegisterParams(registration, this.server), () => this.pushRegistration === registration && this.you?.user_id === user).then((result) => {
+			if (this.pushRegistration !== registration) return;
+			const status = this.pushStatus?.status;
+			const next = pushStatusOf(result);
+			const changed = next?.state !== status?.state || next?.reason !== status?.reason;
+			if (changed) this.pushStatus = next && user !== undefined ? { user, url: registration.url, status: next } : undefined;
+			if (!changed && this.pushError === undefined) return;
 			this.pushError = undefined;
 			this.emit();
 		}, (cause: Error & { code?: number }) => {

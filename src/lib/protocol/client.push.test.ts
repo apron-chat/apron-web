@@ -115,6 +115,61 @@ describe('push registration', () => {
 		expect(sent('push_register')).toEqual([{ kind: 'webpush', url: webpush.url, push_id: 'a1', keys: { p256dh: 'BPk', auth: 'c2Vj' } }]);
 	});
 
+	it('keeps the state and reason of the latest registration\'s result, which each connection asks for again (§4.9.1)', async () => {
+		client.setPushRegistration({ ...webpush, triggers: ['mentions'] }, 'ada');
+		await signIn({ webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies'] } });
+		expect(snapshot.pushStatus).toBeUndefined();
+		await socket.reply('push_register', { state: 'failing', reason: 'delivery: HTTP 429 from the push service' });
+		expect(snapshot.pushStatus).toEqual({ state: 'failing', reason: 'delivery: HTTP 429 from the push service' });
+		// The same object while it holds, so what reads it doesn't run again for each message.
+		const kept = snapshot.pushStatus;
+		socket.receive({ method: 'typing', params: { room_id: 'general', user_id: 'bob' } });
+		client.setDisplayName('Ada');
+		await settle();
+		expect(snapshot.pushStatus).toBe(kept);
+		// Registering the same url again (new triggers) keeps it until the server answers.
+		client.setPushRegistration({ ...webpush, triggers: ['replies'] }, 'ada');
+		expect(snapshot.pushStatus).toEqual(kept);
+		await socket.reply('push_register', { state: 'failing', reason: 'delivery: HTTP 429 from the push service' });
+		// Each connection registers again, and the answer replaces it.
+		reconnect();
+		await greet({ webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies'] } });
+		expect(sent('push_register')).toHaveLength(1);
+		await socket.reply('push_register', { state: 'paused' });
+		expect(snapshot.pushStatus).toEqual({ state: 'paused' });
+		reconnect();
+		await greet({ webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies'] } });
+		await socket.reply('push_register', { state: 'on' });
+		expect(snapshot.pushStatus).toEqual({ state: 'on' });
+		// A version 10 server answers `{}`: nothing to show.
+		reconnect();
+		await greet({ webpush: { key: 'BNcR' }, wake: ['mentions', 'replies'] }, 'ada', 10);
+		await socket.reply('push_register', {});
+		expect(snapshot.pushStatus).toBeUndefined();
+		// Another url starts without one; so does push turned off.
+		reconnect();
+		await greet({ webpush: { vapid_key: 'BNcR' } });
+		await socket.reply('push_register', { state: 'failing' });
+		expect(snapshot.pushStatus).toEqual({ state: 'failing' });
+		client.setPushRegistration({ ...webpush, url: 'https://push.example/b' }, 'ada');
+		expect(snapshot.pushStatus).toBeUndefined();
+		await socket.reply('push_unregister', {});
+		await socket.reply('push_register', { state: 'failing' });
+		expect(snapshot.pushStatus).toEqual({ state: 'failing' });
+		client.setPushRegistration(undefined);
+		expect(snapshot.pushStatus).toBeUndefined();
+	});
+
+	it('shows a registration\'s state only to the account it is for', async () => {
+		client.setPushRegistration(webpush, 'ada');
+		await signIn();
+		await socket.reply('push_register', { state: 'failing' });
+		expect(snapshot.pushStatus).toEqual({ state: 'failing' });
+		// Another account signs in on this server: not its registration.
+		await signIn(undefined, 'bob');
+		expect(snapshot.pushStatus).toBeUndefined();
+	});
+
 	it('registers only for the account it was made for', async () => {
 		client.setPushRegistration(webpush, 'ada');
 		await signIn(undefined, 'bob');

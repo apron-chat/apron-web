@@ -5,7 +5,7 @@ import type { JsonObject, JsonValue } from '$lib/protocol/types';
 import pushFixtures from '../../../protocol/tests/fixtures/push.json';
 import type { PushRegistration } from '$lib/protocol/client';
 import { base64url } from '$lib/protocol/webauthn';
-import { accountServer, base64UrlToBytes, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, pushHeldBy, sameServerKey, webPushAccount, webPushRegistration, WebPushSync, type PushBrowser } from './web-push';
+import { accountServer, base64UrlToBytes, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, pushHeldBy, pushStatusNote, sameServerKey, webPushAccount, webPushRegistration, WebPushSync, type PushBrowser } from './web-push';
 
 describe('web push', () => {
 	it('decodes base64url keys, padded or not, encodes them back unpadded, and tells whether a subscription was made with the server\'s key', () => {
@@ -99,6 +99,28 @@ describe('web push', () => {
 			expect(webPushKey(server), name).toBe(expected.key);
 			expect(offeredTriggers(server), name).toEqual(expected.offered);
 		}
+	});
+
+	it('says in plain words why pushes stopped arriving, from a failing or paused registration\'s reason (§4.9.1)', () => {
+		const failing = (reason?: string) => pushStatusNote({ state: 'failing', ...(reason !== undefined ? { reason } : {}) });
+		expect(failing('delivery: HTTP 429 from the push service')).toEqual({ text: 'Notifications aren’t arriving while Apron is closed: the push service refused them (HTTP 429).', failing: true });
+		expect(failing('HTTP 413')?.text).toBe('Notifications aren’t arriving while Apron is closed: the push service refused them (HTTP 413).');
+		// Other short text goes in brackets, without its subject or a trailing full stop.
+		expect(failing('delivery: connection timed out.')?.text).toBe('Notifications aren’t arriving while Apron is closed: the server couldn’t deliver them (connection timed out).');
+		expect(failing('delivery:\n  TLS\thandshake\u200b failed')?.text).toBe('Notifications aren’t arriving while Apron is closed: the server couldn’t deliver them (TLS handshake failed).');
+		// None, an empty one, or a long one: the general sentence.
+		const general = 'Notifications aren’t arriving while Apron is closed: the server couldn’t deliver them.';
+		expect(failing()?.text).toBe(general);
+		expect(failing('delivery: ')?.text).toBe(general);
+		expect(failing(`delivery: ${'x'.repeat(81)}`)?.text).toBe(general);
+		// Paused: by the server, or because deliveries failed.
+		expect(pushStatusNote({ state: 'paused' })).toEqual({ text: 'Notifications while Apron is closed are paused by the server.', failing: false });
+		expect(pushStatusNote({ state: 'paused', reason: 'delivery: HTTP 429 from the push service' })?.text).toBe('Notifications while Apron is closed are paused: the push service refused them (HTTP 429).');
+		// Going (or a webhook's verifying, or a state this client doesn't know), or nothing said: nothing to tell.
+		expect(pushStatusNote({ state: 'on' })).toBeUndefined();
+		expect(pushStatusNote({ state: 'verifying', reason: 'verification: HTTP 500' })).toBeUndefined();
+		expect(pushStatusNote({ state: 'stalled' })).toBeUndefined();
+		expect(pushStatusNote(undefined)).toBeUndefined();
 	});
 
 	it('names an account on a server, and finds its server again', () => {

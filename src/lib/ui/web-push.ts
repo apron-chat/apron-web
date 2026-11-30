@@ -1,4 +1,4 @@
-import type { PushRegistration } from '$lib/protocol/client';
+import type { PushRegistration, PushStatus } from '$lib/protocol/client';
 import { webPushConfig } from '$lib/protocol/client-views';
 import type { ServerParams } from '$lib/protocol/types';
 import { base64url } from '$lib/protocol/webauthn';
@@ -27,6 +27,36 @@ export interface WebPushPreference {
 	/** The browser offers to install Apron (`beforeinstallprompt`), and it isn't installed. */
 	installable: boolean;
 	error?: string;
+	/** How the server's deliveries to this browser go, as its latest `push_register` result said (§4.9.1). */
+	status?: PushStatus;
+}
+
+/** The longest part of a `reason` shown as it is, in brackets; a longer one is left out. */
+const REASON_SHOWN_MAX = 80;
+
+/**
+ * What to tell the user when pushes stop arriving (§4.9.1): for a registration whose `state` is `"failing"`
+ * (`failing`) or `"paused"`, a plain sentence, from its `reason` where that says more. `reason` is for programs,
+ * `<subject>: <why>` by convention, such as `"delivery: HTTP 429 from the push service"`: an HTTP status reads as
+ * the push service refusing them, other short text goes in brackets, and anything else gives a general sentence.
+ * Undefined for any other `state` (`"on"`) or none.
+ */
+export function pushStatusNote(status: PushStatus | undefined): { text: string; failing: boolean } | undefined {
+	if (status?.state !== 'failing' && status?.state !== 'paused') return undefined;
+	const failing = status.state === 'failing';
+	const why = reasonText(status.reason);
+	if (failing) return { text: `Notifications aren’t arriving while Apron is closed: ${why ?? 'the server couldn’t deliver them'}.`, failing };
+	return { text: why ? `Notifications while Apron is closed are paused: ${why}.` : 'Notifications while Apron is closed are paused by the server.', failing };
+}
+
+/** Why deliveries failed, as words for a sentence, from a `reason` (`pushStatusNote`); undefined when it says nothing usable. */
+function reasonText(reason: string | undefined): string | undefined {
+	// Its subject, `delivery` or `verification`, comes before `: `; what follows says why.
+	const why = reason?.replace(/^(?:delivery|verification):\s*/i, '').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/[.\s]+$/, '');
+	if (!why) return undefined;
+	const http = /\bHTTP\s*(\d{3})\b/i.exec(why);
+	if (http) return `the push service refused them (HTTP ${http[1]})`;
+	return why.length <= REASON_SHOWN_MAX ? `the server couldn’t deliver them (${why})` : 'the server couldn’t deliver them';
 }
 
 /**

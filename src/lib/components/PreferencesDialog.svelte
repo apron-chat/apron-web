@@ -18,7 +18,7 @@
 	import PauseNotifications from './PauseNotifications.svelte';
 	import StatusPicker from './StatusPicker.svelte';
 	import { NOTIFY_SCOPES, notifyScopeNotes, pushTriggers } from '$lib/ui/notify-scopes';
-	import type { WebPushPreference } from '$lib/ui/web-push';
+	import { pushStatusNote, type WebPushPreference } from '$lib/ui/web-push';
 
 	interface Props {
 		open?: boolean;
@@ -85,6 +85,8 @@
 	let scopeNotes = $derived(notifyScopeNotes(notifyScopes, webPush?.offered ?? [], webPush?.enabled === true));
 	/** Push is on, but the `triggers` it would send (the checked scopes the server pushes for) are empty: nothing to push for, so it isn't registered. */
 	let pushesNothing = $derived(pushTriggers(notifyScopes, webPush?.offered ?? [])?.length === 0);
+	/** Push is on, but the server says its pushes stopped arriving (§4.9.1): why, in a sentence. */
+	let pushStopped = $derived(pushStatusNote(webPush?.status));
 	/** The theme's CSS as edited; applying it makes it the custom theme. */
 	let themeDraft = $state('');
 	let themeError = $state('');
@@ -157,6 +159,8 @@
 		if (!webPush.supported) return { text: webPush.homeScreen ? `${open} Add it to your Home Screen to be alerted when it’s closed.` : `${open} This browser can’t alert when it’s closed.`, tone: 'ok' };
 		if (webPush.heldBy) return { text: `${open} When it’s closed, this browser alerts only for ${webPush.heldBy}.`, tone: 'ok', action: 'Alert for this server instead' };
 		if (webPush.enabled && pushesNothing) return { text: `${open} None of your choices below alert when it’s closed.`, tone: 'ok' };
+		// Failing is worth noticing; paused is the server's choice, said plainly.
+		if (webPush.enabled && pushStopped) return { text: pushStopped.text, ...(pushStopped.failing ? { tone: 'err' as const } : {}) };
 		if (webPush.enabled) return { text: 'On, even when Apron is closed.', tone: 'ok' };
 		return { text: open, tone: 'ok', action: 'Alert when it’s closed, too' };
 	});

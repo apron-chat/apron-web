@@ -472,7 +472,9 @@ unregister queued for its user until answered, so one lost with the replaced
 connection goes again after that user's next `auth`; switching
 servers forgets it. `setPushOff(url)` unregisters this browser's endpoint after
 each `auth` while push is off for the account (or pushes for nothing), and a refused `push_register`
-is the snapshot's `pushError`.
+is the snapshot's `pushError`. A result's `state` and `reason` (§4.9.1, `pushStatusOf`) are its
+`pushStatus`, kept for the account and `url` (the same object while they hold) and shown only to that
+account; `pushStatusNote` in `web-push.ts` words a failing or paused one for Preferences.
 
 Edits, moves, and deletion use the same `message` request as creation, with an
 existing `message_id`, and resubmit every client field of the latest snapshot

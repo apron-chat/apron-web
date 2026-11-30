@@ -759,7 +759,17 @@ after its next `auth` (not another account's) until the server answers it.
 Once signing out has worked it turns push off for
 that account here even when the server can't be told; a sign-out that fails
 (with requests still pending, say) leaves push on. A registration the server refuses shows its
-message in the setting.
+message in the setting. Each `push_register` result says how the server's
+pushes to this browser go (§4.9.1, `state` and `reason`), and the latest one
+for the account and endpoint is kept. While push is on and the state is
+`failing`, the note under the Notifications switch says so instead of "On,
+even when Apron is closed.", in the danger tone: "Notifications aren’t
+arriving while Apron is closed:" and why, read from `reason` (an HTTP status
+as "the push service refused them (HTTP 429)", other short text in brackets
+after "the server couldn’t deliver them", or that alone). While it's
+`paused`, the note says "Notifications while Apron is closed are paused by the
+server." (or "are paused:" and why, when deliveries failed), in the plain tone.
+A version 10 server answers `{}`, and nothing changes.
 
 Push's `triggers` are the checked scopes that `server.push.webpush.triggers`
 lists (without it, an early version 11 server's `webpush.wake`, then a

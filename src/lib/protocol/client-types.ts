@@ -303,6 +303,12 @@ export interface ClientSnapshot {
 	roomMutes?: Record<string, number | true>;
 	/** The server refused this device's `push_register` (§4.9): its message, until one succeeds. */
 	pushError?: string;
+	/**
+	 * How the server's deliveries to this device's push registration go, as its latest `push_register` result said
+	 * (§4.9.1): for the account signed in and the registration it has now. Absent until a result carries `state`,
+	 * as a version 10 server's `{}` doesn't.
+	 */
+	pushStatus?: PushStatus;
 	/** This connection's rooms are listed: joined ones (capability `rooms`), else the default room. */
 	roomsListed?: boolean;
 	error?: string;
@@ -415,6 +421,14 @@ export interface ClientSnapshot {
 export interface PushRegistration extends JsonObject {
 	kind: string;
 	url: string;
+}
+
+/** A push registration's `state` and `reason` (§4.9.1), as a `push_register` result carries them. */
+export interface PushStatus {
+	/** `"on"`, `"failing"`, `"paused"`, or `"verifying"` (a webhook's); another value as the server sent it. */
+	state: string;
+	/** Why the latest verification or delivery failed, for programs: `<subject>: <reason>` by convention. */
+	reason?: string;
 }
 
 export interface OperationHandle<T extends JsonObject = JsonObject> {
