@@ -35,6 +35,49 @@ export type MentionMatch = MentionPerson | RoleSuggestion;
 /** The draft as the field holds it, and the caret in it: what one read of the field gives. */
 type Read = { parts: DraftPart[]; caret: number | undefined };
 
+/** A change that takes at least this many words out of the draft at once keeps the draft as it was, to restore (`DraftLoss`). */
+export const LOSS_MIN_WORDS = 20;
+/** Restoring offers back the draft it replaced only when that takes at least this many words out: more than a stray key. */
+export const SWAP_MIN_WORDS = 3;
+/** No change takes `LOSS_MIN_WORDS` out while it shortens the draft by less, a word being a character at least: most keys stop here. */
+const LOSS_MIN_CHARS = LOSS_MIN_WORDS;
+
+/**
+ * The draft as it was before one change took a lot of it out (`LOSS_MIN_WORDS`): selecting it all and typing over it,
+ * cutting or deleting it. Restore (`DraftField.restore`) puts it back: on a phone too, where there's no Ctrl+Z, and after
+ * the changes the field draws itself, which the browser's undo doesn't know of. Restoring keeps the draft it replaces
+ * the same way, so the two swap back and forth and nothing is lost.
+ */
+export interface DraftLoss {
+	/** The draft as it was. */
+	readonly parts: DraftPart[];
+	/** Its length in caret positions (`positionText`: a chip as its `@user_id`). */
+	readonly length: number;
+	/** Its text, as `commit` publishes it (`draftText`): the draft coming back to it (the browser's own undo) lets it go. */
+	readonly text: string;
+	/** Where the caret goes as it's put back: the end of what the change took out. */
+	readonly caret: number;
+	/** How many words the change took out (`countWords`): what the bar says. */
+	readonly words: number;
+}
+
+/** Where `after` differs from `before`: past what both start with, up to what both end with, as positions in `before`. */
+function changed(before: string, after: string): { from: number; to: number } {
+	let from = 0;
+	while (from < after.length && from < before.length && before[from] === after[from]) from++;
+	let same = 0;
+	while (same < after.length - from && same < before.length - from && before[before.length - 1 - same] === after[after.length - 1 - same]) same++;
+	return { from, to: before.length - same };
+}
+
+/** The words in `text`, as the reader's language splits them (`Intl.Segmenter`, which a language written without spaces needs). */
+export function countWords(text: string): number {
+	if (typeof Intl.Segmenter !== 'function') return text.split(/\s+/).filter(Boolean).length;
+	let words = 0;
+	for (const segment of new Intl.Segmenter(undefined, { granularity: 'word' }).segment(text)) if (segment.isWordLike) words++;
+	return words;
+}
+
 /** How far back an `@` can start a mention query: `mentionQuery` takes up to 64 characters after it. */
 const MENTION_REACH = 65;
 
@@ -71,6 +114,11 @@ export interface DraftHost {
 	readonly rooms: RoomSuggestion[];
 	/** More `user_id`s that are people, beyond `people` and the directory: an `@` of one is a mention. */
 	readonly known?: readonly string[];
+	/**
+	 * Which pane's draft the field holds, where one field writes each room's and thread's in turn (the composer): a
+	 * draft kept to restore stays with its pane, shown again as the field comes back to it. Unset, one draft.
+	 */
+	readonly pane?: string;
 	readonly disabled: boolean;
 	/** Enter where it sends (or saves): `enterAction`, with no picker taking it. */
 	submit(): void;
@@ -152,6 +200,21 @@ export class DraftField {
 	private anchor = 0;
 	/** The draft text the field shows, and the field showing it. */
 	private shown: { field: HTMLElement; text: string } | undefined;
+	/** The draft's parts as last published (`commit`): what a loss keeps to put back. */
+	private shownParts: DraftPart[] = [];
+	/** The draft kept from a change that took a lot of it out, which Restore puts back: its bar is drawn over the field. */
+	loss = $state.raw<DraftLoss | undefined>();
+	/** `loss`, as a plain field: what `commit` and `restore` read, where reading the state would cost a call. */
+	private lost: DraftLoss | undefined;
+	/** The pane `lost` is kept for (`DraftHost.pane`). */
+	private lostPane: string | undefined;
+	/** The drafts kept to restore for the other panes, each shown again as the field comes back to its pane. */
+	private readonly paneLosses = new Map<string | undefined, DraftLoss>();
+	/**
+	 * The draft another pane opened on (`reset`), until it is drawn or typed in: drawn, it is that pane's, not a draft
+	 * sent. Read as the pane changes, not in an effect, which would run with every key.
+	 */
+	private opened: string | undefined;
 	/** The selection in the draft text when the field last lost focus: where a picked emoji or a mention goes. */
 	private lastSelection: { start: number; end: number } | undefined;
 	/** A phone or tablet, where Enter starts a new line (`enterAction`). */
@@ -197,6 +260,7 @@ export class DraftField {
 		this.pickerId = pickerId;
 		// The draft the field opens on (one kept, or written before a recording), before it is drawn and first committed.
 		this.facts = this.lastFacts = draftFacts(untrack(() => host.value));
+		this.lostPane = untrack(() => host.pane);
 		this.roles = $derived(roomRoles(host.people));
 		this.roleIds = $derived(this.roles.map((suggestion) => suggestion.role));
 		this.outsideRoles = $derived(host.outsiders?.length ? outsideRoles(host.outsiders, this.roleIds) : []);
@@ -266,6 +330,11 @@ export class DraftField {
 			untrack(() => {
 				const cleared = !text && Boolean(this.shown?.text);
 				this.lastSelection = undefined;
+				// Another pane's draft (`reset` shows its kept draft as the page opens it): else sent, or set anew, with
+				// nothing left to restore.
+				const opened = this.opened === text;
+				this.opened = undefined;
+				if (!this.showPane(this.host.pane) && !opened) this.setLoss(undefined);
 				// Nobody typed it: its `@user_id`s become chips, the last one too, and a name in plain text stays text.
 				const collapsed = collapseMentions([text], this.host.people, { caret: text.length, final: true, names: false, isUser: this.isUser, rooms: this.roomIds, roles: this.chipRoles(text) });
 				const parts = chipTasks(collapsed.parts);
@@ -278,6 +347,17 @@ export class DraftField {
 				}
 			});
 		});
+	}
+
+	/** Puts away the kept draft of the pane the field leaves, and shows `pane`'s; false when it is the same pane. */
+	private showPane(pane: string | undefined): boolean {
+		if (pane === this.lostPane) return false;
+		if (this.lost) this.paneLosses.set(this.lostPane, this.lost);
+		const kept = this.paneLosses.get(pane);
+		this.paneLosses.delete(pane);
+		this.lostPane = pane;
+		this.setLoss(kept);
+		return true;
 	}
 
 	/** Hovering a suggestion makes it the active one. */
@@ -295,13 +375,20 @@ export class DraftField {
 		revealCaret(field);
 	}
 
-	/** Puts a mention chip for this user where the caret was (else at the end), as picking them would, and focuses the field. */
+	/**
+	 * Puts a mention chip for this user where the caret was (else at the end), as picking them would, and focuses the
+	 * field. A selection the field had as it lost focus stays, the chip after it: it no longer shows once something else
+	 * is clicked, and Mention on a profile card is never meant to write over the draft. A space goes before the chip
+	 * where it would run on from a word.
+	 */
 	mention(userId: string): void {
 		const field = this.element;
 		if (!field || this.host.disabled) return;
 		const { parts } = readDraft(field);
-		const end = draftLength(parts);
-		const inserted = insertMention(parts, this.lastSelection?.start ?? end, this.lastSelection?.end ?? end, userId);
+		const at = this.kept(parts);
+		const before = positionText(parts)[at - 1];
+		const spaced = before === undefined || /\s/.test(before) ? { parts, caret: at } : insertText(parts, at, at, ' ');
+		const inserted = insertMention(spaced.parts, spaced.caret, spaced.caret, userId);
 		this.lastSelection = undefined;
 		this.closeCompletions();
 		field.focus();
@@ -309,17 +396,73 @@ export class DraftField {
 		this.commit(field, inserted.parts, true);
 	}
 
-	/** Puts text (a picked emoji) where the caret was, over any selection, and the caret after it, as typing it would. */
+	/**
+	 * Puts text (a picked emoji) where the caret was, and the caret after it, as typing it would. A selection the field
+	 * had as it lost focus stays, the text after it, as `mention` leaves it.
+	 */
 	insert(text: string): void {
 		const field = this.element;
 		if (!field || this.host.disabled) return;
 		const { parts } = readDraft(field);
-		const end = draftLength(parts);
-		const inserted = insertText(parts, this.lastSelection?.start ?? end, this.lastSelection?.end ?? end, text);
+		const at = this.kept(parts);
+		const inserted = insertText(parts, at, at, text);
 		this.lastSelection = undefined;
 		field.focus();
 		this.draw(field, inserted.parts, inserted.caret);
 		this.refresh(this.collapse(false));
+	}
+
+	/** Where what's put in from outside the field goes: the end of the selection it had as it lost focus, else the draft's end. */
+	private kept(parts: DraftPart[]): number {
+		const end = draftLength(parts);
+		return Math.min(this.lastSelection?.end ?? end, end);
+	}
+
+	/**
+	 * Restore: puts back the draft kept from a change that took a lot of it out (`loss`), the caret where that change
+	 * was, and focuses the field. The draft it replaces is kept the same way, to restore in turn, unless it takes fewer
+	 * than `SWAP_MIN_WORDS` out (a stray key typed over everything): nothing is lost, back and forth.
+	 */
+	restore = (): void => {
+		const field = this.element;
+		const lost = this.lost;
+		if (!field || !lost || this.host.disabled) return;
+		const replaced = this.shownParts;
+		const now = positionText(replaced);
+		const { from, to } = changed(now, positionText(lost.parts));
+		const words = countWords(now.slice(from, to));
+		this.closeCompletions();
+		this.lastSelection = undefined;
+		field.focus();
+		this.draw(field, lost.parts, lost.caret);
+		this.commit(field, lost.parts, true);
+		// After `commit`, which may take the swap for a loss of its own: this is what it is.
+		this.setLoss(words >= SWAP_MIN_WORDS ? { parts: replaced, length: now.length, text: draftText(replaced), caret: to, words } : undefined);
+		revealCaret(field);
+	};
+
+	/** ✕: lets the kept draft go, and its bar with it. */
+	forgetLoss = (): void => {
+		this.setLoss(undefined);
+	};
+
+	private setLoss(loss: DraftLoss | undefined): void {
+		if (loss === this.lost) return;
+		this.lost = loss;
+		this.loss = loss;
+	}
+
+	/**
+	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more (`commit`): when it took
+	 * `LOSS_MIN_WORDS` or more out, the draft as it was is kept to restore, unless the one kept already holds more.
+	 */
+	private noteLoss(parts: DraftPart[]): void {
+		// In caret positions, where the caret goes back to: the published text adds a space beside a chip.
+		const before = positionText(this.shownParts);
+		if (this.lost && this.lost.length >= before.length) return;
+		const { from, to } = changed(before, positionText(parts));
+		const words = countWords(before.slice(from, to));
+		if (words >= LOSS_MIN_WORDS) this.setLoss({ parts: this.shownParts, length: before.length, text: this.shown?.text ?? '', caret: to, words });
 	}
 
 	/**
@@ -371,9 +514,11 @@ export class DraftField {
 		return document.execCommand('insertText', false, changed.text.slice(from, changed.text.length - kept));
 	}
 
-	/** Closes the picker and forgets where the caret was: the field is changing under it. */
+	/** Closes the picker and forgets where the caret was: the field is changing under it, perhaps to another pane's draft. */
 	reset(): void {
 		this.closeCompletions();
+		// Another pane, its draft open: its kept draft shows, even where its draft reads the same as the last (both empty).
+		if (this.showPane(this.host.pane)) this.opened = this.host.value;
 		this.dismissedAutocomplete = undefined;
 		this.commandDismissed = undefined;
 		this.lastSelection = undefined;
@@ -846,6 +991,13 @@ export class DraftField {
 	/** Publishes what the field shows as the draft. */
 	private commit(root: HTMLElement, parts: DraftPart[], typed: boolean): void {
 		const text = draftText(parts);
+		const before = this.shown?.text;
+		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths.
+		if (typed && before !== undefined && before.length - text.length >= LOSS_MIN_CHARS) this.noteLoss(parts);
+		// Back as it was, by the browser's own undo, say: there's nothing left to restore.
+		else if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
+		if (typed) this.opened = undefined;
+		this.shownParts = parts;
 		this.shown = { field: root, text };
 		this.empty = parts.length === 0;
 		const facts = draftFacts(text);

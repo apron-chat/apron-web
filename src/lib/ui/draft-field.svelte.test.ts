@@ -2,13 +2,14 @@
 import { flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { MentionPerson } from '$lib/protocol/markdown';
-import { DraftField } from './draft-field.svelte';
+import { countWords, DraftField, LOSS_MIN_WORDS, SWAP_MIN_WORDS } from './draft-field.svelte';
 import { commandCompletion, commandInfo } from './command-autocomplete';
 import type { OfferedCommand } from './command-query';
 
 /** A field for `@` mentions of Alan, whose picker shows only while `shown` says so (its code loads on demand). */
-function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; outsiders?: MentionPerson[]; people?: MentionPerson[]; commands?: () => readonly OfferedCommand[] | undefined; oncommand?: () => void; onbrowse?: () => void; disabled?: { value: boolean } } = {}) {
+function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; outsiders?: MentionPerson[]; people?: MentionPerson[]; commands?: () => readonly OfferedCommand[] | undefined; oncommand?: () => void; onbrowse?: () => void; disabled?: { value: boolean }; pane?: string } = {}) {
 	let value = $state('');
+	let pane = $state(options.pane);
 	let mentions = $state<string[]>([]);
 	const submit = vi.fn();
 	/** The caller's own keys (`DraftHost.key`): it takes none here. */
@@ -23,6 +24,7 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 			people: options.people ?? [{ id: 'alan', name: 'Alan Turing' }],
 			outsiders: options.outsiders,
 			rooms: [],
+			get pane() { return pane; },
 			get disabled() { return options.disabled?.value ?? false; },
 			submit,
 			key: (event) => key(event),
@@ -81,7 +83,19 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 		};
 		return [at(range.startContainer, range.startOffset), at(range.endContainer, range.endOffset)];
 	};
-	return { draft, submit, key, type, enter, lines, selected, element, value: () => value, mentions: () => mentions, done: () => { stop(); element.remove(); } };
+	/** The draft set from outside, as sending it (`''`) or opening another pane's does. */
+	const set = (text: string) => {
+		value = text;
+		flushSync();
+	};
+	/** Another pane opened, its draft shown, as the page does: both change at once, and the field is reset. */
+	const open = (next: string, text: string) => {
+		pane = next;
+		value = text;
+		draft.reset();
+		flushSync();
+	};
+	return { draft, submit, key, type, enter, lines, selected, set, open, element, value: () => value, mentions: () => mentions, done: () => { stop(); element.remove(); } };
 }
 
 describe('DraftField', () => {
@@ -281,6 +295,163 @@ describe('DraftField', () => {
 		expect(f.value()).toBe('**bold** me');
 		expect(f.selected()).toEqual([2, 6]);
 		f.done();
+	});
+
+	it('puts a mention from outside the field after a selection it had as it lost focus, never over it, a space before it', () => {
+		const long = 'A reply long enough to matter. '.repeat(10).trim();
+		const f = field({ value: true });
+		f.type(long);
+		// Everything selected, then something else clicked: the field loses focus, and the selection no longer shows.
+		document.getSelection()!.selectAllChildren(f.element);
+		f.draft.blur();
+		document.getSelection()!.removeAllRanges();
+		f.draft.mention('alan');
+		flushSync();
+		expect(f.value()).toBe(`${long} @alan `);
+		expect(f.mentions()).toEqual(['alan']);
+		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('puts an emoji from outside the field after a selection it had as it lost focus, never over it', () => {
+		const f = field({ value: true });
+		f.type('keep all of this');
+		document.getSelection()!.setBaseAndExtent(f.element.firstChild!, 0, f.element.firstChild!, 4);
+		f.draft.blur();
+		f.draft.insert('🎉');
+		flushSync();
+		expect(f.value()).toBe('keep🎉 all of this');
+		f.done();
+	});
+
+	it('keeps the draft as it was when one change takes a lot out, which Restore puts back, chips and all, the caret where it was', () => {
+		const head = 'Dear @alan ';
+		const body = 'word '.repeat(LOSS_MIN_WORDS + 2).trim();
+		const f = field({ value: true });
+		f.type(`${head}${body} the end`);
+		expect(f.element.querySelector('[data-user-id="alan"]')).not.toBeNull();
+		// Fewer words than that keep nothing, however many characters.
+		f.lines(f.element.innerHTML.replace(' the end', ''));
+		f.lines(f.element.innerHTML.replace('word word ', ''));
+		expect(f.draft.loss).toBeUndefined();
+		const kept = f.value();
+		// The rest of the body selected and typed over: what's taken out is kept, and stays kept as typing goes on.
+		const rest = 'word '.repeat(LOSS_MIN_WORDS).trim();
+		f.lines(f.element.innerHTML.replace(rest, 'y'));
+		expect(f.value()).toBe(`${head}y`);
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS });
+		f.type(' and a good deal more typed after it, which goes on and on');
+		expect(f.draft.loss).toBeDefined();
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(kept);
+		expect(f.mentions()).toEqual(['alan']);
+		expect(f.element.querySelector('[data-user-id="alan"]')).not.toBeNull();
+		expect(f.selected()).toEqual([kept.length, kept.length]);
+		f.done();
+	});
+
+	it('offers back, in the same words, the draft a restore replaced, so the two swap; a stray key typed over it all, it doesn’t', () => {
+		const long = 'word '.repeat(LOSS_MIN_WORDS + 5).trim();
+		const f = field({ value: true });
+		f.type(long);
+		f.lines('oops typed over it');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+		expect(f.draft.loss).toMatchObject({ words: 4 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe('oops typed over it');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+
+		// Fewer than SWAP_MIN_WORDS typed over it: restored, nothing to offer back.
+		f.lines('k'.concat(' k'.repeat(SWAP_MIN_WORDS - 2)));
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('lets the kept draft go as ✕ is pressed, or as the draft is sent', () => {
+		const f = field({ value: true });
+		const lose = () => {
+			f.type('word '.repeat(LOSS_MIN_WORDS));
+			f.lines('a');
+			expect(f.draft.loss).toBeDefined();
+		};
+		lose();
+		f.draft.forgetLoss();
+		flushSync();
+		expect(f.draft.loss).toBeUndefined();
+
+		f.set('');
+		lose();
+		f.set('');
+		expect(f.draft.loss, 'sent').toBeUndefined();
+		f.done();
+	});
+
+	it('keeps each pane’s kept draft with it as the field goes from pane to pane, and lets it go as it is sent', () => {
+		const long = 'word '.repeat(LOSS_MIN_WORDS + 5).trim();
+		const f = field({ value: true }, { pane: 'a' });
+		f.type(long);
+		f.lines('');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		// A pane whose draft reads the same (empty): its own, with nothing kept.
+		f.open('b', '');
+		expect(f.draft.loss).toBeUndefined();
+		f.open('c', 'a draft of its own');
+		expect(f.draft.loss).toBeUndefined();
+		f.open('a', '');
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 5 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+		// Typed over again, then sent, in its own pane: nothing left to restore, there or on coming back.
+		f.lines('k');
+		expect(f.draft.loss).toBeDefined();
+		f.set('');
+		expect(f.draft.loss).toBeUndefined();
+		f.open('b', '');
+		f.open('a', '');
+		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('puts the caret back after what was taken out beside a chip, counting the chip as its `@user_id`', () => {
+		const body = ' word'.repeat(LOSS_MIN_WORDS + 2);
+		const f = field({ value: true });
+		f.lines(`Hi<span data-user-id="alan">Alan</span>${body} end`);
+		f.lines(`Hi<span data-user-id="alan">Alan</span> end`);
+		expect(f.draft.loss).toBeDefined();
+		f.draft.restore();
+		flushSync();
+		// Just before ` end`: the space either side of what was taken out stays, and the chip counts as its `@user_id`.
+		const at = 'Hi@alan'.length + body.length + 1;
+		expect(f.selected()).toEqual([at, at]);
+		f.done();
+	});
+
+	it('lets the kept draft go as the draft comes back to it another way, as the browser’s own undo brings it', () => {
+		const f = field({ value: true });
+		const html = `${'word '.repeat(LOSS_MIN_WORDS + 2)}end`;
+		f.lines(html);
+		f.lines('k');
+		expect(f.draft.loss).toBeDefined();
+		f.lines(html);
+		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('counts words as the language splits them, one written without spaces too', () => {
+		expect(countWords('hello, world: two words')).toBe(4);
+		expect(countWords('今日は良い天気です')).toBeGreaterThan(1);
 	});
 
 	it('offers people who aren’t here after those who are, and only once something is typed', () => {

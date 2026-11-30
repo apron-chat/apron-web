@@ -254,6 +254,17 @@ test.describe('the message editor\u2019s picker', () => {
 		expect(box!.y + box!.height).toBeLessThanOrEqual(timeline!.y + timeline!.height);
 		await expect(list).toHaveClass(/ap-mpick-below/);
 		expect((await editor.boundingBox())!.y).toBeLessThan(box!.y);
+
+		// The Restore bar, where the picker went: below the field, in view.
+		await page.keyboard.press('Escape');
+		await page.keyboard.type(' and then a great many more words, enough to count as a real loss of writing if they were all lost at once by mistake.');
+		await page.keyboard.press('ControlOrMeta+a');
+		await page.keyboard.type('x');
+		const bar = page.getByTestId('message-editor').getByTestId('draft-undo');
+		await expect(bar).toHaveClass(/ap-mpick-below/);
+		await expect(bar).toBeInViewport({ ratio: 1 });
+		await bar.getByRole('button', { name: 'Restore', exact: true }).click();
+		await expect(editor).toContainText('a real loss of writing');
 	});
 });
 
@@ -906,5 +917,129 @@ test.describe('link previews a message is sent with', () => {
 		await page.clock.runFor(PREVIEW_WAIT_MS);
 		const sent = await preview.waitForSent('message', (p) => p.body?.text === text);
 		expect(sent.body.embeds).toEqual([{ kind: 'link', url: VIDEO, og: { site_name: 'YouTube', image: { url: THUMBNAIL, type: 'image/jpeg', width: 480, height: 360 } } }]);
+	});
+});
+
+test.describe('a long draft kept from a Mention, and Restore after one change takes a lot of it out', () => {
+	const LINE = 'A long paragraph of the reply, which took a while to write and would hurt to lose.';
+	const bar = (preview: Preview) => preview.page.getByTestId('draft-undo');
+	const restore = (preview: Preview) => bar(preview).getByRole('button', { name: 'Restore', exact: true });
+	const draft = (preview: Preview) => preview.composer().evaluate((el) => (el as HTMLElement).innerText.trim());
+	const mentionLinus = async (preview: Preview, tap: (target: ReturnType<Preview['composer']>) => Promise<void>) => {
+		await tap(preview.page.getByTestId('message-list').getByRole('button', { name: 'Linus', exact: true }).first());
+		await tap(preview.page.getByTestId('profile-card').getByRole('button', { name: 'Mention', exact: true }));
+	};
+
+	test.describe('on a computer', () => {
+		test.use(DEVICES.desktop);
+
+		test('Mention on a profile card goes after a selection no longer shown, never over it; Restore puts back a draft typed over, and swaps back', async ({ preview, page }) => {
+			await preview.open();
+			await preview.composer().click();
+			await page.keyboard.type(`${LINE} ${LINE}`);
+			const written = `${LINE} ${LINE} @Linus`;
+
+			await test.step('everything selected, then a name clicked: Mention puts the chip after the draft, a space before it', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await mentionLinus(preview, (target) => target.click());
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				expect(await draft(preview)).toBe(written);
+				await expect(bar(preview)).toHaveCount(0);
+			});
+
+			await test.step('everything selected and a key typed over it: Restore puts it back, chip and all, and the key isn’t offered back', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.type('o');
+				expect(await draft(preview)).toBe('o');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				await expect(preview.composer()).toBeFocused();
+				await expect(bar(preview)).toHaveCount(0);
+			});
+
+			await test.step('a sentence typed over it, kept as typing goes on: Restore swaps the two, back and forth, in the same words', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.type('Never mind, I will write it later.');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+				await expect(bar(preview)).toHaveText(/7 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe('Never mind, I will write it later.');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+			});
+
+			await test.step('kept with its room: gone in another room with an empty draft, back on returning, and Restore works there', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('Backspace');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await preview.openRoom('engineering');
+				await expect(preview.composer()).toHaveText('');
+				await expect(bar(preview)).toHaveCount(0);
+				await preview.openRoom('general');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				// And between drafts that differ: a word left in engineering.
+				await preview.openRoom('engineering');
+				await preview.composer().click();
+				await page.keyboard.type('hello');
+				await expect(bar(preview)).toHaveCount(0);
+				await preview.openRoom('general');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+				await preview.openRoom('engineering');
+				await expect(preview.composer()).toHaveText('hello');
+				await expect(bar(preview)).toHaveCount(0);
+				await preview.openRoom('general');
+				await preview.composer().click();
+			});
+
+			await test.step('✕ puts it away, as sending does', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('Backspace');
+				await bar(preview).getByRole('button', { name: 'Dismiss', exact: true }).click();
+				await expect(bar(preview)).toHaveCount(0);
+				await page.keyboard.type('short');
+				await page.keyboard.press('Enter');
+				await preview.waitForSent('message', (p) => p.body?.text === 'short');
+				await expect(bar(preview)).toHaveCount(0);
+			});
+		});
+	});
+
+	test.describe('on a phone', () => {
+		test.use(DEVICES.phone);
+
+		test('a draft of many lines, all selected as the keyboard goes: Mention keeps it; typed over, a tap on Restore puts it back', async ({ preview, page }) => {
+			await preview.open();
+			await preview.press(preview.composer());
+			for (let line = 0; line < 8; line++) {
+				await page.keyboard.type(LINE);
+				await page.keyboard.press('Enter');
+			}
+			await page.keyboard.type('The end.');
+			const written = await draft(preview);
+			expect(written.split('\n')).toHaveLength(9);
+
+			await test.step('Select all, then a tap on a name and Mention: the draft stays, the chip after it', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await mentionLinus(preview, (target) => preview.press(target));
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				expect(await draft(preview)).toBe(`${written} @Linus`);
+			});
+
+			await test.step('Select all and a key typed by mistake: a tap on Restore puts it all back', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.type('k');
+				expect(await draft(preview)).toBe('k');
+				await preview.press(restore(preview));
+				expect(await draft(preview)).toBe(`${written} @Linus`);
+				await expect(preview.composer()).toBeFocused();
+			});
+		});
 	});
 });

@@ -85,6 +85,8 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 
 ## Week of 2026-11-30
 
+- **New feature:** A long draft lost to one slip can be brought back, on a phone too, where there's no Ctrl+Z: when one change takes 20 or more words out of what you're writing or editing, such as a key typed over a select-all, a bar by the field says how many words were removed, and Restore puts them back, mentions and all. Restore offers back what it replaced in turn, unless that's only a word or two, and the bar stays with its room or thread, showing again when you come back, until you press its × or send. ([#328](https://github.com/apron-chat/apron-web/pull/328))
+- **Changed:** Mention on a profile card and a picked emoji no longer write over text selected in the draft, which could wipe out a whole draft with no way to undo it, even after a click elsewhere had hidden the selection. They now go after the selection, even one still highlighted, so delete the text first to replace it with an emoji; a mention that would run on from a word gets a space before it. ([#328](https://github.com/apron-chat/apron-web/pull/328))
 - **Changed:** Edited messages get a small dot at the end of their last line that opens to "edited" when you point at it or hold the message. Where someone else changed it, the dot is amber and says "edited by Name", in place of the line under the message. ([#327](https://github.com/apron-chat/apron-web/pull/327))
 
 ## Week of 2026-11-23

@@ -8,6 +8,8 @@
 	import type { CommandOffer } from '$lib/ui/command-query';
 	import type { TextEdit } from '$lib/ui/text-edit';
 	import { autocompletePicker, commandCard } from './lazy';
+	import X from '@lucide/svelte/icons/x';
+	import { clipOf } from '$lib/design/components/util';
 
 	/**
 	 * Where a message is written, in the composer and in the message editor
@@ -31,6 +33,8 @@
 		rooms?: RoomSuggestion[];
 		/** More `user_id`s that are people, such as those a message being edited mentions: an `@` of one is a chip. */
 		known?: string[];
+		/** Which pane's draft it holds, where it holds each in turn (`DraftHost.pane`): a draft kept to restore stays with its pane. */
+		pane?: string;
 		/** Enter where it sends or saves (`enterAction`), with no picker taking it. */
 		onsubmit: () => void;
 		/** Enter starts a new line and Ctrl+Enter (⌘+Enter) sends, for writing at length: the composer's full panel. */
@@ -50,7 +54,7 @@
 		/** The commands a `/` at the start can name (`ext:command_list`): set where they are offered, the composer. */
 		commands?: CommandOffer;
 	}
-	let { value = $bindable(), mentions = $bindable([]), people, outsiders, quiet, rooms = [], known, disabled = false, onsubmit, newlineOnEnter = false, onkey, oninput, oncleared, onmention, outsideLabel, pickerTestid, commands, ...rest }: Props = $props();
+	let { value = $bindable(), mentions = $bindable([]), people, outsiders, quiet, rooms = [], known, pane, disabled = false, onsubmit, newlineOnEnter = false, onkey, oninput, oncleared, onmention, outsideLabel, pickerTestid, commands, ...rest }: Props = $props();
 
 	/** Unique per field, for its picker's ID. */
 	const uid = $props.id();
@@ -64,6 +68,7 @@
 		get quiet() { return quiet; },
 		get rooms() { return rooms; },
 		get known() { return known; },
+		get pane() { return pane; },
 		// Set only where commands are offered: the message editor's field has none.
 		get commands() { return commands; },
 		get disabled() { return disabled; },
@@ -92,7 +97,7 @@
 		draft.mention(userId);
 	}
 
-	/** Puts text (a picked emoji) where the caret was, over any selection. */
+	/** Puts text (a picked emoji) where the caret was, after any selection it had. */
 	export function insert(text: string): void {
 		draft.insert(text);
 	}
@@ -110,6 +115,24 @@
 	/** Makes a formatting change to the draft and its selection, as typing it would (`DraftField.apply`). */
 	export function apply(change: (edit: TextEdit) => TextEdit | undefined): boolean {
 		return draft.apply(change);
+	}
+
+	/** A press on the Restore bar's buttons leaves the focus, and the phone's keyboard, where they are. */
+	function keepFocus(event: MouseEvent): void {
+		event.preventDefault();
+	}
+
+	/**
+	 * The Restore bar opens above the field, as the picker does, unless what clips it has more room below than above
+	 * and too little above (a message edited at the top of the timeline). Measured once, as it opens.
+	 */
+	function placeBar(bar: HTMLElement): void {
+		const anchor = bar.offsetParent;
+		if (!anchor) return;
+		const clip = clipOf(anchor);
+		const at = anchor.getBoundingClientRect();
+		const above = at.top - clip.top;
+		if (above < bar.offsetHeight && clip.bottom - at.bottom > above) bar.classList.add('ap-mpick-below');
 	}
 
 	/** Closes the picker: the field is changing under it. */
@@ -139,6 +162,16 @@
 	{@const CommandCard = commandCard.component}
 	<CommandCard command={draft.commandInfo} id="{draft.pickerId}-card" testid="command-card" onshow={draft.describeCard} />
 {/if}
+{/if}
+<!-- `loss` first: while nothing was lost, it is all this reads. -->
+{#if draft.loss && !(draft.pickerOpen || draft.roomPickerOpen || draft.emojiPickerOpen || draft.commandPickerOpen || draft.infoOpen)}
+	<!-- Where the picker sits: one change took a lot of the draft out (`DraftLoss`), which Restore puts back, on a phone too; restoring offers back what it replaced, in the same words. -->
+	<div class="ap-mpick ap-draft-undo" role="status" data-testid="draft-undo" {@attach placeBar}>
+		<!-- Restore first, the words between it and ✕: a tap a little off one doesn't land on the other. -->
+		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Restore</button>
+		<span class="ap-draft-undo-text">{draft.loss.words.toLocaleString()} words removed</span>
+		<button type="button" class="ap-iconbtn" aria-label="Dismiss" title="Dismiss" onmousedown={keepFocus} onclick={draft.forgetLoss}><X size={16} aria-hidden="true" /></button>
+	</div>
 {/if}
 <!-- spread: the field's own attributes (an `id`, a `data-testid`, its label and class, `onpaste`), which the caller decides -->
 <ComposerEditable
