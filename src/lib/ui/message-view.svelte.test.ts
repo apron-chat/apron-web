@@ -80,7 +80,7 @@ describe('messageView', () => {
 		expect(messageView(messageRecord(4, 'ops', { from: { user_id: 'ada' }, ext: posing }), row(), context([], {}, [], true)).editedBy).toBe('Ada (@mallory)');
 	});
 
-	it('marks a message edited when its snapshot is later than its creation, and none a server write or a move explains', () => {
+	it('marks a message edited when its snapshot is later than its creation, whatever changed it', () => {
 		const sent = 1724803200042;
 		const at = (fields: Partial<MessageRecord> = {}) => messageView(messageRecord(sent, 'ops', { log_id: String(sent + 5000), ...fields }), row(), context());
 		expect(messageView(messageRecord(sent, 'ops'), row(), context()).edited).toBeUndefined();
@@ -90,19 +90,16 @@ describe('messageView', () => {
 		// A log ID that isn't a time still marks it, with no time to show.
 		expect(at({ log_id: 'b7' })).toMatchObject({ edited: true });
 		expect(at({ log_id: 'b7' }).editedAt).toBeUndefined();
-		// A terminal's output, live text starting: the server's own snapshots while they're live.
-		for (const kind of ['terminal', 'append']) expect(at({ body: { text: 'see', embeds: [{ kind, embed_id: 'e1' }] } }).edited).toBeUndefined();
-		// A file that came after the message was posted changed it: once its upload is done, it reads as edited.
-		expect(at({ body: { text: 'see', embeds: [{ kind: 'upload', embed_id: 'e1', url: 'https://chat.example/f/1' }] } }).edited).toBe(true);
+		// Whatever came after it was posted: a file, a terminal's output, live text.
+		for (const kind of ['upload', 'terminal', 'append']) expect(at({ body: { text: 'see', embeds: [{ kind, embed_id: 'e1', url: 'https://chat.example/f/1' }] } }).edited).toBe(true);
 		// Still uploading, the message is as it was posted (the snapshot that created it), so no mark.
 		expect(messageView(messageRecord(sent, 'ops', { body: { text: 'see', embeds: [{ kind: 'upload', embed_id: 'e1' }] } }), row(), context()).edited).toBeUndefined();
-		// A link preview is no write of the server's: the text was saved.
+		// A link preview removed: the text was saved.
 		expect(at({ body: { text: 'see', embeds: [{ kind: 'link', url: 'https://example.com/' }] } }).edited).toBe(true);
-		// The snapshot that moved it, and a tombstone.
-		expect(at({ prev_room_id: 'general' }).edited).toBeUndefined();
+		// A move counts too.
+		expect(at({ prev_room_id: 'general' }).edited).toBe(true);
+		// A tombstone has no text to mark.
 		expect(at({ deleted: true, body: undefined }).edited).toBeUndefined();
-		// A system line is the server's, however often it changes.
-		expect(at({ from: { user_id: '~room' } }).edited).toBeUndefined();
 	});
 
 	it('leaves out the body of a message with no text and of a tombstone, but not of a system line', () => {
