@@ -90,8 +90,12 @@ describe('messageView', () => {
 		// A log ID that isn't a time still marks it, with no time to show.
 		expect(at({ log_id: 'b7' })).toMatchObject({ edited: true });
 		expect(at({ log_id: 'b7' }).editedAt).toBeUndefined();
-		// An upload completing, a terminal's output ending, live text starting: the server's own snapshots.
-		for (const kind of ['upload', 'terminal', 'append']) expect(at({ body: { text: 'see', embeds: [{ kind, embed_id: 'e1' }] } }).edited).toBeUndefined();
+		// A terminal's output, live text starting: the server's own snapshots while they're live.
+		for (const kind of ['terminal', 'append']) expect(at({ body: { text: 'see', embeds: [{ kind, embed_id: 'e1' }] } }).edited).toBeUndefined();
+		// A file that came after the message was posted changed it: once its upload is done, it reads as edited.
+		expect(at({ body: { text: 'see', embeds: [{ kind: 'upload', embed_id: 'e1', url: 'https://chat.example/f/1' }] } }).edited).toBe(true);
+		// Still uploading, the message is as it was posted (the snapshot that created it), so no mark.
+		expect(messageView(messageRecord(sent, 'ops', { body: { text: 'see', embeds: [{ kind: 'upload', embed_id: 'e1' }] } }), row(), context()).edited).toBeUndefined();
 		// A link preview is no write of the server's: the text was saved.
 		expect(at({ body: { text: 'see', embeds: [{ kind: 'link', url: 'https://example.com/' }] } }).edited).toBe(true);
 		// The snapshot that moved it, and a tombstone.

@@ -135,17 +135,18 @@ interface Drawn {
 }
 
 /**
- * Embeds whose writes the server finishes with a snapshot of its own (§4.8.3): an upload completing, a terminal's
- * output ending, live text gaining its `url`. A message with one may be newer for no edit at all.
+ * Live embeds, whose writes the server carries on with snapshots of its own (§4.8.3): a terminal's output, live text
+ * gaining its `url`. A message with one may be newer for no edit at all. An upload is not one of them: a file that
+ * comes after the message was posted changes it, so a message with a file reads as edited once its upload is done.
  */
-const SERVER_SNAPSHOTS = new Set(['upload', 'terminal', 'append']);
+const SERVER_SNAPSHOTS = new Set(['terminal', 'append']);
 
 /**
  * Whether this snapshot looks edited, best effort from it alone: it is later than the one that created the message
  * (§2.2: `log_id == message_id` marks the creation), and no server snapshot explains it, a move's (`prev_room_id`) or a
  * write's (`SERVER_SNAPSHOTS`). It can't tell an edit from what it can't see: the save that finishes a message typed
  * live, the snapshot that ends a streamed reply, and the one that drops an upload that failed or a write that never
- * started (§4.8.3) read as edits; an edit to a message with a file, and one moved after its edit (the move's
+ * started (§4.8.3) read as edits; an edit to a message with a terminal, and one moved after its edit (the move's
  * `prev_room_id`), read as none. Comparing with the snapshot before would tell, but history keeps only the latest, so a
  * mark seen live would vanish on a reload.
  */
