@@ -21,7 +21,7 @@
 	import * as icons from './Icons.svelte';
 	import { messageDock, type DockClaim } from './message-dock.svelte';
 	import type { MessageAction, MessageEmbed, MessageTestids, MessageView } from './types';
-	import { times } from './util';
+	import { editedMark, times } from './util';
 
 	/**
 	 * One message row, drawn from a MessageView. The header, body and reactions are its own; the quote, the messages,
@@ -308,8 +308,15 @@
 	}
 
 	// What its body's decorations follow, each a value of its own: a new view with the same body (select mode, a
-	// reaction) changes none of them, so the code blocks aren't decorated again.
-	const bodyHtml = $derived(view.body?.html);
+	// reaction) changes none of them, so the code blocks aren't decorated again. The html is the body with its edited
+	// mark, as the template draws it: the mark coming or going redraws the body, which is then decorated again. Only
+	// the decorations read it, so a row with neither code nor tasks never works it out (perf budget): the template
+	// writes the same expression inline.
+	const bodyHtml = $derived.by(() => {
+		const { body, edited, editedBy, editedAt, writing, waiting } = view;
+		if (!body) return undefined;
+		return (edited || editedBy) && !writing && !waiting ? body.html + editedMark(editedBy, editedAt, testids?.edited) : body.html;
+	});
 	const bodyCode = $derived(Boolean(view.body?.code));
 	const bodyTasks = $derived(Boolean(view.body?.tasks));
 	const notice = $derived(Boolean(view.system && view.scope));
@@ -388,7 +395,7 @@
 {:else}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<article
-		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held']}
+		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held', (view.edited || view.editedBy) && view.body && !view.writing && !view.waiting && !view.deleted && !editor && 'ap-msg-is-edited']}
 		data-message-id={view.id}
 		data-timeline-item=""
 		data-testid={testids?.row}
@@ -428,11 +435,10 @@
 			{:else if editor}{@render editor(view)}
 			{:else}
 				<!-- An absent format is plain (§3.5); only an explicit `markdown` body is rendered as Markdown. -->
-				{#if view.body}<div class={['ap-msg-text', view.body.markdown ? 'ap-msg-markdown' : 'ap-msg-plain']} {@attach (view.body.code || view.body.tasks) && decorate}>{@html view.body.html}</div>{/if}
-				<!-- Who else saved its text (`ext:editors`): never while its live text is still coming, which no one else may save over. -->
+				<!-- The edited dot, or who else saved its text (`ext:editors`), at the end of its last line: never while its live text is still coming, which no one else may save over. Its words are CSS's, so copying the text leaves them out. -->
+				{#if view.body}<div class={['ap-msg-text', view.body.markdown ? 'ap-msg-markdown' : 'ap-msg-plain']} {@attach (view.body.code || view.body.tasks) && decorate}>{@html (view.edited || view.editedBy) && !view.writing && !view.waiting ? view.body.html + editedMark(view.editedBy, view.editedAt, testids?.edited) : view.body.html}</div>{/if}
 				{#if view.writing}<div class="ap-msg-writing" role="status" data-testid={testids?.writing}><TypingDots />Writing…</div>
-				{:else if view.waiting}<div class="ap-msg-writing" role="status" data-testid={testids?.waiting}>Waiting to stream…</div>
-				{:else if view.editedBy}<div class="ap-msg-edited" data-testid={testids?.editedBy}>edited by {view.editedBy}</div>{/if}
+				{:else if view.waiting}<div class="ap-msg-writing" role="status" data-testid={testids?.waiting}>Waiting to stream…</div>{/if}
 				{#if view.linkCards?.length}<div class="ap-msg-linkcards">{#each view.linkCards as card (card.href)}<LinkCard {card} data-testid={testids?.linkCard} />{/each}</div>{/if}
 				{#if view.embeds?.length}<MessageEmbeds embeds={view.embeds} {embed} onremove={(item) => on.removeEmbed?.(view, item)} />{/if}
 			{/if}

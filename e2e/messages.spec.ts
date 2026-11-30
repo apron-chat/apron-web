@@ -378,6 +378,78 @@ test.describe('a task list', () => {
 	});
 });
 
+test.describe('an edited message', () => {
+	test.use(DEVICES.desktop);
+
+	test('gets a dot at the end of its last line that opens to "edited" when pointed at, and copying its text leaves it out', async ({ preview, page, context }) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('Deploy at 4');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('Deploy at 4');
+		await expect(mine).toBeVisible();
+		await expect(mine.getByTestId('message-edited')).toHaveCount(0);
+		const before = (await mine.boundingBox())!.height;
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		await expect(page.getByRole('textbox', { name: 'Edit message', exact: true })).toBeFocused();
+		await page.keyboard.press('Backspace');
+		await page.keyboard.type('5');
+		await page.keyboard.press('Enter');
+		const edited = preview.message('Deploy at 5');
+		const mark = edited.getByTestId('message-edited');
+		await expect(mark).toHaveAttribute('title', /^Edited · \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+		const pill = mark.locator('.ap-msg-edited-pill');
+		expect(await pill.evaluate((el) => getComputedStyle(el, '::before').content)).toContain('edited');
+		// Closed, the pill is the dot, and its grey lets the ground through.
+		await preview.composer().click();
+		await page.mouse.move(0, 0);
+		await expect.poll(() => pill.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/ 0\.\d+\)$/);
+		// The row is no taller for it: the same height as before the edit, the same length of text.
+		const line = await edited.locator('.ap-msg-text').boundingBox();
+		expect((await edited.boundingBox())!.height).toBe(before);
+		// Closed to the dot until the dot is pointed at; then open, with nothing under it moved.
+		const clip = () => pill.evaluate((el) => getComputedStyle(el).clipPath);
+		await preview.composer().click();
+		await page.mouse.move(0, 0);
+		await expect.poll(clip).toMatch(/^inset\(6px 0px 6px/);
+		// Resting on the text, as while reading, leaves it closed; pointing at the dot opens it.
+		await edited.locator('.ap-msg-text').hover({ position: { x: 10, y: 10 } });
+		await page.waitForTimeout(300);
+		expect(await clip()).toMatch(/^inset\(6px 0px 6px/);
+		await mark.hover();
+		await expect.poll(clip).toBe('inset(0px round 9px)');
+		expect(await edited.locator('.ap-msg-text').boundingBox()).toEqual(line);
+		// Select the text and copy it: the mark stays behind.
+		await edited.locator('.ap-msg-text').evaluate((text) => getSelection()!.selectAllChildren(text));
+		await page.keyboard.press('ControlOrMeta+C');
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Deploy at 5');
+	});
+});
+
+test.describe('an edited message on a touch screen', () => {
+	test.use(DEVICES.phone);
+
+	test('opens its dot to "edited" while held, with the message menu', async ({ preview }) => {
+		await preview.open();
+		const id = await preview.post('general', 'ada', 'Rolling to prod at 4');
+		await preview.edit(id, 'Rolling to prod at 4:30\n\nAfter the canary.');
+		const row = preview.message('Rolling to prod at 4:30');
+		const pill = row.getByTestId('message-edited').locator('.ap-msg-edited-pill');
+		const clip = () => pill.evaluate((el) => getComputedStyle(el).clipPath);
+		await expect.poll(clip).toMatch(/^inset\(6px 0px 6px/);
+		// Held below where the menu opens, so the finger lifts off the message, not one of the menu's buttons.
+		await row.scrollIntoViewIfNeeded();
+		await preview.hold(row.getByText('After the canary.'));
+		await expect(row.getByRole('toolbar', { name: 'Message actions' })).toBeVisible();
+		await expect.poll(clip).toBe('inset(0px round 9px)');
+	});
+});
+
 test.describe('a message shared with those it mentions (ext:editors)', () => {
 	test.use({ ...DEVICES.desktop, knobs: { capabilities: ['ext:editors'] } });
 
@@ -391,7 +463,8 @@ test.describe('a message shared with those it mentions (ext:editors)', () => {
 		await box.check();
 		const edit = await preview.waitForSent('message', (params) => params.message_id !== undefined);
 		expect(edit.body).toMatchObject({ text: 'Lunch, @preview_guest:\n\n- [x] Soup' });
-		await expect(preview.message('Lunch, ').getByTestId('message-edited-by')).toHaveText(/edited by/);
+		// Its amber dot, its words drawn by CSS: its tooltip names who edited it.
+		await expect(preview.message('Lunch, ').getByTestId('message-edited')).toHaveAttribute('title', /^Edited by /);
 		// Its text is yours to edit too, but not to delete.
 		await preview.message('Lunch, ').hover();
 		await expect(preview.message('Lunch, ').getByRole('button', { name: 'Edit message' })).toBeVisible();

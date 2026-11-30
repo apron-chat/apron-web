@@ -509,8 +509,12 @@ export interface MessageView {
 	time?: string;
 	/** ALREADY SANITIZED markup of the text; absent when a message has none. `code` when it holds code blocks to decorate, `tasks` task list checkboxes. */
 	body?: { html: string; markdown?: boolean; code?: boolean; tasks?: boolean };
-	/** Who saved its text, by name, when someone other than its sender did (`ext:editors`): shown so their words don't read as the sender's. */
+	/** Who saved its text, by name, when someone other than its sender did (`ext:editors`): an amber edited dot that opens to "edited by Name", so their words don't read as the sender's. */
 	editedBy?: string;
+	/** Changed since it was sent, as best the app can tell: a grey dot at the end of its last line that opens to "edited" when pointed at, or the message is focused or held. */
+	edited?: boolean;
+	/** Epoch ms of the edit, for the mark's tooltip. */
+	editedAt?: number;
 	reply?: MessageReply;
 	/** The messages, rooms and threads its links point to, as cards under its text; none on a tombstone. */
 	linkCards?: MessageLinkCard[];
@@ -603,8 +607,8 @@ export interface MessageTestids {
 	reactions?: string;
 	chip?: string;
 	select?: string;
-	/** Its "edited by" line (`ext:editors`). */
-	editedBy?: string;
+	/** Its edited dot. */
+	edited?: string;
 	/** The Writing… of a message whose text is still arriving. */
 	writing?: string;
 	/** The Waiting to stream… of a message whose text waits for its writer. */
