@@ -150,8 +150,9 @@
 {#if draft.loss && !(draft.pickerOpen || draft.roomPickerOpen || draft.emojiPickerOpen || draft.commandPickerOpen || draft.infoOpen)}
 	<!-- Where the picker sits: one change took a lot of the draft out (`DraftLoss`), which Restore puts back, on a phone too; restoring offers back what it replaced, in the same words. -->
 	<div class="ap-mpick ap-draft-undo" role="status" data-testid="draft-undo">
-		<span class="ap-draft-undo-text">{draft.loss.words.toLocaleString()} words removed</span>
+		<!-- Restore first, the words between it and ✕: a tap a little off one doesn't land on the other. -->
 		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Restore</button>
+		<span class="ap-draft-undo-text">{draft.loss.words.toLocaleString()} words removed</span>
 		<button type="button" class="ap-iconbtn" aria-label="Dismiss" title="Dismiss" onmousedown={keepFocus} onclick={draft.forgetLoss}><X size={16} aria-hidden="true" /></button>
 	</div>
 {/if}
