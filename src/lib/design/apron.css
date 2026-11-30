@@ -314,8 +314,31 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
    for a plain link: a faint wash of its own colour behind it, like a wiki link, set off as inline code is.
    Each line it wraps onto gets its own ends. */
 :is(.ap-msg-text, .ap-servcard-description, .ap-profcard-bio) a.ap-link-labelled { color: var(--term-cyan); background: color-mix(in srgb, var(--term-cyan) 14%, transparent); border-radius: var(--radius-sm); padding: 0 var(--space-1); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-/* Who else saved a message's text (`ext:editors`): a quiet line under it. */
-.ap-msg-edited { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
+/*
+ * Edited (editedMark): a dot at the far end of a message's last line that opens into a pill saying "edited" or
+ * "edited by Name". One element paints it (.ap-msg-edited-pill): clipped to a 6px circle in --ap-edited-dot (a faint
+ * grey for the sender's own edit, amber for someone else's, `ext:editors`, rare and worth a "heads up"), and shown
+ * whole in --ap-edited-pill once open. Around it, .ap-msg-edited paints nothing: a 24px target, so the pointer opens
+ * the pill only from the dot, never from text it rests on while reading; a long press or keyboard focus opens it from
+ * anywhere on the message. It sits on the text's last line, over it when open, so opening it moves nothing. The
+ * edited message keeps the dot's spot at its far end clear: its text stops short of it, and where its read receipts
+ * share that line (a follower's first line), they shift over. The words are drawn by CSS, so copying the text leaves them out; what follows the slash is what a screen
+ * reader says, open or not.
+ */
+.ap-msg-is-edited { --ap-edited-room: calc(6px + var(--space-2)); }
+.ap-msg-is-edited .ap-msg-main > .ap-msg-text { position: relative; padding-inline-end: var(--ap-edited-room); }
+/* Only on a follower: elsewhere its receipts sit beside the header, never on the dot's line. */
+.ap-msg-grouped.ap-msg-is-edited .ap-msg-main > .ap-msg-receipts { margin-inline-end: var(--ap-edited-room); }
+.ap-msg-edited { --ap-edited-dot: color-mix(in srgb, var(--ink-muted) 25%, transparent); --ap-edited-pill: var(--ink-muted); position: absolute; inset-inline-end: -9px; inset-block-end: calc(var(--leading-body) / 2 - 12px); inline-size: 24px; block-size: 24px; user-select: none; cursor: default; }
+.ap-msg-edited-by { --ap-edited-dot: var(--warn-mark); --ap-edited-pill: var(--warn); }
+.ap-msg-edited-pill { position: absolute; inset-inline-end: 9px; inset-block-start: 50%; translate: 0 -50%; block-size: var(--leading-ui); padding-inline: var(--space-2); border-radius: var(--radius-full); font-family: var(--font-sans); font-size: var(--text-xs); font-weight: 400; font-style: normal; line-height: var(--leading-ui); white-space: nowrap; unicode-bidi: isolate; background: var(--ap-edited-dot); color: var(--bg-100); clip-path: inset(6px 0 6px calc(100% - 6px) round 3px); transition: clip-path var(--duration-slow) ease-out, background-color var(--duration-slow) ease-out; pointer-events: none; }
+/* Mirrored, the dot is at the line's left end, and the pill grows rightwards from it. */
+:where([dir='rtl']) .ap-msg-edited-pill { clip-path: inset(6px calc(100% - 6px) 6px 0 round 3px); }
+.ap-msg-edited-pill::before { content: 'edited'; content: 'edited' / ', edited'; }
+.ap-msg-edited-by .ap-msg-edited-pill::before { content: 'edited by '; content: 'edited by ' / ', edited by '; }
+.ap-msg-edited-by .ap-msg-edited-pill::after { content: attr(data-by); font-weight: 600; }
+:is(.ap-msg:not(.ap-msg-dismissed) .ap-msg-edited:hover, .ap-msg:focus-visible .ap-msg-edited, .ap-msg-held .ap-msg-edited) > .ap-msg-edited-pill { clip-path: inset(0 round 9px); background: var(--ap-edited-pill); }
+@media (prefers-reduced-motion: reduce) { .ap-msg-edited-pill { transition: none; } }
 /* A message whose text is still arriving (an `append` embed, §4.8.5): a quiet line under what has come so far. */
 .ap-msg-writing { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-emoji { font-family: var(--font-emoji); }
@@ -2470,4 +2493,7 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
 	.ap-member { border-inline-end-color: Canvas; }
 	/* Each status keeps its shape (its mask); only the color is the system's. */
 	.ap-presence { forced-color-adjust: none; background: CanvasText; }
+	/* The edited dot, and its pill, drawn only by their background: in the system's text color, its words in the page's. */
+	.ap-msg-edited-pill { forced-color-adjust: none; background: CanvasText; color: Canvas; }
+	:is(.ap-msg:not(.ap-msg-dismissed) .ap-msg-edited:hover, .ap-msg:focus-visible .ap-msg-edited, .ap-msg-held .ap-msg-edited) > .ap-msg-edited-pill { background: CanvasText; }
 }

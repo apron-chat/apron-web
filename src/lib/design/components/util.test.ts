@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chain, cssPx, fitRoles, roleMore, times, waitLabel, waitWords } from './util';
+import { chain, cssPx, editedMark, fitRoles, roleMore, times, waitLabel, waitWords } from './util';
 
 describe('cssPx', () => {
 	it('reads a plain length, and the math a computed min-width leaves unresolved, leaving what it can’t resolve to the caller', () => {
@@ -108,5 +108,14 @@ describe('times', () => {
 			expect(times(timestamp), String(timestamp)).toEqual({ short: undefined, compact: undefined });
 		}
 		expect(times(9_000_000_000_000_000, '2:02 PM')).toEqual({ short: '2:02 PM', compact: '2:02 PM' });
+	});
+});
+
+describe('editedMark', () => {
+	it('is the pill in its target, empty, saying in its tooltip who else edited it and when, escaped for its attributes', () => {
+		const at = new Date(2026, 10, 29, 15, 51, 7).getTime();
+		expect(editedMark()).toBe('<span class="ap-msg-edited" title="Edited"><span class="ap-msg-edited-pill"></span></span>');
+		expect(editedMark(undefined, at, 'message-edited')).toBe('<span class="ap-msg-edited" title="Edited · 2026-11-29 15:51:07" data-testid="message-edited"><span class="ap-msg-edited-pill"></span></span>');
+		expect(editedMark('Ada "<b>" & co')).toBe('<span class="ap-msg-edited ap-msg-edited-by" title="Edited by Ada &quot;&lt;b&gt;&quot; &amp; co"><span class="ap-msg-edited-pill" data-by="Ada &quot;&lt;b&gt;&quot; &amp; co"></span></span>');
 	});
 });

@@ -80,6 +80,27 @@ describe('messageView', () => {
 		expect(messageView(messageRecord(4, 'ops', { from: { user_id: 'ada' }, ext: posing }), row(), context([], {}, [], true)).editedBy).toBe('Ada (@mallory)');
 	});
 
+	it('marks a message edited when its snapshot is later than its creation, and none a server write or a move explains', () => {
+		const sent = 1724803200042;
+		const at = (fields: Partial<MessageRecord> = {}) => messageView(messageRecord(sent, 'ops', { log_id: String(sent + 5000), ...fields }), row(), context());
+		expect(messageView(messageRecord(sent, 'ops'), row(), context()).edited).toBeUndefined();
+		const edited = at();
+		expect(edited.edited).toBe(true);
+		expect(edited.editedAt).toBe(sent + 5000);
+		// A log ID that isn't a time still marks it, with no time to show.
+		expect(at({ log_id: 'b7' })).toMatchObject({ edited: true });
+		expect(at({ log_id: 'b7' }).editedAt).toBeUndefined();
+		// An upload completing, a terminal's output ending, live text starting: the server's own snapshots.
+		for (const kind of ['upload', 'terminal', 'append']) expect(at({ body: { text: 'see', embeds: [{ kind, embed_id: 'e1' }] } }).edited).toBeUndefined();
+		// A link preview is no write of the server's: the text was saved.
+		expect(at({ body: { text: 'see', embeds: [{ kind: 'link', url: 'https://example.com/' }] } }).edited).toBe(true);
+		// The snapshot that moved it, and a tombstone.
+		expect(at({ prev_room_id: 'general' }).edited).toBeUndefined();
+		expect(at({ deleted: true, body: undefined }).edited).toBeUndefined();
+		// A system line is the server's, however often it changes.
+		expect(at({ from: { user_id: '~room' } }).edited).toBeUndefined();
+	});
+
 	it('leaves out the body of a message with no text and of a tombstone, but not of a system line', () => {
 		expect(messageView(messageRecord(1, 'ops', { body: { text: '' } }), row(), context()).body).toBeUndefined();
 		const tomb = messageView(messageRecord(2, 'ops', { deleted: true, body: undefined }), row({ reactions: [{ emoji: '👍', count: 1, mine: false, title: '', label: '', reactors: [] }] }), context());

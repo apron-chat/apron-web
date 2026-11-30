@@ -117,6 +117,11 @@ export class Preview {
 		);
 	}
 
+	/** Its sender saves a message again with a new body (§4.4), delivered live. */
+	edit(messageId: string, body: string | Record<string, unknown>): Promise<void> {
+		return this.page.evaluate(([id, body]) => (window as any).__apronPreview.edit(id, body), [messageId, body] as const);
+	}
+
 	/**
 	 * Someone posts a message with a live `terminal` or `append` embed (§4.8.3), as if their `PUT` just began (the
 	 * memory server's `startLive`). Returns its `embed_id`, for `liveWrite` and `liveEnd`.

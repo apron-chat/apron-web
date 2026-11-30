@@ -108,7 +108,7 @@
 	},
 	"bundle": {
 		"jsGzipKB": 638.6,
-		"cssGzipKB": 32.4
+		"cssGzipKB": 33
 	},
 	"production": {
 		"startupFiles": 13,

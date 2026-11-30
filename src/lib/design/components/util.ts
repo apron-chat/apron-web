@@ -176,6 +176,21 @@ export function times(timestamp?: number, time?: string): Times {
 	};
 }
 
+const ATTRIBUTE = /[&"<>]/g;
+const ENTITY: Record<string, string> = { '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' };
+const attribute = (value: string) => value.replace(ATTRIBUTE, (c) => ENTITY[c]);
+
+/**
+ * The edited mark, to follow a message's body: the dot that opens into a pill saying "edited", or "edited by Name"
+ * with `by` (`.ap-msg-edited-pill`, the one element that paints), inside a target the pointer opens it from
+ * (`.ap-msg-edited`, which paints nothing). Its words are drawn by CSS, so copying the text leaves them out. Its
+ * tooltip says who and when. Markup rather than a block in the row's template, so rows that aren't edited pay nothing.
+ */
+export function editedMark(by?: string, at?: number, testid?: string): string {
+	const title = [by ? `Edited by ${by}` : 'Edited', at === undefined ? undefined : times(at).exact].filter(Boolean).join(' · ');
+	return `<span class="ap-msg-edited${by ? ' ap-msg-edited-by' : ''}" title="${attribute(title)}"${testid ? ` data-testid="${attribute(testid)}"` : ''}><span class="ap-msg-edited-pill"${by ? ` data-by="${attribute(by)}"` : ''}></span></span>`;
+}
+
 /** Only https/http, small inline images, local blob: previews and in-page anchors are rendered. */
 export function safeHttp(u: unknown): string | undefined {
 	return typeof u === 'string' && /^(https?:|data:image\/(png|jpeg|gif|webp);base64,|blob:|#)/i.test(u) ? u : undefined;

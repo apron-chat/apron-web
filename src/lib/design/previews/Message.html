@@ -1,4 +1,4 @@
-<!-- @dsCard group="Timeline" height=900 subtitle="A MessageView each: groups, replies, reactions, embeds, text still arriving, the hover toolbar, tombstones, system lines, notice cards, shared names" -->
+<!-- @dsCard group="Timeline" height=900 subtitle="A MessageView each: groups, replies, reactions, embeds, edited marks, text still arriving, the hover toolbar, tombstones, system lines, notice cards, shared names" -->
 <!doctype html>
 <html>
 <head><meta charset="utf-8"><title>Message</title></head>
@@ -18,10 +18,11 @@
     beginSelect: log('select mode'), removeReply: log('remove reply'), jump: log('jump'), copyLink: function () { return Promise.resolve(true); } };
   function msg(view, at2) { return add(A.Message, { view: view, on: on }, at2); }
   msg({ id: '1', sender: alice, timestamp: at(14, 2), body: { html: 'Deploy is green, rolling to prod now.' }, highlighted: true, caps: theirs });
-  msg({ id: '2', sender: alice, timestamp: at(14, 2), grouped: true, body: { html: '<p>Canary looks fine: <code>p99 = 41ms</code></p>', markdown: true }, caps: theirs });
+  // Edited: a faint dot at the end of the last line, amber where someone else saved it (ext:editors); pointed at, it opens to "edited" or "edited by Name", its time in the tooltip.
+  msg({ id: '2', sender: alice, timestamp: at(14, 2), grouped: true, body: { html: '<p>Canary looks fine: <code>p99 = 41ms</code></p>', markdown: true }, edited: true, editedAt: at(14, 3), caps: theirs });
   msg({ id: '3', sender: alice, time: '14:03', grouped: true, body: { html: '<p>The fix, for the record:</p><pre><code><span class="ap-diff-hunk">@@ worker/queue.go @@</span><span class="ap-diff-del">client.Timeout = 2 * time.Second</span><span class="ap-diff-add">client.Timeout = 30 * time.Second</span><span>client.Retry = backoff.Default</span></code></pre>', markdown: true } });
   add(A.ThreadMarker, { row: true, thread: 'fix-timeout', name: 'Queue timeout', unread: 2, lastReply: '12m', participants: [bob, alice, me] });
-  msg({ id: '4', sender: bob, time: '14:04', body: { html: 'Ship it.' }, reply: { id: '3', name: alice.name, hue: alice.hue, snippet: ['The fix, for the record: @@ worker/queue.go @@ …'] },
+  msg({ id: '4', sender: bob, time: '14:04', body: { html: 'Ship it.' }, editedBy: 'Sam', reply: { id: '3', name: alice.name, hue: alice.hue, snippet: ['The fix, for the record: @@ worker/queue.go @@ …'] },
     reactions: [{ emoji: '👍', count: 2, mine: true, who: 'Sam, Alice' }, { emoji: '🎉', count: 1, who: 'Dana' }], caps: theirs });
   msg({ sender: { user_id: '~room', name: 'Ops' }, system: true, timestamp: at(14, 4), body: { html: 'Poll closed: Tuesday wins, 7 votes to 4.' } });
   msg({ id: '5', sender: { user_id: 'deploy', name: 'Deploy', roles: ['bot'] }, time: '14:04', body: { html: 'Rolled out 1.4.2 to 3 of 3 regions.' },

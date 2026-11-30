@@ -83,6 +83,10 @@ surprised that nobody told them. If neither, leave it out.
 Aim for 3–8 entries a week; a week that shipped many features can have more.
 -->
 
+## Week of 2026-11-30
+
+- **Changed:** Edited messages get a small dot at the end of their last line that opens to "edited" when you point at it or hold the message. Where someone else changed it, the dot is amber and says "edited by Name", in place of the line under the message. ([#327](https://github.com/apron-chat/apron-web/pull/327))
+
 ## Week of 2026-11-23
 
 - **New feature:** Copy a message exactly as it was written, Markdown and all, with Copy text in its ⋯ menu below Copy link: you get `**0 errors**`, not just the "0 errors" it shows. Until now only the long-press menu on touch screens had it. ([#305](https://github.com/apron-chat/apron-web/pull/305))

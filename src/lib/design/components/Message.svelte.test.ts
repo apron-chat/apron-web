@@ -42,6 +42,32 @@ describe('a message row', () => {
 		dom.cleanup();
 	});
 
+	it('marks an edited message after its text, says who else edited it, and marks none while its text is still coming', () => {
+		const text = (row: Element) => row.querySelector('.ap-msg-text')!;
+		let row = render({ body: { html: '<p>one</p><p>two</p>', markdown: true }, edited: true, editedAt: new Date(2026, 10, 29, 15, 51, 7).getTime() }, {}, { testids: { edited: 'edited' } });
+		const mark = text(row).lastElementChild!;
+		expect(mark.getAttribute('data-testid')).toBe('edited');
+		expect(mark.className).toBe('ap-msg-edited');
+		expect(mark.getAttribute('title')).toBe('Edited · 2026-11-29 15:51:07');
+		// The row keeps the dot's spot clear: its text stops short of it, and its read receipts shift over.
+		expect(row.classList.contains('ap-msg-is-edited')).toBe(true);
+		// Its words are drawn by CSS, so copying the text leaves them out.
+		expect(text(row).textContent).toBe('onetwo');
+		dom.cleanup();
+		row = render({ editedBy: 'Bob' });
+		expect(text(row).querySelector('.ap-msg-edited-by > .ap-msg-edited-pill')?.getAttribute('data-by')).toBe('Bob');
+		dom.cleanup();
+		for (const live of [{ writing: true }, { waiting: true }]) {
+			row = render({ edited: true, editedBy: 'Bob', ...live });
+			expect(text(row).querySelector('.ap-msg-edited')).toBeNull();
+			expect(row.classList.contains('ap-msg-is-edited')).toBe(false);
+			dom.cleanup();
+		}
+		row = render();
+		expect(text(row).querySelector('.ap-msg-edited')).toBeNull();
+		expect(text(row).textContent).toBe('hi');
+	});
+
 	it('keeps its header to the name, handle, badges and time in that order', () => {
 		const row = render({ sender: { user_id: 'bart', name: 'Bartholomew Maximilian Featherstonehaugh-Cholmondeley', handle: 'bart', roles: ['admin', 'bot'] } });
 		const head = row.querySelector('header')!;
@@ -202,6 +228,20 @@ describe('a message row', () => {
 		flushSync();
 		expect(code).toHaveBeenCalledTimes(2);
 		expect(cleanup).toHaveBeenCalledOnce();
+	});
+
+	it('decorates the code blocks again when the edited mark comes to a body that stays the same', () => {
+		const code = vi.fn();
+		const body = { html: '<pre><code>a</code></pre>', markdown: true, code: true };
+		const props = $state({ view: view({ body }), on: { code } });
+		dom.render(Message, props);
+		expect(code).toHaveBeenCalledOnce();
+		// A link preview removed, say: a later snapshot with the same text, so the mark comes and the body is drawn again.
+		props.view = view({ body, edited: true });
+		flushSync();
+		expect(code).toHaveBeenCalledTimes(2);
+		expect(code).toHaveBeenLastCalledWith(document.querySelector('pre')!.parentElement, false);
+		expect(document.querySelector('.ap-msg-text .ap-msg-edited')).not.toBeNull();
 	});
 
 	it('says Writing… under a body still arriving, and nothing once it is whole', () => {

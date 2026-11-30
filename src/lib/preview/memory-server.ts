@@ -431,6 +431,20 @@ export class MemoryProtocolServer {
 		return id;
 	}
 
+	/** Its sender saves a message again with a new body (§4.4), as if they did it now: a new snapshot, delivered live. */
+	edit(messageId: string, body: string | JsonObject): void {
+		const found = this.findMessage(messageId);
+		if (!found) throw new Error(`Unknown message: ${messageId}`);
+		const fields: JsonObject = { body: typeof body === 'string' ? { text: body, format: 'markdown' } : body };
+		// The sender's save drops `edited_by` (ext:editors): the text is theirs again.
+		const ext = found.message.ext;
+		if (isJsonObject(ext) && isJsonObject(ext.editors) && 'edited_by' in ext.editors) {
+			const { edited_by: _dropped, ...editors } = ext.editors;
+			fields.ext = { ...ext, editors };
+		}
+		this.republish(found.room, found.message, fields);
+	}
+
 	/** How many requests adding others `holdJoins` holds now. */
 	get heldJoinCount(): number {
 		return this.heldJoins.length;
@@ -865,8 +879,9 @@ export class MemoryProtocolServer {
 				p = { ...p, ext: { ...(isJsonObject(p.ext) ? p.ext : {}), editors: grant } };
 			}
 		}
+		// A creation's `log_id` is its `message_id` (§2.2); a save's is the next one.
 		const id = typeof p.message_id === 'string' ? p.message_id : this.nextLog(room);
-		const log = this.nextLog(room);
+		const log = typeof p.message_id === 'string' ? this.nextLog(room) : id;
 		const previous = typeof p.message_id === 'string' ? this.findMessage(id) : undefined;
 		// Live text: new embeds get their URLs, kept ones their server-owned fields; a tombstone ends any still live.
 		const lived = isJsonObject(p.body) && !p.deleted ? this.liveEmbeds(p.body, previous?.message) : undefined;
