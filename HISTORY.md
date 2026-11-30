@@ -83,6 +83,11 @@ surprised that nobody told them. If neither, leave it out.
 Aim for 3–8 entries a week; a week that shipped many features can have more.
 -->
 
+## Week of 2026-11-30
+
+- **New feature:** A long draft lost to one slip can be brought back, on a phone too, where there's no Ctrl+Z. When one change takes 100 or more characters out of what you're writing, such as selecting all and typing a key by mistake, or cutting, deleting or pasting over a big selection, a bar above the field says how many characters were removed, and its Undo puts the draft back, mentions and all, dropping what you typed since. It works in the composer and when editing a message, and goes away once you've typed 40 more characters, sent, or pressed its ×. ([#328](https://github.com/apron-chat/apron-web/pull/328))
+- **Fixed:** Mention on a profile card, or a picked emoji, could replace your whole draft, with no way to undo it: text you had selected in the field was written over even after you clicked or tapped elsewhere and it no longer showed as selected. Mentions and emoji now go after a selection, never over it, even one that's still highlighted, and a mention that would run on from a word gets a space before it. ([#328](https://github.com/apron-chat/apron-web/pull/328))
+
 ## Week of 2026-11-23
 
 - **New feature:** Copy a message exactly as it was written, Markdown and all, with Copy text in its ⋯ menu below Copy link: you get `**0 errors**`, not just the "0 errors" it shows. Until now only the long-press menu on touch screens had it. ([#305](https://github.com/apron-chat/apron-web/pull/305))
