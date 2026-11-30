@@ -343,8 +343,8 @@ defines it.
 - On someone else's message that shares its text with you, apron-web offers
   Edit for the text only, and enables its task list checkboxes. It offers no
   delete, reply removal, or embed changes.
-- apron-web shows `edited_by` under the text as "edited by" and the user's
-  name.
+- apron-web marks a message with `edited_by` with an amber dot at the end of
+  its last line, which opens to "edited by" and the user's name.
 
 ---
 

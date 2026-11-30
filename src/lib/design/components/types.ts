@@ -511,7 +511,7 @@ export interface MessageView {
 	body?: { html: string; markdown?: boolean; code?: boolean; tasks?: boolean };
 	/** Who saved its text, by name, when someone other than its sender did (`ext:editors`): an amber edited dot that opens to "edited by Name", so their words don't read as the sender's. */
 	editedBy?: string;
-	/** Changed since it was sent, as best the app can tell: a grey dot at the end of its last line that opens to "edited" when pointed at, or the message is focused or held. */
+	/** Changed after it was posted (a snapshot later than its creation: a save, a file or output arriving, a move): a grey dot at the end of its last line that opens to "edited" when pointed at, or the message is focused or held. */
 	edited?: boolean;
 	/** Epoch ms of the edit, for the mark's tooltip. */
 	editedAt?: number;
