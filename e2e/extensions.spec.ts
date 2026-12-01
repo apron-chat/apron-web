@@ -680,10 +680,24 @@ test.describe('commands (ext:command_list)', () => {
 		});
 
 		test('says in the reference, from Browse all commands, that the server’s couldn’t be loaded, over apron-web’s own', async ({ preview, page }) => {
+			// The commands' code, held until `/` is typed: the list shows as it arrives, not only at the next key.
+			const held: (() => Promise<void>)[] = [];
+			let holding = true;
+			await page.route('**/_app/immutable/**/*.js', async (route) => {
+				const response = await route.fetch();
+				const body = await response.text();
+				const go = () => route.fulfill({ response, body });
+				if (holding && body.includes('The server’s commands couldn’t be loaded.')) held.push(go);
+				else await go();
+			});
 			await preview.open();
 			await page.getByTestId('message-input').click();
+			await expect.poll(() => held.length).toBeGreaterThan(0);
 			await page.keyboard.type('/');
+			await expect(page.getByTestId('message-input')).toHaveText('/');
 			const browse = page.getByRole('listbox', { name: 'Command suggestions', exact: true }).getByRole('option', { name: /Browse all commands/ });
+			holding = false;
+			await Promise.all(held.map((go) => go()));
 			await expect(browse).toBeVisible();
 			await browse.click();
 			const reference = page.getByRole('dialog', { name: 'Commands', exact: true });

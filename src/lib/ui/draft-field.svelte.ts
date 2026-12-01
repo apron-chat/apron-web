@@ -318,7 +318,9 @@ export class DraftField {
 			const stop = $effect.root(() => {
 				$effect(() => {
 					const arrived = host.commands?.ready ?? false;
-					if (arrived && !ready && this.commanded) untrack(() => this.refresh());
+					// A command typed before the offer itself was there (it comes with the commands' code, on demand) wasn't
+					// read as one, so the draft is read again for it too.
+					if (arrived && !ready) untrack(() => { if (this.commanded || isCommand(host.value)) this.refresh(); });
 					ready = arrived;
 				});
 			});
