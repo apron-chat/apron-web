@@ -48,7 +48,7 @@
 <MarkdownEditor label={form.label} placeholder={form.placeholder} disabled={form.disabled} rows={form.rows} field={editable} toolbar={formatting ? toolbar : undefined} rendered={formatting ? preview : undefined} onpreview={(on) => { if (!on) field?.focus(); }} testid="{testid}-editor" />
 
 {#snippet editable({ class: className, label, placeholder, disabled }: MarkdownEditorField)}
-	<MessageField bind:this={field} bind:value bind:mentions {people} {rooms} {placeholder} {disabled} newlineOnEnter class={className} aria-label={label} data-testid="{testid}-input" pickerTestid="{testid}-picker" onsubmit={() => { field?.finish(); form.submit(); }} onfocusout={() => field?.finish()} {onmention} />
+	<MessageField bind:this={field} bind:value bind:mentions {people} {rooms} {placeholder} {disabled} newlineOnEnter restoreInside={formatting} class={className} aria-label={label} data-testid="{testid}-input" pickerTestid="{testid}-picker" onsubmit={() => { field?.finish(); form.submit(); }} onfocusout={() => field?.finish()} {onmention} />
 {/snippet}
 {#snippet toolbar()}<FormatToolbar apply={(change) => field?.apply(change) ?? false} disabled={form.disabled} />{/snippet}
 <!-- Preview sets it as a description reads (`.ap-doc`: its headings, lists and spacing), in the sheet and its first lines alike. -->

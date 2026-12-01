@@ -506,7 +506,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-composer-recdot { flex: none; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--danger); animation: ap-blink 1s steps(1) infinite; }
 .ap-composer-rectime { font-variant-numeric: tabular-nums; color: var(--ink-muted); }
 @keyframes ap-blink { 50% { opacity: .25; } }
-.ap-composer .ap-btn { border-radius: var(--radius-sm); }
+:is(.ap-composer, .ap-draft-undo) .ap-btn { border-radius: var(--radius-sm); }
 .ap-composer-field { flex: 1; box-sizing: border-box; height: var(--control-md); field-sizing: content; min-height: var(--control-md); max-height: 200px; resize: none; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-body); line-height: var(--leading-body); padding: 3px var(--space-1); }
 .ap-composer-field::placeholder { color: var(--ink-muted); }
 .ap-composer-field:focus-visible { outline: 0; }
@@ -2059,6 +2059,9 @@ button.ap-mention, a.ap-linkchip { max-width: 100%; white-space: normal; overflo
 /* Restore over the field, where the picker sits, after one change took a lot of the draft out (DraftField.loss) */
 .ap-draft-undo { display: flex; align-items: center; gap: var(--space-3); width: auto; max-width: calc(100% - 2 * var(--space-4)); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-draft-undo-text { flex: 1 1 auto; min-width: 0; }
+.ap-draft-undo-inside { bottom: var(--space-2); inset-inline: auto var(--space-2); }
+/* The field it sits in keeps room at its foot for it, so the last line typed isn't under it */
+.ap-draft-undo-room { padding-block-end: calc(var(--control-md) + 2 * var(--space-1) + 2 * var(--space-2)); }
 .ap-mpick-item { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-field); line-height: var(--leading-field); }
 .ap-mpick-active { background: var(--hover); }
 .ap-mpick-name { font-weight: 600; }

@@ -36,7 +36,7 @@ export type MentionMatch = MentionPerson | RoleSuggestion;
 type Read = { parts: DraftPart[]; caret: number | undefined };
 
 /** A change that takes at least this many words out of the draft at once keeps the draft as it was, to restore (`DraftLoss`). */
-export const LOSS_MIN_WORDS = 20;
+export const LOSS_MIN_WORDS = 8;
 /** Restoring offers back the draft it replaced only when that takes at least this many words out: more than a stray key. */
 export const SWAP_MIN_WORDS = 3;
 /** No change takes `LOSS_MIN_WORDS` out while it shortens the draft by less, a word being a character at least: most keys stop here. */
@@ -206,6 +206,11 @@ export class DraftField {
 	loss = $state.raw<DraftLoss | undefined>();
 	/** `loss`, as a plain field: what `commit` and `restore` read, where reading the state would cost a call. */
 	private lost: DraftLoss | undefined;
+	/**
+	 * The draft as it was when a composition began (an input method's, or a phone keyboard's word): a loss is measured
+	 * against it as the composition ends, not at each step of it, where turning kana into kanji shortens the text.
+	 */
+	private composedFrom: { parts: DraftPart[]; text: string } | undefined;
 	/** The pane `lost` is kept for (`DraftHost.pane`). */
 	private lostPane: string | undefined;
 	/** The drafts kept to restore for the other panes, each shown again as the field comes back to its pane. */
@@ -334,6 +339,7 @@ export class DraftField {
 				// nothing left to restore.
 				const opened = this.opened === text;
 				this.opened = undefined;
+				this.composedFrom = undefined;
 				if (!this.showPane(this.host.pane) && !opened) this.setLoss(undefined);
 				// Nobody typed it: its `@user_id`s become chips, the last one too, and a name in plain text stays text.
 				const collapsed = collapseMentions([text], this.host.people, { caret: text.length, final: true, names: false, isUser: this.isUser, rooms: this.roomIds, roles: this.chipRoles(text) });
@@ -453,16 +459,20 @@ export class DraftField {
 	}
 
 	/**
-	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more (`commit`): when it took
-	 * `LOSS_MIN_WORDS` or more out, the draft as it was is kept to restore, unless the one kept already holds more.
+	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more (`commit`, or a composition's end):
+	 * when it took `LOSS_MIN_WORDS` or more out, net of what it put in, the draft as it was is kept to restore, unless
+	 * the one kept already holds more.
 	 */
-	private noteLoss(parts: DraftPart[]): void {
+	private noteLoss(parts: DraftPart[], beforeParts = this.shownParts, beforeText = this.shown?.text ?? ''): void {
 		// In caret positions, where the caret goes back to: the published text adds a space beside a chip.
-		const before = positionText(this.shownParts);
+		const before = positionText(beforeParts);
 		if (this.lost && this.lost.length >= before.length) return;
-		const { from, to } = changed(before, positionText(parts));
+		const after = positionText(parts);
+		const { from, to } = changed(before, after);
+		// A loss when the words taken out, less those put in their place, reach the cutoff (markup taken off what stays
+		// isn't one); the bar names the words taken out, as it does a restore's.
 		const words = countWords(before.slice(from, to));
-		if (words >= LOSS_MIN_WORDS) this.setLoss({ parts: this.shownParts, length: before.length, text: this.shown?.text ?? '', caret: to, words });
+		if (words - countWords(after.slice(from, after.length - (before.length - to))) >= LOSS_MIN_WORDS) this.setLoss({ parts: beforeParts, length: before.length, text: beforeText, caret: to, words });
 	}
 
 	/**
@@ -487,7 +497,8 @@ export class DraftField {
 		field.focus();
 		this.draw(field, next, undefined);
 		placeSelection(field, changed.start, changed.end);
-		this.commit(field, next, true);
+		// Never a loss: the same format pressed again takes it back.
+		this.commit(field, next, true, false);
 		return true;
 	}
 
@@ -649,7 +660,8 @@ export class DraftField {
 		const field = this.element;
 		if (!field) return;
 		if ((event as InputEvent).isComposing) {
-			this.commit(field, readDraft(field).parts, true);
+			if (this.composedFrom === undefined) this.composedFrom = { parts: this.shownParts, text: this.shown?.text ?? '' };
+			this.commit(field, readDraft(field).parts, true, false);
 			return;
 		}
 		const read = this.collapse(false);
@@ -658,8 +670,12 @@ export class DraftField {
 		this.refresh(read);
 	};
 
+	/** A composition ended: what it took out, from the draft as it began, is a loss like any change typed. */
 	compositionend = (): void => {
-		this.collapse(false);
+		const from = this.composedFrom;
+		this.composedFrom = undefined;
+		const read = this.collapse(false);
+		if (from && read && from.text.length - draftText(read.parts).length >= LOSS_MIN_CHARS) this.noteLoss(read.parts, from.parts, from.text);
 	};
 
 	/** Leaving the field (for the emoji button, say) remembers the selection, since the picker takes focus. */
@@ -988,12 +1004,12 @@ export class DraftField {
 		return { parts: tasked, caret: caret === undefined ? undefined : collapsed.caret };
 	}
 
-	/** Publishes what the field shows as the draft. */
-	private commit(root: HTMLElement, parts: DraftPart[], typed: boolean): void {
+	/** Publishes what the field shows as the draft; `loses` false for a typed change that is never a loss (`noteLoss`). */
+	private commit(root: HTMLElement, parts: DraftPart[], typed: boolean, loses = typed): void {
 		const text = draftText(parts);
 		const before = this.shown?.text;
 		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths.
-		if (typed && before !== undefined && before.length - text.length >= LOSS_MIN_CHARS) this.noteLoss(parts);
+		if (loses && before !== undefined && before.length - text.length >= LOSS_MIN_CHARS) this.noteLoss(parts);
 		// Back as it was, by the browser's own undo, say: there's nothing left to restore.
 		else if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
 		if (typed) this.opened = undefined;

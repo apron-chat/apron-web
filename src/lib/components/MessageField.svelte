@@ -35,6 +35,11 @@
 		known?: string[];
 		/** Which pane's draft it holds, where it holds each in turn (`DraftHost.pane`): a draft kept to restore stays with its pane. */
 		pane?: string;
+		/**
+		 * The Restore bar sits inside the field's box, at its foot, rather than over what's above it: where a toolbar is
+		 * there (the room description's).
+		 */
+		restoreInside?: boolean;
 		/** Enter where it sends or saves (`enterAction`), with no picker taking it. */
 		onsubmit: () => void;
 		/** Enter starts a new line and Ctrl+Enter (⌘+Enter) sends, for writing at length: the composer's full panel. */
@@ -54,7 +59,7 @@
 		/** The commands a `/` at the start can name (`ext:command_list`): set where they are offered, the composer. */
 		commands?: CommandOffer;
 	}
-	let { value = $bindable(), mentions = $bindable([]), people, outsiders, quiet, rooms = [], known, pane, disabled = false, onsubmit, newlineOnEnter = false, onkey, oninput, oncleared, onmention, outsideLabel, pickerTestid, commands, ...rest }: Props = $props();
+	let { value = $bindable(), mentions = $bindable([]), people, outsiders, quiet, rooms = [], known, pane, restoreInside = false, disabled = false, onsubmit, newlineOnEnter = false, onkey, oninput, oncleared, onmention, outsideLabel, pickerTestid, commands, class: className, ...rest }: Props = $props();
 
 	/** Unique per field, for its picker's ID. */
 	const uid = $props.id();
@@ -124,9 +129,11 @@
 
 	/**
 	 * The Restore bar opens above the field, as the picker does, unless what clips it has more room below than above
-	 * and too little above (a message edited at the top of the timeline). Measured once, as it opens.
+	 * and too little above (a message edited at the top of the timeline). Measured once, as it opens. Inside the field
+	 * (`restoreInside`), it stays at its foot.
 	 */
 	function placeBar(bar: HTMLElement): void {
+		if (restoreInside) return;
 		const anchor = bar.offsetParent;
 		if (!anchor) return;
 		const clip = clipOf(anchor);
@@ -162,11 +169,10 @@
 	{@const CommandCard = commandCard.component}
 	<CommandCard command={draft.commandInfo} id="{draft.pickerId}-card" testid="command-card" onshow={draft.describeCard} />
 {/if}
-{/if}
-<!-- `loss` first: while nothing was lost, it is all this reads. -->
-{#if draft.loss && !(draft.pickerOpen || draft.roomPickerOpen || draft.emojiPickerOpen || draft.commandPickerOpen || draft.infoOpen)}
+<!-- A branch of the picker's block, not a block of its own, which Svelte would check on every key typed. -->
+{:else if draft.loss}
 	<!-- Where the picker sits: one change took a lot of the draft out (`DraftLoss`), which Restore puts back, on a phone too; restoring offers back what it replaced, in the same words. -->
-	<div class="ap-mpick ap-draft-undo" role="status" data-testid="draft-undo" {@attach placeBar}>
+	<div class={['ap-mpick', 'ap-draft-undo', restoreInside && 'ap-draft-undo-inside']} role="status" data-testid="draft-undo" {@attach placeBar}>
 		<!-- Restore first, the words between it and ✕: a tap a little off one doesn't land on the other. -->
 		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Restore</button>
 		<span class="ap-draft-undo-text">{draft.loss.words.toLocaleString()} words removed</span>
@@ -177,6 +183,7 @@
 <ComposerEditable
 	{...rest}
 	{...draft.aria}
+	class={[className, restoreInside && draft.loss && 'ap-draft-undo-room']}
 	{disabled}
 	empty={draft.empty}
 	bind:element={draft.element}
