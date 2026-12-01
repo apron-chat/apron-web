@@ -555,7 +555,10 @@ test.describe('commands (ext:command_list)', () => {
 				await expect(reference).toBeVisible();
 				await expect(reference.getByRole('heading', { level: 3 }).first()).toHaveText('Everyone');
 				await reference.getByRole('button', { name: 'Close' }).click();
-				await expect(reference).toHaveCount(0);
+				// Gone from the page, not only hidden: the browser hides it and focuses the field at once, but the caret is
+				// put back in the field a task later, as the page hears it close (`Commands.close`) and takes it away. A
+				// key pressed before then has no caret in the field to move.
+				await expect(page.locator('dialog.ap-cmdref')).toHaveCount(0);
 				await expect(field).toHaveText('/emo');
 			});
 
