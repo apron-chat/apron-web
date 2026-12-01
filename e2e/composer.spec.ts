@@ -502,6 +502,12 @@ test.describe('a room’s description', () => {
 		await field.click();
 		await page.keyboard.press('ControlOrMeta+a');
 		await page.keyboard.press('Backspace');
+		// The description it had, taken out, can be restored: from a bar at the field's foot, clear of its toolbar.
+		const restore = dialog.getByTestId('draft-undo');
+		await expect(restore).toContainText('words removed');
+		const [bar, area] = [(await restore.boundingBox())!, (await field.boundingBox())!];
+		expect(bar.y).toBeGreaterThan(area.y + area.height / 2);
+		expect(bar.y + bar.height).toBeLessThanOrEqual(area.y + area.height);
 		await page.keyboard.type('Ask @ad');
 		const list = page.getByTestId('description-picker');
 		await expect(list.getByRole('option').first()).toHaveText(/Ada Lovelace/);

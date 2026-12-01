@@ -36,7 +36,7 @@ export type MentionMatch = MentionPerson | RoleSuggestion;
 type Read = { parts: DraftPart[]; caret: number | undefined };
 
 /** A change that takes at least this many words out of the draft at once keeps the draft as it was, to restore (`DraftLoss`). */
-export const LOSS_MIN_WORDS = 20;
+export const LOSS_MIN_WORDS = 8;
 /** Restoring offers back the draft it replaced only when that takes at least this many words out: more than a stray key. */
 export const SWAP_MIN_WORDS = 3;
 /** No change takes `LOSS_MIN_WORDS` out while it shortens the draft by less, a word being a character at least: most keys stop here. */
