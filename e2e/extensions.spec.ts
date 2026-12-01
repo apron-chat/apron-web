@@ -453,6 +453,16 @@ test.describe('text direction (§3.5.2)', () => {
 	});
 });
 
+/**
+ * Waits for the command reference to close and the composer to have its caret back, before a key goes to it. The
+ * dialog's role leaves the page as the browser hides it (and focuses the field) at once, but the page puts the caret
+ * back a task later, as it hears it close (`Commands.close`) and takes the dialog away: a key pressed in between has no
+ * caret in the field, if a click in the reference took the selection there.
+ */
+async function referenceClosed(page: Preview['page']): Promise<void> {
+	await expect(page.locator('dialog.ap-cmdref')).toHaveCount(0);
+}
+
 test.describe('commands (ext:command_list)', () => {
 	const COMMANDS = [
 		{ name: 'help', group: 'all', description: 'List the commands that you can use' },
@@ -545,7 +555,7 @@ test.describe('commands (ext:command_list)', () => {
 				expect((await preview.sent('command')).filter((params) => params.body?.text === '/help')).toEqual([]);
 				await expect(field).toHaveText('');
 				await page.keyboard.press('Escape');
-				await expect(reference).toHaveCount(0);
+				await referenceClosed(page);
 				await expect(field).toBeFocused();
 			});
 
@@ -555,10 +565,7 @@ test.describe('commands (ext:command_list)', () => {
 				await expect(reference).toBeVisible();
 				await expect(reference.getByRole('heading', { level: 3 }).first()).toHaveText('Everyone');
 				await reference.getByRole('button', { name: 'Close' }).click();
-				// Gone from the page, not only hidden: the browser hides it and focuses the field at once, but the caret is
-				// put back in the field a task later, as the page hears it close (`Commands.close`) and takes it away. A
-				// key pressed before then has no caret in the field to move.
-				await expect(page.locator('dialog.ap-cmdref')).toHaveCount(0);
+				await referenceClosed(page);
 				await expect(field).toHaveText('/emo');
 			});
 
@@ -606,6 +613,7 @@ test.describe('commands (ext:command_list)', () => {
 			await expect(own.locator('dd').last()).toHaveText('Replaced by the server’s /kick');
 			await expect(own.getByRole('button')).toHaveCount(0);
 			await page.keyboard.press('Escape');
+			await referenceClosed(page);
 			await page.keyboard.type('/kick @bob');
 			await page.keyboard.press('Enter');
 			await preview.waitForSent('command', (params) => params.body?.text === '/kick @bob');
