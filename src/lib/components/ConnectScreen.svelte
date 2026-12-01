@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** The connect screen: which backend, its welcome, and the sign-in panel for it. */
 	import { serverLook, type ChatClient } from '$lib/protocol/client';
-	import { PROTOCOL_VERSION } from '$lib/protocol/client-internals';
+	import { OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION } from '$lib/protocol/client-internals';
 	import type { ServerParams } from '$lib/protocol/types';
 	import { serverLabel } from '$lib/ui/connection';
 	import { directory } from '$lib/ui/directory.svelte';
@@ -70,7 +70,7 @@
 		bind:url={serverInput} {busy} welcome={welcome ? welcomeHtml : undefined} welcomeFolded={step.returning} urlTestid="server-url-input"
 		server={step.server ? shown(step.server, step.address) : undefined} description={description ? descriptionHtml : undefined} serverTestid="connect-server"
 		onchange={step.onchange} linked={linked && linked.server === step.address ? `#${linked.room}` : undefined}
-		warning={step.server ? versionWarning(step.server.apron, PROTOCOL_VERSION) : undefined}
+		warning={step.server ? versionWarning(step.server.apron, PROTOCOL_VERSION, OLDEST_PROTOCOL_VERSION) : undefined}
 	/>
 {/snippet}
 <ConnectPage page {busy} {recent} onpickrecent={(picked) => void signIn?.continueTo(picked.url)}

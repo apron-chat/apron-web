@@ -604,8 +604,8 @@ room or its threads) and All messages in joined rooms (a joined room or its
 threads). Messages of your own never notify. At
 least one stays checked: until you choose, mentions, replies and all messages
 in private rooms, so a conversation started from a profile card alerts from
-its first message, and push sends `private` in its `wake` (§4.9.4) for it to
-push; the switches below turn notifications off. The choice is kept per account on each server,
+its first message, and push sends `private` in its `triggers` (§4.9.2) for it
+to push; the switches below turn notifications off. The choice is kept per account on each server,
 and for a server's guests together (their `user_id`s change with each
 connection), and applies in other tabs. The earlier device-wide "Everything"
 carries over as every scope.
@@ -716,14 +716,16 @@ forward. Notifications show through the service
 worker, or from the page where there is none yet. Permission revoked in the
 browser's site settings reads as off.
 
-When the server offers web push (`server.push.webpush` with its VAPID `key`,
-§4.9), push is for a signed-in account (not a guest), also while it
+When the server offers web push (`server.push.webpush` with its VAPID
+`vapid_key`, §4.9.3; from a server of version 10, which has no `vapid_key`,
+its `key`), push is for a signed-in account (not a guest), also while it
 reconnects. It is per account on each server, off until turned on, and
 turning it on or off in one tab applies in the others. Turning it on (with the
 Notifications switch, or its button) subscribes this browser with the
 server's key (replacing a subscription made with another key), and sends
-`push_register` `{kind: "webpush", url, push_id, keys: {p256dh, auth}, wake}`
-from the subscription after each `auth` as that account. Turning it off sends
+`push_register` `{kind: "webpush", url, push_id, subscription_keys: {p256dh, auth}, triggers}`
+from the subscription after each `auth` as that account (to a server of
+version 10, `keys` and `wake` in their place). Turning it off sends
 `push_unregister`. This browser has one subscription for all accounts: it goes
 once no account here has push on (also checked on load, for one turned off
 while offline), and accounts on servers with the same key share it. When
@@ -757,14 +759,37 @@ after its next `auth` (not another account's) until the server answers it.
 Once signing out has worked it turns push off for
 that account here even when the server can't be told; a sign-out that fails
 (with requests still pending, say) leaves push on. A registration the server refuses shows its
-message in the setting.
+message in the setting. Each `push_register` result says how the server's
+pushes to this browser go (§4.9.1, `state` and `reason`), and the latest one
+for the account and endpoint is kept, and forgotten on signing out, on
+moving to another server, and when the server refuses a registration (its
+message shows instead, and the earlier state doesn't come back once the
+message goes). While push is on and the state is `failing`, the note under
+the Notifications switch says so instead of "On,
+even when Apron is closed.", in the warning tone, in the past tense: the
+server gave up on a delivery, which alone doesn't stop the others, and the
+state is only as new as the latest registration. It says "Some notifications
+couldn’t reach this device while Apron was closed", then why, read from
+`reason`: an HTTP 4xx as ": the push service refused them (HTTP 429)", a 5xx
+as ": the push service had an error (HTTP 503)", another status as "(the push
+service answered HTTP 302)", other short text in brackets, or nothing more.
+While it's `paused`, the note says "Notifications while Apron is closed are
+paused on the server", then why the same way when it paused them because
+deliveries failed, in the plain tone.
+A version 10 server answers `{}`, and nothing changes.
 
-Push's `wake` is the checked scopes that `server.push.wake` lists; when the
-server lists none, no `wake` goes and the server's defaults apply. While push
-is on, a checked scope the server doesn't push is marked "Only while open"
-beside its title. When none of the checked scopes is pushed, push still
-registers, with an empty `wake`, which wakes for nothing, and the setting says
-so. A change to the choice registers again at once, with the same `url`.
+Push's `triggers` are the checked scopes that `server.push.webpush.triggers`
+lists (without it, a version 10 server's `server.push.wake`, whose `badge`
+isn't a scope and never goes; a version 11 server's is for version 10 clients
+and isn't read); when the server lists none, no `triggers` go and the server's
+defaults apply. While push is on, a checked scope the server
+doesn't push is marked "Only while open" beside its title. When none of the
+checked scopes is pushed, push stays on and keeps the subscription but isn't
+registered, as `triggers` that select nothing are refused (§4.9.2): its endpoint is unregistered after each `auth`, as while push
+is off, and the setting says that none of the choices alert when Apron is
+closed. A change to the choice registers again at once, with the same `url`.
+Other push kinds the server offers, such as a bot's `webhook` (§4.9.4), are
+left alone.
 
 On iPhone and iPad Safari outside a Home Screen app, push isn't offered: under
 the Notifications switch, a callout gives the steps to add Apron to the Home
@@ -799,10 +824,8 @@ nor on a computer, whose browser offers installing in the address bar.
 made once per account on each server and kept in `apron.pushIds`, so it
 reveals neither. The service worker reads each
 push payload's `push_id`, `unread` and `message`, and shows the `message` as
-its sender and room. A payload without `message` is a badge push: it only sets
-the badge and never shows a notification. This client doesn't ask for those
-on web push, where a push that shows nothing may get the browser's own
-notice. `unread`
+its sender and room. Every push carries a `message` (§4.9.3, version 11 has
+no badge pushes); one without is a push that can't be read. `unread`
 becomes the app badge where the browser has one, cleared at 0; while Apron is
 in view, the badge is the page's own unread count. A message notification, the
 page's or a pushed one, is tagged with the `push_id` and the `message_id`, and
@@ -825,7 +848,7 @@ only shows that notifications are waiting, this is what clears it. Until the
 page runs, they stay: web push can't close them without showing something,
 which browsers require of every push. Browsers expect each push to
 show a notification, and WebKit revokes subscriptions whose pushes don't, so
-every push but a badge push shows one: a push with nothing new, one for an
+every push shows one: a push with nothing new, one for an
 account push isn't on for here, or one that can't be read shows again, as it
 is and silently, what is already showing, else the message quietly (never
 one older than the room's newest), else "Open Apron to catch up". If the
@@ -1903,7 +1926,7 @@ says which the server asks for and offers **Change server**. The choices sit sid
 that line whole, else one to a row in the same order, where a long name wraps. A server whose greeting says it only reads, a served
 archive (`ext:archive` with `guest`, [ARCHIVE.md §4](../ARCHIVE.md#4-serving)), which signs every guest in as its own
 `you`, asks nothing more: **Continue** joins it as a guest, with no display name and no `me` after. Whether any other
-server lets a guest write is only known once signed in (`you.ext.permissions`), so the name is asked there as usual. A server speaking another protocol version gets a
+server lets a guest write is only known once signed in (`you.ext.permissions`), so the name is asked there as usual. A server speaking a protocol version this client doesn’t (v10 and v11 are both spoken) gets a
 warning, and signing in goes on. Asked to sign in (the profile, the read-only bar, a held session), the screen opens
 at this second step for the connected server. Once the server in the field
 has answered, the top of the form shows it as it shows itself

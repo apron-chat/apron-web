@@ -64,6 +64,36 @@ describe('PreferencesDialog', () => {
 	});
 
 
+	it('says when the server reports that pushes stopped arriving, in plain words, and nothing while they go', () => {
+		const on = { ...push, enabled: true };
+		const note = (props: Record<string, unknown>) => {
+			render(PreferencesDialog, notificationProps(props));
+			const element = document.getElementById('ap-pref-notifications-note')!;
+			const shown = { text: element.textContent, tone: ['ok', 'warn', 'danger'].find((tone) => element.classList.contains(`ap-tone-${tone}`)) };
+			cleanup();
+			return shown;
+		};
+		// Some couldn't arrive: worth noticing, in the warning tone, but not an error.
+		expect(note({ webPush: { ...on, status: { state: 'failing', reason: 'delivery: HTTP 429 from the push service' } } }))
+			.toEqual({ text: 'Some notifications couldn’t reach this device while Apron was closed: the push service refused them (HTTP 429).', tone: 'warn' });
+		expect(note({ webPush: { ...on, status: { state: 'paused' } } }))
+			.toEqual({ text: 'Notifications while Apron is closed are paused on the server.', tone: undefined });
+		// A refused registration (`error`) is what's wrong now: it wins over a state from before.
+		expect(note({ webPush: { ...on, error: 'Push is for members only', status: { state: 'failing' } } }))
+			.toEqual({ text: 'Push is for members only', tone: 'danger' });
+		// Going, or nothing said (a version 10 server's `{}`): as before.
+		expect(note({ webPush: { ...on, status: { state: 'on' } } }).text).toBe('On, even when Apron is closed.');
+		expect(note({ webPush: on }).text).toBe('On, even when Apron is closed.');
+		// Only for push that is on here: off, or with nothing registered, the state isn't this browser's to show.
+		expect(note({ webPush: { ...push, status: { state: 'failing' } } }).text).toBe('On while Apron is open.');
+		expect(note({ webPush: { ...on, status: { state: 'failing' } }, notifyScopes: ['joined'] }).text).toBe('On while Apron is open. None of your choices below alert when it’s closed.');
+		// The switch refers to the note, which says it.
+		render(PreferencesDialog, notificationProps({ webPush: { ...on, status: { state: 'failing' } } }));
+		expect(document.querySelector('[role="switch"][aria-label="Notifications"]')?.getAttribute('aria-describedby')).toBe('ap-pref-notifications-note');
+		cleanup();
+	});
+
+
 	it('offers Read Receipts in Profile only where the server shows them, and hands the switch to the caller', () => {
 		render(PreferencesDialog, notificationProps({ section: 'profile' }));
 		expect(document.querySelector('[role="switch"][aria-label="Read Receipts"]')).toBeNull();

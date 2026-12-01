@@ -125,12 +125,12 @@
 	import { pageSilenced } from '$lib/ui/user-status';
 	import { PushSettings } from '$lib/ui/push-settings.svelte';
 	import type { PushTitles } from '$lib/ui/push-titles';
-	import { notifyAccount, notifyScopesOf, pushWake } from '$lib/ui/notify-scopes';
+	import { notifyAccount, notifyScopesOf, pushTriggers } from '$lib/ui/notify-scopes';
 	import { arrivalAlerts, type Alerts } from '$lib/ui/alerts';
 	import { readAction, readElsewhere, readFurthest } from '$lib/ui/read-action';
 	import { createdRoom, createdThread, moveCheck, type PendingJoin, type PendingThread } from '$lib/ui/created';
 	import { messageOf, Task } from '$lib/ui/task.svelte';
-	import { accountServer, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredWake, webPushAccount, webPushSupported, type InstallPromptEvent } from '$lib/ui/web-push';
+	import { accountServer, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, webPushAccount, webPushPreference, webPushSupported, type InstallPromptEvent } from '$lib/ui/web-push';
 
 	/**
 	 * A thread being started, named in the NewThreadDialog: under `room`, with
@@ -269,11 +269,13 @@
 		void notifyScopesSaved;
 		return notifyScopesOf(loadNotifyScopes(notifyKey));
 	});
-	/** The wake scopes the server pushes (§4.9), and the `wake` push sends: the checked ones of them. */
-	let webPushOffered = $derived(offeredWake(session.server?.push));
-	let webPushWake = $derived(pushWake(notifyScopes, webPushOffered));
+	/** The triggers the server pushes for (§4.9.2), and the `triggers` push sends: the checked ones of them. */
+	let webPushOffered = $derived(offeredTriggers(session.server));
+	let webPushTriggers = $derived(pushTriggers(notifyScopes, webPushOffered));
 	/** Why push doesn't work: the browser couldn't subscribe, or the server refused the registration. */
 	let webPushError = $derived(pushSettings.error ?? session.snapshot.pushError);
+	/** How the server's deliveries to this browser go (§4.9.1): the same object while they go the same way. */
+	let webPushStatus = $derived(session.snapshot.pushStatus);
 	let webPushAvailable = $state(false);
 	/** Apron runs as an installed app (`isStandalone`), as it loaded. */
 	let runsInstalled = $state(false);
@@ -1199,10 +1201,10 @@
 		const chat = client;
 		const key = webPushServerKey;
 		const userId = session.you?.user_id;
-		const wake = webPushWake;
+		const triggers = webPushTriggers;
 		if (!chat || !key || !userId || !webPushActive || webPushHeldBy || !session.ready) return;
 		// A new choice of scopes registers again at once: the same `url`, new params.
-		untrack(() => void pushSettings.enable(chat, key, userId, wake, () => session.you?.user_id === userId && webPushActive));
+		untrack(() => void pushSettings.enable(chat, key, userId, triggers, () => session.you?.user_id === userId && webPushActive));
 	});
 
 	// Turned off, here or in another tab, or for another account now, or the subscription moved to
@@ -1923,7 +1925,7 @@
 		return client?.setMute(muteFor(until)) ?? Promise.resolve();
 	}
 
-	/** What to notify about, kept per account; push registers again with the new `wake` at once. */
+	/** What to notify about, kept per account; push registers again with the new `triggers` at once. */
 	function setNotifyScopes(scopes: string[]): void {
 		if (!scopes.length) return;
 		saveNotifyScopes(notifyKey, scopes);
@@ -1962,7 +1964,7 @@
 		const userId = session.you?.user_id;
 		if (!chat || !account || !userId) return;
 		if (webPushActive && webPushHeldBy) {
-			if (key) await pushSettings.enable(chat, key, userId, webPushWake);
+			if (key) await pushSettings.enable(chat, key, userId, webPushTriggers);
 			return;
 		}
 		if (webPushActive) return;
@@ -1970,7 +1972,7 @@
 		if (notificationState !== 'granted') return;
 		notificationsEnabled = true;
 		saveNotificationsEnabled(true);
-		await pushSettings.turnOn(chat, userId, key, webPushWake, session.ready);
+		await pushSettings.turnOn(chat, userId, key, webPushTriggers, session.ready);
 	}
 
 	/**
@@ -3976,7 +3978,7 @@
 		<Sidebar
 			drawRooms={sideDrawn} client={client!} {session} {people} {roomSuggestions} {backendLabel} serverLook={currentLook} serverAddress={client?.url} account={addedAccount} order={roomOrder} threads={listedThreads} {activeThread} mentions={mentions.byRoom} unread={unread.byRoom} bind:displayName {passkeyUnavailable}
 			notificationsEnabled={notificationsActive} notificationsSupported={notificationState !== 'unsupported'} notificationPermission={notificationState} notifyScopes={notifyScopes} onnotifications={toggleNotifications} onnotifyscopes={setNotifyScopes} ontestnotifications={testNotifications}
-			webPush={webPushKey(session.server) ? { supported: webPushAvailable, homeScreen: !webPushAvailable && needsHomeScreen(), enabled: webPushActive && !webPushHeldBy, ...(webPushHeldBy ? { heldBy: webPushHeldBy } : {}), ...(webPushServerKey ? {} : { signIn: true }), offered: webPushOffered, installable: canOfferInstall(installPrompt), ...(webPushError && webPushServerKey ? { error: webPushError } : {}) } : undefined} onwebpush={pushHere} oninstallapp={installApp}
+			webPush={webPushPreference({ key: webPushKey(session.server), accountKey: webPushServerKey, supported: webPushAvailable, homeScreen: !webPushAvailable && needsHomeScreen(), active: webPushActive, heldBy: webPushHeldBy, offered: webPushOffered, installable: canOfferInstall(installPrompt), error: webPushError, status: webPushStatus })} onwebpush={pushHere} oninstallapp={installApp}
 			pause={canPause ? { ...(pausedUntil !== undefined && isPaused(pausedUntil) ? { until: pausedUntil } : {}) } : undefined} onpause={pauseNotifications} onresume={() => client?.setMute(false) ?? Promise.resolve()}
 			onsignin={previewMode ? undefined : (name, scheme) => openConnect(scheme ? { scheme, name } : { signIn: true, name })}
 			returnTo={activeRoom ? (activeThread ? threadTitle(activeThread) : activeRoom.title) : undefined} onreturn={closeRooms}
