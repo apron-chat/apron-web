@@ -100,12 +100,40 @@ test.describe('the server pane', () => {
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	});
 
-	test('Edit profile opens Preferences at Profile', async ({ preview, page }) => {
-		await preview.openRoot({ token: 'account-session' });
-		await head(preview).getByRole('button', { name: /^Server: / }).click();
-		await page.getByTestId('server-pane').getByRole('button', { name: 'Edit profile', exact: true }).click();
-		await expect(page.getByTestId('server-pane')).toHaveCount(0);
-		await expect(page.getByRole('dialog', { name: 'Preferences' }).getByTestId('display-name-input')).toBeVisible();
+	test('opens from the keyboard and closes on Escape, Edit profile opening Preferences at Profile, where Enter in an unchanged Display name sends nothing and a changed one saves', async ({ preview, page }) => {
+		const sent: Record<string, any>[] = [];
+		await preview.openRoot({ token: 'account-session', sent });
+		const server = head(preview).getByRole('button', { name: /^Server: / });
+		const pane = page.getByTestId('server-pane');
+		const preferences = page.getByRole('dialog', { name: 'Preferences' });
+
+		await test.step('opens and closes from the keyboard, Escape giving focus back', async () => {
+			await server.focus();
+			await page.keyboard.press('Enter');
+			await expect(pane).toBeFocused();
+			await page.keyboard.press('Escape');
+			await expect(pane).toHaveCount(0);
+			await expect(server).toBeFocused();
+		});
+
+		await test.step('Edit profile opens Preferences at Profile', async () => {
+			await server.click();
+			await pane.getByRole('button', { name: 'Edit profile', exact: true }).click();
+			await expect(pane).toHaveCount(0);
+			await expect(preferences.getByTestId('display-name-input')).toBeVisible();
+		});
+
+		await test.step('Enter in an unchanged Display name sends nothing, and a changed one saves', async () => {
+			const name = preferences.getByTestId('display-name-input');
+			await name.press('Enter');
+			await expect(preferences.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+			await expect(preferences.getByText('Saved.', { exact: true })).toHaveCount(0);
+			expect(sent.filter((frame) => frame.method === 'me')).toEqual([]);
+			await name.fill('Ada L');
+			await name.press('Enter');
+			await expect(preferences.getByText('Saved.', { exact: true })).toBeVisible();
+			expect(sent.filter((frame) => frame.method === 'me').map((frame) => frame.params)).toEqual([{ name: 'Ada L' }]);
+		});
 	});
 
 	test('a guest gets Sign in in Profile, opening the connect screen, on a server signing in no other way here', async ({ preview, page }) => {
@@ -118,22 +146,6 @@ test.describe('the server pane', () => {
 		await preferences.getByRole('button', { name: 'Sign in', exact: true }).click();
 		await expect(preferences).toHaveCount(0);
 		await expect(page.getByRole('form', { name: 'Sign in' })).toBeVisible();
-	});
-
-	test('Enter in an unchanged Display name sends nothing, and a changed one saves', async ({ preview, page }) => {
-		const sent: Record<string, any>[] = [];
-		await preview.openRoot({ token: 'account-session', sent });
-		await page.getByRole('button', { name: /^Open preferences/ }).click();
-		const preferences = page.getByRole('dialog', { name: 'Preferences' });
-		const name = preferences.getByTestId('display-name-input');
-		await name.press('Enter');
-		await expect(preferences.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
-		await expect(preferences.getByText('Saved.', { exact: true })).toHaveCount(0);
-		expect(sent.filter((frame) => frame.method === 'me')).toEqual([]);
-		await name.fill('Ada L');
-		await name.press('Enter');
-		await expect(preferences.getByText('Saved.', { exact: true })).toBeVisible();
-		expect(sent.filter((frame) => frame.method === 'me').map((frame) => frame.params)).toEqual([{ name: 'Ada L' }]);
 	});
 
 	test('Sign out in Profile shows the guest’s own name and bio, and focus moves to Sign in', async ({ preview, page }) => {
@@ -171,18 +183,6 @@ test.describe('the server pane', () => {
 		page.once('dialog', (dialog) => void dialog.accept());
 		await preferences.getByRole('button', { name: 'Sign out', exact: true }).click();
 		await expect(preferences).toContainText('Signed out, and this account’s local history deleted.');
-	});
-
-	test('opens and closes from the keyboard, Escape giving focus back', async ({ preview, page }) => {
-		await preview.openRoot({ token: 'account-session' });
-		const server = head(preview).getByRole('button', { name: /^Server: / });
-		await server.focus();
-		await page.keyboard.press('Enter');
-		const pane = page.getByTestId('server-pane');
-		await expect(pane).toBeFocused();
-		await page.keyboard.press('Escape');
-		await expect(pane).toHaveCount(0);
-		await expect(server).toBeFocused();
 	});
 
 	test('Disconnect closes the connection, and the connect screen is the way back', async ({ preview, page }) => {
