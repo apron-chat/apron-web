@@ -96,7 +96,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 		await expect(page.getByTestId('mention-picker').getByRole('option').first()).toHaveText(/Ada Lovelace/);
 	});
 
-	test('a profile card asked for before its code comes lets go on Escape, and doesn’t open late; one left alone opens as the code lands', async ({ preview, page }) => {
+	test('a profile card asked for before its code comes lets go on Escape, and doesn’t open late; asked again once the code is here, it opens at once', async ({ preview, page }) => {
 		const chunks = await holdOnDemand(page);
 		await preview.open();
 		const list = await preview.showMembers();
