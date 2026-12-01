@@ -6,7 +6,7 @@ import type { JsonObject, JsonValue } from '$lib/protocol/types';
 import pushFixtures from '../../../protocol/tests/fixtures/push.json';
 import type { PushRegistration } from '$lib/protocol/client';
 import { base64url } from '$lib/protocol/webauthn';
-import { accountServer, base64UrlToBytes, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, pushHeldBy, pushStatusNote, sameServerKey, webPushAccount, webPushRegistration, WebPushSync, type PushBrowser } from './web-push';
+import { accountServer, base64UrlToBytes, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, pushHeldBy, pushStatusNote, sameServerKey, webPushAccount, webPushPreference, webPushRegistration, WebPushSync, type PushBrowser } from './web-push';
 
 describe('web push', () => {
 	it('decodes base64url keys, padded or not, encodes them back unpadded, and tells whether a subscription was made with the server\'s key', () => {
@@ -117,6 +117,22 @@ describe('web push', () => {
 			expect(webPushKey(server), name).toBe(expected.key);
 			expect(offeredTriggers(server), name).toEqual(expected.offered);
 		}
+	});
+
+	it('gives Preferences push\'s state, and an error or how deliveries go only while an account has the server\'s key', () => {
+		const page = { key: 'BNcR', accountKey: 'BNcR', supported: true, homeScreen: false, active: true, heldBy: undefined, offered: ['mentions'], installable: false, error: undefined, status: undefined };
+		const failing = { state: 'failing', reason: 'delivery: HTTP 429 from the push service' };
+		expect(webPushPreference(page)).toEqual({ supported: true, homeScreen: false, enabled: true, offered: ['mentions'], installable: false });
+		expect(webPushPreference({ ...page, status: failing })?.status).toBe(failing);
+		expect(webPushPreference({ ...page, error: 'Push is for members only', status: failing })).toMatchObject({ error: 'Push is for members only', status: failing });
+		// A guest (no account's key): asked to sign in, with no error or state, even if the snapshot still held one.
+		const guest = webPushPreference({ ...page, accountKey: undefined, error: 'Push is for members only', status: failing });
+		expect(guest).toEqual({ supported: true, homeScreen: false, enabled: true, signIn: true, offered: ['mentions'], installable: false });
+		expect(guest).not.toHaveProperty('status');
+		// Held by another server's account: not enabled here, and says which.
+		expect(webPushPreference({ ...page, heldBy: 'chat.example' })).toMatchObject({ enabled: false, heldBy: 'chat.example' });
+		// A server without web push: nothing to show.
+		expect(webPushPreference({ ...page, key: undefined, accountKey: undefined, status: failing })).toBeUndefined();
 	});
 
 	it('says in plain words, in the past tense, that some pushes couldn\'t arrive, or that they are paused, from the reason (§4.9.1)', () => {

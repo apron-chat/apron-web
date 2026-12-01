@@ -474,7 +474,8 @@ each `auth` while push is off for the account (or pushes for nothing), and a ref
 is the snapshot's `pushError`. A result's `state` and `reason` (§4.9.1, `pushStatusOf`) are its
 `pushStatus`, kept for the account and `url` (the same object while they hold), shown only to that
 account, and forgotten on signing out, on switching servers and on a refused `push_register`;
-`pushStatusNote` in `web-push.ts` words a failing or paused one for Preferences.
+`pushStatusNote` in `web-push.ts` words a failing or paused one for Preferences, and
+`webPushPreference` there builds what Preferences is given, showing it only while an account has the server's key.
 
 Edits, moves, and deletion use the same `message` request as creation, with an
 existing `message_id`, and resubmit every client field of the latest snapshot

@@ -31,6 +31,42 @@ export interface WebPushPreference {
 	status?: PushStatus;
 }
 
+/** What the page knows about push, from which `webPushPreference` builds what Preferences shows. */
+export interface WebPushPage {
+	/** The server's VAPID key (`webPushKey`), whoever is signed in: the server offers web push. */
+	key: string | undefined;
+	/** The same key, only while an account is signed in: a guest has none. */
+	accountKey: string | undefined;
+	supported: boolean;
+	homeScreen: boolean;
+	/** Push is on for the account here (`PushSettings`). */
+	active: boolean;
+	heldBy: string | undefined;
+	offered: string[];
+	installable: boolean;
+	/** The browser couldn't subscribe, or the server refused the registration (the snapshot's `pushError`). */
+	error: string | undefined;
+	/** The snapshot's `pushStatus`. */
+	status: PushStatus | undefined;
+}
+
+/**
+ * What Preferences shows for push: nothing on a server that doesn't offer web push. Without an account's key (a
+ * guest), it asks to sign in, and shows neither an error nor how deliveries go: neither can be a guest's.
+ */
+export function webPushPreference(page: WebPushPage): WebPushPreference | undefined {
+	const { key, accountKey, active, heldBy, error, status, ...shown } = page;
+	if (!key) return undefined;
+	return {
+		...shown,
+		enabled: active && !heldBy,
+		...(heldBy ? { heldBy } : {}),
+		...(accountKey ? {} : { signIn: true }),
+		...(error && accountKey ? { error } : {}),
+		...(status && accountKey ? { status } : {})
+	};
+}
+
 /** The longest part of a `reason` shown as it is, in brackets; a longer one is left out. */
 const REASON_SHOWN_MAX = 80;
 
