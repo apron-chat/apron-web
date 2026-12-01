@@ -104,6 +104,10 @@ test.describe('a draft naming someone who isn’t here, and a role no one here h
 	const setUp = async (preview: Preview, page: Page) => {
 		await preview.open();
 		await preview.openRoom('engineering');
+		return draft(preview, page);
+	};
+	/** In engineering, a draft naming Grace, who isn't here, and the moderators, none of whom are. */
+	const draft = async (preview: Preview, page: Page) => {
 		await preview.composer().click();
 		await page.keyboard.type('@gr');
 		await page.keyboard.press('Tab');
@@ -157,93 +161,93 @@ test.describe('a draft naming someone who isn’t here, and a role no one here h
 		expect((await preview.sent('room_join')).map((p) => p.user_id).sort()).toEqual(['grace', 'margaret']);
 	});
 
-	test('each room keeps its own choice: sending elsewhere doesn’t reset it', async ({ preview, page }) => {
+	test('adds no one for a role written in code, a choice unticked in another room, or a live message, and unticked, sends as it is, its chips greyed until they’re added', async ({ preview, page }) => {
 		await preview.open();
 		await preview.openRoom('engineering');
-		await preview.composer().click();
-		await page.keyboard.type('@gr');
-		await page.keyboard.press('Tab');
-		await page.keyboard.type('hi');
-		const tick = page.getByTestId('mention-outside-add');
-		await tick.uncheck();
-		await preview.openRoom('general');
-		await preview.composer().click();
-		await page.keyboard.type('ok');
-		await page.keyboard.press('Enter');
-		await preview.waitForSent('message', (p) => p.body?.text === 'ok');
-		await preview.openRoom('engineering');
-		await expect(tick).not.toBeChecked();
-		await preview.composer().click();
-		await page.keyboard.press('Enter');
-		await preview.waitForSent('message', (p) => p.body?.text?.endsWith('hi'));
-		expect(await preview.sent('room_join')).toEqual([]);
-	});
-
-	test('a live message adds no one: no line, and its mentions of who isn’t here are greyed', async ({ preview, page }) => {
-		await preview.open();
-		await preview.openRoom('engineering');
-		await preview.composer().click();
-		await page.keyboard.insertText('/live');
-		await page.keyboard.press('Enter');
-		await expect(page.getByTestId('live-tag')).toHaveText('Live');
-		await page.keyboard.type('@gr');
-		await page.keyboard.press('Tab');
-		await page.keyboard.type('hi');
-		const grace = preview.composer().locator('.ap-mention[data-user-id="grace"]');
-		await expect(grace).toHaveClass(/ap-mention-quiet/);
-		await expect(page.getByTestId('mention-outside-hint')).toHaveCount(0);
-		await page.keyboard.press('Enter');
-		await preview.waitForSent('message', (p) => p.message_id !== undefined);
-		expect(await preview.sent('room_join')).toEqual([]);
-	});
-
-	test('a role written in code names no one: the line drops it as it is typed, and Send adds no one for it', async ({ preview, page }) => {
-		await preview.open();
-		await preview.openRoom('engineering');
-		await preview.composer().click();
 		const hint = page.getByTestId('mention-outside-hint');
-		await page.keyboard.type('type `@&moderator` to reach them');
-		await expect(page.getByTestId('message-list')).toBeVisible();
-		await expect(hint).toHaveCount(0);
-		await page.keyboard.press('Enter');
-		await preview.waitForSent('message', (p) => p.body?.text?.startsWith('type `@&moderator`'));
-		expect(await preview.sent('room_join')).toEqual([]);
-	});
 
-	test('unticked, it goes as it is, adding no one', async ({ preview, page }) => {
-		const { tick } = await setUp(preview, page);
-		await tick.uncheck();
-		await preview.composer().click();
-		await page.keyboard.press('Enter');
-		await preview.waitForSent('message', (p) => p.body?.text?.includes('please review'));
-		expect(await preview.sent('room_join')).toEqual([]);
-
-		// In the timeline her chip is greyed while she isn't here, as it was in the draft, and isn't once she is.
-		const chip = page.getByTestId('message-list').locator('.ap-msg-text .ap-mention[data-user-id="grace"]').last();
-		const ink = () => chip.evaluate((element) => getComputedStyle(element).color);
-		const muted = await page.evaluate(() => {
-			const probe = document.body.appendChild(document.createElement('span'));
-			probe.style.color = 'var(--ink-muted)';
-			const color = getComputedStyle(probe).color;
-			probe.remove();
-			return color;
+		await test.step('a role written in code names no one: the line drops it as it is typed, and Send adds no one for it', async () => {
+			await preview.composer().click();
+			await page.keyboard.type('type `@&moderator` to reach them');
+			await expect(page.getByTestId('message-list')).toBeVisible();
+			await expect(hint).toHaveCount(0);
+			await page.keyboard.press('Enter');
+			await preview.waitForSent('message', (p) => p.body?.text?.startsWith('type `@&moderator`'));
+			expect(await preview.sent('room_join')).toEqual([]);
 		});
-		await expect.poll(ink).toBe(muted);
-		// Its tooltip, and what a screen reader hears, say why.
-		await chip.hover();
-		await expect(chip).toHaveAttribute('title', '@grace · Not in this room');
-		await expect(chip).toHaveAttribute('aria-description', '@grace · Not in this room');
-		await page.getByRole('button', { name: 'Add member', exact: true }).click();
-		const dialog = page.getByRole('dialog', { name: 'Add people to engineering' });
-		await dialog.getByRole('combobox', { name: 'Add', exact: true }).fill('grace');
-		await page.keyboard.press('Enter');
-		await dialog.getByRole('button', { name: 'Add Grace Hopper', exact: true }).click();
-		// Once she's added, a chip told why says so no more, without the pointer coming back to it, nor when it does.
-		await expect.poll(ink).not.toBe(muted);
-		await expect(chip).toHaveAttribute('title', '@grace');
-		await expect(chip).not.toHaveAttribute('aria-description');
-		await chip.hover();
-		await expect(chip).toHaveAttribute('title', '@grace');
+
+		await test.step('each room keeps its own choice: sending elsewhere doesn’t reset it', async () => {
+			await preview.composer().click();
+			await page.keyboard.type('@gr');
+			await page.keyboard.press('Tab');
+			await page.keyboard.type('hi');
+			const tick = page.getByTestId('mention-outside-add');
+			await tick.uncheck();
+			await preview.openRoom('general');
+			await preview.composer().click();
+			await page.keyboard.type('ok');
+			await page.keyboard.press('Enter');
+			await preview.waitForSent('message', (p) => p.body?.text === 'ok');
+			await preview.openRoom('engineering');
+			await expect(tick).not.toBeChecked();
+			await preview.composer().click();
+			await page.keyboard.press('Enter');
+			await preview.waitForSent('message', (p) => p.body?.text?.endsWith('hi'));
+			expect(await preview.sent('room_join')).toEqual([]);
+		});
+
+		await test.step('a live message adds no one: no line, and its mentions of who isn’t here are greyed', async () => {
+			await preview.composer().click();
+			await page.keyboard.insertText('/live');
+			await page.keyboard.press('Enter');
+			await expect(page.getByTestId('live-tag')).toHaveText('Live');
+			await page.keyboard.type('@gr');
+			await page.keyboard.press('Tab');
+			await page.keyboard.type('hi');
+			const grace = preview.composer().locator('.ap-mention[data-user-id="grace"]');
+			await expect(grace).toHaveClass(/ap-mention-quiet/);
+			await expect(hint).toHaveCount(0);
+			await page.keyboard.press('Enter');
+			// Finished, the live message is saved again by its id; the last step's message said the same, as a new one.
+			await preview.waitForSent('message', (p) => p.message_id !== undefined && p.body?.text?.endsWith('hi'));
+			expect(await preview.sent('room_join')).toEqual([]);
+		});
+
+		await test.step('unticked, it goes as it is, adding no one', async () => {
+			const { tick } = await draft(preview, page);
+			await tick.uncheck();
+			await preview.composer().click();
+			await page.keyboard.press('Enter');
+			await preview.waitForSent('message', (p) => p.body?.text?.includes('please review'));
+			expect(await preview.sent('room_join')).toEqual([]);
+
+			// In the timeline her chip is greyed while she isn't here, as it was in the draft, and isn't once she is.
+			const chip = page.getByTestId('message-list').locator('.ap-msg-text .ap-mention[data-user-id="grace"]').last();
+			const ink = () => chip.evaluate((element) => getComputedStyle(element).color);
+			const muted = await page.evaluate(() => {
+				const probe = document.body.appendChild(document.createElement('span'));
+				probe.style.color = 'var(--ink-muted)';
+				const color = getComputedStyle(probe).color;
+				probe.remove();
+				return color;
+			});
+			await expect.poll(ink).toBe(muted);
+			// Its tooltip, and what a screen reader hears, say why.
+			await chip.hover();
+			await expect(chip).toHaveAttribute('title', '@grace · Not in this room');
+			await expect(chip).toHaveAttribute('aria-description', '@grace · Not in this room');
+			await page.getByRole('button', { name: 'Add member', exact: true }).click();
+			const dialog = page.getByRole('dialog', { name: 'Add people to engineering' });
+			await dialog.getByRole('combobox', { name: 'Add', exact: true }).fill('grace');
+			await page.keyboard.press('Enter');
+			await dialog.getByRole('button', { name: 'Add Grace Hopper', exact: true }).click();
+			// Once she's added, a chip told why says so no more, without the pointer coming back to it, nor when it does.
+			await expect.poll(ink).not.toBe(muted);
+			await expect(chip).toHaveAttribute('title', '@grace');
+			await expect(chip).not.toHaveAttribute('aria-description');
+			await chip.hover();
+			await expect(chip).toHaveAttribute('title', '@grace');
+		});
 	});
 });
 

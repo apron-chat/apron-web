@@ -25,6 +25,11 @@ const blue = (preview: Preview) => button(preview).evaluate((el) => {
 
 async function putAway(preview: Preview): Promise<void> {
 	await preview.open();
+	await hide(preview);
+}
+
+/** Its first lines, shown, put away with their ×: read, so Description isn't marked. */
+async function hide(preview: Preview): Promise<void> {
 	await expect(pinned(preview)).toBeVisible();
 	await preview.page.getByRole('button', { name: 'Hide description' }).click();
 	await expect(pinned(preview)).toHaveCount(0);
@@ -36,60 +41,60 @@ for (const [device, use] of [['desktop', DEVICES.desktop], ['phone', DEVICES.pho
 	test.describe(`a description put away, on ${device}`, () => {
 		test.use(use);
 
-		test('stays away when someone edits it, Description marked until it is read, and read again unmarked', async ({ preview }) => {
-			await putAway(preview);
-			const sheet = preview.page.getByTestId('description-sheet');
-
-			await test.step('someone edits it: still away, and Description turns blue and says why', async () => {
-				await preview.describe('general', 'Say hello, and read the **rules**.');
-				await expect(button(preview)).toHaveClass(UPDATED);
-				await expect(button(preview)).toHaveAccessibleName('Show the room description, updated since you hid it');
-				expect(await blue(preview)).toBe(true);
-				// Pointing at the name, which opens it too, lights Description but keeps it blue.
-				await preview.page.locator('.ap-roomhead-name').hover();
-				expect(await blue(preview)).toBe(true);
-				await expect(pinned(preview)).toHaveCount(0);
-			});
-
-			await test.step('Description shows the whole of it, as it now reads, over the conversation; still put away', async () => {
-				await button(preview).click();
-				await expect(sheet.getByTestId('sheet-description').locator('strong')).toHaveText('rules');
-				await expect(pinned(preview)).toHaveCount(0);
-			});
-
-			await test.step('shut again, it is recorded as read: no longer blue', async () => {
-				await preview.page.getByRole('button', { name: 'Close description', exact: true }).click();
-				await expect(sheet).toHaveCount(0);
-				await expect(button(preview)).toBeVisible();
-				await expect(button(preview)).not.toHaveClass(UPDATED);
-				expect(await blue(preview)).toBe(false);
-			});
-		});
-
-		test('shows whole from a click on the room’s name or its one-line topic, and shuts on Escape, Back, the name again or a click on the room below', async ({ preview, page }) => {
+		test('stays away when someone edits it, Description marked until it is read, and read again unmarked; shows whole from the room’s name or its one-line topic, and shuts on Escape, Back, the name again or a click on the room below', async ({ preview, page }) => {
 			await putAway(preview);
 			const sheet = page.getByTestId('description-sheet');
-			await page.getByTestId('room-description').click();
-			await expect(sheet).toBeVisible();
-			await page.keyboard.press('Escape');
-			await expect(sheet).toHaveCount(0);
-			await page.locator('.ap-roomhead-name').click();
-			await expect(sheet).toBeVisible();
-			await page.goBack();
-			await expect(sheet).toHaveCount(0);
-			await expect(page.getByTestId('message-list')).toBeVisible();
-			// The name that opened it shuts it again.
-			await page.locator('.ap-roomhead-name').click();
-			await expect(sheet).toBeVisible();
-			await page.locator('.ap-roomhead-name').click();
-			await expect(sheet).toHaveCount(0);
-			if (device === 'desktop') {
-				await button(preview).click();
+
+			await test.step('stays away when someone edits it, Description marked until it is read, and read again unmarked', async () => {
+				await test.step('someone edits it: still away, and Description turns blue and says why', async () => {
+					await preview.describe('general', 'Say hello, and read the **rules**.');
+					await expect(button(preview)).toHaveClass(UPDATED);
+					await expect(button(preview)).toHaveAccessibleName('Show the room description, updated since you hid it');
+					expect(await blue(preview)).toBe(true);
+					// Pointing at the name, which opens it too, lights Description but keeps it blue.
+					await page.locator('.ap-roomhead-name').hover();
+					expect(await blue(preview)).toBe(true);
+					await expect(pinned(preview)).toHaveCount(0);
+				});
+
+				await test.step('Description shows the whole of it, as it now reads, over the conversation; still put away', async () => {
+					await button(preview).click();
+					await expect(sheet.getByTestId('sheet-description').locator('strong')).toHaveText('rules');
+					await expect(pinned(preview)).toHaveCount(0);
+				});
+
+				await test.step('shut again, it is recorded as read: no longer blue', async () => {
+					await page.getByRole('button', { name: 'Close description', exact: true }).click();
+					await expect(sheet).toHaveCount(0);
+					await expect(button(preview)).toBeVisible();
+					await expect(button(preview)).not.toHaveClass(UPDATED);
+					expect(await blue(preview)).toBe(false);
+				});
+			});
+
+			await test.step('shows whole from a click on the room’s name or its one-line topic, and shuts on Escape, Back, the name again or a click on the room below', async () => {
+				await page.getByTestId('room-description').click();
 				await expect(sheet).toBeVisible();
-				const pane = (await page.locator('main.ap-shell-main').boundingBox())!;
-				await page.mouse.click(pane.x + pane.width / 2, pane.y + pane.height - 20);
+				await page.keyboard.press('Escape');
 				await expect(sheet).toHaveCount(0);
-			}
+				await page.locator('.ap-roomhead-name').click();
+				await expect(sheet).toBeVisible();
+				await page.goBack();
+				await expect(sheet).toHaveCount(0);
+				await expect(page.getByTestId('message-list')).toBeVisible();
+				// The name that opened it shuts it again.
+				await page.locator('.ap-roomhead-name').click();
+				await expect(sheet).toBeVisible();
+				await page.locator('.ap-roomhead-name').click();
+				await expect(sheet).toHaveCount(0);
+				if (device === 'desktop') {
+					await button(preview).click();
+					await expect(sheet).toBeVisible();
+					const pane = (await page.locator('main.ap-shell-main').boundingBox())!;
+					await page.mouse.click(pane.x + pane.width / 2, pane.y + pane.height - 20);
+					await expect(sheet).toHaveCount(0);
+				}
+			});
 		});
 	});
 }
@@ -117,117 +122,120 @@ test.describe('a description put away, edited by you', () => {
 test.describe('a description read and edited where it shows', () => {
 	test.use(DEVICES.desktop);
 
-	test('Read all shows the whole; Edit turns it into its editor in the same place, Save sends it, and once read the first lines retire', async ({ preview, page }) => {
-		await preview.open();
-		await preview.describe('general', LONG);
-		const sheet = page.getByTestId('description-sheet');
-		await readAll(preview).click();
-		await expect(sheet.getByTestId('sheet-description').locator('li')).toHaveCount(12);
-		// Under the sheet, the conversation is out of reach until it shuts.
-		await expect(page.getByTestId('message-list')).toHaveJSProperty('inert', true);
-
-		await page.getByRole('button', { name: 'Edit room', exact: true }).click();
-		const field = sheet.getByRole('textbox', { name: 'Room description', exact: true });
-		await expect(field).toBeFocused();
-		const title = page.getByRole('textbox', { name: 'Room title', exact: true });
-		await expect(title).toHaveValue('general');
-		// The title is on the editor's column: their left edges line up.
-		const [titleBox, editorBox] = [await title.boundingBox(), await sheet.locator('.ap-mdedit').boundingBox()];
-		expect(Math.abs(titleBox!.x - editorBox!.x)).toBeLessThanOrEqual(1);
-		await expect(page.locator('.ap-roomhead-draft')).toHaveCount(0);
-		await page.keyboard.press('ControlOrMeta+End');
-		await page.keyboard.type(' Then read the rules.');
-		await expect(page.locator('.ap-roomhead-draft')).toHaveText('Unsaved draft');
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
-		const saved = await preview.waitForSent('room_set', (p) => p.room_id === 'general');
-		// The title, unchanged, is not sent: room_set merges (§4.2.4), so it stays as written.
-		expect(saved).not.toHaveProperty('title');
-		expect(saved.description).toMatch(/Rule 12 Then read the rules\.$/);
-		// Saved, it reads again, as saved.
-		await expect(sheet.getByTestId('sheet-description')).toContainText('Then read the rules.');
-		await expect(title).toHaveCount(0);
-		await page.keyboard.press('Escape');
-		await expect(sheet).toHaveCount(0);
-		await expect(page.getByTestId('message-list')).toHaveJSProperty('inert', false);
-		// Read whole, its first lines have done their work: the header's line and Description stand in for them.
-		await expect(pinned(preview)).toHaveCount(0);
-		await expect(button(preview)).toBeVisible();
-		await expect(button(preview)).not.toHaveClass(UPDATED);
-	});
-
-	test('Escape steps back from editing to reading, asking before a draft goes; Save asks before replacing someone else’s edit', async ({ preview, page }) => {
+	test('Read all shows the whole; Edit turns it into its editor in the same place, Save sends it, and once read the first lines retire; Escape steps back from editing to reading, asking before a draft goes, and Save asks before replacing someone else’s edit', async ({ preview, page }) => {
 		await preview.open();
 		const sheet = page.getByTestId('description-sheet');
-		await page.getByTestId('room-actions').click();
-		await page.getByTestId('edit-room').click();
-		await expect(sheet.getByTestId('description-input')).toBeFocused();
-		await page.keyboard.press('ControlOrMeta+End');
-		await page.keyboard.type(' Mine.');
-		const asked: string[] = [];
-		page.on('dialog', (dialog) => {
-			asked.push(dialog.message());
-			void (asked.length === 1 ? dialog.dismiss() : dialog.accept());
+
+		await test.step('Read all shows the whole; Edit turns it into its editor in the same place, Save sends it, and once read the first lines retire', async () => {
+			await preview.describe('general', LONG);
+			await readAll(preview).click();
+			await expect(sheet.getByTestId('sheet-description').locator('li')).toHaveCount(12);
+			// Under the sheet, the conversation is out of reach until it shuts.
+			await expect(page.getByTestId('message-list')).toHaveJSProperty('inert', true);
+
+			await page.getByRole('button', { name: 'Edit room', exact: true }).click();
+			const field = sheet.getByRole('textbox', { name: 'Room description', exact: true });
+			await expect(field).toBeFocused();
+			const title = page.getByRole('textbox', { name: 'Room title', exact: true });
+			await expect(title).toHaveValue('general');
+			// The title is on the editor's column: their left edges line up.
+			const [titleBox, editorBox] = [await title.boundingBox(), await sheet.locator('.ap-mdedit').boundingBox()];
+			expect(Math.abs(titleBox!.x - editorBox!.x)).toBeLessThanOrEqual(1);
+			await expect(page.locator('.ap-roomhead-draft')).toHaveCount(0);
+			await page.keyboard.press('ControlOrMeta+End');
+			await page.keyboard.type(' Then read the rules.');
+			await expect(page.locator('.ap-roomhead-draft')).toHaveText('Unsaved draft');
+			await page.getByRole('button', { name: 'Save', exact: true }).click();
+			const saved = await preview.waitForSent('room_set', (p) => p.room_id === 'general');
+			// The title, unchanged, is not sent: room_set merges (§4.2.4), so it stays as written.
+			expect(saved).not.toHaveProperty('title');
+			expect(saved.description).toMatch(/Rule 12 Then read the rules\.$/);
+			// Saved, it reads again, as saved.
+			await expect(sheet.getByTestId('sheet-description')).toContainText('Then read the rules.');
+			await expect(title).toHaveCount(0);
+			await page.keyboard.press('Escape');
+			await expect(sheet).toHaveCount(0);
+			await expect(page.getByTestId('message-list')).toHaveJSProperty('inert', false);
+			// Read whole, its first lines have done their work: the header's line and Description stand in for them.
+			await expect(pinned(preview)).toHaveCount(0);
+			await expect(button(preview)).toBeVisible();
+			await expect(button(preview)).not.toHaveClass(UPDATED);
 		});
-		await page.keyboard.press('Escape');
-		await expect(sheet.getByTestId('description-input')).toBeVisible();
-		expect(asked).toEqual(['Discard your changes to this room?']);
 
-		await preview.describe('general', 'Theirs.');
-		await page.getByRole('button', { name: 'Save', exact: true }).click();
-		const saved = await preview.waitForSent('room_set', (p) => p.room_id === 'general');
-		expect(asked[1]).toBe('Someone changed this room since you started editing it. Replace their changes with yours?');
-		expect(saved.description).toMatch(/ Mine\.$/);
+		await test.step('Escape steps back from editing to reading, asking before a draft goes; Save asks before replacing someone else’s edit', async () => {
+			await page.getByTestId('room-actions').click();
+			await page.getByTestId('edit-room').click();
+			await expect(sheet.getByTestId('description-input')).toBeFocused();
+			await page.keyboard.press('ControlOrMeta+End');
+			await page.keyboard.type(' Mine.');
+			const asked: string[] = [];
+			page.on('dialog', (dialog) => {
+				asked.push(dialog.message());
+				void (asked.length === 1 ? dialog.dismiss() : dialog.accept());
+			});
+			await page.keyboard.press('Escape');
+			await expect(sheet.getByTestId('description-input')).toBeVisible();
+			expect(asked).toEqual(['Discard your changes to this room?']);
+
+			await preview.describe('general', 'Theirs.');
+			await page.getByRole('button', { name: 'Save', exact: true }).click();
+			// The first step's save went as a room_set too: this one is told by its words.
+			const saved = await preview.waitForSent('room_set', (p) => p.room_id === 'general' && / Mine\.$/.test(p.description ?? ''));
+			expect(asked[1]).toBe('Someone changed this room since you started editing it. Replace their changes with yours?');
+			expect(saved.description).toMatch(/ Mine\.$/);
+		});
 	});
 });
 
 test.describe('a description its first lines show all of', () => {
 	test.use(DEVICES.desktop);
 
-	test('offers no Read all and opens nothing from a click; its pencil edits it, and shut, its first lines stay', async ({ preview, page }) => {
+	test('offers no Read all and opens nothing from a click, its pencil edits it; put away, Description shows it whole, where Show less brings its first lines back, and cut off, with the keyboard on their Read all', async ({ preview, page }) => {
 		await preview.open();
-		await preview.describe('general', 'Say hello, and keep it kind.');
 		const sheet = page.getByTestId('description-sheet');
-		await expect(pinned(preview)).toHaveText('Say hello, and keep it kind.');
-		await expect(readAll(preview)).toHaveCount(0);
-		await pinned(preview).click();
-		await expect(sheet).toHaveCount(0);
 
-		const pencil = page.getByRole('button', { name: 'Edit description', exact: true });
-		await pencil.click();
-		await expect(sheet.getByTestId('description-input')).toBeFocused();
-		// Escape steps back to reading it, where Show less would fold it into the same lines: none.
-		await page.keyboard.press('Escape');
-		await expect(sheet.getByTestId('sheet-description')).toHaveText('Say hello, and keep it kind.');
-		await expect(sheet.getByRole('button', { name: 'Show less' })).toHaveCount(0);
-		// Shut, its first lines showed it all: they stay, and the keyboard goes back to the pencil.
-		await page.keyboard.press('Escape');
-		await expect(sheet).toHaveCount(0);
-		await expect(pinned(preview)).toBeVisible();
-		await expect(pencil).toBeFocused();
-		await expect(button(preview)).toHaveCount(0);
-	});
+		await test.step('offers no Read all and opens nothing from a click; its pencil edits it, and shut, its first lines stay', async () => {
+			await preview.describe('general', 'Say hello, and keep it kind.');
+			await expect(pinned(preview)).toHaveText('Say hello, and keep it kind.');
+			await expect(readAll(preview)).toHaveCount(0);
+			await pinned(preview).click();
+			await expect(sheet).toHaveCount(0);
 
-	test('put away and cut off, Show less pressed brings its first lines back with the keyboard on their Read all', async ({ preview, page }) => {
-		await putAway(preview);
-		await preview.describe('general', LONG);
-		const sheet = page.getByTestId('description-sheet');
-		await button(preview).focus();
-		await page.keyboard.press('Enter');
-		await sheet.getByRole('button', { name: 'Show less' }).focus();
-		await page.keyboard.press('Enter');
-		await expect(sheet).toHaveCount(0);
-		await expect(readAll(preview)).toBeFocused();
-	});
+			const pencil = page.getByRole('button', { name: 'Edit description', exact: true });
+			await pencil.click();
+			await expect(sheet.getByTestId('description-input')).toBeFocused();
+			// Escape steps back to reading it, where Show less would fold it into the same lines: none.
+			await page.keyboard.press('Escape');
+			await expect(sheet.getByTestId('sheet-description')).toHaveText('Say hello, and keep it kind.');
+			await expect(sheet.getByRole('button', { name: 'Show less' })).toHaveCount(0);
+			// Shut, its first lines showed it all: they stay, and the keyboard goes back to the pencil.
+			await page.keyboard.press('Escape');
+			await expect(sheet).toHaveCount(0);
+			await expect(pinned(preview)).toBeVisible();
+			await expect(pencil).toBeFocused();
+			await expect(button(preview)).toHaveCount(0);
+		});
 
-	test('put away, Description shows it whole, where Show less brings its first lines back', async ({ preview, page }) => {
-		await putAway(preview);
-		await preview.describe('general', 'Say hello, and keep it kind.');
-		const sheet = page.getByTestId('description-sheet');
-		await button(preview).click();
-		await sheet.getByRole('button', { name: 'Show less' }).click();
-		await expect(sheet).toHaveCount(0);
-		await expect(pinned(preview)).toHaveText('Say hello, and keep it kind.');
-		await expect(readAll(preview)).toHaveCount(0);
+		await test.step('put away, Description shows it whole, where Show less brings its first lines back', async () => {
+			await hide(preview);
+			await preview.describe('general', 'Say hello, and keep it kind.');
+			await button(preview).click();
+			await sheet.getByRole('button', { name: 'Show less' }).click();
+			await expect(sheet).toHaveCount(0);
+			await expect(pinned(preview)).toHaveText('Say hello, and keep it kind.');
+			await expect(readAll(preview)).toHaveCount(0);
+		});
+
+		await test.step('put away and cut off, Show less pressed brings its first lines back with the keyboard on their Read all', async () => {
+			await hide(preview);
+			await preview.describe('general', LONG);
+			await button(preview).focus();
+			await page.keyboard.press('Enter');
+			await sheet.getByRole('button', { name: 'Show less' }).focus();
+			await page.keyboard.press('Enter');
+			await expect(sheet).toHaveCount(0);
+			await expect(readAll(preview)).toBeFocused();
+		});
 	});
 });
 
