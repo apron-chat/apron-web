@@ -170,6 +170,64 @@ describe('push registration', () => {
 		expect(snapshot.pushStatus).toBeUndefined();
 	});
 
+	it('forgets a registration\'s state on signing out: signed in again, none shows until the new result', async () => {
+		client.setPushRegistration(webpush, 'ada');
+		await signIn();
+		await socket.reply('push_register', { state: 'failing', reason: 'delivery: HTTP 429 from the push service' });
+		expect(snapshot.pushStatus).toEqual({ state: 'failing', reason: 'delivery: HTTP 429 from the push service' });
+		await client.signOut();
+		expect(snapshot.pushStatus).toBeUndefined();
+		vi.advanceTimersByTime(0);
+		socket = FakeSocket.latest();
+		await greet({ webpush: { vapid_key: 'BNcR' } }, 'guest_1');
+		expect(snapshot.pushStatus).toBeUndefined();
+		// The same account signs in again, and the page registers the same endpoint for it: nothing from before.
+		client.setPushRegistration(webpush, 'ada');
+		expect(snapshot.pushStatus).toBeUndefined();
+		await signIn();
+		expect(sent('push_register')).toEqual([webpush]);
+		expect(snapshot.pushStatus).toBeUndefined();
+		await socket.reply('push_register', { state: 'on' });
+		expect(snapshot.pushStatus).toEqual({ state: 'on' });
+	});
+
+	it('forgets a registration\'s state on moving to another server', async () => {
+		client.setPushRegistration(webpush, 'ada');
+		await signIn();
+		await socket.reply('push_register', { state: 'failing' });
+		expect(snapshot.pushStatus).toEqual({ state: 'failing' });
+		client.setUrl('ws://other.test/');
+		expect(snapshot.pushStatus).toBeUndefined();
+		// The same endpoint, for an account of the same name there: that server's answer, not this one's.
+		client.setPushRegistration(webpush, 'ada');
+		await signIn();
+		expect(sent('push_register')).toEqual([webpush]);
+		expect(snapshot.pushStatus).toBeUndefined();
+		await socket.reply('push_register', { state: 'on' });
+		expect(snapshot.pushStatus).toEqual({ state: 'on' });
+	});
+
+	it('shows a refused registration instead of the state it held, which doesn\'t come back once the error clears', async () => {
+		client.setPushRegistration({ ...webpush, triggers: ['mentions'] }, 'ada');
+		await signIn({ webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies'] } });
+		await socket.reply('push_register', { state: 'failing', reason: 'delivery: HTTP 429 from the push service' });
+		expect(snapshot.pushStatus).toEqual({ state: 'failing', reason: 'delivery: HTTP 429 from the push service' });
+		// Registering again (new triggers) is refused: the error is what Preferences shows, and the state goes.
+		client.setPushRegistration({ ...webpush, triggers: ['replies'] }, 'ada');
+		socket.receive({ id: socket.request('push_register').id, error: { code: -32001, message: 'Push is for members only' } });
+		await settle();
+		expect(snapshot.pushError).toBe('Push is for members only');
+		expect(snapshot.pushStatus).toBeUndefined();
+		// The next connection clears the error before its result comes: the earlier state doesn't show again meanwhile.
+		reconnect();
+		await greet({ webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies'] } });
+		expect(sent('push_register')).toEqual([{ ...webpush, triggers: ['replies'] }]);
+		expect(snapshot.pushError).toBeUndefined();
+		expect(snapshot.pushStatus).toBeUndefined();
+		await socket.reply('push_register', { state: 'on' });
+		expect(snapshot.pushStatus).toEqual({ state: 'on' });
+	});
+
 	it('registers only for the account it was made for', async () => {
 		client.setPushRegistration(webpush, 'ada');
 		await signIn(undefined, 'bob');

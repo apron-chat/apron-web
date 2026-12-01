@@ -1792,6 +1792,8 @@ export class ChatClient {
 		const user = this.pushUser;
 		this.pushRegistration = undefined;
 		this.pushUser = undefined;
+		// Its state goes too: signing in again registers afresh, and shows only what that answers.
+		this.pushStatus = undefined;
 		if (registration && user !== undefined) {
 			const key = pushKey(registration.url, user);
 			const entry = { url: registration.url, user };
@@ -2499,6 +2501,8 @@ export class ChatClient {
 			// Lost with the connection, it goes again after the next `auth`; a refusal is the user's to see.
 			if (cause.code === undefined || this.pushRegistration !== registration) return;
 			this.pushError = cause.message || 'The server refused push notifications for this device.';
+			// Refused, the registration's earlier state no longer says how its deliveries go: it doesn't come back once the error clears.
+			this.pushStatus = undefined;
 			this.emit();
 		});
 	}

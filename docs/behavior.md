@@ -761,8 +761,11 @@ that account here even when the server can't be told; a sign-out that fails
 (with requests still pending, say) leaves push on. A registration the server refuses shows its
 message in the setting. Each `push_register` result says how the server's
 pushes to this browser go (§4.9.1, `state` and `reason`), and the latest one
-for the account and endpoint is kept. While push is on and the state is
-`failing`, the note under the Notifications switch says so instead of "On,
+for the account and endpoint is kept, and forgotten on signing out, on
+moving to another server, and when the server refuses a registration (its
+message shows instead, and the earlier state doesn't come back once the
+message goes). While push is on and the state is `failing`, the note under
+the Notifications switch says so instead of "On,
 even when Apron is closed.", in the warning tone, in the past tense: the
 server gave up on a delivery, which alone doesn't stop the others, and the
 state is only as new as the latest registration. It says "Some notifications
