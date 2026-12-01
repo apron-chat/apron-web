@@ -110,26 +110,27 @@ test.describe('a window opened for a push notification', () => {
 		await expect(page).toHaveURL(/#room=general$/);
 	});
 
-	test('a click in a tab already at the room’s latest keeps it following the messages that come after', async ({ preview, page }) => {
+	test('a click in a tab already at the room’s latest keeps it following the messages after it, and one taken as a change to the address opens the pushed message', async ({ preview, page }) => {
 		const mock: MockOptions = { history };
 		await preview.openRoot(mock);
-		await expect(page.locator('article[data-message-id="1060"]')).toBeInViewport();
-		// The service worker hands the click to this tab (`PUSH_CLICK`), for the message it is already showing.
-		await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'apron:push-click', target: { push: true, roomId: 'general', messageId: '1060' } } })));
-		await expect(page.locator('article[data-message-id="1060"]')).toBeFocused();
-		mock.deliver?.({ method: 'message', params: { log_id: '1061', message_id: '1061', room_id: 'general', from: { user_id: 'ada', name: 'Ada' }, body: { text: 'Message number 61' } } });
-		await expect(page.locator('article[data-message-id="1061"]')).toBeInViewport({ ratio: 1 });
-		await expect(page.getByTestId('jump-button')).toHaveCount(0);
-	});
+		await test.step('a click in a tab already at the room’s latest keeps it following the messages that come after', async () => {
+			await expect(page.locator('article[data-message-id="1060"]')).toBeInViewport();
+			// The service worker hands the click to this tab (`PUSH_CLICK`), for the message it is already showing.
+			await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'apron:push-click', target: { push: true, roomId: 'general', messageId: '1060' } } })));
+			await expect(page.locator('article[data-message-id="1060"]')).toBeFocused();
+			mock.deliver?.({ method: 'message', params: { log_id: '1061', message_id: '1061', room_id: 'general', from: { user_id: 'ada', name: 'Ada' }, body: { text: 'Message number 61' } } });
+			await expect(page.locator('article[data-message-id="1061"]')).toBeInViewport({ ratio: 1 });
+			await expect(page.getByTestId('jump-button')).toHaveCount(0);
+		});
 
-	test('a click for an app already open, taken as a change to its address, opens the pushed message', async ({ preview, page }) => {
-		// A frozen app (a phone's, in the background) can't answer the service worker in time, so it opens the
-		// address for the push; an app with one window, as an installed one on a phone, may only change its fragment.
-		await preview.openRoot({ history });
-		await expect(page.locator('article[data-message-id="1060"]')).toBeInViewport();
-		await page.evaluate(() => (location.hash = 'push_room=general&push_message=1003'));
-		await expect(page.locator('article[data-message-id="1003"]')).toBeInViewport();
-		await expect(page).not.toHaveURL(/push_/);
+		await test.step('a click for an app already open, taken as a change to its address, opens the pushed message', async () => {
+			// A frozen app (a phone's, in the background) can't answer the service worker in time, so it opens the
+			// address for the push; an app with one window, as an installed one on a phone, may only change its fragment.
+			await expect(page.locator('article[data-message-id="1060"]')).toBeInViewport();
+			await page.evaluate(() => (location.hash = 'push_room=general&push_message=1003'));
+			await expect(page.locator('article[data-message-id="1003"]')).toBeInViewport();
+			await expect(page).not.toHaveURL(/push_/);
+		});
 	});
 
 	test('opens at the room’s latest, saying nothing, when the pushed message is gone', async ({ preview, page }) => {
@@ -234,67 +235,67 @@ test.describe('leaving a thread you are the last one in', () => {
 test.describe('the rooms list on a phone', () => {
 	test.use(DEVICES.phone);
 
-	test('is a history entry of its own: Back returns to the room, a pick takes its place', async ({ preview, page }) => {
+	test('is a history entry of its own, leaves a sliver of the room in reach that returns to it, keeps the room’s new messages unread, and a swipe toward the left returns to the room', async ({ preview, page, context }) => {
 		await preview.open('#room=engineering');
-		await expect(page.getByTestId('room-list')).toBeHidden();
-		await preview.roomsPane();
-		await page.goBack();
-		await expect(page.getByTestId('room-list')).toBeHidden();
-		await at(preview, 'engineering', /#room=engineering$/);
+		// Back first: its stack holds only this visit.
+		await test.step('is a history entry of its own: Back returns to the room, a pick takes its place', async () => {
+			await expect(page.getByTestId('room-list')).toBeHidden();
+			await preview.roomsPane();
+			await page.goBack();
+			await expect(page.getByTestId('room-list')).toBeHidden();
+			await at(preview, 'engineering', /#room=engineering$/);
 
-		// Picking a room from the list replaces the list's entry: Back then goes to the room before, not the list.
-		await preview.openRoom('general');
-		await at(preview, 'general', /#room=general$/);
-		await page.goBack();
-		await at(preview, 'engineering', /#room=engineering$/);
-		await expect(page.getByTestId('room-list')).toBeHidden();
-	});
+			// Picking a room from the list replaces the list's entry: Back then goes to the room before, not the list.
+			await preview.openRoom('general');
+			await at(preview, 'general', /#room=general$/);
+			await page.goBack();
+			await at(preview, 'engineering', /#room=engineering$/);
+			await expect(page.getByTestId('room-list')).toBeHidden();
+		});
 
-	test('leaves a sliver of the room in reach at its edge, faded and inert, which returns to it', async ({ preview, page }) => {
-		await preview.open('#room=engineering');
-		await preview.roomsPane();
-		const list = (await page.getByTestId('room-list').boundingBox())!;
-		const viewport = page.viewportSize()!;
-		const main = page.getByRole('main', { name: 'Conversation', includeHidden: true });
-		// The conversation keeps its width behind the list, only its start in view, and out of the keyboard's and screen readers' way.
-		expect(list.x + list.width).toBeLessThan(viewport.width - 30);
-		await expect(main).toHaveAttribute('inert', '');
-		expect((await main.boundingBox())!.width).toBe(viewport.width);
-		await preview.press(page.locator('.ap-shell-peek'));
-		await expect(page.getByTestId('room-list')).toBeHidden();
-		await expect(main).not.toHaveAttribute('inert');
-		await at(preview, 'engineering', /#room=engineering$/);
-	});
+		await test.step('leaves a sliver of the room in reach at its edge, faded and inert, which returns to it', async () => {
+			await preview.roomsPane();
+			const list = (await page.getByTestId('room-list').boundingBox())!;
+			const viewport = page.viewportSize()!;
+			const main = page.getByRole('main', { name: 'Conversation', includeHidden: true });
+			// The conversation keeps its width behind the list, only its start in view, and out of the keyboard's and screen readers' way.
+			expect(list.x + list.width).toBeLessThan(viewport.width - 30);
+			await expect(main).toHaveAttribute('inert', '');
+			expect((await main.boundingBox())!.width).toBe(viewport.width);
+			await preview.press(page.locator('.ap-shell-peek'));
+			await expect(page.getByTestId('room-list')).toBeHidden();
+			await expect(main).not.toHaveAttribute('inert');
+			await at(preview, 'engineering', /#room=engineering$/);
+		});
 
-	test('a message arriving in the room behind it stays unread until the room shows again', async ({ preview, page }) => {
-		await preview.open('#room=engineering');
-		await preview.roomsPane();
-		await preview.post('engineering', 'ada', 'While the list is open');
-		await expect(page).toHaveTitle('(1) Apron');
-		await preview.press(page.locator('.ap-shell-peek'));
-		await expect(page).toHaveTitle('Apron');
-	});
+		await test.step('a message arriving in the room behind it stays unread until the room shows again', async () => {
+			await preview.roomsPane();
+			await preview.post('engineering', 'ada', 'While the list is open');
+			await expect(page).toHaveTitle('(1) Apron');
+			await preview.press(page.locator('.ap-shell-peek'));
+			await expect(page).toHaveTitle('Apron');
+		});
 
-	test('a swipe across it toward the left returns to the room, but not a swipe down it or a hold before moving', async ({ preview, page, context }) => {
-		await preview.open('#room=engineering');
-		await preview.roomsPane();
-		const cdp = await context.newCDPSession(page);
-		const swipe = async (from: { x: number; y: number }, by: { x: number; y: number }, holdMs = 0) => {
-			await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-			if (holdMs) await page.waitForTimeout(holdMs);
-			for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + (by.x * i) / 6, y: from.y + (by.y * i) / 6 }] });
-			await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-		};
-		const list = page.getByTestId('room-list');
-		const box = (await list.boundingBox())!;
-		const from = { x: box.x + box.width * 0.7, y: box.y + box.height + 120 };
-		await swipe(from, { x: 0, y: -120 });
-		await swipe(from, { x: -150, y: 0 }, 450);
-		await page.waitForTimeout(200);
-		await expect(list).toBeVisible();
-		await swipe(from, { x: -150, y: 10 });
-		await expect(list).toBeHidden();
-		await at(preview, 'engineering', /#room=engineering$/);
+		await test.step('a swipe across it toward the left returns to the room, but not a swipe down it or a hold before moving', async () => {
+			await preview.roomsPane();
+			const cdp = await context.newCDPSession(page);
+			const swipe = async (from: { x: number; y: number }, by: { x: number; y: number }, holdMs = 0) => {
+				await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+				if (holdMs) await page.waitForTimeout(holdMs);
+				for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from.x + (by.x * i) / 6, y: from.y + (by.y * i) / 6 }] });
+				await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+			};
+			const list = page.getByTestId('room-list');
+			const box = (await list.boundingBox())!;
+			const from = { x: box.x + box.width * 0.7, y: box.y + box.height + 120 };
+			await swipe(from, { x: 0, y: -120 });
+			await swipe(from, { x: -150, y: 0 }, 450);
+			await page.waitForTimeout(200);
+			await expect(list).toBeVisible();
+			await swipe(from, { x: -150, y: 10 });
+			await expect(list).toBeHidden();
+			await at(preview, 'engineering', /#room=engineering$/);
+		});
 	});
 });
 

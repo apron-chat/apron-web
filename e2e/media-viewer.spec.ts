@@ -21,28 +21,24 @@ const DAWN = 'first-light.jpg';
 test.describe('the image viewer', () => {
 	test.use({ ...DEVICES.phone });
 
-	test('opens on a tap, pages to the next, and the phone\'s Back closes it, back on the image last shown', async ({ preview, page }) => {
+	test('opens on a tap, pages to the next, and the phone\'s Back closes it, back on the image last shown; pinched, it zooms about the fingers, drags no further than its edges, and a double tap shows it whole; the page itself never zooms', async ({ preview, page }) => {
 		await preview.open();
-		const links = page.locator('a.ap-embed-imagelink');
-		await preview.press(links.first());
-		const viewer = page.getByRole('dialog', { name: DUSK });
-		await expect(viewer).toBeVisible();
-		await expect(viewer.locator('.ap-viewer-count')).toHaveText('1 of 2');
-		await preview.press(viewer.getByRole('button', { name: 'Next image' }));
-		await expect(page.getByRole('dialog', { name: DAWN })).toBeVisible();
+		await test.step('opens on a tap, pages to the next, and the phone\'s Back closes it, back on the image last shown', async () => {
+			const links = page.locator('a.ap-embed-imagelink');
+			await preview.press(links.first());
+			const viewer = page.getByRole('dialog', { name: DUSK });
+			await expect(viewer).toBeVisible();
+			await expect(viewer.locator('.ap-viewer-count')).toHaveText('1 of 2');
+			await preview.press(viewer.getByRole('button', { name: 'Next image' }));
+			await expect(page.getByRole('dialog', { name: DAWN })).toBeVisible();
 
-		await page.goBack();
-		await expect(page.locator('dialog[open]')).toHaveCount(0);
-		await expect(links.nth(1)).toBeFocused();
-		await expect(page.locator('article[data-message-id]').first()).toBeVisible();
-	});
-});
+			await page.goBack();
+			await expect(page.locator('dialog[open]')).toHaveCount(0);
+			await expect(links.nth(1)).toBeFocused();
+			await expect(page.locator('article[data-message-id]').first()).toBeVisible();
+		});
 
-test.describe('the image viewer, zoomed on a phone', () => {
-	test.use({ ...DEVICES.phone });
-
-	test('pinches the image larger about the fingers, drags it no further than its edges, and a double tap shows it whole; the page itself never zooms', async ({ preview, page }) => {
-		await preview.open();
+		// Opened again, to zoom.
 		const { touch } = await screenOf(page);
 		await preview.press(page.locator('a.ap-embed-imagelink').first());
 		const viewer = page.getByRole('dialog', { name: DUSK });
@@ -142,73 +138,102 @@ test.describe('the image viewer, zoomed on a phone', () => {
 test.describe('the image viewer, zoomed with a mouse', () => {
 	test.use({ ...DEVICES.desktop });
 
-	test('a double click zooms in where it lands, a drag moves it, Ctrl and the wheel zoom it, and a click beside it then closes nothing', async ({ preview, page }) => {
+	test('a double click zooms in where it lands, a drag moves it, Ctrl and the wheel zoom it, and a click beside it then closes nothing; a Safari trackpad pinch zooms it about the pointer, not the page', async ({ preview, page }) => {
 		await preview.open();
-		await page.locator('a.ap-embed-imagelink').first().click();
-		const viewer = page.getByRole('dialog', { name: DUSK });
-		const image = viewer.locator('img.ap-viewer-media');
-		await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
-		const whole = (await image.boundingBox())!;
-		const centre = { x: whole.x + whole.width / 2, y: whole.y + whole.height / 2 };
+		await test.step('a double click zooms in where it lands, a drag moves it, Ctrl and the wheel zoom it, and a click beside it then closes nothing', async () => {
+			await page.locator('a.ap-embed-imagelink').first().click();
+			const viewer = page.getByRole('dialog', { name: DUSK });
+			const image = viewer.locator('img.ap-viewer-media');
+			await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
+			const whole = (await image.boundingBox())!;
+			const centre = { x: whole.x + whole.width / 2, y: whole.y + whole.height / 2 };
 
-		// Zoomed in where it lands: that point of the image stays under the pointer.
-		await page.mouse.dblclick(centre.x + 40, centre.y);
-		await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 10) / 10).toBe(2.5);
-		await expect(image).toHaveCSS('cursor', 'grab');
-		await page.waitForTimeout(400);
-		const zoomed = (await image.boundingBox())!;
-		expect((centre.x + 40 - zoomed.x) / zoomed.width).toBeCloseTo((centre.x + 40 - whole.x) / whole.width, 2);
-		// Dragged a pixel at a time, it keeps up with the pointer from the first: none of the move is lost.
-		await page.mouse.move(centre.x, centre.y);
-		await page.mouse.down();
-		await page.mouse.move(centre.x - 60, centre.y - 20, { steps: 60 });
-		await page.mouse.up();
-		const dragged = (await image.boundingBox())!;
-		expect([Math.round(dragged.x - zoomed.x), Math.round(dragged.y - zoomed.y)]).toEqual([-60, -20]);
+			// Zoomed in where it lands: that point of the image stays under the pointer.
+			await page.mouse.dblclick(centre.x + 40, centre.y);
+			await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 10) / 10).toBe(2.5);
+			await expect(image).toHaveCSS('cursor', 'grab');
+			await page.waitForTimeout(400);
+			const zoomed = (await image.boundingBox())!;
+			expect((centre.x + 40 - zoomed.x) / zoomed.width).toBeCloseTo((centre.x + 40 - whole.x) / whole.width, 2);
+			// Dragged a pixel at a time, it keeps up with the pointer from the first: none of the move is lost.
+			await page.mouse.move(centre.x, centre.y);
+			await page.mouse.down();
+			await page.mouse.move(centre.x - 60, centre.y - 20, { steps: 60 });
+			await page.mouse.up();
+			const dragged = (await image.boundingBox())!;
+			expect([Math.round(dragged.x - zoomed.x), Math.round(dragged.y - zoomed.y)]).toEqual([-60, -20]);
 
-		// A mouse wheel's notch is a step (e^0.25, about 1.28 times), not a leap to the most it zooms.
-		await page.keyboard.down('Control');
-		await page.mouse.wheel(0, -100);
-		await page.keyboard.up('Control');
-		await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 10) / 10).toBe(3.2);
-		// The page itself didn't zoom.
-		expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+			// A mouse wheel's notch is a step (e^0.25, about 1.28 times), not a leap to the most it zooms.
+			await page.keyboard.down('Control');
+			await page.mouse.wheel(0, -100);
+			await page.keyboard.up('Control');
+			await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 10) / 10).toBe(3.2);
+			// The page itself didn't zoom.
+			expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
 
-		// Beside the image is ground no longer: a click there leaves it open.
-		await page.mouse.click(whole.x - 40, centre.y);
-		await page.waitForTimeout(300);
-		await expect(viewer).toBeVisible();
+			// Beside the image is ground no longer: a click there leaves it open.
+			await page.mouse.click(whole.x - 40, centre.y);
+			await page.waitForTimeout(300);
+			await expect(viewer).toBeVisible();
 
-		// From the keyboard: 0 shows it whole, + and − zoom about the middle, by half again each.
-		await page.keyboard.press('0');
-		await expect.poll(async () => Math.round((await image.boundingBox())!.width)).toBe(Math.round(whole.width));
-		await page.keyboard.press('+');
-		await page.keyboard.press('+');
-		await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 100) / 100).toBe(2.25);
-		await page.keyboard.press('-');
-		await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 100) / 100).toBe(1.5);
-		// A screen reader hears it once it settles.
-		await expect(viewer.getByRole('status').filter({ hasText: 'Zoomed' })).toHaveText('Zoomed to 150%');
-		// Zoomed, the arrows move it a tenth of the stage, rather than paging.
-		const before = (await image.boundingBox())!;
-		const stage = (await viewer.locator('.ap-viewer-stage').boundingBox())!;
-		await page.keyboard.press('ArrowRight');
-		// (As far as that, or to its edge, where the image ends before then.)
-		await expect.poll(async () => before.x - (await image.boundingBox())!.x).toBeGreaterThan(10);
-		expect(before.x - (await image.boundingBox())!.x).toBeLessThanOrEqual(stage.width / 10 + 1);
-		await expect(viewer).toBeVisible();
-		// Whole again, they page; and the next image starts with nothing said of the last one's zoom.
-		await page.keyboard.press('0');
-		await expect(viewer.getByRole('status').filter({ hasText: 'Whole' })).toHaveText('Whole image');
-		await page.keyboard.press('ArrowRight');
-		const next = page.getByRole('dialog', { name: DAWN });
-		await expect(next.locator('.ap-viewer-stage')).not.toHaveClass(/ap-viewer-zoomed/);
-		await page.waitForTimeout(500);
-		await expect(next.locator('p.ap-sr[role="status"]')).toHaveText('');
-		// With Alt, the arrows page as they always did, zoomed or not.
-		await page.keyboard.press('+');
-		await page.keyboard.press('Alt+ArrowLeft');
-		await expect(page.getByRole('dialog', { name: DUSK })).toBeVisible();
+			// From the keyboard: 0 shows it whole, + and − zoom about the middle, by half again each.
+			await page.keyboard.press('0');
+			await expect.poll(async () => Math.round((await image.boundingBox())!.width)).toBe(Math.round(whole.width));
+			await page.keyboard.press('+');
+			await page.keyboard.press('+');
+			await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 100) / 100).toBe(2.25);
+			await page.keyboard.press('-');
+			await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 100) / 100).toBe(1.5);
+			// A screen reader hears it once it settles.
+			await expect(viewer.getByRole('status').filter({ hasText: 'Zoomed' })).toHaveText('Zoomed to 150%');
+			// Zoomed, the arrows move it a tenth of the stage, rather than paging.
+			const before = (await image.boundingBox())!;
+			const stage = (await viewer.locator('.ap-viewer-stage').boundingBox())!;
+			await page.keyboard.press('ArrowRight');
+			// (As far as that, or to its edge, where the image ends before then.)
+			await expect.poll(async () => before.x - (await image.boundingBox())!.x).toBeGreaterThan(10);
+			expect(before.x - (await image.boundingBox())!.x).toBeLessThanOrEqual(stage.width / 10 + 1);
+			await expect(viewer).toBeVisible();
+			// Whole again, they page; and the next image starts with nothing said of the last one's zoom.
+			await page.keyboard.press('0');
+			await expect(viewer.getByRole('status').filter({ hasText: 'Whole' })).toHaveText('Whole image');
+			await page.keyboard.press('ArrowRight');
+			const next = page.getByRole('dialog', { name: DAWN });
+			await expect(next.locator('.ap-viewer-stage')).not.toHaveClass(/ap-viewer-zoomed/);
+			await page.waitForTimeout(500);
+			await expect(next.locator('p.ap-sr[role="status"]')).toHaveText('');
+			// With Alt, the arrows page as they always did, zoomed or not.
+			await page.keyboard.press('+');
+			await page.keyboard.press('Alt+ArrowLeft');
+			await expect(page.getByRole('dialog', { name: DUSK })).toBeVisible();
+		});
+
+		await test.step('a Safari trackpad pinch (its gesture events) zooms the image about the pointer, not the page', async () => {
+			// Whole, closed, and opened again.
+			await page.keyboard.press('0');
+			await page.keyboard.press('Escape');
+			await expect(page.locator('dialog[open]')).toHaveCount(0);
+			await page.locator('a.ap-embed-imagelink').first().click();
+			const viewer = page.getByRole('dialog', { name: DUSK });
+			const image = viewer.locator('img.ap-viewer-media');
+			await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
+			const whole = (await image.boundingBox())!;
+			const at = { x: whole.x + whole.width * 0.3, y: whole.y + whole.height / 2 };
+			// As Safari sends them (Chromium has none): the scale since the pinch began, where the pointer is.
+			const prevented = await viewer.locator('.ap-viewer-stage').evaluate((stage, at) => {
+				const gesture = (type: string, scale: number) => {
+					const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: at.x, clientY: at.y });
+					stage.dispatchEvent(event);
+					return event.defaultPrevented;
+				};
+				return [gesture('gesturestart', 1), gesture('gesturechange', 2), gesture('gestureend', 2)];
+			}, at);
+			expect(prevented).toEqual([true, true, true]);
+			await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 10) / 10).toBe(2);
+			const zoomed = (await image.boundingBox())!;
+			expect((at.x - zoomed.x) / zoomed.width).toBeCloseTo(0.3, 2);
+			expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
+		});
 	});
 
 	test('zoomed past its preview\'s pixels, it is drawn from the original, fetched only then and only where media may load from; one that won\'t load leaves the preview', async ({ preview, page }) => {
@@ -378,29 +403,6 @@ test.describe('the image viewer, zoomed with a mouse', () => {
 		await expect(viewer).toBeHidden();
 	});
 
-	test('a Safari trackpad pinch (its gesture events) zooms the image about the pointer, not the page', async ({ preview, page }) => {
-		await preview.open();
-		await page.locator('a.ap-embed-imagelink').first().click();
-		const viewer = page.getByRole('dialog', { name: DUSK });
-		const image = viewer.locator('img.ap-viewer-media');
-		await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
-		const whole = (await image.boundingBox())!;
-		const at = { x: whole.x + whole.width * 0.3, y: whole.y + whole.height / 2 };
-		// As Safari sends them (Chromium has none): the scale since the pinch began, where the pointer is.
-		const prevented = await viewer.locator('.ap-viewer-stage').evaluate((stage, at) => {
-			const gesture = (type: string, scale: number) => {
-				const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: at.x, clientY: at.y });
-				stage.dispatchEvent(event);
-				return event.defaultPrevented;
-			};
-			return [gesture('gesturestart', 1), gesture('gesturechange', 2), gesture('gestureend', 2)];
-		}, at);
-		expect(prevented).toEqual([true, true, true]);
-		await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 10) / 10).toBe(2);
-		const zoomed = (await image.boundingBox())!;
-		expect((at.x - zoomed.x) / zoomed.width).toBeCloseTo(0.3, 2);
-		expect(await page.evaluate(() => visualViewport!.scale)).toBe(1);
-	});
 });
 
 test.describe('the image viewer, closed with Escape and opened again at once', () => {

@@ -556,30 +556,6 @@ test.describe('the full panel', () => {
 	/** The field's text, its line breaks included (an element, which textContent leaves out). */
 	const written = (preview: Preview) => preview.composer().evaluate((el) => (el as HTMLElement).innerText.replace(/\n$/, ''));
 
-	test('its formatting toolbar is one Tab stop, the arrows moving through its groups', async ({ preview, page }) => {
-		await preview.open();
-		await preview.composer().click();
-		await page.keyboard.type('notes');
-		await page.keyboard.press('Shift+Enter');
-		await page.getByTestId('composer-expand').click();
-		const toolbar = panel(preview).getByRole('toolbar', { name: 'Formatting' });
-		await expect(toolbar.getByRole('group', { name: 'Lists' }).getByRole('button')).toHaveCount(4);
-		await toolbar.getByRole('button', { name: 'Bold', exact: true }).focus();
-		await page.keyboard.press('ArrowRight');
-		await expect(toolbar.getByRole('button', { name: 'Italic' })).toBeFocused();
-		await page.keyboard.press('End');
-		await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeFocused();
-		await page.keyboard.press('ArrowRight');
-		await expect(toolbar.getByRole('button', { name: 'Bold', exact: true })).toBeFocused();
-		await page.keyboard.press('ArrowLeft');
-		await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeFocused();
-		// Tab leaves it, rather than stepping through its other ten; Shift+Tab comes back to where it was.
-		await page.keyboard.press('Tab');
-		expect(await toolbar.evaluate((bar) => bar.contains(document.activeElement))).toBe(false);
-		await page.keyboard.press('Shift+Tab');
-		await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeFocused();
-	});
-
 	test('opens from Expand on a draft of two lines, keeps the caret, formats with its toolbar, previews, and sends with Ctrl+Enter', async ({ preview, page }) => {
 		await preview.open();
 		await preview.composer().click();
@@ -653,7 +629,8 @@ test.describe('the full panel', () => {
 		});
 	});
 
-	test('takes three quarters of the pane, the latest messages in view above it, and what arrives there is read', async ({ preview, page }) => {
+	// Esc first, so the panel stays open from the arrival to leaving the room: closed, the timeline at its latest would read it anyway.
+	test('Esc closes it with the draft kept; open, it takes three quarters of the pane, the latest messages in view above it, what arrives there is read, and its formatting toolbar is one Tab stop', async ({ preview, page }) => {
 		const unread = page.locator('[data-testid="room-list"] button[data-room="general"]').getByTestId('room-unread');
 		await preview.open();
 		await preview.post('general', 'ada', 'Before writing');
@@ -665,16 +642,48 @@ test.describe('the full panel', () => {
 		await page.getByTestId('composer-expand').click();
 		await expect(panel(preview)).toBeVisible();
 
-		await test.step('the timeline stays at its latest above the panel', async () => {
+		await test.step('Esc closes it with the draft kept', async () => {
+			await page.keyboard.press('Escape');
+			await expect(panel(preview)).toBeHidden();
+			await expect(preview.composer()).toBeFocused();
+			expect(await written(preview)).toBe('one\ntwo');
+			await page.getByTestId('composer-expand').click();
+			await expect(panel(preview)).toBeVisible();
+		});
+
+		await test.step('the timeline stays at its latest above the panel, which takes three quarters of the pane', async () => {
 			const pane = (await page.locator('main.ap-shell-main').boundingBox())!;
 			const box = (await panel(preview).boundingBox())!;
 			expect(Math.abs(box.height - pane.height * 0.75)).toBeLessThan(2);
 			await expect(preview.message('Before writing')).toBeInViewport();
 		});
 
-		await test.step('what arrives shows above it, read, as anywhere at the latest', async () => {
+		await test.step('what arrives shows above it', async () => {
 			await preview.post('general', 'ada', 'Arrived while writing');
 			await expect(preview.message('Arrived while writing')).toBeInViewport();
+		});
+
+		await test.step('its formatting toolbar is one Tab stop, the arrows moving through its groups', async () => {
+			const toolbar = panel(preview).getByRole('toolbar', { name: 'Formatting' });
+			await expect(toolbar.getByRole('group', { name: 'Lists' }).getByRole('button')).toHaveCount(4);
+			await toolbar.getByRole('button', { name: 'Bold', exact: true }).focus();
+			await page.keyboard.press('ArrowRight');
+			await expect(toolbar.getByRole('button', { name: 'Italic' })).toBeFocused();
+			await page.keyboard.press('End');
+			await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeFocused();
+			await page.keyboard.press('ArrowRight');
+			await expect(toolbar.getByRole('button', { name: 'Bold', exact: true })).toBeFocused();
+			await page.keyboard.press('ArrowLeft');
+			await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeFocused();
+			// Tab leaves it, rather than stepping through its other ten; Shift+Tab comes back to where it was.
+			await page.keyboard.press('Tab');
+			expect(await toolbar.evaluate((bar) => bar.contains(document.activeElement))).toBe(false);
+			await page.keyboard.press('Shift+Tab');
+			await expect(toolbar.getByRole('button', { name: 'Code block' })).toBeFocused();
+		});
+
+		await test.step('what arrived while it was open was read, as anywhere at the latest', async () => {
+			await expect(panel(preview)).toBeVisible();
 			await preview.openRoom('engineering');
 			await expect(unread).toHaveCount(0);
 		});
@@ -737,20 +746,6 @@ test.describe('the full panel', () => {
 		await preview.waitForSent('message', (p) => p.body?.mentions?.includes('grace'));
 		await expect(hint).toBeHidden();
 		await expect(preview.composer()).toBeFocused();
-	});
-
-	test('Esc closes it with the draft kept', async ({ preview, page }) => {
-		await preview.open();
-		await preview.composer().click();
-		await page.keyboard.type('one');
-		await page.keyboard.press('Shift+Enter');
-		await page.keyboard.type('two');
-		await page.getByTestId('composer-expand').click();
-		await expect(panel(preview)).toBeVisible();
-		await page.keyboard.press('Escape');
-		await expect(panel(preview)).toBeHidden();
-		await expect(preview.composer()).toBeFocused();
-		expect(await written(preview)).toBe('one\ntwo');
 	});
 });
 
@@ -889,42 +884,45 @@ test.describe('link previews a message is sent with', () => {
 		await preview.waitForSent('message', (p) => p.body?.text === 'after');
 	});
 
-	test('a message waiting for its previews goes at once when the page is hidden', async ({ preview, page }) => {
+	// The page carries on after a pagehide (it only lets waits go and keeps drafts); hidden last, as it stays hidden.
+	test('a message is not held long for a preview that doesn’t come: it goes with the card its URL gives after a moment, or at once when the page is put away or hidden', async ({ preview, page }) => {
 		await openStopped(preview);
 		await page.route(OEMBED, () => {});
-		const text = `watch ${VIDEO}`;
-		await preview.composer().click();
-		await page.keyboard.insertText(text);
-		await page.keyboard.press('Enter');
-		await page.evaluate(() => {
-			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-			document.dispatchEvent(new Event('visibilitychange'));
+		/** Sends `text` as a message: it waits for the preview of the link in it, which never comes. */
+		const send = async (text: string) => {
+			await preview.composer().click();
+			await page.keyboard.insertText(text);
+			await page.keyboard.press('Enter');
+			// It waits, an earlier wait for the same link having run out or not: Send holds, and nothing has gone.
+			await expect(page.getByRole('button', { name: 'Sending…', exact: true })).toBeDisabled();
+			expect(await sentWithText(preview, text)).toEqual([]);
+		};
+
+		await test.step('a preview that is slow to come is not waited for long: the message goes with the card its URL gives', async () => {
+			const text = `watch ${VIDEO}`;
+			await send(text);
+			await page.clock.runFor(PREVIEW_WAIT_MS);
+			const sent = await preview.waitForSent('message', (p) => p.body?.text === text);
+			expect(sent.body.embeds).toEqual([{ kind: 'link', url: VIDEO, og: { site_name: 'YouTube', image: { url: THUMBNAIL, type: 'image/jpeg', width: 480, height: 360 } } }]);
 		});
-		await preview.waitForSent('message', (p) => p.body?.text === text);
-	});
 
-	test('a message waiting for its previews goes at once when the page is put away', async ({ preview, page }) => {
-		await openStopped(preview);
-		await page.route(OEMBED, () => {});
-		const text = `watch ${VIDEO}`;
-		await preview.composer().click();
-		await page.keyboard.insertText(text);
-		await page.keyboard.press('Enter');
-		await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
-		const sent = await preview.waitForSent('message', (p) => p.body?.text === text);
-		expect(sent.body.embeds[0].og).toEqual({ site_name: 'YouTube', image: { url: THUMBNAIL, type: 'image/jpeg', width: 480, height: 360 } });
-	});
+		await test.step('a message waiting for its previews goes at once when the page is put away', async () => {
+			const text = `again ${VIDEO}`;
+			await send(text);
+			await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
+			const sent = await preview.waitForSent('message', (p) => p.body?.text === text);
+			expect(sent.body.embeds[0].og).toEqual({ site_name: 'YouTube', image: { url: THUMBNAIL, type: 'image/jpeg', width: 480, height: 360 } });
+		});
 
-	test('a preview that is slow to come is not waited for long: the message goes with the card its URL gives', async ({ preview, page }) => {
-		await openStopped(preview);
-		await page.route(OEMBED, () => {});
-		const text = `watch ${VIDEO}`;
-		await preview.composer().click();
-		await page.keyboard.insertText(text);
-		await page.keyboard.press('Enter');
-		await page.clock.runFor(PREVIEW_WAIT_MS);
-		const sent = await preview.waitForSent('message', (p) => p.body?.text === text);
-		expect(sent.body.embeds).toEqual([{ kind: 'link', url: VIDEO, og: { site_name: 'YouTube', image: { url: THUMBNAIL, type: 'image/jpeg', width: 480, height: 360 } } }]);
+		await test.step('a message waiting for its previews goes at once when the page is hidden', async () => {
+			const text = `once more ${VIDEO}`;
+			await send(text);
+			await page.evaluate(() => {
+				Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+				document.dispatchEvent(new Event('visibilitychange'));
+			});
+			await preview.waitForSent('message', (p) => p.body?.text === text);
+		});
 	});
 });
 

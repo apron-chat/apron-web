@@ -44,7 +44,7 @@ async function serve(page: Page, name: string, body: string, contentType = 'text
 test.describe('an uploaded Markdown file', () => {
 	test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload'] } });
 
-	test('opens rendered on a plain click, scrolls inside the viewer, and closes back to its card, Back included', async ({ preview, page }) => {
+	test('opens rendered on a plain click, scrolls inside the viewer, and closes back to its card, Back included; where the server doesn\'t let it be read, says so and offers Download', async ({ preview, page }) => {
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await preview.open();
@@ -174,19 +174,18 @@ test.describe('an uploaded Markdown file', () => {
 			await expect(page.locator('article[data-message-id]').last()).toContainText('The plan');
 		});
 		expect(errors).toEqual([]);
-	});
 
-	test('where the server doesn\'t let it be read, says so and offers Download', async ({ preview, page }) => {
-		await preview.open();
-		// A server that doesn't let other origins read its files: the browser refuses the read, which reaches `fetch` as a
-		// network error. (A fulfilled route isn't checked for CORS, so the refusal is played as the error it becomes.)
-		await page.route(`${FILES}/private.md`, (route) => route.abort('accessdenied'));
-		await preview.post('general', 'grace', { text: 'Notes', embeds: [{ kind: 'upload', embed_id: 'doc', url: `${FILES}/private.md`, title: 'private.md' }] });
-		await page.locator('a.ap-embed-file', { hasText: 'private.md' }).click();
-		const viewer = page.getByRole('dialog', { name: 'private.md' });
-		await expect(viewer.getByRole('status')).toHaveText('This file can’t be previewed here.');
-		await expect(viewer.locator('.ap-docviewer-status').getByRole('link', { name: 'Download' })).toHaveAttribute('href', `${FILES}/private.md`);
-		await expect(viewer.getByTestId('doc-viewer-text')).toHaveCount(0);
+		await test.step('where the server doesn\'t let it be read, says so and offers Download', async () => {
+			// A server that doesn't let other origins read its files: the browser refuses the read, which reaches `fetch` as a
+			// network error. (A fulfilled route isn't checked for CORS, so the refusal is played as the error it becomes.)
+			await page.route(`${FILES}/private.md`, (route) => route.abort('accessdenied'));
+			await preview.post('general', 'grace', { text: 'Notes', embeds: [{ kind: 'upload', embed_id: 'doc', url: `${FILES}/private.md`, title: 'private.md' }] });
+			await page.locator('a.ap-embed-file', { hasText: 'private.md' }).click();
+			const viewer = page.getByRole('dialog', { name: 'private.md' });
+			await expect(viewer.getByRole('status')).toHaveText('This file can’t be previewed here.');
+			await expect(viewer.locator('.ap-docviewer-status').getByRole('link', { name: 'Download' })).toHaveAttribute('href', `${FILES}/private.md`);
+			await expect(viewer.getByTestId('doc-viewer-text')).toHaveCount(0);
+		});
 	});
 });
 

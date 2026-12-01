@@ -196,7 +196,10 @@ test.describe('with more history than the first page', () => {
 		const field = search.getByRole('combobox');
 		const results = search.getByTestId('search-results').getByRole('option');
 		await field.fill('room:#general Message 1');
+		// It opens on the room alone (`room:#general `), whose newest, Message 120, comes first too: the oldest of the
+		// first page's matches, last, is what says these are the words' results and not the room's.
 		await expect(results.first()).toContainText('Message 120 of 120');
+		await expect(results.last()).toContainText('Message 100 of 120');
 		const before = await results.count();
 		await expect(search.locator('.ap-search-foot')).toContainText('Older messages in general are on the server.');
 		// Each press pages back once in each room searched, until the server has nothing older.

@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import type { MentionPerson } from '$lib/protocol/markdown';
 import { countWords, DraftField, LOSS_MIN_WORDS, SWAP_MIN_WORDS } from './draft-field.svelte';
 import { commandCompletion, commandInfo } from './command-autocomplete';
-import type { OfferedCommand } from './command-query';
+import type { CommandOffer, OfferedCommand } from './command-query';
 
 /** A field for `@` mentions of Alan, whose picker shows only while `shown` says so (its code loads on demand). */
-function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; outsiders?: MentionPerson[]; people?: MentionPerson[]; commands?: () => readonly OfferedCommand[] | undefined; oncommand?: () => void; onbrowse?: () => void; disabled?: { value: boolean }; pane?: string } = {}) {
+function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; outsiders?: MentionPerson[]; people?: MentionPerson[]; commands?: () => readonly OfferedCommand[] | undefined; offered?: () => boolean; oncommand?: () => void; onbrowse?: () => void; disabled?: { value: boolean }; pane?: string } = {}) {
 	let value = $state('');
 	let pane = $state(options.pane);
 	let mentions = $state<string[]>([]);
@@ -15,6 +15,13 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 	/** The caller's own keys (`DraftHost.key`): it takes none here. */
 	const key = vi.fn((_event: KeyboardEvent) => false);
 	let draft!: DraftField;
+	const offer: CommandOffer | undefined = options.oncommand ? {
+		get ready() { return options.commands?.() !== undefined; },
+		complete: (found) => commandCompletion(options.commands?.() ?? [], found),
+		describe: (text) => commandInfo(options.commands?.() ?? [], text),
+		started: () => options.oncommand?.(),
+		browse: () => options.onbrowse?.()
+	} : undefined;
 	const stop = $effect.root(() => {
 		draft = new DraftField({
 			get value() { return value; },
@@ -30,14 +37,8 @@ function field(shown: { value: boolean }, options: { newlineOnEnter?: boolean; o
 			key: (event) => key(event),
 			get pickerShown() { return shown.value; },
 			newlineOnEnter: options.newlineOnEnter,
-			// A field offers commands where it is told what to do as one starts.
-			commands: options.oncommand ? {
-				get ready() { return options.commands?.() !== undefined; },
-				complete: (found) => commandCompletion(options.commands?.() ?? [], found),
-				describe: (text) => commandInfo(options.commands?.() ?? [], text),
-				started: () => options.oncommand?.(),
-				browse: () => options.onbrowse?.()
-			} : undefined
+			// A field offers commands where it is told what to do as one starts; `offered`, once the offer itself is there.
+			get commands() { return options.offered?.() === false ? undefined : offer; }
 		}, 'test-suggestions');
 	});
 	const element = document.createElement('div');
@@ -728,6 +729,65 @@ describe('DraftField: commands', () => {
 		const h = field({ value: true }, { commands: () => COMMANDS, oncommand: () => {} });
 		h.type('/nick @Al');
 		expect(h.draft.pickerOpen).toBe(true);
+		h.done();
+	});
+
+	it('asks for the commands and lists them as their offer arrives, for a command typed before it was there', () => {
+		// The offer comes with the commands' code, which loads on demand: `/` typed before it isn't a command yet, and
+		// nothing asks for the commands (`started`) until it is read as one.
+		let offered = $state(false);
+		let commands = $state<readonly OfferedCommand[] | undefined>(undefined);
+		const started = vi.fn();
+		const f = field({ value: true }, { commands: () => commands, offered: () => offered, oncommand: started });
+		f.type('/');
+		expect(started).not.toHaveBeenCalled();
+		offered = true;
+		flushSync();
+		expect(started).toHaveBeenCalledOnce();
+		expect(f.draft.commandPickerOpen).toBe(false);
+		commands = COMMANDS;
+		flushSync();
+		expect(f.draft.commandPickerOpen).toBe(true);
+		expect(f.draft.commandMatches.at(-1)?.browse).toBe(true);
+		f.done();
+		// An offer that comes with them known lists them at once.
+		offered = false;
+		const g = field({ value: true }, { commands: () => COMMANDS, offered: () => offered, oncommand: () => {} });
+		g.type('/');
+		offered = true;
+		flushSync();
+		expect(g.draft.commandPickerOpen).toBe(true);
+		g.done();
+		// Its arguments typed before it came: asked for all the same, and its card shows as they arrive.
+		offered = false;
+		commands = undefined;
+		started.mockClear();
+		const k = field({ value: true }, { commands: () => commands, offered: () => offered, oncommand: started });
+		k.type('/nick Ada');
+		offered = true;
+		flushSync();
+		expect(started).toHaveBeenCalledOnce();
+		commands = COMMANDS;
+		flushSync();
+		expect(k.draft.commandInfo?.name).toBe('nick');
+		k.done();
+		// And a command pasted whole, the offer there already.
+		started.mockClear();
+		const p = field({ value: true }, { commands: () => undefined, oncommand: started });
+		p.type('/nick Ada');
+		expect(started).toHaveBeenCalledOnce();
+		p.type('!');
+		expect(started).toHaveBeenCalledOnce();
+		p.done();
+		// Nor is a draft that isn't one read as one.
+		started.mockClear();
+		offered = false;
+		const h = field({ value: true }, { commands: () => COMMANDS, offered: () => offered, oncommand: started });
+		h.type('hello /');
+		offered = true;
+		flushSync();
+		expect(h.draft.commandPickerOpen).toBe(false);
+		expect(started).not.toHaveBeenCalled();
 		h.done();
 	});
 

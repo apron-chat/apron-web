@@ -314,11 +314,16 @@ export class DraftField {
 			if (!field) return;
 			field.addEventListener('copy', this.copy);
 			field.addEventListener('cut', this.cut);
+			let offered = false;
 			let ready = false;
 			const stop = $effect.root(() => {
 				$effect(() => {
-					const arrived = host.commands?.ready ?? false;
-					if (arrived && !ready && this.commanded) untrack(() => this.refresh());
+					const offer = host.commands;
+					const arrived = offer?.ready ?? false;
+					// The offer itself coming (with the commands' code, on demand) as well: a command typed before it wasn't
+					// read as one, so nothing has asked for the commands yet (`started`), which reading it again does.
+					if ((offer && !offered) || (arrived && !ready)) untrack(() => { if (this.commanded || isCommand(host.value)) this.refresh(); });
+					offered = offer !== undefined;
 					ready = arrived;
 				});
 			});
@@ -761,7 +766,12 @@ export class DraftField {
 				if (started) this.host.commands?.started();
 				return;
 			}
-			if (!foundCommand) info = typed;
+			if (!foundCommand) {
+				info = typed;
+				// Read as a command for the first time with its arguments already there (pasted, or typed before the offer
+				// came): it started all the same, so the commands are asked for.
+				if (!this.commanded) this.host.commands?.started();
+			}
 		} else this.commandDismissed = undefined;
 		if (this.commanded) this.closeCommand();
 		this.commanded = false;

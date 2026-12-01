@@ -250,131 +250,135 @@ test.describe('the message toolbar, phone', () => {
 test.describe('a spoiler', () => {
 	test.use(DEVICES.desktop);
 
-	test('hides its text, and its link, until a click or a key shows it, which does nothing else', async ({ preview, page }) => {
+	// Each step posts its own message and acts on it alone; select mode last, which it leaves off.
+	test('hides its text, and its link, until a click or a key shows it, even a key on a link it labels, and in select mode a click on one picks its message instead', async ({ preview, page }) => {
 		await preview.open();
-		await preview.post('general', 'ada', 'The butler ||did it||, see ||[the clue](https://example.com/clue)||');
-		const row = preview.message('The butler');
-		const spoilers = row.getByRole('button', { name: 'Spoiler', exact: true });
-		await expect(spoilers).toHaveCount(2);
-		await expect(spoilers.nth(0)).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
-		const clue = row.getByRole('link', { name: 'the clue' });
-		await expect(clue).toBeHidden();
 
-		const pages = page.context().pages().length;
-		await row.locator('.ap-spoiler').nth(1).click();
-		await expect(clue).toBeVisible();
-		await expect(spoilers).toHaveCount(1);
-		expect(page.context().pages()).toHaveLength(pages);
+		await test.step('hides its text, and its link, until a click or a key shows it, which does nothing else', async () => {
+			await preview.post('general', 'ada', 'The butler ||did it||, see ||[the clue](https://example.com/clue)||');
+			const row = preview.message('The butler');
+			const spoilers = row.getByRole('button', { name: 'Spoiler', exact: true });
+			await expect(spoilers).toHaveCount(2);
+			await expect(spoilers.nth(0)).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+			const clue = row.getByRole('link', { name: 'the clue' });
+			await expect(clue).toBeHidden();
 
-		await spoilers.focus();
-		await page.keyboard.press('Enter');
-		await expect(spoilers).toHaveCount(0);
-		const shown = row.locator('.ap-spoiler').nth(0);
-		await expect(shown).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
-		await expect(shown).toHaveText('did it');
-		// The focus stays where it was, for the arrows to go on from.
-		await expect(shown).toBeFocused();
-	});
+			const pages = page.context().pages().length;
+			await row.locator('.ap-spoiler').nth(1).click();
+			await expect(clue).toBeVisible();
+			await expect(spoilers).toHaveCount(1);
+			expect(page.context().pages()).toHaveLength(pages);
 
-	test('Enter on a link it labels shows it, rather than following the link', async ({ preview, page }) => {
-		await preview.open();
-		await preview.post('general', 'ada', 'Spoils [||the ending||](https://example.com/ending)');
-		const link = preview.message('Spoils').locator('.ap-msg-text a');
-		const pages = page.context().pages().length;
-		await link.focus();
-		await page.keyboard.press('Enter');
-		await expect(preview.message('Spoils').locator('.ap-spoiler-shown')).toHaveText('the ending');
-		expect(page.context().pages()).toHaveLength(pages);
-	});
+			await spoilers.focus();
+			await page.keyboard.press('Enter');
+			await expect(spoilers).toHaveCount(0);
+			const shown = row.locator('.ap-spoiler').nth(0);
+			await expect(shown).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+			await expect(shown).toHaveText('did it');
+			// The focus stays where it was, for the arrows to go on from.
+			await expect(shown).toBeFocused();
+		});
 
-	test('in select mode, a click on one picks its message and leaves it hidden', async ({ preview, page }) => {
-		await preview.open();
-		await preview.post('general', 'ada', 'Pick me ||still hidden||');
-		await act(preview, 'Pick me', 'More actions');
-		await preview.message('Pick me').getByTestId('select-message').click();
-		await expect(page.getByTestId('selection-bar')).toContainText('1 message selected');
-		// It unpicks the one message picked, which ends select mode.
-		await preview.message('Pick me').locator('.ap-spoiler').click();
-		await expect(page.getByTestId('selection-bar')).toBeHidden();
-		await expect(preview.message('Pick me').locator('.ap-spoiler-shown')).toHaveCount(0);
+		await test.step('Enter on a link it labels shows it, rather than following the link', async () => {
+			await preview.post('general', 'ada', 'Spoils [||the ending||](https://example.com/ending)');
+			const link = preview.message('Spoils').locator('.ap-msg-text a');
+			const pages = page.context().pages().length;
+			await link.focus();
+			await page.keyboard.press('Enter');
+			await expect(preview.message('Spoils').locator('.ap-spoiler-shown')).toHaveText('the ending');
+			expect(page.context().pages()).toHaveLength(pages);
+		});
+
+		await test.step('in select mode, a click on one picks its message and leaves it hidden', async () => {
+			await preview.post('general', 'ada', 'Pick me ||still hidden||');
+			await act(preview, 'Pick me', 'More actions');
+			await preview.message('Pick me').getByTestId('select-message').click();
+			await expect(page.getByTestId('selection-bar')).toContainText('1 message selected');
+			// It unpicks the one message picked, which ends select mode.
+			await preview.message('Pick me').locator('.ap-spoiler').click();
+			await expect(page.getByTestId('selection-bar')).toBeHidden();
+			await expect(preview.message('Pick me').locator('.ap-spoiler-shown')).toHaveCount(0);
+		});
 	});
 });
 
 test.describe('a task list', () => {
 	test.use(DEVICES.desktop);
 
-	test('checking a box in your message saves the edit; one in someone else\'s is not yours to tick, mentioned or not', async ({ preview }) => {
+	test('checking a box in your message saves the edit, one in someone else\'s not yours to tick, and each check stays on its first word\'s line, in a message and in the composer', async ({ preview, page }) => {
 		await preview.open();
-		await preview.post('general', 'preview_guest', 'Ship it:\n\n- [ ] Foo\n- [x] Bar');
-		await preview.post('general', 'ada', 'Mine:\n\n- [ ] Theirs');
-		// Without ext:editors only its sender may edit a message, whoever it mentions.
-		await preview.post('general', 'ada', { text: 'For @preview_guest:\n\n- [ ] Yours', format: 'markdown', mentions: ['preview_guest'] }, { ext: { editors: { 'body.text': 'mentioned' } } });
-		await expect(preview.message('For ').getByRole('checkbox')).toBeDisabled();
-		const mine = preview.message('Ship it:').getByRole('checkbox');
-		await expect(mine).toHaveCount(2);
-		await expect(mine.nth(0)).not.toBeChecked();
-		await expect(mine.nth(1)).toBeChecked();
-		await expect(preview.message('Mine:').getByRole('checkbox')).toBeDisabled();
 
-		await mine.nth(0).check();
-		const edit = await preview.waitForSent('message', (params) => params.message_id !== undefined);
-		expect(edit.body).toMatchObject({ text: 'Ship it:\n\n- [x] Foo\n- [x] Bar', format: 'markdown' });
-		await expect(mine.nth(0)).toBeChecked();
-		await expect(mine.nth(0)).toBeEnabled();
-	});
+		await test.step('checking a box in your message saves the edit; one in someone else\'s is not yours to tick, mentioned or not', async () => {
+			await preview.post('general', 'preview_guest', 'Ship it:\n\n- [ ] Foo\n- [x] Bar');
+			await preview.post('general', 'ada', 'Mine:\n\n- [ ] Theirs');
+			// Without ext:editors only its sender may edit a message, whoever it mentions.
+			await preview.post('general', 'ada', { text: 'For @preview_guest:\n\n- [ ] Yours', format: 'markdown', mentions: ['preview_guest'] }, { ext: { editors: { 'body.text': 'mentioned' } } });
+			await expect(preview.message('For ').getByRole('checkbox')).toBeDisabled();
+			const mine = preview.message('Ship it:').getByRole('checkbox');
+			await expect(mine).toHaveCount(2);
+			await expect(mine.nth(0)).not.toBeChecked();
+			await expect(mine.nth(1)).toBeChecked();
+			await expect(preview.message('Mine:').getByRole('checkbox')).toBeDisabled();
 
-	test('keeps each check on its first word\'s line, centred as the line\'s chips are, in a message and in the composer', async ({ preview, page }) => {
-		// A first word with nowhere to break, wider than any line: a line may break after an inline box, which would
-		// leave the check alone above it.
-		const long = `Long${'o'.repeat(160)}`;
-		/** The vertical centre of a box. */
-		const centre = (box: { y: number; height: number } | null) => box!.y + box!.height / 2;
-		/**
-		 * How far the check's centre sits below that of the first letter of `long` (the box a chip or any other inline
-		 * box on the line centres on), in px: about a line's height if it went to a line of its own.
-		 */
-		const offset = (check: Locator) =>
-			check.evaluate((box) => {
-				const item = box.closest('.ap-task-item, .ap-composer-editable')!;
-				const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, (node) => (node.textContent!.includes('Long') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
-				const text = walker.nextNode()!;
-				const range = document.createRange();
-				const at = text.textContent!.indexOf('Long');
-				range.setStart(text, at);
-				range.setEnd(text, at + 1);
-				const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
-				return middle(box.getBoundingClientRect()) - middle(range.getBoundingClientRect());
-			});
-
-		await preview.open();
-		await preview.post('general', 'preview_guest', `Odd one:\n\n- [ ] ${long}\n- [ ] @ada\n- [ ] مرحبا بالعالم`);
-		const checks = preview.message('Odd one:').getByRole('checkbox');
-		await expect(checks).toHaveCount(3);
-		expect(Math.abs(await offset(checks.first()))).toBeLessThan(1);
-		// An item that is only a mention: the check level with its chip.
-		const chipItem = preview.message('Odd one:').locator('li').nth(1);
-		const [check, mention] = await Promise.all([chipItem.getByRole('checkbox').boundingBox(), chipItem.locator('.ap-mention').boundingBox()]);
-		expect(Math.abs(centre(check) - centre(mention))).toBeLessThan(0.5);
-		// An item whose text runs the other way from the page's (each item takes its own direction): its check stays in
-		// the gutter, clear of the text.
-		const overlap = await checks.nth(2).evaluate((box) => {
-			const range = document.createRange();
-			range.selectNodeContents(box.closest('li')!);
-			range.setStartAfter(box);
-			const ring = box.getBoundingClientRect();
-			return [...range.getClientRects()].some((rect) => rect.width > 0 && rect.left < ring.right && rect.right > ring.left);
+			await mine.nth(0).check();
+			const edit = await preview.waitForSent('message', (params) => params.message_id !== undefined);
+			expect(edit.body).toMatchObject({ text: 'Ship it:\n\n- [x] Foo\n- [x] Bar', format: 'markdown' });
+			await expect(mine.nth(0)).toBeChecked();
+			await expect(mine.nth(0)).toBeEnabled();
 		});
-		expect(overlap).toBe(false);
 
-		await preview.composer().click();
-		await page.keyboard.type(`- [ ] ${long}`);
-		const chip = preview.composer().locator('.ap-task-chip');
-		await expect(chip).toHaveCount(1);
-		expect(Math.abs(await offset(chip))).toBeLessThan(1);
-		// A click in the space after it puts the caret there, and doesn't tick it.
-		const ring = (await chip.boundingBox())!;
-		await page.mouse.click(ring.x + ring.width + 3, ring.y + ring.height / 2);
-		await expect(chip).not.toHaveClass(/ap-task-chip-done/);
+		await test.step('keeps each check on its first word\'s line, centred as the line\'s chips are, in a message and in the composer', async () => {
+			// A first word with nowhere to break, wider than any line: a line may break after an inline box, which would
+			// leave the check alone above it.
+			const long = `Long${'o'.repeat(160)}`;
+			/** The vertical centre of a box. */
+			const centre = (box: { y: number; height: number } | null) => box!.y + box!.height / 2;
+			/**
+			 * How far the check's centre sits below that of the first letter of `long` (the box a chip or any other inline
+			 * box on the line centres on), in px: about a line's height if it went to a line of its own.
+			 */
+			const offset = (check: Locator) =>
+				check.evaluate((box) => {
+					const item = box.closest('.ap-task-item, .ap-composer-editable')!;
+					const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT, (node) => (node.textContent!.includes('Long') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
+					const text = walker.nextNode()!;
+					const range = document.createRange();
+					const at = text.textContent!.indexOf('Long');
+					range.setStart(text, at);
+					range.setEnd(text, at + 1);
+					const middle = (rect: DOMRect) => (rect.top + rect.bottom) / 2;
+					return middle(box.getBoundingClientRect()) - middle(range.getBoundingClientRect());
+				});
+
+			await preview.post('general', 'preview_guest', `Odd one:\n\n- [ ] ${long}\n- [ ] @ada\n- [ ] مرحبا بالعالم`);
+			const checks = preview.message('Odd one:').getByRole('checkbox');
+			await expect(checks).toHaveCount(3);
+			expect(Math.abs(await offset(checks.first()))).toBeLessThan(1);
+			// An item that is only a mention: the check level with its chip.
+			const chipItem = preview.message('Odd one:').locator('li').nth(1);
+			const [check, mention] = await Promise.all([chipItem.getByRole('checkbox').boundingBox(), chipItem.locator('.ap-mention').boundingBox()]);
+			expect(Math.abs(centre(check) - centre(mention))).toBeLessThan(0.5);
+			// An item whose text runs the other way from the page's (each item takes its own direction): its check stays in
+			// the gutter, clear of the text.
+			const overlap = await checks.nth(2).evaluate((box) => {
+				const range = document.createRange();
+				range.selectNodeContents(box.closest('li')!);
+				range.setStartAfter(box);
+				const ring = box.getBoundingClientRect();
+				return [...range.getClientRects()].some((rect) => rect.width > 0 && rect.left < ring.right && rect.right > ring.left);
+			});
+			expect(overlap).toBe(false);
+
+			await preview.composer().click();
+			await page.keyboard.type(`- [ ] ${long}`);
+			const chip = preview.composer().locator('.ap-task-chip');
+			await expect(chip).toHaveCount(1);
+			expect(Math.abs(await offset(chip))).toBeLessThan(1);
+			// A click in the space after it puts the caret there, and doesn't tick it.
+			const ring = (await chip.boundingBox())!;
+			await page.mouse.click(ring.x + ring.width + 3, ring.y + ring.height / 2);
+			await expect(chip).not.toHaveClass(/ap-task-chip-done/);
+		});
 	});
 });
 
@@ -453,40 +457,45 @@ test.describe('an edited message on a touch screen', () => {
 test.describe('a message shared with those it mentions (ext:editors)', () => {
 	test.use({ ...DEVICES.desktop, knobs: { capabilities: ['ext:editors'] } });
 
-	test('is yours to tick and edit where it mentions you, and says you edited it', async ({ preview, page }) => {
+	test('is yours to tick and edit where it mentions you, and says you edited it; Send asks whether those a checklist mentions may edit it', async ({ preview, page }) => {
 		await preview.open();
-		await preview.post('general', 'ada', { text: 'Lunch, @preview_guest:\n\n- [ ] Soup', format: 'markdown', mentions: ['preview_guest'] }, { ext: { editors: { 'body.text': 'mentioned' } } });
-		await preview.post('general', 'ada', { text: 'Not shared, @preview_guest:\n\n- [ ] Salad', format: 'markdown', mentions: ['preview_guest'] });
-		await expect(preview.message('Not shared').getByRole('checkbox')).toBeDisabled();
-		const box = preview.message('Lunch, ').getByRole('checkbox');
-		await expect(box).toBeEnabled();
-		await box.check();
-		const edit = await preview.waitForSent('message', (params) => params.message_id !== undefined);
-		expect(edit.body).toMatchObject({ text: 'Lunch, @preview_guest:\n\n- [x] Soup' });
-		// Its amber dot, its words drawn by CSS: its tooltip names who edited it.
-		await expect(preview.message('Lunch, ').getByTestId('message-edited')).toHaveAttribute('title', /^Edited by /);
-		// Its text is yours to edit too, but not to delete.
-		await preview.message('Lunch, ').hover();
-		await expect(preview.message('Lunch, ').getByRole('button', { name: 'Edit message' })).toBeVisible();
-		await preview.message('Lunch, ').getByRole('button', { name: 'More actions' }).click();
-		await expect(page.getByRole('menuitem', { name: 'Delete message' })).toHaveCount(0);
-	});
 
-	test('Send asks whether those a checklist mentions may edit it', async ({ preview, page }) => {
-		await preview.open();
-		await preview.composer().click();
-		await page.keyboard.type('@ada lunch?');
-		await page.keyboard.press('Shift+Enter');
-		await page.keyboard.press('Shift+Enter');
-		await page.keyboard.type('- [ ] soup');
-		await page.keyboard.press('Enter');
-		const prompt = page.getByTestId('editors-prompt');
-		await expect(prompt).toContainText('Let Ada Lovelace edit this message?');
-		await prompt.getByRole('button', { name: 'Let them edit' }).click();
-		const sent = await preview.waitForSent('message', (params) => params.message_id === undefined && String(params.body?.text).includes('soup'));
-		expect(sent.ext).toEqual({ editors: { 'body.text': 'mentioned' } });
-		expect(sent.body?.mentions).toEqual(['ada']);
-		await expect(prompt).toHaveCount(0);
+		await test.step('is yours to tick and edit where it mentions you, and says you edited it', async () => {
+			await preview.post('general', 'ada', { text: 'Lunch, @preview_guest:\n\n- [ ] Soup', format: 'markdown', mentions: ['preview_guest'] }, { ext: { editors: { 'body.text': 'mentioned' } } });
+			await preview.post('general', 'ada', { text: 'Not shared, @preview_guest:\n\n- [ ] Salad', format: 'markdown', mentions: ['preview_guest'] });
+			await expect(preview.message('Not shared').getByRole('checkbox')).toBeDisabled();
+			const box = preview.message('Lunch, ').getByRole('checkbox');
+			await expect(box).toBeEnabled();
+			await box.check();
+			const edit = await preview.waitForSent('message', (params) => params.message_id !== undefined);
+			expect(edit.body).toMatchObject({ text: 'Lunch, @preview_guest:\n\n- [x] Soup' });
+			// Its amber dot, its words drawn by CSS: its tooltip names who edited it.
+			await expect(preview.message('Lunch, ').getByTestId('message-edited')).toHaveAttribute('title', /^Edited by /);
+			// Its text is yours to edit too, but not to delete.
+			await preview.message('Lunch, ').hover();
+			await expect(preview.message('Lunch, ').getByRole('button', { name: 'Edit message' })).toBeVisible();
+			await preview.message('Lunch, ').getByRole('button', { name: 'More actions' }).click();
+			await expect(page.getByRole('menuitem', { name: 'Delete message' })).toHaveCount(0);
+			// Esc puts the menu away.
+			await page.keyboard.press('Escape');
+			await expect(page.locator('[aria-label="Message actions"][aria-orientation="vertical"]')).toHaveCount(0);
+		});
+
+		await test.step('Send asks whether those a checklist mentions may edit it', async () => {
+			await preview.composer().click();
+			await page.keyboard.type('@ada lunch?');
+			await page.keyboard.press('Shift+Enter');
+			await page.keyboard.press('Shift+Enter');
+			await page.keyboard.type('- [ ] soup');
+			await page.keyboard.press('Enter');
+			const prompt = page.getByTestId('editors-prompt');
+			await expect(prompt).toContainText('Let Ada Lovelace edit this message?');
+			await prompt.getByRole('button', { name: 'Let them edit' }).click();
+			const sent = await preview.waitForSent('message', (params) => params.message_id === undefined && String(params.body?.text).includes('soup'));
+			expect(sent.ext).toEqual({ editors: { 'body.text': 'mentioned' } });
+			expect(sent.body?.mentions).toEqual(['ada']);
+			await expect(prompt).toHaveCount(0);
+		});
 	});
 });
 

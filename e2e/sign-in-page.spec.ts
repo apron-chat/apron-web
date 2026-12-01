@@ -116,7 +116,7 @@ test.describe('external sign-in', () => {
 test.describe('a passkey on the server’s passkey page', () => {
 	test.use(DEVICES.desktop);
 
-	test('signs in with the page’s code where this page can’t use the server’s passkeys', async ({ preview, page }) => {
+	test('signs in with the page’s code where this page can’t use the server’s passkeys, hinting nothing it doesn’t know', async ({ preview, page }) => {
 		const requests: URLSearchParams[] = [];
 		await signInPage(page.context(), requests);
 		const options: MockOptions = { passkey: { user_id: 'grace', name: 'Grace' }, passkeyPage: PASSKEY_PAGE, sent: [] };
@@ -132,38 +132,9 @@ test.describe('a passkey on the server’s passkey page', () => {
 		expect(finish).toMatchObject({ action: 'login', code: 'code_1', client_id: 'apron-web' });
 		expect(finish!.challenge_id).toBeUndefined();
 		expect(finish!.credential).toBeUndefined();
-	});
-
-	test('continues on the server’s page from the same button, without opening it, when a passkey here finds none', async ({ preview, page }) => {
-		const requests: URLSearchParams[] = [];
-		await signInPage(page.context(), requests);
-		// A device with no passkey for the server's RP ID: the browser's sheet closes empty (NotAllowedError),
-		// as it does when the viewer dismisses it.
-		await page.addInitScript(() => {
-			navigator.credentials.get = async () => { throw new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError'); };
-		});
-		const options: MockOptions = { passkey: { user_id: 'grace', name: 'Grace' }, passkeyPageBeside: PASSKEY_PAGE, sent: [] };
-		await preview.openRoot(options);
-		await connectAt(page, preview, 'Passkey');
-		let opened = 0;
-		page.context().on('page', () => opened++);
-		const submit = page.getByTestId('passkey-login');
-		await submit.click();
-		const form = page.getByRole('form', { name: 'Sign in' });
-		// The same button now continues on the server's page; nothing opened yet.
-		await expect(submit).toHaveText('Continue on sso.test ↗');
-		await expect(submit).toHaveClass(/ap-btn-elsewhere/);
-		await expect(form.getByRole('status')).toHaveText('Didn’t find your passkey? Try on sso.test');
-		await expect(form.getByRole('alert')).toHaveCount(0);
-		expect(opened).toBe(0);
-		expect(requests).toEqual([]);
-		const popup = page.waitForEvent('popup');
-		await submit.click();
-		await (await popup).waitForEvent('close');
-		await expect(form).toHaveCount(0);
-		expect(Object.fromEntries(requests[0])).toMatchObject({ action: 'login', response_type: 'code' });
-		const finish = auths(options).find((params) => params.scheme === 'webauthn' && params.step === 'finish');
-		expect(finish).toMatchObject({ action: 'login', code: 'code_1', client_id: 'apron-web' });
+		// Nothing was tried here, and no account signed in here before: neither is hinted.
+		expect(requests[0].has('rp_id_last')).toBe(false);
+		expect(requests[0].has('login_hint')).toBe(false);
 	});
 
 	/** A device whose sheet closes empty, as when it has no passkey for the RP ID or the viewer dismisses it; `window.sheets` counts the sheets. */
@@ -178,62 +149,86 @@ test.describe('a passkey on the server’s passkey page', () => {
 	}
 	const sheets = (page: Page) => page.evaluate(() => (window as unknown as { sheets: number }).sheets);
 
-	test('tells the server’s page to try last the RP ID a sign-in here tried, and the account last signed in here, as hints', async ({ preview, page }) => {
+	test('when a passkey here finds none, offers the server’s page from the same button, Change and Cancel taking it back, and signs in there with hints, remembering that it worked', async ({ preview, page }) => {
 		const requests: URLSearchParams[] = [];
 		await signInPage(page.context(), requests);
+		// A device with no passkey for the server's RP ID: the browser's sheet closes empty (NotAllowedError),
+		// as it does when the viewer dismisses it.
 		await emptySheet(page);
-		await preview.openRoot({ passkey: { user_id: 'grace', name: 'Grace' }, passkeyPageBeside: PASSKEY_PAGE, sent: [] });
+		const options: MockOptions = { passkey: { user_id: 'grace', name: 'Grace' }, passkeyPageBeside: PASSKEY_PAGE, sent: [] };
+		await preview.openRoot(options);
 		await connectAt(page, preview, 'Passkey');
 		const server = (await page.getByTestId('connect-server').locator('.ap-connect-address').textContent())!;
 		// Ada signed in to this server here before.
 		await page.evaluate((url) => localStorage.setItem('apron.lastAccount', JSON.stringify({ [new URL(url).href]: 'ada' })), server);
+		let opened = 0;
+		page.context().on('page', () => opened++);
 		const submit = page.getByTestId('passkey-login');
-		await submit.click();
-		await expect(submit).toHaveText('Continue on sso.test ↗');
-		const popup = page.waitForEvent('popup');
-		await submit.click();
-		await (await popup).waitForEvent('close');
-		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
-		// The sheet asked for the server's host, which its options named as the RP ID.
-		expect(Object.fromEntries(requests[0])).toMatchObject({ action: 'login', login_hint: 'ada', rp_id_last: new URL(server).hostname });
-		// Grace signed in this time: she is the one the page hears of next.
-		await expect.poll(() => page.evaluate(() => localStorage.getItem('apron.lastAccount'))).toBe(JSON.stringify({ [new URL(server).href]: 'grace' }));
+		const form = page.getByRole('form', { name: 'Sign in' });
+		const label = await submit.textContent();
+
+		await test.step('Change lets the offer go', async () => {
+			await submit.click();
+			await expect(submit).toHaveText('Continue on sso.test ↗');
+			await page.getByTestId('connect-server').getByRole('button', { name: 'Change', exact: true }).click();
+			await form.getByRole('button', { name: 'Continue', exact: true }).click();
+			await form.getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio', { name: 'Passkey', exact: true }).click();
+			await expect(submit).toHaveText(label!);
+			await expect(submit).not.toHaveClass(/ap-btn-elsewhere/);
+		});
+
+		await test.step('Cancel takes the offer back, and the next tap tries a passkey here again', async () => {
+			const before = await sheets(page);
+			await submit.click();
+			await expect(submit).toHaveText('Continue on sso.test ↗');
+			await expect(submit).toHaveAccessibleName('Continue on sso.test, on the server’s sign-in page');
+			await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+			// Back as it was: the form stays open, with its usual button and hint.
+			await expect(form).toBeVisible();
+			await expect(submit).toHaveText(label!);
+			await expect(submit).not.toHaveClass(/ap-btn-elsewhere/);
+			await expect(form.getByText('Didn’t find your passkey?')).toHaveCount(0);
+			await submit.click();
+			await expect.poll(() => sheets(page)).toBe(before + 2);
+			// Empty again: the page is offered again.
+			await expect(submit).toHaveText('Continue on sso.test ↗');
+		});
+
+		await test.step('continues on the server’s page from the same button, without opening it until tapped, telling it the RP ID tried here and the account last signed in here, and remembers that it worked', async () => {
+			// The same button now continues on the server's page; nothing opened yet.
+			await expect(submit).toHaveText('Continue on sso.test ↗');
+			await expect(submit).toHaveClass(/ap-btn-elsewhere/);
+			await expect(form.getByRole('status')).toHaveText('Didn’t find your passkey? Try on sso.test');
+			await expect(form.getByRole('alert')).toHaveCount(0);
+			expect(opened).toBe(0);
+			expect(requests).toEqual([]);
+			const popup = page.waitForEvent('popup');
+			await submit.click();
+			await (await popup).waitForEvent('close');
+			await expect(form).toHaveCount(0);
+			// The sheet asked for the server's host, which its options named as the RP ID.
+			expect(Object.fromEntries(requests[0])).toMatchObject({ action: 'login', response_type: 'code', login_hint: 'ada', rp_id_last: new URL(server).hostname });
+			const finish = auths(options).find((params) => params.scheme === 'webauthn' && params.step === 'finish');
+			expect(finish).toMatchObject({ action: 'login', code: 'code_1', client_id: 'apron-web' });
+			// Grace signed in this time: she is the one the page hears of next.
+			await expect.poll(() => page.evaluate(() => localStorage.getItem('apron.lastAccount'))).toBe(JSON.stringify({ [new URL(server).href]: 'grace' }));
+			const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('apron.passkeyOnPage') ?? '{}') as Record<string, number>);
+			expect(Object.keys(remembered)).toHaveLength(1);
+		});
 	});
 
-	test('a sign-in that goes to the server’s page without trying here sends no rp_id_last, and nothing it doesn’t know', async ({ preview, page }) => {
-		const requests: URLSearchParams[] = [];
-		await signInPage(page.context(), requests);
-		await preview.openRoot({ passkey: { user_id: 'grace', name: 'Grace' }, passkeyPage: PASSKEY_PAGE, sent: [] });
-		await connectAt(page, preview, 'Passkey');
-		const popup = page.waitForEvent('popup');
-		await page.getByTestId('passkey-login').click();
-		await (await popup).waitForEvent('close');
-		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
-		expect(requests[0].has('rp_id_last')).toBe(false);
-		expect(requests[0].has('login_hint')).toBe(false);
-	});
-
-	test('Cancel takes the offer back, and the next tap tries a passkey here again', async ({ preview, page }) => {
+	test('where the server’s page worked before, the first tap goes there, and the device isn’t asked', async ({ preview, page }) => {
 		await signInPage(page.context(), []);
 		await emptySheet(page);
 		await preview.openRoot({ passkey: { user_id: 'grace', name: 'Grace' }, passkeyPageBeside: PASSKEY_PAGE, sent: [] });
 		await connectAt(page, preview, 'Passkey');
-		const submit = page.getByTestId('passkey-login');
-		const label = await submit.textContent();
-		await submit.click();
-		await expect(submit).toHaveText('Continue on sso.test ↗');
-		await expect(submit).toHaveAccessibleName('Continue on sso.test, on the server’s sign-in page');
-		const form = page.getByRole('form', { name: 'Sign in' });
-		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
-		// Back as it was: the form stays open, with its usual button and hint.
-		await expect(form).toBeVisible();
-		await expect(submit).toHaveText(label!);
-		await expect(submit).not.toHaveClass(/ap-btn-elsewhere/);
-		await expect(form.getByText('Didn’t find your passkey?')).toHaveCount(0);
-		await submit.click();
-		await expect.poll(() => sheets(page)).toBe(2);
-		// Empty again: the page is offered again.
-		await expect(submit).toHaveText('Continue on sso.test ↗');
+		const server = (await page.getByTestId('connect-server').locator('.ap-connect-address').textContent())!;
+		await page.evaluate((url) => localStorage.setItem('apron.passkeyOnPage', JSON.stringify({ [new URL(url).href]: Date.now() })), server);
+		const popup = page.waitForEvent('popup');
+		await page.getByTestId('passkey-login').click();
+		await (await popup).waitForEvent('close');
+		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
+		expect(await sheets(page)).toBe(0);
 	});
 
 	test('a server without passkey sign-up still offers its page', async ({ preview, page }) => {
@@ -288,36 +283,6 @@ test.describe('a passkey on the server’s passkey page', () => {
 		await expect(page.locator('.ap-choice-nudge')).toHaveCount(0);
 	});
 
-	test('remembers that the server’s page worked, and goes straight there next time, without asking the device', async ({ preview, page }) => {
-		await signInPage(page.context(), []);
-		await emptySheet(page);
-		await preview.openRoot({ passkey: { user_id: 'grace', name: 'Grace' }, passkeyPageBeside: PASSKEY_PAGE, sent: [] });
-		await connectAt(page, preview, 'Passkey');
-		const submit = page.getByTestId('passkey-login');
-		await submit.click();
-		await expect(submit).toHaveText('Continue on sso.test ↗');
-		const popup = page.waitForEvent('popup');
-		await submit.click();
-		await (await popup).waitForEvent('close');
-		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
-		const remembered = await page.evaluate(() => JSON.parse(localStorage.getItem('apron.passkeyOnPage') ?? '{}') as Record<string, number>);
-		expect(Object.keys(remembered)).toHaveLength(1);
-	});
-
-	test('where the server’s page worked before, the first tap goes there, and the device isn’t asked', async ({ preview, page }) => {
-		await signInPage(page.context(), []);
-		await emptySheet(page);
-		await preview.openRoot({ passkey: { user_id: 'grace', name: 'Grace' }, passkeyPageBeside: PASSKEY_PAGE, sent: [] });
-		await connectAt(page, preview, 'Passkey');
-		const server = (await page.getByTestId('connect-server').locator('.ap-connect-address').textContent())!;
-		await page.evaluate((url) => localStorage.setItem('apron.passkeyOnPage', JSON.stringify({ [new URL(url).href]: Date.now() })), server);
-		const popup = page.waitForEvent('popup');
-		await page.getByTestId('passkey-login').click();
-		await (await popup).waitForEvent('close');
-		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
-		expect(await sheets(page)).toBe(0);
-	});
-
 	test('adding a passkey in Preferences that can’t be saved here offers the server’s page', async ({ preview, page }) => {
 		await signInPage(page.context(), []);
 		// Signing in works here; saving another passkey doesn't.
@@ -364,22 +329,6 @@ test.describe('a passkey on the server’s passkey page', () => {
 		await expect.poll(() => sheets(page)).toBe(1);
 	});
 
-	test('Change lets the offer go', async ({ preview, page }) => {
-		await signInPage(page.context(), []);
-		await emptySheet(page);
-		await preview.openRoot({ passkey: { user_id: 'grace', name: 'Grace' }, passkeyPageBeside: PASSKEY_PAGE, sent: [] });
-		await connectAt(page, preview, 'Passkey');
-		const submit = page.getByTestId('passkey-login');
-		const label = await submit.textContent();
-		await submit.click();
-		await expect(submit).toHaveText('Continue on sso.test ↗');
-		const form = page.getByRole('form', { name: 'Sign in' });
-		await page.getByTestId('connect-server').getByRole('button', { name: 'Change', exact: true }).click();
-		await form.getByRole('button', { name: 'Continue', exact: true }).click();
-		await form.getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio', { name: 'Passkey', exact: true }).click();
-		await expect(submit).toHaveText(label!);
-		await expect(submit).not.toHaveClass(/ap-btn-elsewhere/);
-	});
 });
 
 test.describe('the account last signed in here, for the server’s passkey page', () => {

@@ -453,6 +453,16 @@ test.describe('text direction (§3.5.2)', () => {
 	});
 });
 
+/**
+ * Waits for the command reference to close and the composer to have its caret back, before a key goes to it. The
+ * dialog's role leaves the page as the browser hides it (and focuses the field) at once, but the page puts the caret
+ * back a task later, as it hears it close (`Commands.close`) and takes the dialog away: a key pressed in between has no
+ * caret in the field, if a click in the reference took the selection there.
+ */
+async function referenceClosed(page: Preview['page']): Promise<void> {
+	await expect(page.locator('dialog.ap-cmdref')).toHaveCount(0);
+}
+
 test.describe('commands (ext:command_list)', () => {
 	const COMMANDS = [
 		{ name: 'help', group: 'all', description: 'List the commands that you can use' },
@@ -545,7 +555,7 @@ test.describe('commands (ext:command_list)', () => {
 				expect((await preview.sent('command')).filter((params) => params.body?.text === '/help')).toEqual([]);
 				await expect(field).toHaveText('');
 				await page.keyboard.press('Escape');
-				await expect(reference).toHaveCount(0);
+				await referenceClosed(page);
 				await expect(field).toBeFocused();
 			});
 
@@ -555,7 +565,7 @@ test.describe('commands (ext:command_list)', () => {
 				await expect(reference).toBeVisible();
 				await expect(reference.getByRole('heading', { level: 3 }).first()).toHaveText('Everyone');
 				await reference.getByRole('button', { name: 'Close' }).click();
-				await expect(reference).toHaveCount(0);
+				await referenceClosed(page);
 				await expect(field).toHaveText('/emo');
 			});
 
@@ -603,6 +613,7 @@ test.describe('commands (ext:command_list)', () => {
 			await expect(own.locator('dd').last()).toHaveText('Replaced by the server’s /kick');
 			await expect(own.getByRole('button')).toHaveCount(0);
 			await page.keyboard.press('Escape');
+			await referenceClosed(page);
 			await page.keyboard.type('/kick @bob');
 			await page.keyboard.press('Enter');
 			await preview.waitForSent('command', (params) => params.body?.text === '/kick @bob');
@@ -613,71 +624,95 @@ test.describe('commands (ext:command_list)', () => {
 	test.describe('to a guest', () => {
 		test.use({ knobs: { capabilities: ['ext:command_list'], commands: COMMANDS } });
 
-		test('are asked for as the first command starts, not on connecting', async ({ preview, page }) => {
-			await preview.open();
-			await page.getByTestId('message-input').click();
-			expect(await preview.sent('ext:command_list')).toEqual([]);
-			await page.keyboard.type('/em');
-			await expect(page.getByRole('listbox', { name: 'Command suggestions', exact: true }).getByRole('option')).toHaveText([/^\/emoji\s/, /^\/embed-terminal\s/, /^Browse all commands/]);
-			expect(await preview.sent('ext:command_list')).toHaveLength(1);
-		});
-
-		test('stay through a dropped connection, the card and all, and aren’t asked for again', async ({ preview, page }) => {
+		test('are asked for as the first command starts, not on connecting, and stay through a dropped connection', async ({ preview, page }) => {
 			await preview.open();
 			const field = page.getByTestId('message-input');
 			await field.click();
-			await page.keyboard.type('/ban x');
-			const card = page.getByTestId('command-card');
-			await expect(card).toContainText('Ban a user from the server');
-			expect(await preview.sent('ext:command_list')).toHaveLength(1);
-			// The server holds back its answers and drops every connection: the way back is held before signing in.
-			await page.evaluate(() => {
-				type Server = { sockets: Set<{ close(): void }>; receive: (socket: unknown, frame: unknown) => void; held?: unknown[][]; release?: () => void };
-				const server = (window as unknown as { __apronPreview: Server }).__apronPreview;
-				const receive = Object.getPrototypeOf(server).receive.bind(server);
-				const held: unknown[][] = (server.held = []);
-				server.receive = (socket, frame) => void held.push([socket, frame]);
-				server.release = () => {
-					server.receive = receive;
-					for (const [socket, frame] of held.splice(0)) receive(socket, frame);
-				};
-				for (const socket of [...server.sockets]) socket.close();
+
+			await test.step('are asked for as the first command starts, not on connecting', async () => {
+				expect(await preview.sent('ext:command_list')).toEqual([]);
+				await page.keyboard.type('/em');
+				await expect(page.getByRole('listbox', { name: 'Command suggestions', exact: true }).getByRole('option')).toHaveText([/^\/emoji\s/, /^\/embed-terminal\s/, /^Browse all commands/]);
+				expect(await preview.sent('ext:command_list')).toHaveLength(1);
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('Backspace');
 			});
-			await expect.poll(() => page.evaluate(() => (window as unknown as { __apronPreview: { held: unknown[] } }).__apronPreview.held.length)).toBeGreaterThan(0);
-			await expect(card).toContainText('Ban a user from the server');
-			await expect(field).toHaveAttribute('aria-describedby', /-card$/);
-			await page.evaluate(() => (window as unknown as { __apronPreview: { release: () => void } }).__apronPreview.release());
-			// Signed in again, as the same guest.
-			await expect.poll(async () => (await preview.sent('auth')).length).toBe(2);
-			await page.keyboard.type('y');
-			await expect(card).toContainText('Ban a user from the server');
-			expect(await preview.sent('ext:command_list')).toHaveLength(1);
+
+			await test.step('stay through a dropped connection, the card and all, and aren’t asked for again', async () => {
+				await page.keyboard.type('/ban x');
+				const card = page.getByTestId('command-card');
+				await expect(card).toContainText('Ban a user from the server');
+				expect(await preview.sent('ext:command_list')).toHaveLength(1);
+				// The server holds back its answers and drops every connection: the way back is held before signing in.
+				await page.evaluate(() => {
+					type Server = { sockets: Set<{ close(): void }>; receive: (socket: unknown, frame: unknown) => void; held?: unknown[][]; release?: () => void };
+					const server = (window as unknown as { __apronPreview: Server }).__apronPreview;
+					const receive = Object.getPrototypeOf(server).receive.bind(server);
+					const held: unknown[][] = (server.held = []);
+					server.receive = (socket, frame) => void held.push([socket, frame]);
+					server.release = () => {
+						server.receive = receive;
+						for (const [socket, frame] of held.splice(0)) receive(socket, frame);
+					};
+					for (const socket of [...server.sockets]) socket.close();
+				});
+				await expect.poll(() => page.evaluate(() => (window as unknown as { __apronPreview: { held: unknown[] } }).__apronPreview.held.length)).toBeGreaterThan(0);
+				await expect(card).toContainText('Ban a user from the server');
+				await expect(field).toHaveAttribute('aria-describedby', /-card$/);
+				await page.evaluate(() => (window as unknown as { __apronPreview: { release: () => void } }).__apronPreview.release());
+				// Signed in again, as the same guest.
+				await expect.poll(async () => (await preview.sent('auth')).length).toBe(2);
+				await page.keyboard.type('y');
+				await expect(card).toContainText('Ban a user from the server');
+				expect(await preview.sent('ext:command_list')).toHaveLength(1);
+			});
 		});
 	});
 
 	test.describe('that can’t be listed', () => {
-		test.use({ knobs: { capabilities: ['ext:command_list'], commands: null } });
+		// No service worker: the code it caches would reach the page past the route that holds it.
+		test.use({ serviceWorkers: 'block', knobs: { capabilities: ['ext:command_list'], commands: null } });
 
-		test('sends /help to the server while no list of its commands is known', async ({ preview, page }) => {
+		test('Browse all commands says the server’s couldn’t be loaded, and /help goes to the server', async ({ preview, page }) => {
+			// The commands' code, held until `/` is typed: the list shows as it arrives, not only at the next key.
+			const held: (() => Promise<void>)[] = [];
+			let holding = true;
+			await page.route('**/_app/immutable/**/*.js', async (route) => {
+				const response = await route.fetch();
+				const body = await response.text();
+				const go = () => route.fulfill({ response, body });
+				if (holding && body.includes('The server’s commands couldn’t be loaded.')) held.push(go);
+				else await go();
+			});
 			await preview.open();
 			const field = page.getByTestId('message-input');
 			await field.click();
-			await page.keyboard.type('/help');
-			await page.keyboard.press('Enter');
-			await preview.waitForSent('command', (params) => params.body?.text === '/help');
-			await expect(page.getByRole('dialog', { name: 'Commands', exact: true })).toHaveCount(0);
-		});
 
-		test('says in the reference, from Browse all commands, that the server’s couldn’t be loaded, over apron-web’s own', async ({ preview, page }) => {
-			await preview.open();
-			await page.getByTestId('message-input').click();
-			await page.keyboard.type('/');
-			const browse = page.getByRole('listbox', { name: 'Command suggestions', exact: true }).getByRole('option', { name: /Browse all commands/ });
-			await expect(browse).toBeVisible();
-			await browse.click();
-			const reference = page.getByRole('dialog', { name: 'Commands', exact: true });
-			await expect(reference).toContainText('The server’s commands couldn’t be loaded.');
-			await expect(reference.locator('section h3, section h2')).toHaveText(['Built into the client']);
+			await test.step('says in the reference, from Browse all commands, that the server’s couldn’t be loaded, over apron-web’s own', async () => {
+				await page.keyboard.type('/');
+				await expect(field).toHaveText('/');
+				// Held (or not yet asked for, on a busy machine): either way it comes after the `/`.
+				const browse = page.getByRole('listbox', { name: 'Command suggestions', exact: true }).getByRole('option', { name: /Browse all commands/ });
+				await expect(browse).toHaveCount(0);
+				holding = false;
+				await Promise.all(held.map((go) => go()));
+				await expect(browse).toBeVisible();
+				await browse.click();
+				const reference = page.getByRole('dialog', { name: 'Commands', exact: true });
+				await expect(reference).toContainText('The server’s commands couldn’t be loaded.');
+				await expect(reference.locator('section h3, section h2')).toHaveText(['Built into the client']);
+				await page.keyboard.press('Escape');
+				await referenceClosed(page);
+			});
+
+			await test.step('sends /help to the server while no list of its commands is known', async () => {
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('Backspace');
+				await page.keyboard.type('/help');
+				await page.keyboard.press('Enter');
+				await preview.waitForSent('command', (params) => params.body?.text === '/help');
+				await expect(page.getByRole('dialog', { name: 'Commands', exact: true })).toHaveCount(0);
+			});
 		});
 	});
 
