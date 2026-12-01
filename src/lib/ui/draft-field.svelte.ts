@@ -766,7 +766,12 @@ export class DraftField {
 				if (started) this.host.commands?.started();
 				return;
 			}
-			if (!foundCommand) info = typed;
+			if (!foundCommand) {
+				info = typed;
+				// Read as a command for the first time with its arguments already there (pasted, or typed before the offer
+				// came): it started all the same, so the commands are asked for.
+				if (!this.commanded) this.host.commands?.started();
+			}
 		} else this.commandDismissed = undefined;
 		if (this.commanded) this.closeCommand();
 		this.commanded = false;

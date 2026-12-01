@@ -218,11 +218,12 @@ test.describe('a description its first lines show all of', () => {
 
 		await test.step('put away, Description shows it whole, where Show less brings its first lines back', async () => {
 			await hide(preview);
-			await preview.describe('general', 'Say hello, and keep it kind.');
+			// Changed while put away: what Show less brings back is the text as it is now.
+			await preview.describe('general', 'Say hello, and be kind.');
 			await button(preview).click();
 			await sheet.getByRole('button', { name: 'Show less' }).click();
 			await expect(sheet).toHaveCount(0);
-			await expect(pinned(preview)).toHaveText('Say hello, and keep it kind.');
+			await expect(pinned(preview)).toHaveText('Say hello, and be kind.');
 			await expect(readAll(preview)).toHaveCount(0);
 		});
 

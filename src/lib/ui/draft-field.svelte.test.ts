@@ -758,14 +758,36 @@ describe('DraftField: commands', () => {
 		flushSync();
 		expect(g.draft.commandPickerOpen).toBe(true);
 		g.done();
+		// Its arguments typed before it came: asked for all the same, and its card shows as they arrive.
+		offered = false;
+		commands = undefined;
+		started.mockClear();
+		const k = field({ value: true }, { commands: () => commands, offered: () => offered, oncommand: started });
+		k.type('/nick Ada');
+		offered = true;
+		flushSync();
+		expect(started).toHaveBeenCalledOnce();
+		commands = COMMANDS;
+		flushSync();
+		expect(k.draft.commandInfo?.name).toBe('nick');
+		k.done();
+		// And a command pasted whole, the offer there already.
+		started.mockClear();
+		const p = field({ value: true }, { commands: () => undefined, oncommand: started });
+		p.type('/nick Ada');
+		expect(started).toHaveBeenCalledOnce();
+		p.type('!');
+		expect(started).toHaveBeenCalledOnce();
+		p.done();
 		// Nor is a draft that isn't one read as one.
+		started.mockClear();
 		offered = false;
 		const h = field({ value: true }, { commands: () => COMMANDS, offered: () => offered, oncommand: started });
 		h.type('hello /');
 		offered = true;
 		flushSync();
 		expect(h.draft.commandPickerOpen).toBe(false);
-		expect(started).toHaveBeenCalledOnce();
+		expect(started).not.toHaveBeenCalled();
 		h.done();
 	});
 

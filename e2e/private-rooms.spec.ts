@@ -45,8 +45,8 @@ test.describe('signed in to an account', () => {
 			await preview.openRoom('general');
 			await page.getByTestId('message-list').getByRole('button', { name: 'Linus', exact: true }).first().click();
 			await page.getByTestId('profile-card').getByRole('button', { name: 'Message', exact: true }).click();
+			// The room the first step started, opened again: no new one.
 			await expect(preview.heading()).toHaveText(/^Linus/);
-			await preview.waitForSent('room_join', (p) => p.user_id === 'linus');
 			const hint = page.getByTestId('mention-outside-hint');
 			const tick = hint.getByTestId('mention-outside-add');
 			await preview.composer().click();
