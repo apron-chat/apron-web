@@ -732,25 +732,41 @@ describe('DraftField: commands', () => {
 		h.done();
 	});
 
-	it('lists the commands as their offer arrives, for a command typed before it was there', () => {
-		// The offer comes with the commands' code, which loads on demand: `/` typed before it isn't a command yet.
+	it('asks for the commands and lists them as their offer arrives, for a command typed before it was there', () => {
+		// The offer comes with the commands' code, which loads on demand: `/` typed before it isn't a command yet, and
+		// nothing asks for the commands (`started`) until it is read as one.
 		let offered = $state(false);
-		const f = field({ value: true }, { commands: () => COMMANDS, offered: () => offered, oncommand: () => {} });
+		let commands = $state<readonly OfferedCommand[] | undefined>(undefined);
+		const started = vi.fn();
+		const f = field({ value: true }, { commands: () => commands, offered: () => offered, oncommand: started });
 		f.type('/');
-		expect(f.draft.commandPickerOpen).toBe(false);
+		expect(started).not.toHaveBeenCalled();
 		offered = true;
+		flushSync();
+		expect(started).toHaveBeenCalledOnce();
+		expect(f.draft.commandPickerOpen).toBe(false);
+		commands = COMMANDS;
 		flushSync();
 		expect(f.draft.commandPickerOpen).toBe(true);
 		expect(f.draft.commandMatches.at(-1)?.browse).toBe(true);
 		f.done();
-		// Nor a draft that isn't one.
+		// An offer that comes with them known lists them at once.
 		offered = false;
 		const g = field({ value: true }, { commands: () => COMMANDS, offered: () => offered, oncommand: () => {} });
-		g.type('hello /');
+		g.type('/');
 		offered = true;
 		flushSync();
-		expect(g.draft.commandPickerOpen).toBe(false);
+		expect(g.draft.commandPickerOpen).toBe(true);
 		g.done();
+		// Nor is a draft that isn't one read as one.
+		offered = false;
+		const h = field({ value: true }, { commands: () => COMMANDS, offered: () => offered, oncommand: started });
+		h.type('hello /');
+		offered = true;
+		flushSync();
+		expect(h.draft.commandPickerOpen).toBe(false);
+		expect(started).toHaveBeenCalledOnce();
+		h.done();
 	});
 
 	it('lists a command’s forms as the commands arrive, once a later word is typed', () => {

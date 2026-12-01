@@ -667,7 +667,8 @@ test.describe('commands (ext:command_list)', () => {
 	});
 
 	test.describe('that can’t be listed', () => {
-		test.use({ knobs: { capabilities: ['ext:command_list'], commands: null } });
+		// No service worker: the code it caches would reach the page past the route that holds it.
+		test.use({ serviceWorkers: 'block', knobs: { capabilities: ['ext:command_list'], commands: null } });
 
 		test('sends /help to the server while no list of its commands is known', async ({ preview, page }) => {
 			await preview.open();
@@ -692,10 +693,11 @@ test.describe('commands (ext:command_list)', () => {
 			});
 			await preview.open();
 			await page.getByTestId('message-input').click();
-			await expect.poll(() => held.length).toBeGreaterThan(0);
 			await page.keyboard.type('/');
 			await expect(page.getByTestId('message-input')).toHaveText('/');
+			// Held (or not yet asked for, on a busy machine): either way it comes after the `/`.
 			const browse = page.getByRole('listbox', { name: 'Command suggestions', exact: true }).getByRole('option', { name: /Browse all commands/ });
+			await expect(browse).toHaveCount(0);
 			holding = false;
 			await Promise.all(held.map((go) => go()));
 			await expect(browse).toBeVisible();
