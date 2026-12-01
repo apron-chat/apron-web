@@ -508,6 +508,8 @@ test.describe('a room’s description', () => {
 		const [bar, area] = [(await restore.boundingBox())!, (await field.boundingBox())!];
 		expect(bar.y).toBeGreaterThan(area.y + area.height / 2);
 		expect(bar.y + bar.height).toBeLessThanOrEqual(area.y + area.height);
+		// And the field keeps room at its foot for it, so the lines typed there aren't under it.
+		expect(await field.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThanOrEqual(bar.height);
 		await page.keyboard.type('Ask @ad');
 		const list = page.getByTestId('description-picker');
 		await expect(list.getByRole('option').first()).toHaveText(/Ada Lovelace/);

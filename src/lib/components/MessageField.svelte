@@ -59,7 +59,7 @@
 		/** The commands a `/` at the start can name (`ext:command_list`): set where they are offered, the composer. */
 		commands?: CommandOffer;
 	}
-	let { value = $bindable(), mentions = $bindable([]), people, outsiders, quiet, rooms = [], known, pane, restoreInside = false, disabled = false, onsubmit, newlineOnEnter = false, onkey, oninput, oncleared, onmention, outsideLabel, pickerTestid, commands, ...rest }: Props = $props();
+	let { value = $bindable(), mentions = $bindable([]), people, outsiders, quiet, rooms = [], known, pane, restoreInside = false, disabled = false, onsubmit, newlineOnEnter = false, onkey, oninput, oncleared, onmention, outsideLabel, pickerTestid, commands, class: className, ...rest }: Props = $props();
 
 	/** Unique per field, for its picker's ID. */
 	const uid = $props.id();
@@ -183,6 +183,7 @@
 <ComposerEditable
 	{...rest}
 	{...draft.aria}
+	class={[className, restoreInside && draft.loss && 'ap-draft-undo-room']}
 	{disabled}
 	empty={draft.empty}
 	bind:element={draft.element}

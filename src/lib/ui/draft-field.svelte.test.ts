@@ -326,7 +326,7 @@ describe('DraftField', () => {
 
 	it('keeps the draft as it was when one change takes a lot out, which Restore puts back, chips and all, the caret where it was', () => {
 		const head = 'Dear @alan ';
-		const body = 'word '.repeat(LOSS_MIN_WORDS + 2).trim();
+		const body = 'word '.repeat(LOSS_MIN_WORDS + 3).trim();
 		const f = field({ value: true });
 		f.type(`${head}${body} the end`);
 		expect(f.element.querySelector('[data-user-id="alan"]')).not.toBeNull();
@@ -336,10 +336,11 @@ describe('DraftField', () => {
 		expect(f.draft.loss).toBeUndefined();
 		const kept = f.value();
 		// The rest of the body selected and typed over: what's taken out is kept, and stays kept as typing goes on.
-		const rest = 'word '.repeat(LOSS_MIN_WORDS).trim();
+		// One word typed in place of the rest, which takes out one more than the cutoff: the bar names all it took.
+		const rest = 'word '.repeat(LOSS_MIN_WORDS + 1).trim();
 		f.lines(f.element.innerHTML.replace(rest, 'y'));
 		expect(f.value()).toBe(`${head}y`);
-		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS });
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 1 });
 		f.type(' and a good deal more typed after it, which goes on and on');
 		expect(f.draft.loss).toBeDefined();
 		f.draft.restore();
@@ -381,7 +382,7 @@ describe('DraftField', () => {
 	it('lets the kept draft go as ✕ is pressed, or as the draft is sent', () => {
 		const f = field({ value: true });
 		const lose = () => {
-			f.type('word '.repeat(LOSS_MIN_WORDS));
+			f.type('word '.repeat(LOSS_MIN_WORDS + 1));
 			f.lines('a');
 			expect(f.draft.loss).toBeDefined();
 		};
@@ -446,6 +447,58 @@ describe('DraftField', () => {
 		expect(f.draft.loss).toBeDefined();
 		f.lines(html);
 		expect(f.draft.loss).toBeUndefined();
+		f.done();
+	});
+
+	it('measures a composition from the draft as it began, at its end: kana turned to kanji keep nothing, a word typed over everything does', () => {
+		const f = field({ value: true });
+		const compose = (text: string) => {
+			f.element.textContent = text;
+			f.draft.input(new InputEvent('input', { bubbles: true, isComposing: true }));
+			flushSync();
+		};
+		const end = () => {
+			f.draft.compositionend();
+			flushSync();
+		};
+		f.type('Hello ');
+		compose('Hello わたしはだいがくでけいざいがくをべんきょうしています');
+		compose('Hello 私は大学で経済学を勉強しています');
+		expect(f.draft.loss).toBeUndefined();
+		end();
+		expect(f.draft.loss).toBeUndefined();
+
+		// A phone keyboard's word, typed over a draft all selected: kept as the word ends.
+		const long = 'word '.repeat(LOSS_MIN_WORDS + 2).trim();
+		f.set(long);
+		compose('k');
+		compose('ke');
+		expect(f.draft.loss, 'not while composing').toBeUndefined();
+		end();
+		expect(f.draft.loss).toMatchObject({ words: LOSS_MIN_WORDS + 2 });
+		f.draft.restore();
+		flushSync();
+		expect(f.value()).toBe(long);
+		f.done();
+	});
+
+	it('keeps nothing for a formatting change, which the same format takes back, nor for words typed in place of as many', () => {
+		const code = 'const total = items.reduce((sum, item) => sum + item.price, 0);';
+		const f = field({ value: true });
+		f.type(`\`\`\`\n${code}\n\`\`\``);
+		f.draft.apply((edit) => ({ text: code, start: 0, end: code.length }));
+		flushSync();
+		expect(f.value()).toBe(code);
+		expect(f.draft.loss).toBeUndefined();
+
+		// Typed over: what counts is the words taken out less those put in.
+		const ten = 'one two three four five six seven eight nine ten';
+		f.set(ten);
+		f.lines('uno dos tres');
+		expect(f.draft.loss, '10 out, 3 in').toBeUndefined();
+		f.lines(ten);
+		f.lines('uno');
+		expect(f.draft.loss, 'the cutoff on the 9 net, the bar naming the 10 taken out').toMatchObject({ words: 10 });
 		f.done();
 	});
 
