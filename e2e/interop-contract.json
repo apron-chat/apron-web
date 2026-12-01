@@ -12,14 +12,14 @@
 			"test-helpers.ts:297"
 		],
 		"command-tag": [
-			"reference.spec.ts:246",
-			"reference.spec.ts:265 (absent)"
+			"reference.spec.ts:248",
+			"reference.spec.ts:267 (absent)"
 		],
 		"connect-name-input": [
 			"webauthn.spec.ts:150"
 		],
 		"connect-server": [
-			"reference.spec.ts:367",
+			"reference.spec.ts:369",
 			"test-helpers.ts:134",
 			"webauthn.spec.ts:179"
 		],
@@ -65,8 +65,8 @@
 		"leave-room": [
 			"chat.spec.ts:711",
 			"chat.spec.ts:729",
-			"reference.spec.ts:295",
-			"reference.spec.ts:309",
+			"reference.spec.ts:297",
+			"reference.spec.ts:311",
 			"test-helpers.ts:322"
 		],
 		"membership-line": [
@@ -87,17 +87,17 @@
 			"reference.spec.ts:140 (absent)"
 		],
 		"more-threads": [
-			"reference.spec.ts:299"
+			"reference.spec.ts:301"
 		],
 		"new-divider": [
-			"reference.spec.ts:338"
+			"reference.spec.ts:340"
 		],
 		"new-thread": [
 			"chat.spec.ts:1043"
 		],
 		"notice": [
-			"reference.spec.ts:250",
-			"reference.spec.ts:259"
+			"reference.spec.ts:252",
+			"reference.spec.ts:261"
 		],
 		"pane-description": [
 			"chat.spec.ts:47",
@@ -130,8 +130,8 @@
 			"chat.spec.ts:792 (absent)",
 			"chat.spec.ts:793 (absent)",
 			"chat.spec.ts:1160",
-			"reference.spec.ts:387",
-			"reference.spec.ts:395",
+			"reference.spec.ts:389",
+			"reference.spec.ts:397",
 			"responsive.spec.ts:106",
 			"test-helpers.ts:218"
 		],
@@ -185,8 +185,8 @@
 		"room-list": [
 			"perf.spec.ts:140",
 			"perf.spec.ts:142",
-			"reference.spec.ts:310 (absent)",
-			"reference.spec.ts:311",
+			"reference.spec.ts:312 (absent)",
+			"reference.spec.ts:313",
 			"test-helpers.ts:301"
 		],
 		"room-member-list": [
@@ -226,7 +226,7 @@
 			"chat.spec.ts:617",
 			"chat.spec.ts:677",
 			"chat.spec.ts:1059",
-			"reference.spec.ts:291",
+			"reference.spec.ts:293",
 			"responsive.spec.ts:37",
 			"responsive.spec.ts:73",
 			"test-helpers.ts:310"
@@ -242,8 +242,8 @@
 			"chat.spec.ts:949",
 			"chat.spec.ts:1048",
 			"chat.spec.ts:1061",
-			"reference.spec.ts:290",
-			"reference.spec.ts:305",
+			"reference.spec.ts:292",
+			"reference.spec.ts:307",
 			"responsive.spec.ts:58",
 			"responsive.spec.ts:59",
 			"responsive.spec.ts:77",
@@ -277,7 +277,7 @@
 			"name": "Alert when it’s closed, too",
 			"exact": false,
 			"at": [
-				"push.spec.ts:528"
+				"push.spec.ts:538"
 			]
 		},
 		"button \"Back to room\"": {
@@ -304,9 +304,9 @@
 				"chat.spec.ts:720",
 				"chat.spec.ts:948",
 				"chat.spec.ts:1057",
-				"reference.spec.ts:306",
-				"reference.spec.ts:334",
+				"reference.spec.ts:308",
 				"reference.spec.ts:336",
+				"reference.spec.ts:338",
 				"responsive.spec.ts:36",
 				"responsive.spec.ts:69",
 				"test-helpers.ts:231"
@@ -525,12 +525,12 @@
 			"name": "Notifications",
 			"exact": true,
 			"at": [
-				"push.spec.ts:284",
-				"push.spec.ts:409",
-				"push.spec.ts:424",
-				"push.spec.ts:525",
-				"push.spec.ts:631",
-				"push.spec.ts:648"
+				"push.spec.ts:287",
+				"push.spec.ts:419",
+				"push.spec.ts:434",
+				"push.spec.ts:535",
+				"push.spec.ts:641",
+				"push.spec.ts:658"
 			]
 		},
 		"button \"React\"": {
@@ -574,7 +574,7 @@
 				"chat.spec.ts:327",
 				"chat.spec.ts:384",
 				"chat.spec.ts:387",
-				"reference.spec.ts:350",
+				"reference.spec.ts:352",
 				"responsive.spec.ts:122"
 			]
 		},
@@ -585,8 +585,8 @@
 			"name": "Resume",
 			"exact": true,
 			"at": [
-				"push.spec.ts:425",
-				"push.spec.ts:649"
+				"push.spec.ts:435",
+				"push.spec.ts:659"
 			]
 		},
 		"button \"Run command\"": {
@@ -635,7 +635,7 @@
 				"chat.spec.ts:402",
 				"chat.spec.ts:840",
 				"chat.spec.ts:1122",
-				"reference.spec.ts:266",
+				"reference.spec.ts:268",
 				"test-helpers.ts:18"
 			]
 		},
@@ -646,7 +646,7 @@
 			"name": "Show member list",
 			"exact": false,
 			"at": [
-				"push.spec.ts:586",
+				"push.spec.ts:596",
 				"seen.spec.ts:37"
 			]
 		},
@@ -683,7 +683,7 @@
 			"name": "Sign out",
 			"exact": true,
 			"at": [
-				"push.spec.ts:481",
+				"push.spec.ts:491",
 				"webauthn.spec.ts:48"
 			]
 		},
@@ -763,7 +763,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:647"
+				"push.spec.ts:657"
 			]
 		},
 		"button /^Open preferences\\..*: Lin(,|$)/": {
@@ -789,8 +789,8 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:410",
-				"push.spec.ts:632"
+				"push.spec.ts:420",
+				"push.spec.ts:642"
 			]
 		},
 		"button /^Server: /": {
@@ -842,7 +842,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:546"
+				"push.spec.ts:556"
 			]
 		},
 		"combobox /status/i": {
@@ -855,7 +855,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:546"
+				"push.spec.ts:556"
 			]
 		},
 		"complementary \"Room member list\"": {
@@ -865,7 +865,7 @@
 			"name": "Room member list",
 			"exact": true,
 			"at": [
-				"push.spec.ts:588"
+				"push.spec.ts:598"
 			]
 		},
 		"complementary \"Rooms\"": {
@@ -875,7 +875,7 @@
 			"name": "Rooms",
 			"exact": true,
 			"at": [
-				"reference.spec.ts:359"
+				"reference.spec.ts:361"
 			]
 		},
 		"dialog \"Emoji picker\"": {
@@ -951,7 +951,7 @@
 			"exact": true,
 			"at": [
 				"chat.spec.ts:1119",
-				"reference.spec.ts:313",
+				"reference.spec.ts:315",
 				"test-helpers.ts:10"
 			]
 		},
@@ -962,7 +962,7 @@
 			"name": "Preferences",
 			"exact": false,
 			"at": [
-				"push.spec.ts:286"
+				"push.spec.ts:289"
 			]
 		},
 		"label \"Display name\" (substring)": {
@@ -984,7 +984,7 @@
 			"at": [
 				"chat.spec.ts:619",
 				"chat.spec.ts:1119",
-				"reference.spec.ts:313",
+				"reference.spec.ts:315",
 				"test-helpers.ts:10"
 			]
 		},
@@ -1008,7 +1008,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:633"
+				"push.spec.ts:643"
 			]
 		},
 		"menuitem /Until I resume/": {
@@ -1021,7 +1021,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:411"
+				"push.spec.ts:421"
 			]
 		},
 		"menuitemradio /^Invisible/": {
@@ -1080,7 +1080,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:633"
+				"push.spec.ts:643"
 			]
 		},
 		"option /Until I resume/": {
@@ -1093,7 +1093,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:411"
+				"push.spec.ts:421"
 			]
 		},
 		"radio \"Guest\"": {
@@ -1166,7 +1166,7 @@
 			},
 			"exact": false,
 			"at": [
-				"push.spec.ts:548"
+				"push.spec.ts:558"
 			]
 		},
 		"switch \"Notifications\"": {
@@ -1176,8 +1176,8 @@
 			"name": "Notifications",
 			"exact": true,
 			"at": [
-				"push.spec.ts:285",
-				"push.spec.ts:526"
+				"push.spec.ts:288",
+				"push.spec.ts:536"
 			]
 		},
 		"textbox \"Edit message\"": {
@@ -1227,7 +1227,7 @@
 	},
 	"selectors": {
 		"#ap-pref-notifications-note": [
-			"push.spec.ts:527"
+			"push.spec.ts:537"
 		],
 		".ap-divider-date": [
 			"chat.spec.ts:257"
@@ -1274,7 +1274,7 @@
 		".ap-mention-me": [
 			"chat.spec.ts:845 (absent)",
 			"chat.spec.ts:848",
-			"reference.spec.ts:349"
+			"reference.spec.ts:351"
 		],
 		".ap-mention[data-user-id]": [
 			"chat.spec.ts:831",
@@ -1317,7 +1317,7 @@
 			"reference.spec.ts:142"
 		],
 		".ap-notice-title": [
-			"reference.spec.ts:253"
+			"reference.spec.ts:255"
 		],
 		".ap-profedit-hint code": [
 			"test-helpers.ts:159",
@@ -1327,10 +1327,10 @@
 			"chat.spec.ts:205"
 		],
 		".ap-shell-sidehead-host": [
-			"reference.spec.ts:361"
+			"reference.spec.ts:363"
 		],
 		".ap-shell-sidehead-name": [
-			"reference.spec.ts:360"
+			"reference.spec.ts:362"
 		],
 		".ap-tline-text": [
 			"chat.spec.ts:60",
@@ -1343,11 +1343,11 @@
 			"reference.spec.ts:149"
 		],
 		"[data-join]": [
-			"reference.spec.ts:298",
+			"reference.spec.ts:300",
 			"test-helpers.ts:299"
 		],
 		"[data-other-thread]": [
-			"reference.spec.ts:303"
+			"reference.spec.ts:305"
 		],
 		"[data-testid=\"reaction-chip\"][data-emoji]": [
 			"test-helpers.ts:218"
@@ -1367,7 +1367,7 @@
 			"chat.spec.ts:617",
 			"chat.spec.ts:677",
 			"chat.spec.ts:1059",
-			"reference.spec.ts:291",
+			"reference.spec.ts:293",
 			"responsive.spec.ts:73",
 			"test-helpers.ts:310"
 		],
@@ -1377,7 +1377,7 @@
 			"chat.spec.ts:639",
 			"chat.spec.ts:949",
 			"chat.spec.ts:1061",
-			"reference.spec.ts:290",
+			"reference.spec.ts:292",
 			"responsive.spec.ts:58",
 			"responsive.spec.ts:59",
 			"responsive.spec.ts:77",
@@ -1386,12 +1386,12 @@
 		"[data-testid=\"thread-list\"] button[data-thread][aria-current=\"page\"]": [
 			"chat.spec.ts:348 (absent)",
 			"chat.spec.ts:1048",
-			"reference.spec.ts:305",
+			"reference.spec.ts:307",
 			"test-helpers.ts:233",
 			"test-helpers.ts:314"
 		],
 		"[data-user]": [
-			"push.spec.ts:588"
+			"push.spec.ts:598"
 		],
 		"a.ap-embed-file": [
 			"reference.spec.ts:91"
@@ -1435,8 +1435,8 @@
 			"perf.spec.ts:141",
 			"perf.spec.ts:143",
 			"reference.spec.ts:60",
-			"reference.spec.ts:376",
-			"reference.spec.ts:394",
+			"reference.spec.ts:378",
+			"reference.spec.ts:396",
 			"responsive.spec.ts:70",
 			"responsive.spec.ts:74 (absent)",
 			"responsive.spec.ts:79",
@@ -1450,14 +1450,14 @@
 			"chat.spec.ts:437"
 		],
 		"body": [
-			"push.spec.ts:563",
+			"push.spec.ts:573",
 			"test-helpers.ts:273"
 		],
 		"button.ap-mention-room[data-room-id=\"general\"]": [
-			"reference.spec.ts:342"
+			"reference.spec.ts:344"
 		],
 		"button[data-room]": [
-			"reference.spec.ts:311",
+			"reference.spec.ts:313",
 			"test-helpers.ts:301"
 		],
 		"button[data-user-id]": [
@@ -1481,13 +1481,13 @@
 			"reference.spec.ts:197"
 		],
 		"img.ap-shell-sidehead-avatar": [
-			"reference.spec.ts:362"
+			"reference.spec.ts:364"
 		],
 		"li[data-user]": [
 			"seen.spec.ts:43"
 		],
 		"option": [
-			"push.spec.ts:557"
+			"push.spec.ts:567"
 		],
 		"small": [
 			"chat.spec.ts:644",
@@ -1544,7 +1544,7 @@
 				"reference.spec.ts:202 (absent)"
 			],
 			"button[data-room=\"general\"]": [
-				"reference.spec.ts:310 (absent)"
+				"reference.spec.ts:312 (absent)"
 			],
 			"em": [
 				"chat.spec.ts:152 (absent)",
@@ -1554,14 +1554,14 @@
 	},
 	"dynamic": {
 		"button named handle": [
-			"reference.spec.ts:279"
+			"reference.spec.ts:281"
 		],
 		"button named new RegExp(`^Open preferences\\\\..* Your profile on .*: ${escapeRegExp(name)}(,|$)`)": [
 			"test-helpers.ts:143"
 		],
 		"choices(…, label)": [
-			"push.spec.ts:554",
-			"push.spec.ts:563"
+			"push.spec.ts:564",
+			"push.spec.ts:573"
 		],
 		"dialog named `Edit ${kind}`": [
 			"test-helpers.ts:272"

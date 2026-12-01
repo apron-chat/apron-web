@@ -1,4 +1,6 @@
-import type { PushRegistration } from '$lib/protocol/client';
+import type { PushRegistration, PushStatus } from '$lib/protocol/client';
+import { webPushConfig } from '$lib/protocol/client-views';
+import type { ServerParams } from '$lib/protocol/types';
 import { base64url } from '$lib/protocol/webauthn';
 import { pushIdFor } from './storage';
 
@@ -20,22 +22,98 @@ export interface WebPushPreference {
 	heldBy?: string;
 	/** The server offers push, but only to a signed-in account, and this is a guest. */
 	signIn?: boolean;
-	/** The wake scopes the server advertises (§4.9); empty when it lists none. */
+	/** The triggers the server advertises for web push (§4.9.2); empty when it lists none. */
 	offered: string[];
 	/** The browser offers to install Apron (`beforeinstallprompt`), and it isn't installed. */
 	installable: boolean;
 	error?: string;
+	/** How the server's deliveries to this browser go, as its latest `push_register` result said (§4.9.1). */
+	status?: PushStatus;
+}
+
+/** What the page knows about push, from which `webPushPreference` builds what Preferences shows. */
+export interface WebPushPage {
+	/** The server's VAPID key (`webPushKey`), whoever is signed in: the server offers web push. */
+	key: string | undefined;
+	/** The same key, only while an account is signed in: a guest has none. */
+	accountKey: string | undefined;
+	supported: boolean;
+	homeScreen: boolean;
+	/** Push is on for the account here (`PushSettings`). */
+	active: boolean;
+	heldBy: string | undefined;
+	offered: string[];
+	installable: boolean;
+	/** The browser couldn't subscribe, or the server refused the registration (the snapshot's `pushError`). */
+	error: string | undefined;
+	/** The snapshot's `pushStatus`. */
+	status: PushStatus | undefined;
 }
 
 /**
- * The wake scopes a server advertises in `server.push.wake` (§4.9), ours or
- * third-party (`ext:`), that it pushes for you: `joined` only while
- * `joined` is true, so it reads as alerting only while open otherwise, and
- * isn't registered.
+ * What Preferences shows for push: nothing on a server that doesn't offer web push. Without an account's key (a
+ * guest), it asks to sign in, and shows neither an error nor how deliveries go: neither can be a guest's.
  */
-export function offeredWake(push: unknown, joined = true): string[] {
-	const wake = push && typeof push === 'object' ? (push as { wake?: unknown }).wake : undefined;
-	return Array.isArray(wake) ? wake.filter((scope): scope is string => typeof scope === 'string' && scope !== '' && (joined || scope !== 'joined')) : [];
+export function webPushPreference(page: WebPushPage): WebPushPreference | undefined {
+	const { key, accountKey, active, heldBy, error, status, ...shown } = page;
+	if (!key) return undefined;
+	return {
+		...shown,
+		enabled: active && !heldBy,
+		...(heldBy ? { heldBy } : {}),
+		...(accountKey ? {} : { signIn: true }),
+		...(error && accountKey ? { error } : {}),
+		...(status && accountKey ? { status } : {})
+	};
+}
+
+/** The longest part of a `reason` shown as it is, in brackets; a longer one is left out. */
+const REASON_SHOWN_MAX = 80;
+
+/**
+ * What to tell the user about a registration whose `state` is `"failing"` or `"paused"` (§4.9.1), from its `reason`
+ * where that says more. Failing means the server gave up on a delivery, which alone doesn't stop the others, and the
+ * state is only as new as the latest `push_register` (once a connection): so it says, in the past tense, that some
+ * couldn't arrive, in the warning tone (`tone`). Paused is server policy, said plainly. Undefined for any other
+ * `state` (`"on"`) or none.
+ */
+export function pushStatusNote(status: PushStatus | undefined): { text: string; tone?: 'warn' } | undefined {
+	if (status?.state !== 'failing' && status?.state !== 'paused') return undefined;
+	const why = reasonText(status.reason) ?? '';
+	if (status.state === 'failing') return { text: `Some notifications couldn’t reach this device while Apron was closed${why}.`, tone: 'warn' };
+	return { text: `Notifications while Apron is closed are paused on the server${why}.` };
+}
+
+/**
+ * Why deliveries failed, to end a sentence (`pushStatusNote`), from a `reason`, which is for programs,
+ * `<subject>: <why>` by convention, such as `"delivery: HTTP 429 from the push service"`: an HTTP status as what
+ * the push service did (`: ` and a clause: a 4xx refused them, a 5xx had an error), other short text in brackets.
+ * Undefined when it says nothing usable, or too much to show.
+ */
+function reasonText(reason: string | undefined): string | undefined {
+	// Its subject, `delivery` or `verification`, comes before `: `; what follows says why.
+	const why = reason?.replace(/^(?:delivery|verification):\s*/i, '').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/[.\s]+$/, '');
+	if (!why) return undefined;
+	const http = /\bHTTP(?:\/[\d.]+)?\s*(\d{3})\b/i.exec(why);
+	if (http) {
+		const code = Number(http[1]);
+		if (code >= 400 && code < 500) return `: the push service refused them (HTTP ${code})`;
+		if (code >= 500 && code < 600) return `: the push service had an error (HTTP ${code})`;
+		return ` (the push service answered HTTP ${code})`;
+	}
+	return why.length <= REASON_SHOWN_MAX ? ` (${why})` : undefined;
+}
+
+/**
+ * The triggers a server advertises for web push in `server.push.webpush.triggers`
+ * (§4.9.2; a version 10 server's wake scopes, `webPushConfig`), ours or
+ * third-party (`ext:`), that it pushes for you: `joined` only while `joined`
+ * is true, so it reads as alerting only while open otherwise, and isn't
+ * registered.
+ */
+export function offeredTriggers(server: ServerParams | undefined, joined = true): string[] {
+	const triggers = webPushConfig(server)?.triggers ?? [];
+	return triggers.filter((trigger): trigger is string => typeof trigger === 'string' && trigger !== '' && (joined || trigger !== 'joined'));
 }
 
 /**
@@ -100,13 +178,17 @@ export function pushHeldBy(owner: { account: string; key: string } | undefined, 
 
 /**
  * The `push_register` params for a subscription (`PushSubscription.toJSON()`),
- * if it is complete, with its `push_id` and the `wake` scopes (undefined: the
- * server's defaults; empty: nothing).
+ * if it is complete, with its `push_id` and `triggers` (undefined: the
+ * server's defaults), in version 11's terms (§4.9.3): the subscription's
+ * `keys` go as `subscription_keys`. `ChatClient` sends them to a server of
+ * version 10 as `keys` and `wake` (`pushRegisterParams`). Undefined for empty
+ * `triggers` too, which a server refuses (§4.9.2): pushing for nothing is no
+ * registration.
  */
-export function webPushRegistration(subscription: PushSubscriptionJSON, pushId?: string, wake?: readonly string[]): PushRegistration | undefined {
+export function webPushRegistration(subscription: PushSubscriptionJSON, pushId?: string, triggers?: readonly string[]): PushRegistration | undefined {
 	const { endpoint, keys } = subscription;
-	if (!endpoint || !keys?.p256dh || !keys.auth) return undefined;
-	return { kind: 'webpush', url: endpoint, ...(pushId ? { push_id: pushId } : {}), keys: { p256dh: keys.p256dh, auth: keys.auth }, ...(wake ? { wake: [...wake] } : {}) };
+	if (!endpoint || !keys?.p256dh || !keys.auth || triggers?.length === 0) return undefined;
+	return { kind: 'webpush', url: endpoint, ...(pushId ? { push_id: pushId } : {}), subscription_keys: { p256dh: keys.p256dh, auth: keys.auth }, ...(triggers ? { triggers: [...triggers] } : {}) };
 }
 
 /** One account on one server, as push is turned on for it. */
@@ -180,6 +262,7 @@ const browserPush: PushBrowser = {
 interface PushClient {
 	readonly url: string;
 	setPushRegistration(registration: PushRegistration | undefined, userId?: string): void;
+	setPushOff(url: string | undefined): void;
 }
 
 /**
@@ -213,11 +296,14 @@ export class WebPushSync {
 
 	/**
 	 * Subscribes with the server's key and registers the subscription for the
-	 * account `userId` on `client`'s server, waking for `wake` (§4.9; undefined: the server's defaults). `current`
-	 * says whether that is still the account signed in there. Resolves whether
-	 * it registered; rejects if the browser couldn't subscribe.
+	 * account `userId` on `client`'s server, pushing for `triggers` (§4.9.2; undefined: the server's defaults). `current`
+	 * says whether that is still the account signed in there. Empty `triggers`
+	 * push for nothing, which a server refuses: the subscription is kept for
+	 * the account, but unregistered (`setPushOff`, after each `auth`), until
+	 * triggers the server pushes for register it. Resolves whether it took the
+	 * subscription; rejects if the browser couldn't subscribe.
 	 */
-	async enable(client: PushClient, key: string, userId: string, current: () => boolean = () => true, wake?: readonly string[]): Promise<boolean> {
+	async enable(client: PushClient, key: string, userId: string, current: () => boolean = () => true, triggers?: readonly string[]): Promise<boolean> {
 		const run = ++this.run;
 		const url = client.url;
 		const live = () => run === this.run && client.url === url && current();
@@ -225,7 +311,12 @@ export class WebPushSync {
 		const id = this.pushIdOf(webPushAccount(url, userId));
 		const subscription = await this.serially(async () => (live() ? this.browser.subscribe(key) : undefined));
 		if (!subscription || !live()) return false;
-		const registration = webPushRegistration(subscription, id, wake);
+		if (triggers?.length === 0) {
+			client.setPushRegistration(undefined);
+			client.setPushOff(subscription.endpoint);
+			return true;
+		}
+		const registration = webPushRegistration(subscription, id, triggers);
 		if (!registration) throw new Error('The browser returned an incomplete push subscription');
 		client.setPushRegistration(registration, userId);
 		return true;

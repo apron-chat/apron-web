@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomSnapshot } from '$lib/protocol/client';
 import type { MessageRecord } from '$lib/protocol/types';
-import { inMutedRoom, inNotifyScopes, notifyScopeNotes, notifyScopesOf, pushWake } from './notify-scopes';
+import { inMutedRoom, inNotifyScopes, notifyScopeNotes, notifyScopesOf, pushTriggers } from './notify-scopes';
 
 const ada = { user_id: 'ada', name: 'Ada' };
 
@@ -85,10 +85,11 @@ describe('what to notify about', () => {
 		expect(inNotifyScopes(message('32', 'general', 'bob'), ['joined'], { me: undefined, mentioned: false, rooms })).toBe(false);
 	});
 
-	it('sends push the checked scopes the server pushes, or no `wake` when it lists none, and notes the rest as only while open', () => {
-		expect(pushWake(['mentions', 'private', 'joined'], ['mentions', 'replies', 'private'])).toEqual(['mentions', 'private']);
-		expect(pushWake(['joined'], ['mentions', 'replies'])).toEqual([]);
-		expect(pushWake(['joined'], [])).toBeUndefined();
+	it('sends push the checked scopes the server pushes, or no `triggers` when it lists none, and notes the rest as only while open', () => {
+		expect(pushTriggers(['mentions', 'private', 'joined'], ['mentions', 'replies', 'private'])).toEqual(['mentions', 'private']);
+		// None of them: empty, which push doesn't register (`triggers` that select nothing are refused, §4.9.2).
+		expect(pushTriggers(['joined'], ['mentions', 'replies'])).toEqual([]);
+		expect(pushTriggers(['joined'], [])).toBeUndefined();
 		// The rest are noted as only while open, while push is on.
 		const note = 'Only while open';
 		expect(notifyScopeNotes(['mentions', 'private', 'joined'], ['mentions', 'replies', 'private'], true)).toEqual({ joined: note });

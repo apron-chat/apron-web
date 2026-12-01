@@ -261,10 +261,11 @@ export function readsOnly(server: ServerParams | undefined): boolean {
 
 /**
  * What to say about a server speaking another version of the protocol
- * (`apron`, §3.1): some features may not work, and the client carries on.
+ * (`apron`, §3.1) than `oldest` to `ours`, the versions this client speaks:
+ * some features may not work, and the client carries on.
  */
-export function versionWarning(apron: number, ours: number): { title: string; text: string } | undefined {
-	if (apron === ours) return undefined;
+export function versionWarning(apron: number, ours: number, oldest = ours): { title: string; text: string } | undefined {
+	if (apron >= oldest && apron <= ours) return undefined;
 	return {
 		title: apron > ours ? 'Newer protocol.' : 'Older protocol.',
 		text: `This server speaks Apron v${apron} and this app speaks v${ours}, so some features may not work.`
