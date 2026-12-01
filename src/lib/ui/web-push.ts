@@ -94,7 +94,7 @@ function reasonText(reason: string | undefined): string | undefined {
 	// Its subject, `delivery` or `verification`, comes before `: `; what follows says why.
 	const why = reason?.replace(/^(?:delivery|verification):\s*/i, '').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/[.\s]+$/, '');
 	if (!why) return undefined;
-	const http = /\bHTTP\s*(\d{3})\b/i.exec(why);
+	const http = /\bHTTP(?:\/[\d.]+)?\s*(\d{3})\b/i.exec(why);
 	if (http) {
 		const code = Number(http[1]);
 		if (code >= 400 && code < 500) return `: the push service refused them (HTTP ${code})`;

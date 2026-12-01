@@ -416,7 +416,7 @@ export interface ClientSnapshot {
 /**
  * The params of `push_register` (§4.9): `kind` is a key of `server.push`,
  * `url` identifies the registration, `push_id` names it in payloads, and the
- * rest is specific to the kind, such as a web push subscription's `keys`.
+ * rest is specific to the kind, such as a web push subscription's `subscription_keys` (version 10's `keys`).
  */
 export interface PushRegistration extends JsonObject {
 	kind: string;

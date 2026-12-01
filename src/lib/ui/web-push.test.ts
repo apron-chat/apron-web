@@ -142,6 +142,8 @@ describe('web push', () => {
 		expect(failing('HTTP 413')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed: the push service refused them (HTTP 413).');
 		// A 5xx is the push service failing, not refusing; any other status is only what it answered.
 		expect(failing('delivery: HTTP 503 from the push service')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed: the push service had an error (HTTP 503).');
+		expect(failing('delivery: HTTP/1.1 429 Too Many Requests')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed: the push service refused them (HTTP 429).');
+		expect(failing('delivery: HTTP/2 503')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed: the push service had an error (HTTP 503).');
 		expect(failing('delivery: HTTP 302')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed (the push service answered HTTP 302).');
 		// Other short text goes in brackets, without its subject or a trailing full stop.
 		expect(failing('delivery: connection timed out.')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed (connection timed out).');

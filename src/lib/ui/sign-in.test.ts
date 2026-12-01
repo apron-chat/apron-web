@@ -184,6 +184,8 @@ describe('what a server offers', () => {
 		expect(versionWarning(11, 11)).toBeUndefined();
 		expect(versionWarning(12, 11)).toEqual({ title: 'Newer protocol.', text: 'This server speaks Apron v12 and this app speaks v11, so some features may not work.' });
 		expect(versionWarning(10, 11)?.title).toBe('Older protocol.');
+		expect(versionWarning(10, 11, 10)).toBeUndefined();
+		expect(versionWarning(9, 11, 10)?.title).toBe('Older protocol.');
 	});
 });
 
