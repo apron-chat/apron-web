@@ -35,28 +35,37 @@ export interface WebPushPreference {
 const REASON_SHOWN_MAX = 80;
 
 /**
- * What to tell the user when pushes stop arriving (§4.9.1): for a registration whose `state` is `"failing"`
- * (`failing`) or `"paused"`, a plain sentence, from its `reason` where that says more. `reason` is for programs,
- * `<subject>: <why>` by convention, such as `"delivery: HTTP 429 from the push service"`: an HTTP status reads as
- * the push service refusing them, other short text goes in brackets, and anything else gives a general sentence.
- * Undefined for any other `state` (`"on"`) or none.
+ * What to tell the user about a registration whose `state` is `"failing"` or `"paused"` (§4.9.1), from its `reason`
+ * where that says more. Failing means the server gave up on a delivery, which alone doesn't stop the others, and the
+ * state is only as new as the latest `push_register` (once a connection): so it says, in the past tense, that some
+ * couldn't arrive, in the warning tone (`tone`). Paused is server policy, said plainly. Undefined for any other
+ * `state` (`"on"`) or none.
  */
-export function pushStatusNote(status: PushStatus | undefined): { text: string; failing: boolean } | undefined {
+export function pushStatusNote(status: PushStatus | undefined): { text: string; tone?: 'warn' } | undefined {
 	if (status?.state !== 'failing' && status?.state !== 'paused') return undefined;
-	const failing = status.state === 'failing';
-	const why = reasonText(status.reason);
-	if (failing) return { text: `Notifications aren’t arriving while Apron is closed: ${why ?? 'the server couldn’t deliver them'}.`, failing };
-	return { text: why ? `Notifications while Apron is closed are paused: ${why}.` : 'Notifications while Apron is closed are paused by the server.', failing };
+	const why = reasonText(status.reason) ?? '';
+	if (status.state === 'failing') return { text: `Some notifications couldn’t reach this device while Apron was closed${why}.`, tone: 'warn' };
+	return { text: `Notifications while Apron is closed are paused on the server${why}.` };
 }
 
-/** Why deliveries failed, as words for a sentence, from a `reason` (`pushStatusNote`); undefined when it says nothing usable. */
+/**
+ * Why deliveries failed, to end a sentence (`pushStatusNote`), from a `reason`, which is for programs,
+ * `<subject>: <why>` by convention, such as `"delivery: HTTP 429 from the push service"`: an HTTP status as what
+ * the push service did (`: ` and a clause: a 4xx refused them, a 5xx had an error), other short text in brackets.
+ * Undefined when it says nothing usable, or too much to show.
+ */
 function reasonText(reason: string | undefined): string | undefined {
 	// Its subject, `delivery` or `verification`, comes before `: `; what follows says why.
 	const why = reason?.replace(/^(?:delivery|verification):\s*/i, '').replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim().replace(/[.\s]+$/, '');
 	if (!why) return undefined;
 	const http = /\bHTTP\s*(\d{3})\b/i.exec(why);
-	if (http) return `the push service refused them (HTTP ${http[1]})`;
-	return why.length <= REASON_SHOWN_MAX ? `the server couldn’t deliver them (${why})` : 'the server couldn’t deliver them';
+	if (http) {
+		const code = Number(http[1]);
+		if (code >= 400 && code < 500) return `: the push service refused them (HTTP ${code})`;
+		if (code >= 500 && code < 600) return `: the push service had an error (HTTP ${code})`;
+		return ` (the push service answered HTTP ${code})`;
+	}
+	return why.length <= REASON_SHOWN_MAX ? ` (${why})` : undefined;
 }
 
 /**

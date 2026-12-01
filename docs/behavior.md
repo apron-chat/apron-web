@@ -763,12 +763,16 @@ message in the setting. Each `push_register` result says how the server's
 pushes to this browser go (§4.9.1, `state` and `reason`), and the latest one
 for the account and endpoint is kept. While push is on and the state is
 `failing`, the note under the Notifications switch says so instead of "On,
-even when Apron is closed.", in the danger tone: "Notifications aren’t
-arriving while Apron is closed:" and why, read from `reason` (an HTTP status
-as "the push service refused them (HTTP 429)", other short text in brackets
-after "the server couldn’t deliver them", or that alone). While it's
-`paused`, the note says "Notifications while Apron is closed are paused by the
-server." (or "are paused:" and why, when deliveries failed), in the plain tone.
+even when Apron is closed.", in the warning tone, in the past tense: the
+server gave up on a delivery, which alone doesn't stop the others, and the
+state is only as new as the latest registration. It says "Some notifications
+couldn’t reach this device while Apron was closed", then why, read from
+`reason`: an HTTP 4xx as ": the push service refused them (HTTP 429)", a 5xx
+as ": the push service had an error (HTTP 503)", another status as "(the push
+service answered HTTP 302)", other short text in brackets, or nothing more.
+While it's `paused`, the note says "Notifications while Apron is closed are
+paused on the server", then why the same way when it paused them because
+deliveries failed, in the plain tone.
 A version 10 server answers `{}`, and nothing changes.
 
 Push's `triggers` are the checked scopes that `server.push.webpush.triggers`

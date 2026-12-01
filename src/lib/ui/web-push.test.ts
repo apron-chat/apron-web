@@ -119,21 +119,27 @@ describe('web push', () => {
 		}
 	});
 
-	it('says in plain words why pushes stopped arriving, from a failing or paused registration\'s reason (§4.9.1)', () => {
+	it('says in plain words, in the past tense, that some pushes couldn\'t arrive, or that they are paused, from the reason (§4.9.1)', () => {
 		const failing = (reason?: string) => pushStatusNote({ state: 'failing', ...(reason !== undefined ? { reason } : {}) });
-		expect(failing('delivery: HTTP 429 from the push service')).toEqual({ text: 'Notifications aren’t arriving while Apron is closed: the push service refused them (HTTP 429).', failing: true });
-		expect(failing('HTTP 413')?.text).toBe('Notifications aren’t arriving while Apron is closed: the push service refused them (HTTP 413).');
+		// A 4xx is the push service refusing them, in the warning tone: failing alone doesn't stop deliveries.
+		expect(failing('delivery: HTTP 429 from the push service')).toEqual({ text: 'Some notifications couldn’t reach this device while Apron was closed: the push service refused them (HTTP 429).', tone: 'warn' });
+		expect(failing('HTTP 413')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed: the push service refused them (HTTP 413).');
+		// A 5xx is the push service failing, not refusing; any other status is only what it answered.
+		expect(failing('delivery: HTTP 503 from the push service')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed: the push service had an error (HTTP 503).');
+		expect(failing('delivery: HTTP 302')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed (the push service answered HTTP 302).');
 		// Other short text goes in brackets, without its subject or a trailing full stop.
-		expect(failing('delivery: connection timed out.')?.text).toBe('Notifications aren’t arriving while Apron is closed: the server couldn’t deliver them (connection timed out).');
-		expect(failing('delivery:\n  TLS\thandshake\u200b failed')?.text).toBe('Notifications aren’t arriving while Apron is closed: the server couldn’t deliver them (TLS handshake failed).');
-		// None, an empty one, or a long one: the general sentence.
-		const general = 'Notifications aren’t arriving while Apron is closed: the server couldn’t deliver them.';
-		expect(failing()?.text).toBe(general);
+		expect(failing('delivery: connection timed out.')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed (connection timed out).');
+		expect(failing('delivery:\n  TLS\thandshake\u200b failed')?.text).toBe('Some notifications couldn’t reach this device while Apron was closed (TLS handshake failed).');
+		// None, an empty one, or a long one: the sentence alone.
+		const general = 'Some notifications couldn’t reach this device while Apron was closed.';
+		expect(failing()).toEqual({ text: general, tone: 'warn' });
 		expect(failing('delivery: ')?.text).toBe(general);
 		expect(failing(`delivery: ${'x'.repeat(81)}`)?.text).toBe(general);
-		// Paused: by the server, or because deliveries failed.
-		expect(pushStatusNote({ state: 'paused' })).toEqual({ text: 'Notifications while Apron is closed are paused by the server.', failing: false });
-		expect(pushStatusNote({ state: 'paused', reason: 'delivery: HTTP 429 from the push service' })?.text).toBe('Notifications while Apron is closed are paused: the push service refused them (HTTP 429).');
+		// Paused, in the plain tone: on the server, and why when it paused them because deliveries failed.
+		expect(pushStatusNote({ state: 'paused' })).toEqual({ text: 'Notifications while Apron is closed are paused on the server.' });
+		expect(pushStatusNote({ state: 'paused', reason: 'delivery: HTTP 429 from the push service' })).toEqual({ text: 'Notifications while Apron is closed are paused on the server: the push service refused them (HTTP 429).' });
+		expect(pushStatusNote({ state: 'paused', reason: 'delivery: HTTP 500' })?.text).toBe('Notifications while Apron is closed are paused on the server: the push service had an error (HTTP 500).');
+		expect(pushStatusNote({ state: 'paused', reason: 'delivery: connection timed out' })?.text).toBe('Notifications while Apron is closed are paused on the server (connection timed out).');
 		// Going (or a webhook's verifying, or a state this client doesn't know), or nothing said: nothing to tell.
 		expect(pushStatusNote({ state: 'on' })).toBeUndefined();
 		expect(pushStatusNote({ state: 'verifying', reason: 'verification: HTTP 500' })).toBeUndefined();

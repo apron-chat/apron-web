@@ -69,14 +69,18 @@ describe('PreferencesDialog', () => {
 		const note = (props: Record<string, unknown>) => {
 			render(PreferencesDialog, notificationProps(props));
 			const element = document.getElementById('ap-pref-notifications-note')!;
-			const shown = { text: element.textContent, danger: element.classList.contains('ap-tone-danger') };
+			const shown = { text: element.textContent, tone: ['ok', 'warn', 'danger'].find((tone) => element.classList.contains(`ap-tone-${tone}`)) };
 			cleanup();
 			return shown;
 		};
+		// Some couldn't arrive: worth noticing, in the warning tone, but not an error.
 		expect(note({ webPush: { ...on, status: { state: 'failing', reason: 'delivery: HTTP 429 from the push service' } } }))
-			.toEqual({ text: 'Notifications aren’t arriving while Apron is closed: the push service refused them (HTTP 429).', danger: true });
+			.toEqual({ text: 'Some notifications couldn’t reach this device while Apron was closed: the push service refused them (HTTP 429).', tone: 'warn' });
 		expect(note({ webPush: { ...on, status: { state: 'paused' } } }))
-			.toEqual({ text: 'Notifications while Apron is closed are paused by the server.', danger: false });
+			.toEqual({ text: 'Notifications while Apron is closed are paused on the server.', tone: undefined });
+		// A refused registration (`error`) is what's wrong now: it wins over a state from before.
+		expect(note({ webPush: { ...on, error: 'Push is for members only', status: { state: 'failing' } } }))
+			.toEqual({ text: 'Push is for members only', tone: 'danger' });
 		// Going, or nothing said (a version 10 server's `{}`): as before.
 		expect(note({ webPush: { ...on, status: { state: 'on' } } }).text).toBe('On, even when Apron is closed.');
 		expect(note({ webPush: on }).text).toBe('On, even when Apron is closed.');
