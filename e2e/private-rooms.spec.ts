@@ -11,7 +11,7 @@ test.use(DEVICES.desktop);
 test.describe('signed in to an account', () => {
 	test.use({ knobs: { account: true } });
 
-	test('Message on a profile card, or Direct message in a member\'s menu, starts a private room with them, which opens under Private', async ({ preview, page }) => {
+	test('Message on a profile card, or Direct message in a member\'s menu, starts a private room with them, which opens under Private; mentioning someone who isn’t in it sends without adding them unless ticked; a private room someone else added you to says so until put away', async ({ preview, page }) => {
 		await preview.open();
 
 		await test.step('Message on a profile card starts a private room with them, which opens under Private', async () => {
@@ -40,6 +40,35 @@ test.describe('signed in to an account', () => {
 			expect((await preview.sent('room_set')).filter((p) => p.private === true)).toHaveLength(1);
 		});
 
+		// The room with Linus is there now: Message opens it again.
+		await test.step('mentioning someone who isn’t in a private room leaves its box unticked: it sends without adding them, unless ticked', async () => {
+			await preview.openRoom('general');
+			await page.getByTestId('message-list').getByRole('button', { name: 'Linus', exact: true }).first().click();
+			await page.getByTestId('profile-card').getByRole('button', { name: 'Message', exact: true }).click();
+			await expect(preview.heading()).toHaveText(/^Linus/);
+			await preview.waitForSent('room_join', (p) => p.user_id === 'linus');
+			const hint = page.getByTestId('mention-outside-hint');
+			const tick = hint.getByTestId('mention-outside-add');
+			await preview.composer().click();
+			await page.keyboard.type('@gr');
+			await page.keyboard.press('Tab');
+			await page.keyboard.type('fyi');
+			await expect(hint).toContainText('Grace Hopper');
+			await expect(tick).not.toBeChecked();
+			await page.keyboard.press('Enter');
+			await preview.waitForSent('message', (p) => p.body?.mentions?.includes('grace'));
+			expect((await preview.sent('room_join')).map((p) => p.user_id)).toEqual(['linus']);
+
+			await page.keyboard.type('@gr');
+			await page.keyboard.press('Tab');
+			await page.keyboard.type('join us');
+			await tick.check();
+			await preview.composer().click();
+			await page.keyboard.press('Enter');
+			await preview.waitForSent('room_join', (p) => p.user_id === 'grace');
+			await preview.waitForSent('message', (p) => p.body?.text?.includes('join us'));
+		});
+
 		// With Margaret: the room with Linus is already there, and would only open again.
 		await test.step('Direct message in a member\'s menu starts a private room with them, as Message on their card does', async () => {
 			await preview.openRoom('general');
@@ -57,6 +86,21 @@ test.describe('signed in to an account', () => {
 			await list.locator('li.ap-member[data-user="margaret"]').click();
 			await expect(page.getByRole('menu')).toHaveCount(0);
 			await expect(page.getByTestId('profile-card')).toBeVisible();
+		});
+
+		await test.step('a private room someone else added you to says so under its header, until put away', async () => {
+			const roomId = await page.evaluate(() => (window as any).__apronPreview.addYouToPrivate('margaret') as string);
+			const row = page.getByTestId('private-list').locator(`button[data-room="${roomId}"]`);
+			await expect(row).toHaveAccessibleName('Margaret Hamilton');
+			await row.click();
+			const banner = page.getByTestId('added-banner');
+			await expect(banner).toContainText('You were added to this private room.');
+			await banner.getByRole('button', { name: 'Dismiss' }).click();
+			await expect(banner).toHaveCount(0);
+			await preview.openRoom('general');
+			await row.click();
+			await expect(preview.heading()).toHaveText(/^Margaret Hamilton/);
+			await expect(page.getByTestId('added-banner')).toHaveCount(0);
 		});
 	});
 
@@ -87,50 +131,6 @@ test.describe('signed in to an account', () => {
 		const joins = (await preview.sent('room_join')).map((p) => p.user_id);
 		expect(joins).toEqual(['linus', 'margaret']);
 		await expect(page.getByTestId('private-list').locator('button[aria-current="page"]')).toHaveAccessibleName('Release crew');
-	});
-
-	test('mentioning someone who isn’t in a private room leaves its box unticked: it sends without adding them, unless ticked', async ({ preview, page }) => {
-		await preview.open();
-		await page.getByTestId('message-list').getByRole('button', { name: 'Linus', exact: true }).first().click();
-		await page.getByTestId('profile-card').getByRole('button', { name: 'Message', exact: true }).click();
-		await expect(preview.heading()).toHaveText(/^Linus/);
-		await preview.waitForSent('room_join', (p) => p.user_id === 'linus');
-		const hint = page.getByTestId('mention-outside-hint');
-		const tick = hint.getByTestId('mention-outside-add');
-		await preview.composer().click();
-		await page.keyboard.type('@gr');
-		await page.keyboard.press('Tab');
-		await page.keyboard.type('fyi');
-		await expect(hint).toContainText('Grace Hopper');
-		await expect(tick).not.toBeChecked();
-		await page.keyboard.press('Enter');
-		await preview.waitForSent('message', (p) => p.body?.mentions?.includes('grace'));
-		expect((await preview.sent('room_join')).map((p) => p.user_id)).toEqual(['linus']);
-
-		await page.keyboard.type('@gr');
-		await page.keyboard.press('Tab');
-		await page.keyboard.type('join us');
-		await tick.check();
-		await preview.composer().click();
-		await page.keyboard.press('Enter');
-		await preview.waitForSent('room_join', (p) => p.user_id === 'grace');
-		await preview.waitForSent('message', (p) => p.body?.text?.includes('join us'));
-	});
-
-	test('a private room someone else added you to says so under its header, until put away', async ({ preview, page }) => {
-		await preview.open();
-		const roomId = await page.evaluate(() => (window as any).__apronPreview.addYouToPrivate('margaret') as string);
-		const row = page.getByTestId('private-list').locator(`button[data-room="${roomId}"]`);
-		await expect(row).toHaveAccessibleName('Margaret Hamilton');
-		await row.click();
-		const banner = page.getByTestId('added-banner');
-		await expect(banner).toContainText('You were added to this private room.');
-		await banner.getByRole('button', { name: 'Dismiss' }).click();
-		await expect(banner).toHaveCount(0);
-		await preview.openRoom('general');
-		await row.click();
-		await expect(preview.heading()).toHaveText(/^Margaret Hamilton/);
-		await expect(page.getByTestId('added-banner')).toHaveCount(0);
 	});
 });
 
