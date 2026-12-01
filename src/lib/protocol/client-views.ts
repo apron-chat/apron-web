@@ -389,9 +389,8 @@ function readsVersion10Push(server: ServerParams): boolean {
 /**
  * The server's `webpush` push kind configuration (§4.9.3), if it offers one: its VAPID public key (base64url,
  * `vapid_key`) and the triggers it supports for it (`triggers`, as the server lists them; undefined when it lists
- * none, which version 11 requires it to: its defaults apply). An early version 11 server's `webpush.wake` stands in
- * for missing `triggers`, and from a server of version 10, which sent the key as `key` and the triggers as wake
- * scopes at `server.push.wake`, those stand in for missing ones.
+ * none, which version 11 requires it to: its defaults apply). From a server of version 10, which sent the key as
+ * `key` and the triggers as wake scopes at `server.push.wake`, those stand in for missing ones.
  */
 export function webPushConfig(server: ServerParams | undefined): { key: string; triggers?: unknown[] } | undefined {
 	const push = server?.push;
@@ -400,10 +399,7 @@ export function webPushConfig(server: ServerParams | undefined): { key: string; 
 	const old = readsVersion10Push(server);
 	const key = typeof webpush.vapid_key === 'string' ? webpush.vapid_key : old ? webpush.key : undefined;
 	if (typeof key !== 'string' || !key) return undefined;
-	const triggers = Array.isArray(webpush.triggers) ? webpush.triggers
-		: Array.isArray(webpush.wake) ? webpush.wake
-		: old && Array.isArray(push.wake) ? push.wake
-		: undefined;
+	const triggers = Array.isArray(webpush.triggers) ? webpush.triggers : old && Array.isArray(push.wake) ? push.wake : undefined;
 	return { key, ...(triggers ? { triggers } : {}) };
 }
 

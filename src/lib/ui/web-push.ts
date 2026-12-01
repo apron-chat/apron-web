@@ -61,7 +61,7 @@ function reasonText(reason: string | undefined): string | undefined {
 
 /**
  * The triggers a server advertises for web push in `server.push.webpush.triggers`
- * (§4.9.2; an earlier server's wake scopes, `webPushConfig`), ours or
+ * (§4.9.2; a version 10 server's wake scopes, `webPushConfig`), ours or
  * third-party (`ext:`), that it pushes for you: `joined` only while `joined`
  * is true, so it reads as alerting only while open otherwise, and isn't
  * registered.

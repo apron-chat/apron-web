@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { webPushConfig, webPushKey } from '$lib/protocol/client';
-import { parseServerParams } from '$lib/protocol/client-views';
+import { parseServerParams, pushRegisterParams } from '$lib/protocol/client-views';
+import { notifyScopeNotes, notifyScopesOf, pushTriggers } from './notify-scopes';
 import type { JsonObject, JsonValue } from '$lib/protocol/types';
 import pushFixtures from '../../../protocol/tests/fixtures/push.json';
 import type { PushRegistration } from '$lib/protocol/client';
@@ -65,22 +66,39 @@ describe('web push', () => {
 		expect(offeredTriggers(undefined)).toEqual([]);
 	});
 
-	it('reads an earlier server\'s triggers as `webpush.wake`, and a version 10 server\'s `webpush.key` and `server.push.wake`, where the version 11 fields are missing', () => {
-		// An early version 11 server listed them as `webpush.wake`: read where `triggers` is missing, from any server.
-		const draft = { apron: 11, auth: ['guest'], push: { webpush: { vapid_key: 'BNcR', wake: ['mentions', 'private'] } } };
-		expect(webPushConfig(draft)).toEqual({ key: 'BNcR', triggers: ['mentions', 'private'] });
-		expect(webPushConfig({ ...draft, push: { webpush: { vapid_key: 'BNcR', triggers: ['replies'], wake: ['mentions'] } } })).toEqual({ key: 'BNcR', triggers: ['replies'] });
+	it('reads a version 10 server\'s `webpush.key` and `server.push.wake` where the version 11 fields are missing, and no `webpush.wake`', () => {
 		const v10 = { apron: 10, auth: ['guest'], push: { relay: {}, webpush: { key: 'BNcR' }, wake: ['mentions', 'replies'] } };
 		expect(webPushConfig(v10)).toEqual({ key: 'BNcR', triggers: ['mentions', 'replies'] });
 		expect(webPushKey(v10)).toBe('BNcR');
 		expect(offeredTriggers(v10)).toEqual(['mentions', 'replies']);
-		// The version 11 fields come first, from any server: `triggers`, then `webpush.wake`, then `server.push.wake`.
-		expect(webPushConfig({ ...v10, push: { webpush: { vapid_key: 'BNew', key: 'BOld', triggers: ['joined'], wake: ['private'] }, wake: ['mentions'] } })).toEqual({ key: 'BNew', triggers: ['joined'] });
-		expect(webPushConfig({ ...v10, push: { webpush: { vapid_key: 'BNew', key: 'BOld', wake: ['private'] }, wake: ['mentions'] } })).toEqual({ key: 'BNew', triggers: ['private'] });
+		// The version 11 fields come first, from any server: `triggers`, then a version 10 server's `server.push.wake`.
+		expect(webPushConfig({ ...v10, push: { webpush: { vapid_key: 'BNew', key: 'BOld', triggers: ['joined'] }, wake: ['mentions'] } })).toEqual({ key: 'BNew', triggers: ['joined'] });
+		// Only unreleased drafts of version 11 listed them as `webpush.wake`: never read, from any server.
+		expect(webPushConfig({ ...v10, push: { webpush: { vapid_key: 'BNew', wake: ['private'] }, wake: ['mentions'] } })).toEqual({ key: 'BNew', triggers: ['mentions'] });
+		const draft = { apron: 11, auth: ['guest'], push: { webpush: { vapid_key: 'BNcR', wake: ['mentions', 'private'] } } };
+		expect(webPushConfig(draft)).toEqual({ key: 'BNcR' });
+		expect(offeredTriggers(draft)).toEqual([]);
 		// A version 11 server's version 10 fields are for version 10 clients (§4.9): not read here.
 		const v11 = { ...v10, apron: 11 };
 		expect(webPushConfig(v11)).toBeUndefined();
 		expect(webPushConfig({ ...v11, push: { webpush: { vapid_key: 'BNcR' }, wake: ['mentions'] } })).toEqual({ key: 'BNcR' });
+	});
+
+	it('never registers a version 10 server\'s `badge` wake scope: it isn\'t a trigger, and isn\'t sent as `wake`', () => {
+		// Version 10's `badge` asked for pushes that only set the badge, which version 11 dropped and this client no longer shows.
+		const v10 = parseServerParams({ apron: 10, auth: ['guest'], push: { webpush: { key: 'BNcR' }, wake: ['badge', 'mentions', 'replies'] } });
+		const offered = offeredTriggers(v10);
+		for (const stored of [undefined, ['mentions', 'badge'], ['badge'], ['mentions', 'replies', 'private', 'joined', 'badge']]) {
+			const triggers = pushTriggers(notifyScopesOf(stored), offered);
+			expect(triggers, String(stored)).not.toContain('badge');
+			const registration = webPushRegistration({ endpoint: 'https://push.example/a', keys: { p256dh: 'BPk', auth: 'c2Vj' } }, 'a1', triggers);
+			const sent = registration && pushRegisterParams(registration, v10);
+			expect(sent?.wake, String(stored)).not.toContain('badge');
+			expect(sent).not.toHaveProperty('triggers');
+		}
+		expect(pushRegisterParams(webPushRegistration({ endpoint: 'https://push.example/a', keys: { p256dh: 'BPk', auth: 'c2Vj' } }, 'a1', pushTriggers(notifyScopesOf(['mentions', 'badge']), offered))!, v10).wake).toEqual(['mentions']);
+		// Nor is it marked "Only while open": it isn't a scope to choose.
+		expect(notifyScopeNotes(notifyScopesOf(['mentions', 'badge']), offered, true)).toEqual({});
 	});
 
 	it('reads the shared fixtures\' server frames (protocol/tests/fixtures/push.json): webpush\'s own key and triggers, other kinds ignored', () => {

@@ -772,10 +772,10 @@ server." (or "are paused:" and why, when deliveries failed), in the plain tone.
 A version 10 server answers `{}`, and nothing changes.
 
 Push's `triggers` are the checked scopes that `server.push.webpush.triggers`
-lists (without it, an early version 11 server's `webpush.wake`, then a
-version 10 server's `server.push.wake`; a version 11 server's is for version
-10 clients and isn't read); when the server lists none, no `triggers` go and
-the server's defaults apply. While push is on, a checked scope the server
+lists (without it, a version 10 server's `server.push.wake`, whose `badge`
+isn't a scope and never goes; a version 11 server's is for version 10 clients
+and isn't read); when the server lists none, no `triggers` go and the server's
+defaults apply. While push is on, a checked scope the server
 doesn't push is marked "Only while open" beside its title. When none of the
 checked scopes is pushed, push stays on and keeps the subscription but isn't
 registered, as `triggers` that select nothing are refused (§4.9.2): its endpoint is unregistered after each `auth`, as while push

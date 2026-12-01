@@ -273,8 +273,7 @@ the checked scopes, and which of them push sends as `triggers`, and
 `push_id`s and the newest message each notification group notified about,
 `web-push.ts` keeps this browser's push subscription for the server's key
 (`webPushConfig` in `client-views.ts` reads `server.push.webpush`'s `vapid_key`
-and `triggers`, or an earlier server's `webpush.wake`, or a version 10 server's
-`key` and `server.push.wake`;
+and `triggers`, or a version 10 server's `key` and `server.push.wake`;
 `WebPushSync` runs subscribing and unsubscribing one at a time, under a Web
 Lock, and registers nothing for empty `triggers`), `push-settings.svelte.ts` (`PushSettings`) turns push on and off per
 account and shares the one subscription between accounts and tabs, and
