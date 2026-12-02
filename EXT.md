@@ -539,9 +539,9 @@ original, is from; `via` is the link that wrote it here.
   shows none, whatever its room's does.
 - The member list lists remote users under Remote, after Online and Offline,
   neither online nor offline: whoever this client saw write in the room last
-  first, with when ("5m ago"), then by name. It lists links (`remote` without
-  `user_id`) last, under Shared with, as the host they write for, and offers
-  them no direct message.
+  first, with when ("5m ago"), then by name. It leaves out links (`remote`
+  with `server` and no `user_id`), and doesn't count them: the room's header
+  says which servers it is shared with.
 - Sending in a mirror room goes through the server that hosts it, and can
   take a round trip: "Sending…" shows until its result, up to the client's
   request timeout (20 seconds), and a refusal gives the draft back with the

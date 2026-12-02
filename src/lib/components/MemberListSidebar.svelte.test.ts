@@ -294,7 +294,7 @@ describe('MemberListSidebar', () => {
 		expect(queryByText('Hide guests')).toBeNull();
 	});
 
-	it('shows remote users as Name (host), and the links under Shared with, as their server (ext:remote)', () => {
+	it('shows remote users as Name (host), and leaves links out (ext:remote)', () => {
 		const remote = (server: string, userId?: string) => ({ remote: { server, ...(userId ? { user_id: userId } : {}) } });
 		const users: Identity[] = [
 			ada,
@@ -303,13 +303,14 @@ describe('MemberListSidebar', () => {
 			{ user_id: 'link-a', name: 'Link bot for a.example', roles: ['bot'], status: 'online', ext: remote('wss://a.example/ws') }
 		];
 		const rows = render(users, { server: { apron: 10, auth: ['guest'], capabilities: ['status', 'ext:remote'] } });
-		expect(sections()).toEqual([['Online· 2', ['ada', 'sam']], ['Remote· 1', ['sam@a.example']], ['Shared with· 1', ['link-a']]]);
+		expect(sections()).toEqual([['Online· 2', ['ada', 'sam']], ['Remote· 1', ['sam@a.example']]]);
 		const names = rows.map((row) => row.querySelector('.ap-member-name')?.textContent?.trim());
 		// No presence for another server's user: no dot, not dimmed as offline, a globe instead.
-		expect(names).toEqual(['Ada(you), online', 'Sam, online', 'Sam(a.example)', 'a.example']);
+		expect(names).toEqual(['Ada(you), online', 'Sam, online', 'Sam(a.example)']);
 		expect([rows[2].dataset.status, rows[2].classList.contains('ap-member-offline'), rows[2].querySelector('.ap-presence'), rows[2].querySelector('.ap-remote-badge')?.getAttribute('aria-label')])
 			.toEqual([undefined, false, null, 'From a.example']);
-		expect(rows[3].classList.contains('ap-member-link')).toBe(true);
+		// Nor in the count: the room's header says which servers it's shared with.
+		expect(document.querySelector('[data-testid="member-count"]')?.textContent).toBe('3');
 		dom.unmount();
 		// Without the capability, as any members: the two Sams told apart by their @user_id.
 		render(users, { server: { apron: 10, auth: ['guest'], capabilities: ['status'] } });
