@@ -85,4 +85,40 @@ describe('RoomHeader', () => {
 		show({}, {});
 		expect(dom.queryByRole('button', /^Unmute/)).toBeNull();
 	});
+
+	it('says which servers a room is shared with, or hosted by (ext:remote), before its description', async () => {
+		const { directory } = await import('$lib/ui/directory.svelte');
+		const { blankSnapshot } = await import('$lib/ui/session.svelte');
+		const link = { user_id: 'link-a', name: 'Link bot', roles: ['bot'], ext: { remote: { server: 'wss://a.example/ws' } } };
+		const carol = { user_id: 'carol@a.example', name: 'Carol', ext: { remote: { server: 'wss://a.example/ws', user_id: 'carol' } } };
+		const show = (capabilities: string[], description?: string, record?: object) => {
+			directory.apply({ ...blankSnapshot(), authenticated: true, users: { 'link-a': link, 'carol@a.example': carol }, server: { apron: 10, auth: ['guest'], capabilities } }, undefined);
+			const room = { id: 'ops', title: 'ops', ...(description ? { description } : {}), ...(record ? { record } : {}), joined: true, members: [link, carol] } as unknown as RoomSnapshot;
+			const noop = () => {};
+			dom.render(RoomHeader, { room, pane: room, typing: [], canEdit: false, editDisabled: false, canLeave: false, memberListOpen: false, onback: noop, onroom: noop, onedit: noop, onleave: noop, onmemberlist: noop });
+			const line = document.querySelector('[data-testid="room-description"]');
+			const text = [line?.textContent, line?.getAttribute('title')];
+			dom.unmount();
+			return text;
+		};
+		expect(show(['ext:remote'])).toEqual(['Shared with a.example', 'People on a.example read and write in this room too']);
+		expect(show(['ext:remote'], 'Deploys')).toEqual(['Shared with a.example · Deploys', 'Deploys']);
+		// A mirror, whose record names the room it mirrors: hosted there.
+		const mirror = { room_id: 'ops', ext: { remote: { server: 'wss://a.example/ws', room_id: 'ops-a' } } };
+		expect(show(['ext:remote'], undefined, mirror)).toEqual(['Hosted by a.example', 'This room lives on a.example: what you write here goes there first']);
+		// A thread says it as its room does, after its count of replies; with none counted yet, as a room's line.
+		const thread = (replyCount?: number) => {
+			const room = { id: 'ops', title: 'ops', record: mirror, joined: true, members: [] } as unknown as RoomSnapshot;
+			const pane = { id: 't1', title: 'Postmortem', parentRoomId: 'ops', record: { room_id: 't1' }, joined: true, members: [] } as unknown as RoomSnapshot;
+			const noop = () => {};
+			dom.render(RoomHeader, { room, pane, threadTitle: 'Postmortem', ...(replyCount !== undefined ? { replyCount } : {}), typing: [], canEdit: false, editDisabled: false, canLeave: false, memberListOpen: false, onback: noop, onroom: noop, onedit: noop, onleave: noop, onmemberlist: noop });
+			const text = document.querySelector('.ap-roomhead-sub')?.textContent;
+			dom.unmount();
+			return text;
+		};
+		expect([thread(2), thread()]).toEqual(['2 replies · Hosted by a.example', 'Hosted by a.example']);
+		// Without the capability, a link is just a member.
+		expect(show([], 'Deploys')).toEqual(['Deploys', 'Deploys']);
+		directory.forget();
+	});
 });

@@ -42,6 +42,7 @@ the fallback of that capability:
 | `ext:archive`  | says whose archive it reads, and when it was written ([§10](#10-extarchive))                    | says only that you read            |
 | `ext:editors`  | asks whether those a message with a checklist mentions may edit its text, lets you edit a message that shares its text with you, and shows who edited it ([§11](#11-exteditors)) | edits only your own messages |
 | `ext:command_list` | offers the server's commands, with its own, as a command is typed ([§13](#13-extcommand_list)); with `command` | offers no commands as they are typed |
+| `ext:remote`   | shows another server's users as "Name (host)", and which servers a room is shared with or hosted by ([§14](#14-extremote)) | shows them as local users |
 
 Some features have no capability:
 
@@ -489,3 +490,54 @@ use, as `/help` lists them.
   `requires` counts in `uses` too. It keeps at most 500 commands, names of up
   to 100 characters, and descriptions and hints cut to 500, without bidi
   controls, and with control characters as spaces.
+
+---
+
+## 14. `ext:remote`
+
+Trusted federation: a server shows the users of another Apron server, a
+remote server, as its own, and a link, an account bound to that server, writes
+for them. A room lives on one server, which hosts it; another shows it as a
+mirror room. A draft, defined in the recipe
+[Trusted federation](https://github.com/shazow/apron/blob/main/recipes/trusted_federation.md#draft-extension-extremote):
+`ext.remote` `{server, user_id?, room_id?, message_id?}` on user objects,
+messages, and mirror rooms' records.
+
+### 14.1 apron-web
+
+- apron-web reads where a user comes from only from `ext.remote` on their user
+  object (the kept one, else the recorded one), never from the `user_id`. It
+  takes `remote.server` only as a `ws:` or `wss:` URL, and shows its host.
+- A remote user (`remote` with `user_id`) shows as their name and the host in
+  parentheses, "Sam (chat.example)": beside the name on their messages and in
+  the quote of a reply to them, in the member list, on their profile card, in
+  reactions, in mentions and the mention chips of the composer, in who joined
+  and left, in who is typing, and in notifications.
+- apron-web compares names as they show, with the host, to decide where a
+  name needs its `@user_id` (§3.3): a remote Sam and this server's Sam need
+  none, and anyone here named "Sam (chat.example)" shows theirs, as the
+  remote Sam does then.
+- A remote user's avatar carries a globe in place of their status dot
+  ("From chat.example"), in the member list, on their profile card, in
+  reactions, and on a private room's face: their status isn't shared between
+  servers. Message headers and profile cards keep the host as text.
+- A room whose record carries `ext.remote` (a mirror) shows as hosted by the
+  host of its `server`: "Hosted by chat.example". Otherwise a member that is a
+  link (`remote` without `user_id`) shows the room as shared with the host of
+  its `server`: "Shared with chat.example". Either shows where the room's
+  description goes, before it, and as a globe after its name (and lock) in
+  the rooms list, Other Rooms included. A thread shows its room's, or its own
+  record's or links', also in its header after its count of replies ("2
+  replies · Hosted by chat.example"). The member list lists links last, under
+  Shared with, as that host, and offers them no direct message.
+- Sending in a mirror room goes through the server that hosts it, and can
+  take a round trip: "Sending…" shows until its result, up to the client's
+  request timeout (20 seconds), and a refusal gives the draft back with the
+  server's words. A `retry_after` from the host is handled as any other
+  ([§2](#2-the-boundary)): the composer waits it out, counting down, and
+  keeps the draft.
+- The member list lists remote users under Remote, after Online and Offline
+  and before Shared with, neither online nor offline: whoever this client saw
+  write in the room last first, with when ("5m ago"), then by name.
+- apron-web doesn't show `message_id` from `remote` (the time on the other
+  server) yet.

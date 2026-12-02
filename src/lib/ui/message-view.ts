@@ -159,6 +159,9 @@ function draw(event: MessageRecord): Drawn {
 	const roles = Array.isArray(person?.roles) ? [...new Set(person.roles.filter((role) => typeof role === 'string' && role.trim()))] : [];
 	const avatar = directory.avatar(event.from);
 	const sender: MessageSender = { user_id: userId, name: directory.name(event.from) };
+	// A remote user's server after their name (`ext:remote`): "Sam (chat.example)".
+	const origin = directory.remoteOn ? directory.remoteHost(event.from) : undefined;
+	if (origin) sender.origin = origin;
 	// Name (@user_id) (§3.3): only where it tells people apart, when another user shows under the same name.
 	if (userId && directory.sharesName(event.from)) sender.handle = userId;
 	if (roles.length) sender.roles = roles;
@@ -179,7 +182,7 @@ function draw(event: MessageRecord): Drawn {
 	// Most messages carry no `ext`: they read nothing more.
 	const by = event.ext && !event.deleted ? editedBy(event) : undefined;
 	// Name (@user_id) where another user shows under the same name (§3.3), so no editor passes as the sender.
-	if (by) next.editedBy = directory.sharesName({ user_id: by }) ? `${directory.name({ user_id: by })} (@${by})` : directory.name({ user_id: by });
+	if (by) next.editedBy = directory.sharesName({ user_id: by }) ? `${directory.label({ user_id: by })} (@${by})` : directory.label({ user_id: by });
 	// Edited: any snapshot later than the one that created the message (§2.2: `log_id == message_id` marks the
 	// creation), whatever changed it: a save, a file or output arriving, a move. History keeps only the latest, so what
 	// changed can't be told.
@@ -213,6 +216,9 @@ function replyOf(event: MessageRecord, context: MessageContext): MessageReply | 
 		return state === 'loading' ? LOADING_REPLY : state === 'findable' ? { id, unloaded: true } : UNAVAILABLE_REPLY;
 	}
 	const reply: MessageReply = { id: target.message_id, name: directory.name(target.from), avatar: directory.avatar(target.from), hue: hueOf(directory.person(target.from)?.user_id) };
+	// Which Sam: a remote sender's server, as on their own message (`ext:remote`).
+	const origin = directory.remoteOn ? directory.remoteHost(target.from) : undefined;
+	if (origin) reply.origin = origin;
 	if (target.deleted) reply.deleted = true;
 	else reply.snippet = snippetOf(messageSnippet(target));
 	return reply;
