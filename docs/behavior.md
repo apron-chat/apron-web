@@ -782,7 +782,9 @@ Push's `triggers` are the checked scopes that `server.push.webpush.triggers`
 lists (without it, a version 10 server's `server.push.wake`, whose `badge`
 isn't a scope and never goes; a version 11 server's is for version 10 clients
 and isn't read); when the server lists none, no `triggers` go and the server's
-defaults apply. While push is on, a checked scope the server
+defaults apply. `unread` isn't a scope either and never goes: it is for an
+endpoint that takes a push without showing a notification, such as an app's
+relay, and a browser shows one for each push (§4.9.2). While push is on, a checked scope the server
 doesn't push is marked "Only while open" beside its title. When none of the
 checked scopes is pushed, push stays on and keeps the subscription but isn't
 registered, as `triggers` that select nothing are refused (§4.9.2): its endpoint is unregistered after each `auth`, as while push

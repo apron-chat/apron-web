@@ -101,6 +101,21 @@ describe('web push', () => {
 		expect(notifyScopeNotes(notifyScopesOf(['mentions', 'badge']), offered, true)).toEqual({});
 	});
 
+	it('never registers `unread`, which is for an endpoint that takes a push without a notification (§4.9.2), when the server offers it', () => {
+		const server = parseServerParams({ apron: 11, auth: ['guest'], push: { webpush: { vapid_key: 'BNcR', triggers: ['mentions', 'replies', 'unread'] } } });
+		const offered = offeredTriggers(server);
+		for (const stored of [undefined, ['mentions'], ['unread'], ['mentions', 'replies', 'private', 'joined', 'unread']]) {
+			const triggers = pushTriggers(notifyScopesOf(stored), offered);
+			expect(triggers, String(stored)).not.toContain('unread');
+			const registration = webPushRegistration({ endpoint: 'https://push.example/a', keys: { p256dh: 'BPk', auth: 'c2Vj' } }, 'a1', triggers);
+			expect(registration?.triggers, String(stored)).not.toContain('unread');
+		}
+		// Offered alone, it leaves nothing to push for: push isn't registered, rather than leaving the choice to the server's defaults.
+		expect(pushTriggers(notifyScopesOf(undefined), offeredTriggers(parseServerParams({ apron: 11, auth: ['guest'], push: { webpush: { vapid_key: 'BNcR', triggers: ['unread'] } } })))).toEqual([]);
+		// Nor is it marked "Only while open": it isn't a scope to choose.
+		expect(notifyScopeNotes(notifyScopesOf(['mentions', 'unread']), offered, true)).toEqual({});
+	});
+
 	it('reads the shared fixtures\' server frames (protocol/tests/fixtures/push.json): webpush\'s own key and triggers, other kinds ignored', () => {
 		/** How this client reads the invalid ones: no `vapid_key` is no web push, and missing `triggers` read as none listed (its defaults apply). */
 		const invalid: Record<string, { key?: string; offered: string[] }> = {
