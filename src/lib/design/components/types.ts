@@ -213,6 +213,8 @@ export interface Reactor extends Sender {
 	you?: boolean;
 	/** Show `@user_id` under the name, where it tells people apart: another user listed or shown has the same name. Off by default. */
 	handle?: boolean;
+	/** The host of the server a remote user comes from (`ext:remote`), in parentheses after the name. */
+	origin?: string;
 }
 
 /** A file on a draft (§4.8.4), as Attachments shows it. */
@@ -364,6 +366,12 @@ export interface MemberListPerson {
 	roles?: string[];
 	/** Show `@user_id` after the name, where someone else has the same one (§3.3). */
 	handle?: boolean;
+	/** The host of the server a remote user comes from (`ext:remote`), in parentheses after the name. */
+	origin?: string;
+	/** A link (`ext:remote`), the account another server writes through: listed last, quieter, as no one to talk to. */
+	link?: boolean;
+	/** With `origin`: a muted hint after the name, such as when they last wrote here ("5m ago"); `statusLabel` says it in words. */
+	hint?: string;
 	/** You: marked "(you)", and never offered for removal. */
 	you?: boolean;
 	/** A system identity (`~`, Appendix A.1): nothing is sent to it, so its menu offers no Direct message. */
@@ -408,6 +416,8 @@ export interface MessageSender {
 	name: string;
 	/** `@user_id` beside the name, set only where it tells people apart: another user shows under the same name. */
 	handle?: string;
+	/** The host of the server a remote user comes from (`ext:remote`), in parentheses after the name: "Sam (chat.example)". */
+	origin?: string;
 	/** Badges beside the name (never part of it); absent when there are none. */
 	roles?: string[];
 	/** An avatar this client will load (§4.8.6); without one, initials. */
@@ -424,6 +434,8 @@ export interface MessageReply {
 	/** The quoted message's `message_id`, to jump to. */
 	id?: string;
 	name?: string;
+	/** The host of the server its remote sender comes from (`ext:remote`), after the name: "Sam (chat.example)". */
+	origin?: string;
 	avatar?: MediaSrc;
 	hue?: number;
 	/** One line of its text (~120 chars, first line, no Markdown), mentions picked out. */
@@ -664,6 +676,8 @@ export interface Face {
 	status?: Presence | (string & {});
 	/** The status's words instead of its own. */
 	statusLabel?: string;
+	/** The host of the server a remote user comes from (`ext:remote`): a globe in place of the status, on a face shown alone. */
+	remote?: string;
 }
 
 /** Someone in a PeoplePicker's list of people to pick (PrivateRoomForm, AddMembersForm). */
