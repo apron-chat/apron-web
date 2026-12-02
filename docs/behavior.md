@@ -824,8 +824,11 @@ nor on a computer, whose browser offers installing in the address bar.
 made once per account on each server and kept in `apron.pushIds`, so it
 reveals neither. The service worker reads each
 push payload's `push_id`, `unread` and `message`, and shows the `message` as
-its sender and room. Every push carries a `message` (§4.9.3, version 11 has
-no badge pushes); one without is a push that can't be read. `unread`
+its sender and room. Only a push that the trigger `unread` alone selects
+comes without a `message`, and only one for `unread` carries `read` (§4.9.3),
+which this client never registers; should one come, it shows nothing new, and
+its `read` is ignored (closing notifications for it would still leave one to
+show). `unread`
 becomes the app badge where the browser has one, cleared at 0; while Apron is
 in view, the badge is the page's own unread count. A message notification, the
 page's or a pushed one, is tagged with the `push_id` and the `message_id`, and

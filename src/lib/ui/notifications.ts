@@ -256,10 +256,13 @@ export interface PushPayload {
 
 /**
  * Reads a push payload (§4.9.3): an object with `push_id`, `unread` and
- * `message`, ignoring other fields. Every push carries a `message`: one
- * without, or with one this client can't show, has no `notification`.
- * Undefined for anything but an object. `titles`: the room titles kept for each
- * account (`loadRoomTitles`), to name the room as the page would.
+ * `message`, ignoring other fields. A push without a `message` (one that only
+ * the trigger `unread` selects, §4.9.2), or with one this client can't show,
+ * has no `notification`. Its `read` is ignored: only an `unread` registration
+ * gets one, which a browser never makes, and closing notifications for it
+ * would still leave one to show (`planPush`). Undefined for anything but an
+ * object. `titles`: the room titles kept for each account (`loadRoomTitles`),
+ * to name the room as the page would.
  */
 export function readPush(payload: unknown, titles?: ReadonlyMap<string, ReadonlyMap<string, RoomTitle>>): PushPayload | undefined {
 	if (!isJsonObject(payload)) return undefined;
