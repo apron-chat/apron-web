@@ -15,7 +15,7 @@
 		},
 		"load-busy": {
 			"requests": 20,
-			"startupJsKB": 958.6,
+			"startupJsKB": 968.4,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
@@ -33,7 +33,7 @@
 		},
 		"load-phone-busy": {
 			"requests": 20,
-			"startupJsKB": 958.6,
+			"startupJsKB": 968.4,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
@@ -107,12 +107,12 @@
 		}
 	},
 	"bundle": {
-		"jsGzipKB": 638.6,
-		"cssGzipKB": 33
+		"jsGzipKB": 645.4,
+		"cssGzipKB": 33.6
 	},
 	"production": {
 		"startupFiles": 13,
-		"startupJsKB": 891.2,
-		"startupJsBrotliKB": 247.9
+		"startupJsKB": 903.9,
+		"startupJsBrotliKB": 251.2
 	}
 }

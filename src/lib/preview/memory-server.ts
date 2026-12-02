@@ -121,8 +121,8 @@ export interface PreviewKnobs {
 	server?: JsonObject;
 	/** Fields of the seeded people to add or replace, by `user_id`, e.g. a `name` or `roles`, before anything is seeded. */
 	people?: Record<string, JsonObject>;
-	/** The `title` and `description` of seeded rooms and threads, by `room_id`, in place of the demo's. */
-	rooms?: Record<string, { title?: string; description?: string }>;
+	/** The `title`, `description` and `ext` of seeded rooms and threads, by `room_id`, in place of the demo's, e.g. `ext.remote` (`ext:remote`). */
+	rooms?: Record<string, { title?: string; description?: string; ext?: JsonObject }>;
 	/** `off`: `/embed-terminal` and `/embed-append` wait for a `PUT` (`fetchLive`, or `liveWrite`) rather than playing their demo. */
 	liveDemo?: 'off';
 	/**
@@ -306,6 +306,7 @@ export class MemoryProtocolServer {
 			if (!room) continue;
 			if (fields.title !== undefined) room.title = fields.title;
 			if (fields.description !== undefined) room.description = fields.description;
+			if (fields.ext !== undefined) room.ext = structuredClone(fields.ext);
 		}
 	}
 
