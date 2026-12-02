@@ -20,8 +20,11 @@
 	interface Props {
 		/** The room the threads belong to: its `room_id` and title. */
 		roomId: string;
-		/** How its room is shared with other servers (`ext:remote`, `directory.federation`), which its threads are too: a globe on each. */
-		federation?: string;
+		/**
+		 * How each joined (or open) thread is shared with other servers (`ext:remote`, `directory.federation`), by
+		 * `room_id`, from its own record: a globe on its row. The others' come from their listings.
+		 */
+		federated?: Record<string, string>;
 		roomTitle: string;
 		/** Its threads you've joined, most recently active first, and one open without joining while it's open, which lists with the others. */
 		threads: ThreadEntry[];
@@ -47,7 +50,7 @@
 		onjoin: (thread: string) => void;
 		onleave: (thread: string) => void;
 	}
-	let { roomId, roomTitle, federation, threads, others, activeThread, mentions, unread, muted = {}, foldInactive = false, roomUnjoined = false, canJoin, onthread, onopen, onjoin, onleave }: Props = $props();
+	let { roomId, roomTitle, federated = {}, threads, others, activeThread, mentions, unread, muted = {}, foldInactive = false, roomUnjoined = false, canJoin, onthread, onopen, onjoin, onleave }: Props = $props();
 
 	/** A thread you haven't joined: what its listing says, its description as text and when it was last active. */
 	type Other = { id: string; title: string; untitled?: true; private: boolean; description: string; latestLogId?: string; federation?: string };
@@ -132,8 +135,8 @@
 	let reading = $derived(threads.find((entry) => !entry.joined && entry.id === activeThread));
 	let allOthers = $derived.by((): Other[] => {
 		const listed = others.map((listing): Other => {
-			// Shared as its room is, or on its own: its record's `ext.remote`, or a link among its members.
-			const own = federation === undefined && directory.remoteUsers ? directory.federation(listing)?.text : undefined;
+			// Shared, or hosted elsewhere, as its own record says (`ext.remote`).
+			const own = directory.remoteUsers ? directory.federation(listing)?.text : undefined;
 			return {
 				id: listing.id, title: listing.title, ...(listing.untitled ? { untitled: true as const } : {}), private: listing.record.private === true,
 				description: threadDescriptionText({ description: typeof listing.record.description === 'string' ? listing.record.description : undefined }),
@@ -143,7 +146,7 @@
 		});
 		// One opened from elsewhere (a link, or past what the server listed) leads the list while it's open.
 		return reading && !listed.some((other) => other.id === reading.id)
-			? [{ id: reading.id, title: reading.title, ...(reading.untitled ? { untitled: true as const } : {}), private: reading.private === true, description: threadDescriptionText(reading), ...(reading.latestMessage ? { latestLogId: reading.latestMessage.message_id } : {}) }, ...listed]
+			? [{ id: reading.id, title: reading.title, ...(reading.untitled ? { untitled: true as const } : {}), private: reading.private === true, description: threadDescriptionText(reading), ...(reading.latestMessage ? { latestLogId: reading.latestMessage.message_id } : {}), ...(federated[reading.id] ? { federation: federated[reading.id] } : {}) }, ...listed]
 			: listed;
 	});
 	/** Nothing of the room is yours yet: its threads aren't others to anything, so none are folded or held back. */
@@ -175,7 +178,7 @@
 		<!-- Its description, then its latest message: both when it has both, each marked so either reads alone, as on its card. One bubble for what's new: unread replies in grey, orange with an @ when they include a mention. A thread with nothing new shows none, and steps back. -->
 		<!-- Leaving is the archive: the thread stops alerting and moves down to Other Threads, on every device. -->
 		<ThreadItem
-			thread={entry.id} name={designTitle(entry)} private={entry.private} {federation} muted={isMuted(entry.id)} active={open}
+			thread={entry.id} name={designTitle(entry)} private={entry.private} federation={federated[entry.id]} muted={isMuted(entry.id)} active={open}
 			unread={open ? 0 : (unread[entry.id] ?? 0)} mentions={open ? 0 : (mentions[entry.id] ?? 0)}
 			description={threadDescriptionText(entry)} latest={threadLatest(entry)} linesTestid="thread-list" unreadTestid="thread-unread"
 			onselect={() => onthread(entry.id)} onleave={canJoin ? () => onleave(entry.id) : undefined}
@@ -187,7 +190,7 @@
 		{@const last = other.latestLogId}
 		<!-- The one being read has its history loaded, so its count is known; the others say when they were last active. Joining is a door in, as leaving is a door out. -->
 		<ThreadItem
-			thread={other.id} name={designTitle(other)} private={other.private} federation={federation ?? other.federation} muted={isMuted(other.id)} unjoined active={open} description={other.description} linesTestid="other-thread"
+			thread={other.id} name={designTitle(other)} private={other.private} federation={other.federation} muted={isMuted(other.id)} unjoined active={open} description={other.description} linesTestid="other-thread"
 			count={open ? reading?.count : undefined}
 			ago={last !== undefined ? { text: idAgo(last, minuteNow()), datetime: idIso(last), title: `Last active ${idDateTime(last)}` } : undefined} agoTestid="other-thread-ago"
 			title={open ? undefined : `Read ${other.title} without joining`}

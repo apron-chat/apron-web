@@ -320,17 +320,19 @@ describe('ThreadList', () => {
 		});
 	});
 
-	it('marks the threads of a shared or hosted room as their room is, and an other thread whose own record says so (ext:remote)', async () => {
+	it('marks each thread shared or hosted as its own record says (ext:remote), not as its room is', async () => {
 		const { directory } = await import('$lib/ui/directory.svelte');
 		const { blankSnapshot } = await import('$lib/ui/session.svelte');
-		directory.apply({ ...blankSnapshot(), authenticated: true, server: { apron: 10, auth: ['guest'], capabilities: ['ext:remote'] } }, undefined);
+		directory.apply({ ...blankSnapshot(), authenticated: true, server: { apron: 11, auth: ['guest'], capabilities: ['ext:remote'] } }, undefined);
 		const shared = (id: string) => one(`button[data-thread="${id}"], button[data-other-thread="${id}"]`)?.querySelector('.ap-shared')?.getAttribute('aria-label');
-		render({ federation: 'Hosted by a.example' });
-		expect(['deploy', 'offsite'].map(shared)).toEqual(['Hosted by a.example', 'Hosted by a.example']);
+		// Joined threads: the Sidebar's words for each, by its own record; one it has none for (a private thread) has no globe.
+		render({ federated: { general: 'Hosted by a.example', deploy: 'Hosted by a.example' } });
+		expect(['deploy', 'cert', 'offsite'].map(shared)).toEqual(['Hosted by a.example', undefined, undefined]);
 		dom.unmount();
-		const own = { ...listed('offsite', 'Offsite'), record: { room_id: 'offsite', title: 'Offsite', parent_room_id: 'general', ext: { remote: { server: 'wss://b.example/ws', room_id: 't1' } } } } as RoomListing;
+		// Other threads: their listings' records.
+		const own = { ...listed('offsite', 'Offsite'), record: { room_id: 'offsite', title: 'Offsite', parent_room_id: 'general', ext: { remote: { links: ['wss://b.example/ws'] } } } } as RoomListing;
 		render({ others: [own, listed('logo', 'Logo')] });
-		expect(['deploy', 'offsite', 'logo'].map(shared)).toEqual([undefined, 'Hosted by b.example', undefined]);
+		expect(['deploy', 'offsite', 'logo'].map(shared)).toEqual([undefined, 'Shared with b.example', undefined]);
 		directory.forget();
 	});
 });

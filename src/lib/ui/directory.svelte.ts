@@ -1,5 +1,5 @@
 import type { ClientSnapshot } from '$lib/protocol/client-types';
-import { bioOf, hasRemote, remoteOf, serverMedia, userIn } from '$lib/protocol/client-views';
+import { bioOf, hasRemote, remoteOf, roomRemoteOf, serverMedia, userIn } from '$lib/protocol/client-views';
 import { safeLink, serverOrigin } from '$lib/protocol/embeds';
 import { mediaGate as gateFor, type MediaGate, type MediaSrc } from './media-gate';
 import { shownPerson, withoutBidiOverrides } from '$lib/protocol/plain-text';
@@ -206,9 +206,10 @@ class Directory {
 	}
 
 	/**
-	 * The host of the server a remote user is a user of (`ext:remote`), from the kept user object, else the recorded one
-	 * (`person`): shown after their name, "Sam (chat.example)". Never read from the `user_id`. Undefined for this
-	 * server's users, for a link (`linkHost`), and without the extension.
+	 * The host of the server or network a remote user is from (`ext:remote`'s `server`, not the link `via` that wrote
+	 * them here), from the kept user object, else the recorded one (`person`): shown after their name, which is the
+	 * remote server's own, "Sam (chat.example)". Never read from the `user_id`. Undefined for this server's users, for a
+	 * link (`linkHost`), and without the extension.
 	 */
 	remoteHost(from: Identity | undefined): string | undefined {
 		return this.remoteOn ? remoteUser(this.person(from)) : undefined;
@@ -229,28 +230,27 @@ class Directory {
 	}
 
 	/**
-	 * How a room or thread is shared with other servers (`ext:remote`), in words for its row and header: a mirror, whose
-	 * room record carries `ext.remote`, is "Hosted by" that `server`'s host; a room that links have joined (`linkHost`)
-	 * is "Shared with" their servers'. A thread also takes its room's (`ThreadList`'s `federation`). Undefined for a
-	 * room of this server alone, and without the extension. Tracked.
+	 * How a room or thread is shared with other servers (`ext:remote`), in words for its row and header, from its own
+	 * record's `ext.remote` (`roomRemoteOf`): a mirror room is "Hosted by" the host of its `server`, where the original
+	 * room lives; a room that links share is "Shared with" the hosts of its `links`; a mirror room shared on says both.
+	 * A thread reads its own record, which carries its room's (a private one, which no link joins, carries no `links`).
+	 * Never from the room's members. Undefined for a room of this server alone, and without the extension. Tracked.
 	 */
-	federation(room: { members?: readonly Identity[]; record?: { ext?: unknown } } | undefined): Federation | undefined {
+	federation(room: { record?: { ext?: unknown } } | undefined): Federation | undefined {
 		if (!room || !this.remote) return undefined;
-		const host = remoteOf(room.record)?.host;
-		if (host !== undefined) return { text: `Hosted by ${host}`, title: `This room lives on ${host}: what you write here goes there first` };
-		const hosts = new Set<string>();
-		for (const member of room.members ?? []) {
-			const linked = this.linkHost(member);
-			if (linked !== undefined) hosts.add(linked);
-		}
-		if (!hosts.size) return undefined;
-		const servers = [...hosts].join(', ');
-		return { text: `Shared with ${servers}`, title: `People on ${servers} read and write in this room too` };
+		const remote = roomRemoteOf(room.record);
+		if (!remote) return undefined;
+		const { hostedBy, sharedWith } = remote;
+		const servers = sharedWith.join(', ');
+		const hosted = hostedBy !== undefined ? { text: `Hosted by ${hostedBy}`, title: `This room lives on ${hostedBy}: what you write here goes there first` } : undefined;
+		if (!sharedWith.length) return hosted;
+		if (!hosted) return { text: `Shared with ${servers}`, title: `People on ${servers} read and write in this room too` };
+		return { text: `${hosted.text}, shared with ${servers}`, title: `${hosted.title}. People on ${servers} read and write in it too` };
 	}
 
 	/**
-	 * The host of the server a link writes for (`ext:remote`: a `remote` without `user_id`): the room it has joined is
-	 * shared with that server. Undefined for anyone else, and without the extension.
+	 * The host of the server a link writes for (`ext:remote`: a `remote` without `user_id`), which the member list shows
+	 * in place of its name. Undefined for anyone else, and without the extension.
 	 */
 	linkHost(from: Identity | undefined): string | undefined {
 		if (!this.remoteOn) return undefined;
