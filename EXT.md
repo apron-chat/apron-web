@@ -42,7 +42,7 @@ the fallback of that capability:
 | `ext:archive`  | says whose archive it reads, and when it was written ([§10](#10-extarchive))                    | says only that you read            |
 | `ext:editors`  | asks whether those a message with a checklist mentions may edit its text, lets you edit a message that shares its text with you, and shows who edited it ([§11](#11-exteditors)) | edits only your own messages |
 | `ext:command_list` | offers the server's commands, with its own, as a command is typed ([§13](#13-extcommand_list)); with `command` | offers no commands as they are typed |
-| `ext:remote`   | shows another server's users as "Name (host)", and which servers a room is shared with or hosted by ([§14](#14-extremote)) | shows them as local users |
+| `ext:remote`   | shows another server's users as "Name (host)", and which servers a room is shared with, or the one it is hosted by ([§14](#14-extremote)) | shows them as local users |
 
 Some features have no capability:
 
@@ -528,15 +528,21 @@ original, is from; `via` is the link that wrote it here.
   reactions, and on a private room's face: their status isn't shared between
   servers. Message headers and profile cards keep the host as text.
 - A room or thread shows how it is shared only from its own record's
-  `ext.remote`, never from its members: as hosted by the host of its `server`,
-  "Hosted by chat.example", and as shared with the hosts of its `links`,
-  "Shared with b.example, irc.libera.chat"; a mirror room shared on, "Hosted
-  by chat.example, shared with b.example". This shows where the room's
-  description goes, before it, and as a globe after its name (and lock) in the
-  rooms list, Other Rooms and other threads included. A thread's header shows
-  it after its count of replies ("2 replies · Hosted by chat.example"). A
-  thread whose record carries none, such as a private thread of a shared room,
-  shows none, whatever its room's does.
+  `ext.remote`, never from its members:
+  - one hosted here that links share out (`links` without `server`):
+    "Shared host · with b.example, irc.libera.chat", the hosts of its `links`;
+  - a mirror room (`server`): "Shared remote · hosted by chat.example", the
+    host of its `server`;
+  - a mirror room shared on (both): "Shared remote · hosted by chat.example,
+    also with irc.libera.chat".
+
+  This shows where the room's description goes, before it, and in the rooms
+  list, Other Rooms and other threads included, as a globe after its name (and
+  lock), labelled with those words: outlined for a room hosted here, shaded
+  for one hosted elsewhere. A thread's header shows it after its
+  count of replies ("2 replies · Shared remote · hosted by chat.example"). A
+  thread whose record carries none, such as a private thread of a shared
+  room, shows none, whatever its room's does.
 - The member list lists remote users under Remote, after Online and Offline,
   neither online nor offline: whoever this client saw write in the room last
   first, with when ("5m ago"), then by name. It leaves out links (`remote`

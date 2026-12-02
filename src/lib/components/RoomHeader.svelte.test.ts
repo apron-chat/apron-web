@@ -104,11 +104,11 @@ describe('RoomHeader', () => {
 		};
 		// From the room's `remote.links`, not from a link or remote users among its members.
 		expect(show(['ext:remote'])).toEqual([undefined, undefined]);
-		expect(show(['ext:remote'], undefined, shared)).toEqual(['Shared with a.example, irc.libera.chat', 'People on a.example, irc.libera.chat read and write in this room too']);
-		expect(show(['ext:remote'], 'Deploys', shared)).toEqual(['Shared with a.example, irc.libera.chat · Deploys', 'Deploys']);
+		expect(show(['ext:remote'], undefined, shared)).toEqual(['Shared host · with a.example, irc.libera.chat', 'This room lives here; people on a.example, irc.libera.chat read and write in it too']);
+		expect(show(['ext:remote'], 'Deploys', shared)).toEqual(['Shared host · with a.example, irc.libera.chat · Deploys', 'Deploys']);
 		// A mirror, whose record names where the room it mirrors lives: hosted there.
 		const mirror = { room_id: 'ops', ext: { remote: { server: 'wss://a.example/ws', room_id: 'ops-a' } } };
-		expect(show(['ext:remote'], undefined, mirror)).toEqual(['Hosted by a.example', 'This room lives on a.example: what you write here goes there first']);
+		expect(show(['ext:remote'], undefined, mirror)).toEqual(['Shared remote · hosted by a.example', 'This room lives on a.example: what you write here goes there first']);
 		// A thread says what its own record does, after its count of replies; with none counted yet, as a room's line.
 		const thread = (record: object, replyCount?: number) => {
 			const room = { id: 'ops', title: 'ops', record: mirror, joined: true, members: [] } as unknown as RoomSnapshot;
@@ -120,7 +120,7 @@ describe('RoomHeader', () => {
 			return text;
 		};
 		const mirrorThread = { room_id: 't1', parent_room_id: 'ops', ext: { remote: { server: 'wss://a.example/ws', room_id: 't1-a' } } };
-		expect([thread(mirrorThread, 2), thread(mirrorThread)]).toEqual(['2 replies · Hosted by a.example', 'Hosted by a.example']);
+		expect([thread(mirrorThread, 2), thread(mirrorThread)]).toEqual(['2 replies · Shared remote · hosted by a.example', 'Shared remote · hosted by a.example']);
 		// One its record doesn't say is shared, such as a private thread, isn't, whatever its room is.
 		expect(thread({ room_id: 't1', parent_room_id: 'ops', private: true }, 2)).toBe('2 replies');
 		// Without the capability, nothing.

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ClassValue } from 'svelte/elements';
 	import RoomRow from './RoomRow.svelte';
+	import type { Federation } from './types';
 	import ThreadLines from './ThreadLines.svelte';
 	import UnreadCount from './UnreadCount.svelte';
 	import { roomName, roomNameTip } from './util';
@@ -17,8 +18,11 @@
 		name?: string;
 		/** `private: true` (§4.2.4): a lock beside the name */
 		private?: boolean;
-		/** How it is shared with other servers (`ext:remote`), in words ("Hosted by a.example", "Shared with b.example"): a globe after the name (and lock), saying so. */
-		federation?: string;
+		/**
+		 * How it is shared with other servers (`ext:remote`): a globe after the name (and lock) saying so in its words,
+		 * "Shared host · with b.example": an outlined globe for a room hosted here, a shaded one for one hosted elsewhere (`remote`).
+		 */
+		federation?: Pick<Federation, 'text' | 'remote'>;
 		/** The open thread: a neutral fill and an accent bar at its left, so it never reads as unread or a mention. */
 		active?: boolean;
 		/**

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { directory } from '$lib/ui/directory.svelte';
+	import { directory, type Federation } from '$lib/ui/directory.svelte';
 	import { newRoomDialog } from './lazy';
 	import { tick, untrack } from 'svelte';
 	import type { ChatClient, RoomSnapshot, ServerLook } from '$lib/protocol/client';
@@ -251,18 +251,18 @@
 	let canCreateRoom = $derived(session.canManageRooms && session.steady && !session.readOnly);
 	/** Visible rooms this user hasn't joined (or has left), from the latest `room_list`. */
 	let unjoined = $derived((session.snapshot.directory ?? []).filter((listing) => !listing.joined));
-	const NO_FEDERATION: Record<string, string> = {};
+	const NO_FEDERATION: Record<string, Federation> = {};
 	/**
-	 * How each room and thread is shared with other servers (`ext:remote`, `directory.federation`), in words, by
-	 * `room_id`: a globe on its row. Each by its own record, a thread's too. Worked out with the lists, not each row,
+	 * How each room and thread is shared with other servers (`ext:remote`, `directory.federation`), by `room_id`: a
+	 * globe on its row. Each by its own record, a thread's too. Worked out with the lists, not each row,
 	 * and nothing without the extension.
 	 */
-	let federated = $derived.by((): Record<string, string> => {
+	let federated = $derived.by((): Record<string, Federation> => {
 		if (!directory.remoteUsers) return NO_FEDERATION;
-		const shared: Record<string, string> = {};
+		const shared: Record<string, Federation> = {};
 		for (const room of [...session.rooms, ...unjoined]) {
 			const federation = directory.federation(room);
-			if (federation) shared[room.id] = federation.text;
+			if (federation) shared[room.id] = federation;
 		}
 		return shared;
 	});

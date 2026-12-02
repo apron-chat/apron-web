@@ -3,7 +3,7 @@
 	import ThreadItem from '$lib/design/components/ThreadItem.svelte';
 	import DesignThreadList from '$lib/design/components/ThreadList.svelte';
 	import type { RoomListing } from '$lib/protocol/client';
-	import { directory } from '$lib/ui/directory.svelte';
+	import { directory, type Federation } from '$lib/ui/directory.svelte';
 	import { designTitle, inHeldOrder, threadLatest, threadDescriptionText, type ThreadEntry } from '$lib/ui/timeline';
 	import { loadInactiveThreadsOpen, loadOtherThreadsOpen, saveInactiveThreadsOpen, saveOtherThreadsOpen } from '$lib/ui/storage';
 	import { minuteNow } from '$lib/ui/clock.svelte';
@@ -24,7 +24,7 @@
 		 * How each joined (or open) thread is shared with other servers (`ext:remote`, `directory.federation`), by
 		 * `room_id`, from its own record: a globe on its row. The others' come from their listings.
 		 */
-		federated?: Record<string, string>;
+		federated?: Record<string, Federation>;
 		roomTitle: string;
 		/** Its threads you've joined, most recently active first, and one open without joining while it's open, which lists with the others. */
 		threads: ThreadEntry[];
@@ -53,7 +53,7 @@
 	let { roomId, roomTitle, federated = {}, threads, others, activeThread, mentions, unread, muted = {}, foldInactive = false, roomUnjoined = false, canJoin, onthread, onopen, onjoin, onleave }: Props = $props();
 
 	/** A thread you haven't joined: what its listing says, its description as text and when it was last active. */
-	type Other = { id: string; title: string; untitled?: true; private: boolean; description: string; latestLogId?: string; federation?: string };
+	type Other = { id: string; title: string; untitled?: true; private: boolean; description: string; latestLogId?: string; federation?: Federation };
 
 	/** Whether a thread is muted, by its own mute or its room's. */
 	const isMuted = (thread: string) => muted[thread] !== undefined || muted[roomId] !== undefined;
@@ -136,7 +136,7 @@
 	let allOthers = $derived.by((): Other[] => {
 		const listed = others.map((listing): Other => {
 			// Shared, or hosted elsewhere, as its own record says (`ext.remote`).
-			const own = directory.remoteUsers ? directory.federation(listing)?.text : undefined;
+			const own = directory.remoteUsers ? directory.federation(listing) : undefined;
 			return {
 				id: listing.id, title: listing.title, ...(listing.untitled ? { untitled: true as const } : {}), private: listing.record.private === true,
 				description: threadDescriptionText({ description: typeof listing.record.description === 'string' ? listing.record.description : undefined }),

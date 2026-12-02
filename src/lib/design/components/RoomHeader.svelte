@@ -34,7 +34,7 @@
 		typing?: string[];
 		/** An open thread's replies, once its history has loaded, in place of the topic; `more`: older ones aren't loaded, so the count is a lower bound ("12+ replies"). */
 		replies?: { count: number; more?: boolean };
-		/** With `replies`: how the thread is shared with other servers (`ext:remote`), after its count ("2 replies · Hosted by a.example"), with its tooltip. */
+		/** With `replies`: how the thread is shared with other servers (`ext:remote`), after its count ("2 replies · Shared remote · hosted by a.example"), with its tooltip. */
 		federation?: { text: string; title: string };
 		/** A short status after the title, such as "History unavailable". */
 		note?: string;

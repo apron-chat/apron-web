@@ -316,7 +316,7 @@ describe('directory: remote users (ext:remote)', () => {
 		expect([directory.label(relayed), directory.remoteHost(relayed), directory.linkHost(relayed)]).toEqual(['kim (irc.libera.chat)', 'irc.libera.chat', undefined]);
 	});
 
-	it('says how a room is shared: hosted by its record’s remote.server, shared with its remote.links, never from its members', () => {
+	it('says how a room is shared: Shared host with its remote.links, Shared remote hosted by its remote.server, never from its members', () => {
 		const text = (room: Parameters<typeof directory.federation>[0]) => directory.federation(room)?.text;
 		const room = (remote: object) => ({ record: { ext: { remote } } });
 		directory.apply(snapshot([ada, remoteSam, link], { server: REMOTE }), undefined);
@@ -324,16 +324,24 @@ describe('directory: remote users (ext:remote)', () => {
 		const withLink = { members: [ada, link, remoteSam], record: { room_id: 'ops', ext: {} } };
 		expect(text(withLink)).toBeUndefined();
 		expect(text(undefined)).toBeUndefined();
-		expect(directory.federation(room({ links: ['wss://b.example/ws', 'ircs://irc.libera.chat:6697', 'wss://b.example/ws'] }))).toEqual({
-			text: 'Shared with b.example, irc.libera.chat',
-			title: 'People on b.example, irc.libera.chat read and write in this room too'
+		const shared = directory.federation(room({ links: ['wss://b.example/ws', 'ircs://irc.libera.chat:6697', 'wss://b.example/ws'] }));
+		expect(shared).toEqual({
+			text: 'Shared host · with b.example, irc.libera.chat',
+			title: 'This room lives here; people on b.example, irc.libera.chat read and write in it too',
+			remote: false
 		});
-		expect(text(room({ links: ['ws://127.0.0.1:8190/ws'] }))).toBe('Shared with 127.0.0.1:8190');
+		// The same words are the same object, so rows given it don't draw again.
+		expect(directory.federation(room({ links: ['wss://b.example/ws', 'ircs://irc.libera.chat:6697'] }))).toBe(shared);
+		expect(text(room({ links: ['ws://127.0.0.1:8190/ws'] }))).toBe('Shared host · with 127.0.0.1:8190');
 		// A mirror room: hosted where the original room lives (server), whatever link it came through (via).
 		const mirror = room({ server: 'wss://c.example/ws', via: 'wss://a.example/ws', room_id: 'r1' });
-		expect(directory.federation(mirror)).toEqual({ text: 'Hosted by c.example', title: 'This room lives on c.example: what you write here goes there first' });
+		expect(directory.federation(mirror)).toEqual({ text: 'Shared remote · hosted by c.example', title: 'This room lives on c.example: what you write here goes there first', remote: true });
 		// A mirror room shared on: both.
-		expect(text(room({ server: 'wss://c.example/ws', room_id: 'r1', links: ['https://slack.com'] }))).toBe('Hosted by c.example, shared with slack.com');
+		expect(directory.federation(room({ server: 'wss://c.example/ws', room_id: 'r1', links: ['https://slack.com', 'ircs://irc.libera.chat:6697'] }))).toEqual({
+			text: 'Shared remote · hosted by c.example, also with slack.com, irc.libera.chat',
+			title: 'This room lives on c.example: what you write here goes there first. People on slack.com, irc.libera.chat read and write in it too',
+			remote: true
+		});
 		// Links that name no host are left out.
 		expect(text(room({ links: ['not an address', 42] }))).toBeUndefined();
 		directory.apply(snapshot([ada, link], { server: server([]) }), undefined);
