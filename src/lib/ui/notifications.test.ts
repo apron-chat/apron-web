@@ -350,7 +350,7 @@ describe('push notifications', () => {
 		}
 	});
 
-	it('reads a push without a message (only `unread` selects it, §4.9.2), or a message without the envelope, as no notification', () => {
+	it('reads a push without a message (only `unread` selects it, §4.9.3), or a message without the envelope, as no notification', () => {
 		expect(readPush({ push_id: 'a1', unread: 0 })).toEqual({ pushId: 'a1', unread: 0 });
 		// A read's cursor is ignored, well formed or not: a browser never registers `unread`, which such pushes are for.
 		expect(readPush({ push_id: 'a1', unread: 1, read: { room_id: 'general', read_message_id: '7' } })).toEqual({ pushId: 'a1', unread: 1 });
