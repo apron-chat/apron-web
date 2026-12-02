@@ -112,8 +112,8 @@
 	let mutedUntil = $derived(mutedWithRoom ? room.mutedUntil : pane.mutedUntil);
 	let muted = $derived(mutedUntil === undefined ? undefined : mutedUntil === true ? 'until you unmute' : pausedUntilLabel(mutedUntil));
 	/**
-	 * How the room or thread is shared with other servers (`ext:remote`, `directory.federation`): "Hosted by" the one
-	 * it lives on, for a mirror, and "Shared with" the hosts of its `links`; a thread by its own record. It says so
+	 * How the room or thread is shared with other servers (`ext:remote`, `directory.federation`): "Shared host · with"
+	 * the hosts of its `links`, or "Shared remote · hosted by" the one it lives on; a thread by its own record. It says so
 	 * where the room's description goes, before it, and after a thread's count of replies.
 	 */
 	let federation = $derived(!directory.remoteUsers ? undefined : directory.federation(thread ? pane : room));

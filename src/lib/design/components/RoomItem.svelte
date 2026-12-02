@@ -4,7 +4,7 @@
 	import Faces from './Faces.svelte';
 	import FoldPill from './FoldPill.svelte';
 	import RoomRow from './RoomRow.svelte';
-	import type { Face } from './types';
+	import type { Face, Federation } from './types';
 	import UnreadCount from './UnreadCount.svelte';
 	import { roomName } from './util';
 
@@ -20,8 +20,11 @@
 		topic?: string;
 		/** `private: true` (§4.2.4): a lock beside the name */
 		private?: boolean;
-		/** How it is shared with other servers (`ext:remote`), in words ("Hosted by a.example", "Shared with b.example"): a globe after the name (and lock), saying so. */
-		federation?: string;
+		/**
+		 * How it is shared with other servers (`ext:remote`): a globe after the name (and lock) saying so in its words,
+		 * "Shared host · with b.example": an outlined globe for a room hosted here, a shaded one for one hosted elsewhere (`remote`).
+		 */
+		federation?: Pick<Federation, 'text' | 'remote'>;
 		/** Who a private room is with, before its name: one person's face with their status, or two of a group's (Faces). */
 		faces?: Face[];
 		/**

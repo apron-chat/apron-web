@@ -813,3 +813,15 @@ export interface ShortcutGroup {
 	where?: string;
 	shortcuts: Shortcut[];
 }
+
+/**
+ * How a room or thread is shared with other servers (`ext:remote`): its words ("Shared host · with b.example", "Shared
+ * remote · hosted by a.example"), a longer line for a tooltip, and whether it lives on another server (`remote`, a
+ * mirror room) rather than this one, which shares it out. Rows draw a globe for it: outlined for a room hosted here,
+ * shaded for a remote one.
+ */
+export interface Federation {
+	text: string;
+	title: string;
+	remote: boolean;
+}

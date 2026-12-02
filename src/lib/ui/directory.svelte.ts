@@ -5,6 +5,7 @@ import { mediaGate as gateFor, type MediaGate, type MediaSrc } from './media-gat
 import { shownPerson, withoutBidiOverrides } from '$lib/protocol/plain-text';
 import { renderMarkdown, type EmojiResolver, type LinkResolver, type MentionResolver, type MentionTarget, type RoomMentionResolver } from '$lib/protocol/markdown';
 import type { Identity, ServerParams } from '$lib/protocol/types';
+import type { Federation } from '$lib/design/components/types';
 import { readPlaceLink, writeApronLink } from './apron-link';
 import { serverLabel } from './connection';
 import { customEmoji } from './custom-emoji.svelte';
@@ -73,6 +74,8 @@ class Directory {
 	 * the `pieces`) changes, as it does when this does, so it needn't track it on its own, nor pay a read of state for each.
 	 */
 	remoteOn = false;
+	/** `federation`'s results by their words, so the same words are the same object. */
+	private readonly federations = new Map<string, Federation>();
 	/** When this client saw each user go offline (`ClientSnapshot.sawOffline`): a floor under their `seen`. */
 	private sawOffline = $state.raw<Record<string, number>>({});
 	/** The statuses held through a resume until its listing (`ClientSnapshot.statusesBeforeResume`). */
@@ -183,6 +186,7 @@ class Directory {
 		this.account = undefined;
 		this.users = { users: {}, recordedUsers: {}, userAliases: {} };
 		this.remote = this.remoteOn = false;
+		this.federations.clear();
 		this.sawOffline = {};
 		this.beforeResume = {};
 		this.rooms = {};
@@ -231,10 +235,12 @@ class Directory {
 
 	/**
 	 * How a room or thread is shared with other servers (`ext:remote`), in words for its row and header, from its own
-	 * record's `ext.remote` (`roomRemoteOf`): a mirror room is "Hosted by" the host of its `server`, where the original
-	 * room lives; a room that links share is "Shared with" the hosts of its `links`; a mirror room shared on says both.
-	 * A thread reads its own record, which carries its room's (a private one, which no link joins, carries no `links`).
-	 * Never from the room's members. Undefined for a room of this server alone, and without the extension. Tracked.
+	 * record's `ext.remote` (`roomRemoteOf`): one hosted here that links share out (`links` alone) is "Shared host · with"
+	 * the hosts of its `links`; a mirror room is "Shared remote · hosted by" the host of its `server`, where the original
+	 * room lives, and "also with" its `links`' when it is shared on. A thread reads its own record, which carries its
+	 * room's (a private one, which no link joins, carries no `links`). Never from the room's members. Undefined for a
+	 * room of this server alone, and without the extension. The same object for the same words, so rows given it
+	 * don't draw again. Tracked.
 	 */
 	federation(room: { record?: { ext?: unknown } } | undefined): Federation | undefined {
 		if (!room || !this.remote) return undefined;
@@ -242,15 +248,23 @@ class Directory {
 		if (!remote) return undefined;
 		const { hostedBy, sharedWith } = remote;
 		const servers = sharedWith.join(', ');
-		const hosted = hostedBy !== undefined ? { text: `Hosted by ${hostedBy}`, title: `This room lives on ${hostedBy}: what you write here goes there first` } : undefined;
-		if (!sharedWith.length) return hosted;
-		if (!hosted) return { text: `Shared with ${servers}`, title: `People on ${servers} read and write in this room too` };
-		return { text: `${hosted.text}, shared with ${servers}`, title: `${hosted.title}. People on ${servers} read and write in it too` };
+		let shown: Federation;
+		if (hostedBy === undefined) shown = { text: `Shared host · with ${servers}`, title: `This room lives here; people on ${servers} read and write in it too`, remote: false };
+		else {
+			const title = `This room lives on ${hostedBy}: what you write here goes there first`;
+			shown = sharedWith.length
+				? { text: `Shared remote · hosted by ${hostedBy}, also with ${servers}`, title: `${title}. People on ${servers} read and write in it too`, remote: true }
+				: { text: `Shared remote · hosted by ${hostedBy}`, title, remote: true };
+		}
+		const kept = this.federations.get(shown.text);
+		if (kept) return kept;
+		this.federations.set(shown.text, shown);
+		return shown;
 	}
 
 	/**
-	 * The host of the server a link writes for (`ext:remote`: a `remote` without `user_id`), which the member list shows
-	 * in place of its name. Undefined for anyone else, and without the extension.
+	 * The host of the server a link writes for (`ext:remote`: a `remote` without `user_id`): the member list leaves links
+	 * out. Undefined for anyone else, and without the extension.
 	 */
 	linkHost(from: Identity | undefined): string | undefined {
 		if (!this.remoteOn) return undefined;
@@ -407,11 +421,8 @@ class Directory {
 		text?.trim() ? renderMarkdown(text, this.resolve, this.resolveRoom, links ? this.resolveLink : undefined, this.resolveEmoji, this.mediaGate) : '';
 }
 
-/** How a room is shared with other servers (`Directory.federation`): its words, and a longer line for its tooltip. */
-export interface Federation {
-	text: string;
-	title: string;
-}
+/** How a room is shared with other servers (`Directory.federation`): the design system's, for its rows and header. */
+export type { Federation };
 
 /** The host of a remote user's server (`ext:remote`); undefined for a link, or a user of this server. */
 function remoteUser(user: Identity | undefined): string | undefined {
