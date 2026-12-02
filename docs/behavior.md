@@ -782,7 +782,9 @@ Push's `triggers` are the checked scopes that `server.push.webpush.triggers`
 lists (without it, a version 10 server's `server.push.wake`, whose `badge`
 isn't a scope and never goes; a version 11 server's is for version 10 clients
 and isn't read); when the server lists none, no `triggers` go and the server's
-defaults apply. While push is on, a checked scope the server
+defaults apply. `unread` isn't a scope either and never goes: it is for an
+endpoint that takes a push without showing a notification, such as an app's
+relay, and a browser shows one for each push (§4.9.2). While push is on, a checked scope the server
 doesn't push is marked "Only while open" beside its title. When none of the
 checked scopes is pushed, push stays on and keeps the subscription but isn't
 registered, as `triggers` that select nothing are refused (§4.9.2): its endpoint is unregistered after each `auth`, as while push
@@ -824,8 +826,11 @@ nor on a computer, whose browser offers installing in the address bar.
 made once per account on each server and kept in `apron.pushIds`, so it
 reveals neither. The service worker reads each
 push payload's `push_id`, `unread` and `message`, and shows the `message` as
-its sender and room. Every push carries a `message` (§4.9.3, version 11 has
-no badge pushes); one without is a push that can't be read. `unread`
+its sender and room. Only a push that the trigger `unread` alone selects
+comes without a `message`, and only one for `unread` carries `read` (§4.9.3),
+which this client never registers; should one come, it shows nothing new, and
+its `read` is ignored (closing notifications for it would still leave one to
+show). `unread`
 becomes the app badge where the browser has one, cleared at 0; while Apron is
 in view, the badge is the page's own unread count. A message notification, the
 page's or a pushed one, is tagged with the `push_id` and the `message_id`, and

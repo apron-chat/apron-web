@@ -88,7 +88,8 @@ export function inNotifyScopes(event: MessageRecord, scopes: readonly string[], 
 /**
  * The `triggers` push sends (§4.9.2): the checked scopes the server pushes for; undefined when it lists none (its
  * defaults apply). Empty when it pushes for none of them: `triggers` the server refuses, so push isn't registered
- * (`WebPushSync`).
+ * (`WebPushSync`). Only scopes go, so an offered trigger that isn't one never does: not `unread`, which is for an
+ * endpoint that takes a push without a notification, where a browser shows one for each.
  */
 export function pushTriggers(scopes: readonly string[], offered: readonly string[]): string[] | undefined {
 	return offered.length ? scopes.filter((scope) => offered.includes(scope)) : undefined;

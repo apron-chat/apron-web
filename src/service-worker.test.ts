@@ -132,6 +132,16 @@ describe('the service worker', () => {
 		expect(shown.map((entry) => entry.title)).toEqual([QUIET_PUSH.title]);
 	});
 
+	it('shows again what is showing for a push for a read, closing nothing, and sets the badge', async () => {
+		// Only a registration with the trigger `unread` gets one (§4.9.3), which a browser never makes; should one come, a notification must still show.
+		await saveEnabledPushIds(['a1']);
+		await push({ ...message, message: { ...message.message, message_id: '30' } });
+		await push({ push_id: 'a1', unread: 2, read: { room_id: 'general', read_message_id: '30' } });
+		// The stand-in registration keeps both: the browser would replace the first with the second, by its tag.
+		expect(shown.map((entry) => [entry.options.tag, entry.options.body, entry.options.silent])).toEqual([['apron:a1:30', 'hello', undefined], ['apron:a1:30', 'hello', true]]);
+		expect(setAppBadge).toHaveBeenLastCalledWith(2);
+	});
+
 	/**
 	 * A tab of the app, signed in to the account with this `push_id` (none: a guest's), with its own id (none: a tab
 	 * from before a deploy, which answers with its `push_id` only).

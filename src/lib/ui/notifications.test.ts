@@ -303,7 +303,7 @@ describe('push notifications', () => {
 		});
 
 		it('shows what is showing, else the quiet stand-in, for a push without a message, and still sets the badge', () => {
-			// Version 11 has no badge pushes (§4.9.3): every push carries a message, and browsers expect each to show something.
+			// Only a push that the trigger `unread` selects has none (§4.9.3), which a browser never registers; browsers expect each push to show something.
 			expect(planPush(readPush({ push_id: 'a1', unread: 0 }), [], { enabled: ['a1'] })).toEqual({ badge: 0, show: QUIET_PUSH });
 			expect(planPush(readPush({ push_id: 'a1', unread: 4 }), [other])).toEqual({ badge: 4, show: { title: 'Apron', options: { body: 'hi', tag: 'apron:other', data: undefined, renotify: false, silent: true } } });
 		});
@@ -340,16 +340,21 @@ describe('push notifications', () => {
 		expect(shown.map((entry) => entry.closed)).toEqual([true, false, false]);
 	});
 
-	it('shows each of the shared fixtures\' valid payloads with a push_id (protocol/tests/fixtures/push.json), and none without a message', () => {
+	it('shows each of the shared fixtures\' valid payloads with a push_id and a message (protocol/tests/fixtures/push.json), and none without a message', () => {
 		for (const { name, valid, payload } of pushFixtures.payloads) {
 			const read = readPush(payload);
-			if (valid && 'push_id' in payload) expect(read?.notification?.options.tag, name).toBe(`apron:${payload.push_id}:${payload.message?.message_id}`);
+			if (valid && 'push_id' in payload && 'message' in payload) expect(read?.notification?.options.tag, name).toBe(`apron:${payload.push_id}:${payload.message?.message_id}`);
 			if (!('message' in payload)) expect(read?.notification, name).toBeUndefined();
+			// One without (only `unread` selects it, or it is for a read), still sets the badge.
+			if (valid && !('message' in payload) && 'push_id' in payload && 'unread' in payload) expect(planPush(read, [], { enabled: [payload.push_id] }), name).toEqual({ badge: payload.unread, show: QUIET_PUSH });
 		}
 	});
 
-	it('reads a push without a message (there are no badge pushes, §4.9.3), or a message without the envelope, as no notification', () => {
+	it('reads a push without a message (only `unread` selects it, §4.9.3), or a message without the envelope, as no notification', () => {
 		expect(readPush({ push_id: 'a1', unread: 0 })).toEqual({ pushId: 'a1', unread: 0 });
+		// A read's cursor is ignored, well formed or not: a browser never registers `unread`, which such pushes are for.
+		expect(readPush({ push_id: 'a1', unread: 1, read: { room_id: 'general', read_message_id: '7' } })).toEqual({ pushId: 'a1', unread: 1 });
+		expect(readPush({ push_id: 'a1', unread: 1, read: 'general' })).toEqual({ pushId: 'a1', unread: 1 });
 		expect(readPush({ push_id: 'a1' })).toEqual({ pushId: 'a1' });
 		expect(readPush({ unread: -1, message: 'nope' })).toEqual({});
 		expect(readPush({ unread: 1.5 })).toEqual({});
