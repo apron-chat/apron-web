@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bioOf, cleanBio, hasRemote, keepsBio, MAX_BIO_CHARS, MAX_LABEL_CHARS, mediaLimit, parseLabels, parseServerParams, peopleTitle, remoteOf, serverLook, serverMedia, serverSettings, yourPermissions } from './client-views';
+import { addressHost, bioOf, cleanBio, hasRemote, keepsBio, MAX_BIO_CHARS, MAX_LABEL_CHARS, mediaLimit, parseLabels, parseServerParams, peopleTitle, remoteOf, roomRemoteOf, serverLook, serverMedia, serverSettings, yourPermissions } from './client-views';
 import type { Identity, JsonValue, ServerParams } from './types';
 
 const server = (capabilities: string[], ext?: ServerParams['ext']): ServerParams => ({ apron: 11, capabilities, auth: ['guest'], ...(ext ? { ext } : {}) });
@@ -194,22 +194,44 @@ describe('bios (ext:bio)', () => {
 describe('remote users (ext:remote)', () => {
 	const remote = (value: JsonValue): Identity => ({ user_id: 'carol@a.example', name: 'Carol', ext: { remote: value } });
 
-	it('reads the host of the server a remote user or a link comes from, only from ext.remote', () => {
+	it('reads the host of the server or network a remote user or a link is from, only from ext.remote', () => {
 		expect(remoteOf(remote({ server: 'wss://a.example/ws', user_id: 'carol' }))).toEqual({ host: 'a.example', link: false });
-		expect(remoteOf(remote({ server: 'ws://127.0.0.1:8181/ws', user_id: 'carol' }))).toEqual({ host: '127.0.0.1:8181', link: false });
+		expect(remoteOf(remote({ server: 'ws://127.0.0.1:8190/ws', user_id: 'carol' }))).toEqual({ host: '127.0.0.1:8190', link: false });
+		// A bridged network's user: its host, without the scheme's own port; whatever link relayed them (`via`).
+		expect(remoteOf(remote({ server: 'ircs://irc.libera.chat:6697', via: 'wss://b.example/ws', user_id: 'kim' }))).toEqual({ host: 'irc.libera.chat', link: false });
+		expect(remoteOf(remote({ server: 'irc://irc.example:6697', user_id: 'kim' }))).toEqual({ host: 'irc.example:6697', link: false });
+		expect(remoteOf(remote({ server: 'https://slack.com', user_id: 'U123' }))).toEqual({ host: 'slack.com', link: false });
 		// A link writes for the server: no user_id of its own there.
 		expect(remoteOf(remote({ server: 'wss://a.example/ws' }))).toEqual({ host: 'a.example', link: true });
 		expect(remoteOf(remote({ server: 'wss://a.example/ws', user_id: '' }))).toEqual({ host: 'a.example', link: true });
 	});
 
-	it('takes nobody as remote for an ID that only looks like one, or a remote that is not a ws: or wss: server', () => {
+	it('takes nobody as remote for an ID that only looks like one, or a server with no host', () => {
 		expect(remoteOf({ user_id: 'carol@a.example', name: 'Carol' } as Identity)).toBeUndefined();
 		expect(remoteOf(remote('wss://a.example/ws'))).toBeUndefined();
 		expect(remoteOf(remote({ user_id: 'carol' }))).toBeUndefined();
-		expect(remoteOf(remote({ server: 'https://a.example/', user_id: 'carol' }))).toBeUndefined();
+		expect(remoteOf(remote({ via: 'wss://a.example/ws', user_id: 'carol' }))).toBeUndefined();
+		expect(remoteOf(remote({ server: 'mailto:carol@a.example', user_id: 'carol' }))).toBeUndefined();
 		expect(remoteOf(remote({ server: 'not a url', user_id: 'carol' }))).toBeUndefined();
 		expect(remoteOf(remote({ server: 42, user_id: 'carol' }))).toBeUndefined();
 		expect(remoteOf(undefined)).toBeUndefined();
+	});
+
+	it('reads a room’s remote: hosted by its server, shared with its links’ hosts, each once', () => {
+		const room = (value: JsonValue) => ({ ext: { remote: value } });
+		expect(roomRemoteOf(room({ links: ['wss://b.example/ws', 'ircs://irc.libera.chat:6697', 'wss://b.example/other'] }))).toEqual({ sharedWith: ['b.example', 'irc.libera.chat'] });
+		expect(roomRemoteOf(room({ server: 'wss://a.example/ws', via: 'wss://b.example/ws', room_id: 'ops' }))).toEqual({ hostedBy: 'a.example', sharedWith: [] });
+		expect(roomRemoteOf(room({ server: 'wss://a.example/ws', room_id: 'ops', links: ['wss://c.example/ws'] }))).toEqual({ hostedBy: 'a.example', sharedWith: ['c.example'] });
+		expect(roomRemoteOf(room({ links: [42, 'nothing'] }))).toBeUndefined();
+		expect(roomRemoteOf(room({ links: 'wss://b.example/ws' }))).toBeUndefined();
+		expect(roomRemoteOf({})).toBeUndefined();
+		expect(roomRemoteOf(undefined)).toBeUndefined();
+	});
+
+	it('takes the host of an address, with a port only where it isn’t the scheme’s own', () => {
+		expect(['wss://a.example:443/ws', 'ws://a.example:8190/', 'ircs://irc.libera.chat:6697', 'irc://irc.libera.chat:6667', 'ircs://irc.libera.chat', 'https://slack.com'].map(addressHost))
+			.toEqual(['a.example', 'a.example:8190', 'irc.libera.chat', 'irc.libera.chat', 'irc.libera.chat', 'slack.com']);
+		expect([undefined, '', 'a.example', 'mailto:x@a.example', 7].map(addressHost)).toEqual([undefined, undefined, undefined, undefined, undefined]);
 	});
 
 	it('is used only while the server advertises the capability', () => {

@@ -2,7 +2,7 @@
 
 | Protocol Version | 10         |
 |------------------|------------|
-| Last Updated     | 2026-11-21 |
+| Last Updated     | 2026-12-02 |
 
 apron-web is a web client for the
 [Apron Chat Protocol](https://github.com/shazow/apron/blob/main/PROTOCOL.md).
@@ -495,24 +495,30 @@ use, as `/help` lists them.
 
 ## 14. `ext:remote`
 
-Trusted federation: a server shows the users of another Apron server, a
-remote server, as its own, and a link, an account bound to that server, writes
-for them. A room lives on one server, which hosts it; another shows it as a
-mirror room. A draft, defined in the recipe
+Trusted federation: a server shows the users of another server, a remote
+server, as its own, and a link, an account bound to that server, writes for
+them. The remote server can be another Apron server, or a network that the
+server bridges, such as IRC. A room lives on one server, which hosts it;
+another shows it as a mirror room. A draft, defined in the recipe
 [Trusted federation](https://github.com/shazow/apron/blob/main/recipes/trusted_federation.md#draft-extension-extremote):
-`ext.remote` `{server, user_id?, room_id?, message_id?}` on user objects,
-messages, and mirror rooms' records.
+`ext.remote` `{server?, via?, user_id?, room_id?, message_id?, at?, links?}`
+on user objects, messages, and room records. `server` is where a user, or an
+original, is from; `via` is the link that wrote it here.
 
 ### 14.1 apron-web
 
-- apron-web reads where a user comes from only from `ext.remote` on their user
+- apron-web reads where a user is from only from `ext.remote` on their user
   object (the kept one, else the recorded one), never from the `user_id`. It
-  takes `remote.server` only as a `ws:` or `wss:` URL, and shows its host.
-- A remote user (`remote` with `user_id`) shows as their name and the host in
-  parentheses, "Sam (chat.example)": beside the name on their messages and in
-  the quote of a reply to them, in the member list, on their profile card, in
-  reactions, in mentions and the mention chips of the composer, in who joined
-  and left, in who is typing, and in notifications.
+  shows the host of `remote.server`, an Apron server's address or a network's
+  URI, with its port unless it is the scheme's own (`ircs://irc.libera.chat:6697`
+  shows as "irc.libera.chat"). It shows nothing of `via`: a user relayed
+  through another server shows as from their own.
+- A remote user (`remote` with `user_id`) shows as their name, which the
+  server keeps as the remote server has it, and the host in parentheses, "Sam
+  (chat.example)": beside the name on their messages and in the quote of a
+  reply to them, in the member list, on their profile card, in reactions, in
+  mentions and the mention chips of the composer, in who joined and left, in
+  who is typing, and in notifications.
 - apron-web compares names as they show, with the host, to decide where a
   name needs its `@user_id` (§3.3): a remote Sam and this server's Sam need
   none, and anyone here named "Sam (chat.example)" shows theirs, as the
@@ -521,23 +527,26 @@ messages, and mirror rooms' records.
   ("From chat.example"), in the member list, on their profile card, in
   reactions, and on a private room's face: their status isn't shared between
   servers. Message headers and profile cards keep the host as text.
-- A room whose record carries `ext.remote` (a mirror) shows as hosted by the
-  host of its `server`: "Hosted by chat.example". Otherwise a member that is a
-  link (`remote` without `user_id`) shows the room as shared with the host of
-  its `server`: "Shared with chat.example". Either shows where the room's
-  description goes, before it, and as a globe after its name (and lock) in
-  the rooms list, Other Rooms included. A thread shows its room's, or its own
-  record's or links', also in its header after its count of replies ("2
-  replies · Hosted by chat.example"). The member list lists links last, under
-  Shared with, as that host, and offers them no direct message.
+- A room or thread shows how it is shared only from its own record's
+  `ext.remote`, never from its members: as hosted by the host of its `server`,
+  "Hosted by chat.example", and as shared with the hosts of its `links`,
+  "Shared with b.example, irc.libera.chat"; a mirror room shared on, "Hosted
+  by chat.example, shared with b.example". This shows where the room's
+  description goes, before it, and as a globe after its name (and lock) in the
+  rooms list, Other Rooms and other threads included. A thread's header shows
+  it after its count of replies ("2 replies · Hosted by chat.example"). A
+  thread whose record carries none, such as a private thread of a shared room,
+  shows none, whatever its room's does.
+- The member list lists remote users under Remote, after Online and Offline,
+  neither online nor offline: whoever this client saw write in the room last
+  first, with when ("5m ago"), then by name. It lists links (`remote` without
+  `user_id`) last, under Shared with, as the host they write for, and offers
+  them no direct message.
 - Sending in a mirror room goes through the server that hosts it, and can
   take a round trip: "Sending…" shows until its result, up to the client's
   request timeout (20 seconds), and a refusal gives the draft back with the
   server's words. A `retry_after` from the host is handled as any other
   ([§2](#2-the-boundary)): the composer waits it out, counting down, and
   keeps the draft.
-- The member list lists remote users under Remote, after Online and Offline
-  and before Shared with, neither online nor offline: whoever this client saw
-  write in the room last first, with when ("5m ago"), then by name.
-- apron-web doesn't show `message_id` from `remote` (the time on the other
-  server) yet.
+- apron-web doesn't yet show `at` (the original's time), nor offer links to
+  the original room or message (`room_id`, `message_id`).

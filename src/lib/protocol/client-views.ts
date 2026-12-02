@@ -268,25 +268,57 @@ export function bioOf(user: Identity | undefined): string | undefined {
 export const hasRemote = (server: ServerParams | undefined) => hasCapability(server, 'ext:remote');
 
 /**
- * Where a user comes from (draft extension `ext:remote`, `ext.remote`): the host of the other server they are a user
- * of (`remote.server`), and whether they are a link, the account that writes for that server (no `remote.user_id`).
- * Undefined for a user of this server, or a `remote` without a `server` that is a `ws:` or `wss:` URL. Read only from
- * `ext.remote`, never from the `user_id`, which any server may shape as it likes. A mirror room's record (`ext.remote`
- * without `user_id`) reads the same way: the host of the server that hosts it.
+ * The ports that an address of a scheme has when it names none: `URL` drops them only for the schemes it knows (`ws`,
+ * `wss`, `http`, `https`), so IRC's, whose networks `ext:remote` bridges, are here too.
  */
-export function remoteOf(user: { ext?: unknown } | undefined): { host: string; link: boolean } | undefined {
-	const remote = isJsonObject(user?.ext) ? user.ext.remote : undefined;
-	if (!isJsonObject(remote) || typeof remote.server !== 'string') return undefined;
-	let host: string;
+const DEFAULT_PORTS: Readonly<Record<string, string>> = { 'irc:': '6667', 'ircs:': '6697' };
+
+/**
+ * The host of a server's or a network's address (draft extension `ext:remote`): an Apron server's `wss://a.example/ws`,
+ * or a bridged network's URI, such as `ircs://irc.libera.chat:6697` or `https://slack.com`. With its port, unless the
+ * port is its scheme's own ("irc.libera.chat"). Undefined for anything without a host, such as `mailto:` or a word.
+ */
+export function addressHost(address: unknown): string | undefined {
+	if (typeof address !== 'string') return undefined;
+	let url: URL;
 	try {
-		const url = new URL(remote.server);
-		if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return undefined;
-		host = url.host;
+		url = new URL(address);
 	} catch {
 		return undefined;
 	}
-	if (!host) return undefined;
-	return { host: withoutBidiOverrides(host), link: !(typeof remote.user_id === 'string' && remote.user_id !== '') };
+	if (!url.hostname) return undefined;
+	const host = url.port && DEFAULT_PORTS[url.protocol] !== url.port ? url.host : url.hostname;
+	return withoutBidiOverrides(host) || undefined;
+}
+
+/**
+ * Where a user comes from (draft extension `ext:remote`, `ext.remote`): the host of `remote.server`, the server or
+ * network they are a user of, however many servers they came through (`via`, the link that wrote them here, isn't
+ * shown); and whether they are a link, the account that writes for that server (no `remote.user_id`). Undefined for a
+ * user of this server, or a `remote` whose `server` has no host. Read only from `ext.remote`, never from the `user_id`,
+ * which any server may shape as it likes.
+ */
+export function remoteOf(user: { ext?: unknown } | undefined): { host: string; link: boolean } | undefined {
+	const remote = isJsonObject(user?.ext) ? user.ext.remote : undefined;
+	if (!isJsonObject(remote)) return undefined;
+	const host = addressHost(remote.server);
+	if (host === undefined) return undefined;
+	return { host, link: !(typeof remote.user_id === 'string' && remote.user_id !== '') };
+}
+
+/**
+ * How a room or thread is shared with other servers (draft extension `ext:remote`), from its record's `ext.remote`:
+ * `hostedBy`, the host of `server`, for a mirror room (the original room's, whatever `via` it came through); and
+ * `sharedWith`, the hosts of its `links`, each once, in order. A room can have both: a mirror room that is shared on.
+ * Undefined when it has neither.
+ */
+export function roomRemoteOf(record: { ext?: unknown } | undefined): { hostedBy?: string; sharedWith: string[] } | undefined {
+	const remote = isJsonObject(record?.ext) ? record.ext.remote : undefined;
+	if (!isJsonObject(remote)) return undefined;
+	const hostedBy = addressHost(remote.server);
+	const sharedWith = Array.isArray(remote.links) ? [...new Set(remote.links.map(addressHost).filter(isString))] : [];
+	if (hostedBy === undefined && !sharedWith.length) return undefined;
+	return { ...(hostedBy !== undefined ? { hostedBy } : {}), sharedWith };
 }
 
 /** How a server shows itself (§3.1), where people pick it or sign in to it, always beside its address. */
