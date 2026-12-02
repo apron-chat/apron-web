@@ -70,8 +70,8 @@
 	/** By status (online, idle, dnd, unknown, offline, then none), and by name within each. */
 	let members = $derived(byStatus([...(roomMembers ?? [])].sort(byName), statusOf));
 	/**
-	 * Other servers' users (`ext:remote`) and the links they write through, apart from the rest: none without the
-	 * extension, which reads nothing more.
+	 * Other servers' users (`ext:remote`) apart from the rest, and the links they write through, which the list leaves
+	 * out (the room's header says which servers it's shared with): none without the extension, which reads nothing more.
 	 */
 	let remote = $derived.by(() => {
 		if (!directory.remoteUsers) return NO_REMOTE;
@@ -87,16 +87,14 @@
 	/**
 	 * Online, then offline, each in the order above; with no `status` capability (§4.5), one list. Then other servers'
 	 * users (`ext:remote`), under Remote, whoever wrote here last first: their presence isn't shared between servers, so
-	 * they are neither online nor offline. The links, through which those servers write here, last, under Shared with:
-	 * no one to talk to.
+	 * they are neither online nor offline. No links: no one to talk to.
 	 */
 	let sections = $derived.by(() => {
 		if (remote === NO_REMOTE) return memberSections(members, statusOf, hasStatus);
-		const { local, users, links } = remote;
+		const { local, users } = remote;
 		return [
 			...memberSections(local, statusOf, hasStatus),
-			...(users.length ? [{ key: 'remote', label: 'Remote', people: byLastWrote([...users].sort(byName), wrote) }] : []),
-			...(links.length ? [{ key: 'links', label: 'Shared with', people: links }] : [])
+			...(users.length ? [{ key: 'remote', label: 'Remote', people: byLastWrote([...users].sort(byName), wrote) }] : [])
 		];
 	});
 	/** Sections folded away, as the rooms list folds Other Threads: a long Offline needn't push the rest out of view. */
@@ -108,8 +106,11 @@
 		shut = next;
 		saveShutMemberSections([...next]);
 	}
-	/** A large room's listing may hold only its most recently active members, with the total (§4.2.1). */
-	let total = $derived(room?.members === undefined ? undefined : Math.max(room.memberCount ?? 0, room.members.length));
+	/**
+	 * A large room's listing may hold only its most recently active members, with the total (§4.2.1). Without the links
+	 * it lists (`ext:remote`), which the list leaves out.
+	 */
+	let total = $derived(room?.members === undefined ? undefined : Math.max(room.memberCount ?? 0, room.members.length) - remote.links.length);
 	let changing = $derived(canChange && !session.snapshot.memberChangesUnsupported && Boolean(client) && Boolean(room?.joined));
 	/** The add form is open: it opens from the header's plus, since most visits are to see who is here. */
 	let addOpen = $state(false);
@@ -124,9 +125,6 @@
 
 	function person(member: Identity): MemberListPerson {
 		const me = directory.isMe(member.user_id);
-		// A link shows as the server it writes for: its presence is its connection's, which comes and goes as it writes.
-		const link = directory.remoteOn ? directory.linkHost(member) : undefined;
-		if (link !== undefined) return { user_id: member.user_id, name: link, avatar: directory.avatar(member), link: true };
 		const origin = directory.remoteOn ? directory.remoteHost(member) : undefined;
 		// Another server's user: no presence, which isn't shared between servers, but when they last wrote here.
 		if (origin !== undefined) {

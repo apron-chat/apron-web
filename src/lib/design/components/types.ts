@@ -368,8 +368,6 @@ export interface MemberListPerson {
 	handle?: boolean;
 	/** The host of the server a remote user comes from (`ext:remote`), in parentheses after the name. */
 	origin?: string;
-	/** A link (`ext:remote`), the account another server writes through: listed last, quieter, as no one to talk to. */
-	link?: boolean;
 	/** With `origin`: a muted hint after the name, such as when they last wrote here ("5m ago"); `statusLabel` says it in words. */
 	hint?: string;
 	/** You: marked "(you)", and never offered for removal. */

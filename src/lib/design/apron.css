@@ -1050,9 +1050,8 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-timeline .ap-msg-mention + .ap-msg-mention.ap-msg-grouped::before { top: 0; border-start-end-radius: 0; }
 /* Role badges follow the name, as beside a message's sender. */
 .ap-member-who { display: flex; align-items: center; gap: var(--space-2); flex: 0 1e12 auto; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
-/* Offline members (§4.5) recede, badges and all; their ring and name still read. A link's name (`ext:remote`) is
-   quieter too: no one to talk to. */
-.ap-member-offline .ap-member-who, .ap-member-link .ap-member-who { color: var(--ink-muted); }
+/* Offline members (§4.5) recede, badges and all; their ring and name still read. */
+.ap-member-offline .ap-member-who { color: var(--ink-muted); }
 .ap-member-offline .ap-avatar, .ap-member-offline .ap-roles { opacity: var(--opacity-dim); }
 /* As in a message's header, roles first: the name truncates to --ap-name-min before the badges compact (see Name rows);
    a handle, there to tell two people apart, gives way last. */
