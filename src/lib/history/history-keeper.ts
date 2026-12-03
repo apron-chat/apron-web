@@ -18,7 +18,7 @@ import type { ClientSnapshot, KeptState, RestoredState, RoomSync } from '$lib/pr
 import { compareLogIds, type StoreChange, type StoredRecords } from '$lib/protocol/reducer';
 import type { JsonObject, MessageRecord, RoomRecord } from '$lib/protocol/types';
 import { decrement, loadKeptSessionUser } from '$lib/protocol/client-internals';
-import { deleteHistory, HistoryGone, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
+import { deleteHistory, findMessages, HistoryGone, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
 import { clearView, clearViewOf } from '$lib/ui/session-cache';
 import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
 import { notifyAccount } from '$lib/ui/notify-scopes';
@@ -470,6 +470,22 @@ export class HistoryKeeper {
 			// Nothing kept to search.
 		}
 		return found;
+	}
+
+	/**
+	 * The messages of `ids` kept here of `userId`'s history on `server`, by `message_id`, whatever the page holds
+	 * of them: such as the quoted message of a reply, from before what a room has loaded. Empty where nothing is
+	 * kept for that account, or there is no IndexedDB.
+	 */
+	async keptMessages(server: string, userId: string, ids: readonly string[]): Promise<Map<string, MessageRecord>> {
+		try {
+			// Only a database there is: opening one that isn't would make it.
+			const name = historyName(server, userId);
+			if (!ids.length || !(await this.openKept(name))) return new Map();
+			return await findMessages(await this.openNamed(name), ids);
+		} catch {
+			return new Map();
+		}
 	}
 
 	/**

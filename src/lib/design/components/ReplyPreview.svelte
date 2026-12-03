@@ -5,7 +5,7 @@
 
 	/**
 	 * The quote above a reply (§3.5): who wrote the message it answers and one line of it, a button that jumps there.
-	 * Without the quoted message's `id` it couldn't be found, and says so.
+	 * Without the quoted message's `id` it couldn't be found, and says so, or that it's still being looked for (`loading`).
 	 */
 	interface Props {
 		reply: MessageReply;
@@ -25,7 +25,7 @@
 		<span class="ap-reply-text">{#if reply.deleted}<em>Message deleted</em>{:else}{#each reply.snippet ?? [] as part, index (index)}{#if typeof part === 'string'}{part}{:else if 'role' in part}<Mention role={part.role} />{:else if 'roomId' in part}<Mention roomId={part.roomId} name={part.name} thread={part.thread} hash={part.hash} />{:else}<Mention user_id={part.user_id} name={part.name} me={part.me} />{/if}{/each}{/if}</span>
 	</button>
 {:else}
-	<div class="ap-reply ap-reply-static" data-testid={testid}>
-		<span class="ap-reply-text"><em>Message unavailable</em></span>
+	<div class="ap-reply ap-reply-static" data-testid={testid} aria-busy={reply.loading ? 'true' : undefined}>
+		<span class="ap-reply-text"><em>{reply.loading ? 'Loading…' : 'Message unavailable'}</em></span>
 	</div>
 {/if}

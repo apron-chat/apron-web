@@ -119,6 +119,7 @@
 	import { loadKeptSessionUser } from '$lib/protocol/client-internals';
 	import { PagePresence } from '$lib/ui/presence.svelte';
 	import { JUMP_WAIT_MS, TimelineViewport, until } from '$lib/ui/timeline-viewport.svelte';
+	import { KeptMessages } from '$lib/ui/kept-messages.svelte';
 	import { setAppBadge, closeReadNotifications, messageNotificationTag, notificationBody, notificationClickTarget, notificationGroup, notificationTitle, notificationPermission, pushClickTarget, PUSH_ID_PARAM, PUSH_ID_QUERY, PUSH_MESSAGE_PARAM, PUSH_ROOM_PARAM, pushRoute, offersAtSignIn, offersNotifications, requestNotificationPermission, showNotification, type PushTarget, type NotificationPermissionState, type NotificationTarget, type NotificationTestResult } from '$lib/ui/notifications';
 	import { playPing } from '$lib/ui/attention';
 	import { isPaused, muteFor, type PausedUntil } from '$lib/ui/pause';
@@ -202,6 +203,12 @@
 		get visible() { return presence.visible; },
 		mentions,
 		readThrough: (room) => readPositions.through(room, session.you, true)
+	});
+	/** Quoted messages from before what their rooms have loaded, from the history kept on this device. */
+	const keptMessages = new KeptMessages({
+		get keeper() { return sessionKeeper(); },
+		get server() { return client?.url; },
+		get you() { return session.you?.user_id; }
 	});
 	/** Its scroll handler, handed to the list's `onscroll` as it is: through `viewport.` it would be wrapped, a call more per scroll event. */
 	const trackScroll = viewport.trackScroll;
@@ -2177,20 +2184,38 @@
 
 	/**
 	 * Scrolls to a linked message in the open room or thread, paging back
-	 * through its history until it is loaded: a `message_id` is the `log_id` it
-	 * was created at (§2), so once what's loaded reaches back past that, it
-	 * isn't here. Only the linked room or thread is searched; `missing` runs
-	 * when the message isn't in it.
+	 * through its history until it is loaded (`loadBackTo`). Only the linked
+	 * room or thread is searched; `missing` runs when the message isn't in it.
 	 */
 	async function revealLinkedMessage(roomId: string, thread: string | undefined, id: string, missing: () => void): Promise<void> {
 		const paneId = thread ?? roomId;
-		const pane = () => session.rooms.find((room) => room.id === paneId);
 		const isOpen = () => activeRoom?.id === roomId && activeThread === thread;
-		const found = () => Boolean(pane()?.timeline.events[id]);
 		// Loaded and caught up: a room restored from history kept on this device is loaded before what came since
 		// arrives, and a message from then (a notification's, as often as not) would read as not there.
-		await until(() => Boolean(pane()?.loaded && paneCaughtUp) || !isOpen(), JUMP_WAIT_MS * 2);
-		for (let page = 0; page < LINKED_MESSAGE_PAGES && client && isOpen() && !found(); page++) {
+		await until(() => Boolean(session.room(paneId)?.loaded && paneCaughtUp) || !isOpen(), JUMP_WAIT_MS * 2);
+		const found = await loadBackTo(paneId, id, isOpen);
+		if (!isOpen()) return;
+		if (!found) {
+			missing();
+			return;
+		}
+		// Not shown (its row didn't draw in time): the address keeps it, so a reload tries again.
+		if (await jumpToMessage(id)) consumeAnchors(roomId, thread, 'message');
+	}
+
+	/**
+	 * Pages back through a room's or thread's history (`paneId`) until message `id` is loaded there, while `still`
+	 * holds, `LINKED_MESSAGE_PAGES` at most; whether it is. A `message_id` is the `log_id` it was created at (§2), so
+	 * once what's loaded reaches back past that, it isn't here. Pages kept on this device come first, and quickly.
+	 */
+	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<boolean> {
+		const pane = () => session.room(paneId);
+		const found = () => Boolean(pane()?.timeline.events[id]);
+		for (let page = 0; page < LINKED_MESSAGE_PAGES && client && still() && !found(); page++) {
+			// A page on its way already (reading back, or a pane filling as it opens): it may be the one, and asking
+			// again meanwhile would do nothing.
+			await until(() => !pane()?.loadingOlder || !still(), JUMP_WAIT_MS);
+			if (found()) break;
 			const room = pane();
 			const oldest = room?.timeline.order[0];
 			if (!room?.olderAvailable || (oldest !== undefined && compareLogIds(oldest, id) <= 0)) break;
@@ -2200,13 +2225,7 @@
 				break;
 			}
 		}
-		if (!isOpen()) return;
-		if (!found()) {
-			missing();
-			return;
-		}
-		// Not shown (its row didn't draw in time): the address keeps it, so a reload tries again.
-		if (await jumpToMessage(id)) consumeAnchors(roomId, thread, 'message');
+		return found();
 	}
 
 	/**
@@ -3103,6 +3122,18 @@
 		return findMessage(session.rooms, id) ?? client?.message(id);
 	}
 
+	/**
+	 * The quoted message of a reply: as `resolveMessage` finds it, else as this device kept it (`KeptMessages`), from
+	 * before what its room has loaded. Until that is read, `replyLoading` says so.
+	 */
+	function resolveReply(id: string): MessageRecord | undefined {
+		return resolveMessage(id) ?? keptMessages.get(id) ?? undefined;
+	}
+
+	function replyLoading(id: string): boolean {
+		return keptMessages.looking(id);
+	}
+
 	/** The message a link to this server names (Appendix A.4), for its card: where it is loaded here. Nothing is fetched to draw a card. */
 	function linkedMessage(link: ApronLink): MessageRecord | undefined {
 		return link.message ? resolveMessage(link.message) : undefined;
@@ -3117,8 +3148,8 @@
 	}
 
 	function replyPreview(id: string): { name?: string; text: string } {
-		const target = resolveMessage(id);
-		if (!target) return { text: 'Message unavailable' };
+		const target = resolveReply(id);
+		if (!target) return { text: replyLoading(id) ? 'Loading…' : 'Message unavailable' };
 		if (target.deleted) return { text: 'Message deleted' };
 		return { name: senderName(target), text: messageSnippet(target) };
 	}
@@ -3156,7 +3187,8 @@
 
 	/** What every row reads from, each field only where a row needs it. */
 	const messageContext: MessageContext = {
-		resolve: resolveMessage,
+		resolve: resolveReply,
+		resolving: replyLoading,
 		linked: linkedMessage,
 		linkedRoom,
 		get server() {
@@ -3265,14 +3297,23 @@
 
 	/**
 	 * Scrolls the timeline to a message and highlights it for a moment, first
-	 * opening the room or thread it lives in (and loading a thread's history).
+	 * opening the room or thread it lives in (and loading a thread's history),
+	 * then paging back to it if it's from before what is loaded, such as the
+	 * quoted message of a reply found in what this device kept.
 	 */
 	async function jumpToMessage(id: string): Promise<boolean> {
-		const target = resolveMessage(id);
+		const target = resolveReply(id);
 		const destination = target ? destinationOf(target) : undefined;
 		if (!destination) return false;
 		const opening = destination.room !== activeRoom?.id || destination.thread !== activeThread;
 		if (opening) openDestination(destination.room, destination.thread);
+		const paneId = destination.thread ?? destination.room;
+		if (!session.room(paneId)?.timeline.events[id]) {
+			const isOpen = () => activeRoom?.id === destination.room && activeThread === destination.thread;
+			// A thread opened for it loads first: its newest page may hold it.
+			await until(() => Boolean(session.room(paneId)?.loaded) || !isOpen(), JUMP_WAIT_MS);
+			if (!(await loadBackTo(paneId, id, isOpen))) return false;
+		}
 		const node = await viewport.jumpTo(id, opening);
 		if (!node) return false;
 		node.focus({ preventScroll: true });

@@ -572,6 +572,22 @@ export async function scanMessages(db: IDBDatabase, visit: (message: MessageReco
 	}
 }
 
+/**
+ * The kept snapshot of each of `ids` that is kept, by `message_id`, in one transaction: by the `key` index, without
+ * reading any room's log. A message moved between rooms may be kept in each; the latest snapshot is the one.
+ */
+export async function findMessages(db: IDBDatabase, ids: readonly string[]): Promise<Map<string, MessageRecord>> {
+	const index = db.transaction('records').objectStore('records').index('key');
+	const found = new Map<string, MessageRecord>();
+	await Promise.all(ids.map(async (id) => {
+		const rows = await done(index.getAll(IDBKeyRange.only(['m', id]))) as RecordRow[];
+		let latest: RecordRow | undefined;
+		for (const row of rows) if (!latest || row.log > latest.log) latest = row;
+		if (latest) found.set(id, latest.value as MessageRecord);
+	}));
+	return found;
+}
+
 /** The earliest time a `log_id` reads as: before it, a server counts its positions some other way. */
 const EARLIEST_TIME = Date.UTC(2000, 0, 1);
 

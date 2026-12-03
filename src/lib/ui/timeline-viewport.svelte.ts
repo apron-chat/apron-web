@@ -14,8 +14,14 @@ import type { MentionTracker } from './mentions.svelte';
 import { ProgressiveReveal } from './reveal.svelte';
 import { newDividerBefore, type TimelineItem } from './timeline';
 
-/** How near the top of a thread reading back starts loading its older replies. */
+/** How near the top a pane must reach for it to count as filled, so it loads no more as it opens (`watchFill`). */
 const OLDER_REPLIES_MARGIN_PX = 240;
+/**
+ * How near the top reading back starts loading the page before, in heights of the pane: well ahead of it, so the
+ * page has landed by the time the reader gets there, rather than they reach the end and wait for it. Each page that
+ * lands short of this far ahead loads the next.
+ */
+const OLDER_AHEAD_SCREENS = 2;
 
 /** How long a jump waits for its target to render (a thread's history may still be loading). */
 export const JUMP_WAIT_MS = 4000;
@@ -594,7 +600,8 @@ export class TimelineViewport {
 			return;
 		}
 		const atBottom = atLatest(scroller);
-		if (top < OLDER_REPLIES_MARGIN_PX) void this.#loadOlder();
+		// The scroll has laid the list out already: its height is read without laying it out again.
+		if (top < Math.max(OLDER_REPLIES_MARGIN_PX, scroller.clientHeight * OLDER_AHEAD_SCREENS)) void this.#loadOlder();
 		if (!atBottom && pinned) {
 			const messages = this.#host.messages;
 			this.#seenThrough = messages[messages.length - 1]?.message_id;

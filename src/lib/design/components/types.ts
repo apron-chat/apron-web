@@ -429,6 +429,8 @@ export interface MessageReply {
 	/** One line of its text (~120 chars, first line, no Markdown), mentions picked out. */
 	snippet?: (string | MessageMention)[];
 	deleted?: boolean;
+	/** Without an `id`: it isn't found yet, but is being looked for. */
+	loading?: boolean;
 }
 
 /**

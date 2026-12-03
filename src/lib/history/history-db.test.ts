@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StoreChange } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
 import { readKept } from '$lib/test/kept-history';
-import { deleteHistory, HistoryGone, HistoryMissing, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, scanMessages, writeHistory, type Databases, type HistoryWrite } from './history-db';
+import { deleteHistory, findMessages, HistoryGone, HistoryMissing, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, scanMessages, writeHistory, type Databases, type HistoryWrite } from './history-db';
 
 const SERVER = 'wss://chat.example/';
 const day = 24 * 60 * 60 * 1000;
@@ -198,6 +198,23 @@ describe('pruneHistory', () => {
 		await writeHistory(db, write({ changes: [{ kind: 'clearRoom', room: 'general' }, { kind: 'clearRoom', room: 'counted' }] }), new Set(['general', 'counted']));
 		expect(await pruneHistory(db, now - 30 * day)).toBeDefined();
 		expect((await readKept(db))?.memberships).toEqual([joined('3', 'counted'), joined(at(1), 'general')]);
+	});
+});
+
+describe('findMessages', () => {
+	it('finds each message asked for by its id, its latest snapshot where a move kept it in two rooms, and none that isn’t kept', async () => {
+		const db = await opened();
+		await writeHistory(db, write({ whole: [
+			{ room: 'a', messages: [message('100'), message('101', '150', 'a', 'edited')], reactions: [{ log_id: '120', message_id: '100', room_id: 'a', from: ada, emojis: ['👍'] }], memberships: [] },
+			// Moved from `a` to `b`: the snapshot in `a` is the older.
+			{ room: 'b', messages: [message('102', '300', 'b', 'moved')], reactions: [], memberships: [] }
+		] }), new Set());
+		await writeHistory(db, write({ whole: [{ room: 'a', messages: [message('100'), message('101', '150', 'a', 'edited'), message('102', '200', 'a', 'before the move')], reactions: [], memberships: [] }] }), new Set());
+		const found = await findMessages(db, ['101', '102', '404', '120']);
+		expect([...found.keys()].sort()).toEqual(['101', '102']);
+		expect(found.get('101')?.body?.text).toBe('edited');
+		expect(found.get('102')).toEqual(message('102', '300', 'b', 'moved'));
+		expect((await findMessages(db, [])).size).toBe(0);
 	});
 });
 
