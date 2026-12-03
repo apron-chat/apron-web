@@ -116,7 +116,11 @@ rather than after the backoff; the network back between attempts also
 connects at once, and starts the backoff over. An explicit server retry window takes precedence, including a
 `retry_after` error about the connection as a whole (`data.retry_after`
 seconds); after such a `denied` error the client stops reconnecting, shows
-**Signed out** with the server's message, and waits for **Sign in**.
+**Signed out** with the server's message, and waits for **Sign in**. Held so
+(also while a session waits for its user to sign in again), the page shows what
+it had, disconnected: nothing in it checking for new messages, and in place of
+the composer, "You’re signed out, so nothing can be sent here. Sign in to go
+on." with **Sign in**.
 One window or tab of a browser connects to a server at a time
 (`src/lib/ui/server-claim.ts`): the one most recently shown with its client
 running holds a Web Lock named for the server, taken from any other window with
@@ -269,11 +273,13 @@ recorded one the message carries only for fields the kept object lacks, so a
 cleared avatar, name or `roles` stays cleared however stale the message; an
 empty or unknown name shows as the `user_id`. A
 `user` notification with `new` and `old` maps the retired ID to the new
-identity: the same account under a new `user_id`, such as a guest that
-becomes a new account. Signing in to an existing account isn't one: others
-see the guest leave (a membership leave, `offline`) and the account arrive,
-two people, the guest's messages staying the guest's, and the connection
-that signed in takes its own identity from the `auth` result or `you`. Message headers, the member list and the list of who reacted show the muted
+identity: the same account under a new `user_id`. Signing in to an existing
+account isn't one, and neither is a guest creating an account (the account is
+a new user, apart from the guest's history: [shazow/apron#137](https://github.com/shazow/apron/issues/137)):
+others see the guest leave (a membership leave, `offline`) and the account
+arrive, two people, the guest's messages staying the guest's, also on the
+connection that signed in or signed up, which takes its own identity from the
+`auth` result or `you`. Message headers, the member list and the list of who reacted show the muted
 `@user_id` beside a name only where it tells people apart: when another user the
 client knows of shows under the same name, so no one can pass as someone else (a
 name that is the user's own `user_id` needs no handle beside it). A handle that
@@ -1943,7 +1949,14 @@ its `description`, and its `server.welcome`
 both rendered as CommonMark and sanitized like a message.
 A server without the `guest` scheme opens this screen by itself once, since
 nothing works before signing in, and so does a session held for a sign-in
-(below) with nothing on screen yet. The server and name
+(below) with nothing on screen yet. A connection that found no way to sign in
+by itself leaves signing in to the user: a new `server` frame on it that offers
+`guest` again (a lobby reopening) changes what the screen offers, Guest
+included, and signs in as no one until the user chooses. It offers only what the server lists, the
+schemes it signs in with and its `signup`, such as a token for an invite link
+(a server that takes members only by invitation), and nothing of the server
+shows behind it: no placeholder rooms or messages, since no session is
+coming up. The server and name
 are stored in local storage, and the last few backends are listed under the
 form, each once by its address normalized by RFC 3986 (lowercase scheme and
 host, no default port, `/` for an empty path, percent-encoding normalized,
