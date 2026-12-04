@@ -14,11 +14,11 @@
  * the signed-in account's. It goes only when asked (`forget`), or with
  * keeping turned off.
  */
-import type { ClientSnapshot, KeptState, RestoredState, RoomSync } from '$lib/protocol/client-types';
+import type { ClientSnapshot, FetchedPage, KeptState, RestoredState, RoomSync } from '$lib/protocol/client-types';
 import { compareLogIds, type StoreChange, type StoredRecords } from '$lib/protocol/reducer';
 import type { JsonObject, MessageRecord, RoomRecord } from '$lib/protocol/types';
 import { decrement, loadKeptSessionUser } from '$lib/protocol/client-internals';
-import { deleteHistory, findMessages, HistoryGone, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
+import { deleteHistory, findMessages, HistoryGone, writeOlder, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
 import { clearView, clearViewOf } from '$lib/ui/session-cache';
 import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
 import { notifyAccount } from '$lib/ui/notify-scopes';
@@ -489,6 +489,76 @@ export class HistoryKeeper {
 		} catch {
 			return new Map();
 		}
+	}
+
+	/**
+	 * The earliest time history is kept from (epoch milliseconds), by the retention: older is dropped at the next
+	 * prune, so a backfill stops there. Undefined when everything loaded is kept.
+	 */
+	retentionCutoff(): number | undefined {
+		return this.retentionMs === undefined || this.retentionMs === null ? undefined : this.now() - this.retentionMs;
+	}
+
+	/**
+	 * How far down what is kept of `roomId` reaches, for adding older pages below it (`addOlder`): the `log_id` its
+	 * oldest kept page starts at (`from`; none when it reaches the room's start) and whether the server has older.
+	 * Undefined where this tab can't add to what is kept: it isn't the writer, or the room isn't kept (yet). A
+	 * backfill then loads into the client instead.
+	 */
+	keptFloor(roomId: string): Coverage | undefined {
+		const writer = this.writer;
+		const client = this.client;
+		if (!writer?.granted || writer.reset || !client || client.url !== writer.server || !writer.synced.has(roomId)) return undefined;
+		const row = writer.rows.get(roomId);
+		if (!row) return undefined;
+		return { ...(row.sync.olderBefore !== undefined ? { from: row.sync.olderBefore } : {}), older: row.sync.hasOlder ?? false };
+	}
+
+	/**
+	 * Adds a page of `roomId`'s log from just before what is kept of it (`keptFloor`), fetched from the server
+	 * without the client installing it, and moves what is kept down to where it starts: nothing on screen changes, and
+	 * older pages, quotes and search find it here from then on. Between this tab's own writes, never during one, so
+	 * neither puts back the room's row as the other read it. Undefined when it couldn't be added (keeping stopped,
+	 * another tab took over): what is kept is as it was.
+	 */
+	addOlder(roomId: string, page: FetchedPage): Promise<Coverage | undefined> {
+		return this.exclusive(async () => {
+			const floor = this.keptFloor(roomId);
+			const writer = this.writer;
+			const known = this.known;
+			const last = writer?.rows.get(roomId);
+			if (!floor || !writer || !last || !known || known.server !== writer.server || known.userId !== writer.userId) return undefined;
+			// Asked from just before the floor: the page reaches up to it, so what is kept stays one stretch.
+			const cover: Coverage = { ...(page.first !== undefined ? { from: page.first } : floor.from !== undefined ? { from: floor.from } : {}), older: page.more };
+			const { olderBefore: _from, hasOlder: _older, ...rest } = last.sync;
+			const sync: RoomSync = { ...rest, ...(cover.from !== undefined ? { olderBefore: cover.from } : {}), ...(cover.older ? { hasOlder: true } : {}) };
+			try {
+				const db = await this.openExisting(writer.server, writer.userId);
+				const version = await writeOlder(db, { room: { room: roomId, ...(last.record ? { record: last.record } : {}), sync }, messages: page.messages, reactions: page.reactions, memberships: page.memberships }, known.version);
+				if (version === undefined || this.writer !== writer) return undefined;
+				known.version = version;
+				writer.rows.set(roomId, { record: last.record, sync });
+				// Below what the client holds: older pages come from here (`olderPage`).
+				this.coverage.set(roomId, cover);
+				return cover;
+			} catch {
+				return undefined;
+			}
+		});
+	}
+
+	/** Runs `work` between this tab's writes, holding the next one back until it is done. */
+	private async exclusive<T>(work: () => Promise<T>): Promise<T> {
+		while (this.writing) await this.writing.catch(() => undefined);
+		const run = work();
+		this.writing = run.then(() => undefined, () => undefined).finally(() => {
+			this.writing = undefined;
+			if (this.again || this.leftover) {
+				this.again = false;
+				this.schedule(0);
+			}
+		});
+		return run;
 	}
 
 	/**

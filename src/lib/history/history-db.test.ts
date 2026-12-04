@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StoreChange } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
 import { readKept } from '$lib/test/kept-history';
-import { deleteHistory, findMessages, HistoryGone, HistoryMissing, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, scanMessages, writeHistory, type Databases, type HistoryWrite } from './history-db';
+import { deleteHistory, findMessages, writeOlder, HistoryGone, HistoryMissing, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, scanMessages, writeHistory, type Databases, type HistoryWrite } from './history-db';
 
 const SERVER = 'wss://chat.example/';
 const day = 24 * 60 * 60 * 1000;
@@ -198,6 +198,30 @@ describe('pruneHistory', () => {
 		await writeHistory(db, write({ changes: [{ kind: 'clearRoom', room: 'general' }, { kind: 'clearRoom', room: 'counted' }] }), new Set(['general', 'counted']));
 		expect(await pruneHistory(db, now - 30 * day)).toBeDefined();
 		expect((await readKept(db))?.memberships).toEqual([joined('3', 'counted'), joined(at(1), 'general')]);
+	});
+});
+
+describe('writeOlder', () => {
+	it('adds a page below what is kept with the room’s row, keeping any later snapshot kept already', async () => {
+		const db = await opened();
+		const sync = { id: 'general', checkpoint: '300', olderBefore: '200', hasOlder: true };
+		const version = await writeHistory(db, write({ whole: [{ room: 'general', messages: [message('200'), message('150', '250', 'general', 'edited')], reactions: [], memberships: [] }], rooms: [{ room: 'general', sync }] }), new Set());
+		const older = { id: 'general', checkpoint: '300', olderBefore: '100' };
+		const next = await writeOlder(db, {
+			room: { room: 'general', sync: older },
+			// The creation of 150, older than its edit kept above.
+			messages: [message('100'), message('150')],
+			reactions: [{ log_id: '120', message_id: '100', room_id: 'general', from: ada, emojis: ['👍'] }],
+			memberships: [{ log_id: '110', room_id: 'general', user: ada, joined: true }]
+		}, version);
+		expect(next).toBe(version + 1);
+		const kept = await readKept(db);
+		expect(kept?.messages.map((each) => [each.message_id, each.log_id]).sort()).toEqual([['100', '100'], ['150', '250'], ['200', '200']]);
+		expect(kept?.reactions).toHaveLength(1);
+		expect(kept?.rooms.find((row) => row.room === 'general')?.sync).toEqual(older);
+		// Over a version another write moved on from: nothing.
+		expect(await writeOlder(db, { room: { room: 'general', sync }, messages: [message('50')], reactions: [], memberships: [] }, version)).toBeUndefined();
+		expect((await readKept(db))?.messages.map((each) => each.message_id)).not.toContain('50');
 	});
 });
 

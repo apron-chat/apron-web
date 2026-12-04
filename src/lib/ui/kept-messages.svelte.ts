@@ -85,6 +85,14 @@ export class KeptMessages {
 		this.#found = next;
 	}
 
+	/** Looks for `id` again when next asked: kept since it was looked for (a backfill brought it). */
+	recheck(id: string): void {
+		if (!this.#found.has(id)) return;
+		const next = new Map(this.#found);
+		next.delete(id);
+		this.#found = next;
+	}
+
 	/** Whether `id` is being looked for: asked for (`get`) and not found or missed yet. */
 	looking(id: string): boolean {
 		const { keeper, server, you } = this.host;

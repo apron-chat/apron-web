@@ -499,6 +499,57 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 	return version;
 }
 
+/** A page of one room's log from before what is kept of it, and the room's row as it is with the page (`writeOlder`). */
+export interface OlderWrite {
+	room: RoomRow;
+	messages: MessageRecord[];
+	reactions: ReactionSet[];
+	memberships: MembershipEntry[];
+}
+
+/**
+ * Writes a page of a room's log from before what is kept of it, with the room's row moved down to cover it, in one
+ * transaction: what is kept stays one unbroken stretch of the room's log. A message or reaction set kept already, at
+ * a later snapshot (an edit, a deletion, a move), keeps that one: the page's is older. Only over the version the
+ * writer last wrote (`expect`): if another write came between, nothing is written, and it resolves undefined.
+ * Resolves with the new version.
+ */
+export async function writeOlder(db: IDBDatabase, write: OlderWrite, expect: number): Promise<number | undefined> {
+	const transaction = db.transaction(['meta', 'rooms', 'records'], 'readwrite', { durability: 'relaxed' });
+	const finished = committed(transaction);
+	try {
+		const meta = transaction.objectStore('meta');
+		const records = transaction.objectStore('records');
+		const byKey = records.index('key');
+		const previous = await done(meta.get(META)) as MetaRow | undefined;
+		if (!previous || previous.version !== expect) {
+			transaction.abort();
+			await finished.catch(() => undefined);
+			return undefined;
+		}
+		const room = write.room.room;
+		/** Puts `row` unless its message or set is kept at a later snapshot already, wherever it is now. */
+		const putIfNewest = async (row: RecordRow) => {
+			const kept = await done(byKey.getAll(IDBKeyRange.only([row.kind, row.id]))) as RecordRow[];
+			if (kept.some((each) => each.log >= row.log)) return;
+			for (const each of kept) records.delete([each.room, each.log, each.kind, each.id]);
+			records.put(row);
+		};
+		await Promise.all([
+			...write.messages.map((message) => putIfNewest(messageRow(message))),
+			...write.reactions.map((set) => putIfNewest(reactionRow(set, room)))
+		]);
+		for (const entry of write.memberships) records.put(membershipRow(entry));
+		transaction.objectStore('rooms').put(write.room);
+		const version = previous.version + 1;
+		meta.put({ ...previous, version, savedAt: Date.now() } satisfies MetaRow, META);
+		await finished;
+		return version;
+	} catch (cause) {
+		throw transaction.error ?? cause;
+	}
+}
+
 /**
  * Drops what is older than `cutoff` (epoch milliseconds, a `log_id` on servers whose `log_id`s are times): every
  * record logged before it, as a server that discards the start of its log does, so a reaction set logged before it

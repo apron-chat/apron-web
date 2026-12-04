@@ -7,6 +7,7 @@ import { readKept } from '$lib/test/kept-history';
 import { deleteHistory, historyName, listHistories, openHistory, writeHistory, type Databases } from './history-db';
 import { HistoryKeeper, mergeOf, plannedRoom, PRUNE_MS, RESTORE_WINDOW, restoredState, type HistoryClient } from './history-keeper';
 import type { RoomSync } from '$lib/protocol/client';
+import { decrement } from '$lib/protocol/client-internals';
 import type { RestoredState } from '$lib/protocol/client-types';
 import { loadView, saveView } from '$lib/ui/session-cache';
 import { closedTerminals, terminalKey } from '$lib/ui/terminal-closed.svelte';
@@ -198,6 +199,41 @@ describe('HistoryKeeper', () => {
 		expect(ids(third.snapshot(), 'general').slice(0, -1)).toEqual(all);
 		// Every older page came from this device: the server was asked only for what came since.
 		expect(historyOf(server, 'general', from).every((params) => params?.after !== undefined)).toBe(true);
+	});
+
+	it('adds older pages from the server below what is kept without the client installing them, and pages back from them', async () => {
+		const server = new MemoryProtocolServer({ account: true });
+		for (let n = 0; n < 400; n++) server.post('general', 'ada', `#${n}`);
+		const indexedDB = new IDBFactory();
+		const client = new ChatClient(URL, 'Ada', server.factory);
+		clients.push(client);
+		const keeper = new HistoryKeeper({ indexedDB, locks: null });
+		keeper.watch(saved(client));
+		client.start();
+		await waitFor(() => Boolean(room(client.snapshot(), 'general')?.loaded));
+		await keeper.flush();
+		const held = ids(client.snapshot(), 'general');
+		let floor = keeper.keptFloor('general');
+		expect(floor).toEqual({ from: room(client.snapshot(), 'general')!.olderBefore, older: true });
+		while (floor?.older) {
+			const page = await client.fetchOlder('general', decrement(floor.from!), 200);
+			const next = await keeper.addOlder('general', page);
+			expect(next).toBeDefined();
+			floor = next;
+		}
+		// Nothing installed, nothing redrawn: the client holds what it held.
+		expect(ids(client.snapshot(), 'general')).toEqual(held);
+		const oldest = server.frames.length;
+		// Kept now, from the start: a quote finds the first message, and reading back pages from this device alone.
+		const first = (await keeper.keptMessages(URL, ACCOUNT, [held[0]])).size;
+		expect(first).toBe(1);
+		await keeper.flush();
+		while (room(client.snapshot(), 'general')?.olderAvailable) await client.loadOlder('general');
+		expect(ids(client.snapshot(), 'general').length).toBeGreaterThanOrEqual(400);
+		expect(historyOf(server, 'general', oldest).filter((params) => params?.before !== undefined)).toEqual([]);
+		// Not the writer (keeping off, another tab): nothing to add to.
+		await keeper.stop();
+		expect(keeper.keptFloor('general')).toBeUndefined();
 	});
 
 	it('pages from the server what a shorter retention pruned from this device', async () => {

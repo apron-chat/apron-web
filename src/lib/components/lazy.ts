@@ -30,6 +30,8 @@ export const selectionBar = part((m) => m.SelectionBar);
 export const profileCardHost = part((m) => m.ProfileCard);
 export const reactorsPopover = part((m) => m.ReactorsPopover);
 export const serverPaneHost = part((m) => m.ServerPane);
+/** Older history loading from the server (`$lib/ui/backfill`), in the toasts above the composer. */
+export const jobBarHost = part((m) => m.JobBar);
 /** The composer's full panel: its formatting buttons and its Preview. */
 export const formatToolbar = part((m) => m.FormatToolbar);
 export const draftPreview = part((m) => m.DraftPreview);

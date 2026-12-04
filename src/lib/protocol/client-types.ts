@@ -190,6 +190,20 @@ export interface RoomListing {
  * category the server gave: posts, reactions, joins, leaves and room changes
  * (`write`), or only requests that add an upload (`upload`).
  */
+/**
+ * A page of one room's history fetched without installing it (`ChatClient.fetchOlder`): its records that belong to
+ * the room (a snapshot of a message moved elsewhere is in the log too, and left out), and where the page starts.
+ */
+export interface FetchedPage {
+	messages: MessageRecord[];
+	reactions: ReactionSet[];
+	memberships: MembershipEntry[];
+	/** The page's first `log_id` (§4.3.2): the next page back ends just before it. None for an empty page. */
+	first?: string;
+	/** More records lie before `first`, within the bounds asked. */
+	more: boolean;
+}
+
 export type LimitScope = 'history' | 'message' | 'write' | 'upload';
 
 /** A wait the server asked for: until requests of its scope go again, in epoch milliseconds. */

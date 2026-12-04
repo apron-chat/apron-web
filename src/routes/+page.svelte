@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
+	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fromAction, type Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { pushState, replaceState } from '$app/navigation';
@@ -120,6 +120,7 @@
 	import { PagePresence } from '$lib/ui/presence.svelte';
 	import { JUMP_WAIT_MS, TimelineViewport, until } from '$lib/ui/timeline-viewport.svelte';
 	import { KeptMessages } from '$lib/ui/kept-messages.svelte';
+	import { Backfill, estimateBack, BACKFILL_PAGE, type BackfillEnd } from '$lib/ui/backfill.svelte';
 	import { setAppBadge, closeReadNotifications, messageNotificationTag, notificationBody, notificationClickTarget, notificationGroup, notificationTitle, notificationPermission, pushClickTarget, PUSH_ID_PARAM, PUSH_ID_QUERY, PUSH_MESSAGE_PARAM, PUSH_ROOM_PARAM, pushRoute, offersAtSignIn, offersNotifications, requestNotificationPermission, showNotification, type PushTarget, type NotificationPermissionState, type NotificationTarget, type NotificationTestResult } from '$lib/ui/notifications';
 	import { playPing } from '$lib/ui/attention';
 	import { isPaused, muteFor, type PausedUntil } from '$lib/ui/pause';
@@ -209,6 +210,20 @@
 		get keeper() { return sessionKeeper(); },
 		get server() { return client?.url; },
 		get you() { return session.you?.user_id; }
+	});
+	/**
+	 * Older history loading from the server, one job at a time under the job bar, for a quote, a link or a jump to a
+	 * message from further back than its room has loaded: into what this device keeps where it keeps it.
+	 */
+	const backfill = new Backfill({
+		get client() { return client; },
+		get keeper() { return sessionKeeper(); },
+		room: (id) => session.room(id),
+		kept: async (id) => {
+			const keeper = sessionKeeper();
+			const you = session.you?.user_id;
+			return keeper && client && you !== undefined ? (await keeper.keptMessages(client.url, you, [id])).get(id) : undefined;
+		}
 	});
 	/** Its scroll handler, handed to the list's `onscroll` as it is: through `viewport.` it would be wrapped, a call more per scroll event. */
 	const trackScroll = viewport.trackScroll;
@@ -323,14 +338,6 @@
 	let offeringLink = $state(false);
 	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own. */
 	let awaitingOffer = false;
-	/**
-	 * How far back a message is looked for (a link's, a reply's quote): `FIND_MESSAGE_PAGES` pages of `FIND_PAGE_SIZE`
-	 * entries, 1000 in all. Each page rebuilds the pane, so few large pages reach it two to three times sooner than
-	 * reading back's pages of 50. Further back, the jump takes many seconds on a phone, and scrolling what it loaded
-	 * stutters (nothing above it is let go): following the quote again goes on from there.
-	 */
-	const FIND_MESSAGE_PAGES = 5;
-	const FIND_PAGE_SIZE = 200;
 	/** How long a pushed room waits for its account and rooms before it is dropped. */
 	const PUSH_ROOM_WAIT_MS = 30_000;
 	/** Tells this tab's notifications apart from other tabs' when the service worker relays a click. */
@@ -2189,9 +2196,10 @@
 	}
 
 	/**
-	 * Scrolls to a linked message in the open room or thread, paging back
-	 * through its history until it is loaded (`loadBackTo`). Only the linked
-	 * room or thread is searched; `missing` runs when the message isn't in it.
+	 * Scrolls to a linked message in the open room or thread, loading back to
+	 * it as far as it takes (`loadBackTo`). Only the linked room or thread is
+	 * searched; `missing` runs when the message isn't in it. Stopped (Cancel,
+	 * or the retention), it stays where it opened, and the job bar says why.
 	 */
 	async function revealLinkedMessage(roomId: string, thread: string | undefined, id: string, missing: () => void): Promise<void> {
 		const paneId = thread ?? roomId;
@@ -2199,10 +2207,10 @@
 		// Loaded and caught up: a room restored from history kept on this device is loaded before what came since
 		// arrives, and a message from then (a notification's, as often as not) would read as not there.
 		await until(() => Boolean(session.room(paneId)?.loaded && paneCaughtUp) || !isOpen(), JUMP_WAIT_MS * 2);
-		const found = await loadBackTo(paneId, id, isOpen);
+		const ended = await loadBackTo(paneId, id, isOpen);
 		if (!isOpen()) return;
-		if (!found) {
-			missing();
+		if (ended !== 'found') {
+			if (ended === 'absent') missing();
 			return;
 		}
 		// Not shown (its row didn't draw in time): the address keeps it, so a reload tries again.
@@ -2210,26 +2218,15 @@
 	}
 
 	/**
-	 * Pages back through a room's or thread's history (`paneId`) until message `id` is loaded there, while `still`
-	 * holds, `FIND_MESSAGE_PAGES` at most; whether it is. A `message_id` is the `log_id` it was created at (§2), so
-	 * once what's loaded reaches back past that, it isn't here. Pages kept on this device come first, and quickly.
+	 * Loads a room's or thread's history (`paneId`) back to message `id` and into the pane, while `still` holds, as
+	 * far as it takes, under the job bar (`Backfill`), keeping the reader's place as it lands: how it ended. Found when
+	 * it is loaded there now; `absent` once what is loaded reaches back past where it would be (a `message_id` is the
+	 * `log_id` it was created at, §2).
 	 */
-	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<boolean> {
-		const pane = () => session.room(paneId);
-		const found = () => Boolean(pane()?.timeline.events[id]);
-		for (let page = 0; page < FIND_MESSAGE_PAGES && client && still() && !found(); page++) {
-			// A page on its way already (reading back, or a pane filling as it opens): it may be the one, and asking
-			// again meanwhile would do nothing.
-			await until(() => !pane()?.loadingOlder || !still(), JUMP_WAIT_MS);
-			if (found()) break;
-			if (!reachesBefore(pane(), id)) break;
-			try {
-				await client.loadOlder(paneId, FIND_PAGE_SIZE);
-			} catch {
-				break;
-			}
-		}
-		return found();
+	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<BackfillEnd['end']> {
+		// There already: on to it at once, as before anything was loaded for it.
+		if (session.room(paneId)?.timeline.events[id]) return 'found';
+		return viewport.holdPlace(async () => (await backfill.run({ rooms: [paneId], message: id, show: true, still })).end);
 	}
 
 	/**
@@ -3142,15 +3139,10 @@
 		return resolveMessage(id) ?? keptMessages.get(id) ?? undefined;
 	}
 
-	/** Quoted messages being looked for by paging back (`findQuoted`): replaced whole as one starts or ends. */
-	let findingQuotes = $state.raw(new Set<string>());
-
-	function noteFinding(id: string, finding: boolean): void {
-		const next = new Set(findingQuotes);
-		if (finding) next.add(id);
-		else next.delete(id);
-		findingQuotes = next;
-	}
+	/** Quoted messages looked for back to where they would be, and not there (`findQuoted`): replaced whole as one is added. */
+	let absentQuotes = $state.raw(new Set<string>());
+	/** Quotes loaded by themselves, being a page or so back (`quoteUnresolved`): each once. */
+	const autoQuotes = new Set<string>();
 
 	/**
 	 * A reply's quoted message that isn't found here (`resolveReply`): `loading` while it is looked for, `findable`
@@ -3158,11 +3150,20 @@
 	 * would be, and it isn't there.
 	 */
 	function quoteUnresolved(event: MessageRecord, id: string): 'loading' | 'findable' | undefined {
-		if (keptMessages.looking(id) || findingQuotes.has(id)) return 'loading';
+		if (keptMessages.looking(id) || backfill.loading(id)) return 'loading';
 		// Its room not loaded yet: whether paging back may find it isn't known until it is.
 		const room = session.room(event.room_id);
 		if (room && !room.loaded && !room.recoveryError) return 'loading';
-		return quoteRooms(event.room_id, id).length ? 'findable' : undefined;
+		if (absentQuotes.has(id)) return undefined;
+		const rooms = quoteRooms(event.room_id, id);
+		if (!rooms.length) return undefined;
+		// A page or so back: loaded by itself, without the job bar, after this row is drawn.
+		const near = estimateBack(session.room(rooms[0]), id);
+		if (near !== undefined && near <= BACKFILL_PAGE && !autoQuotes.has(id) && !backfill.busy) {
+			autoQuotes.add(id);
+			queueMicrotask(() => void findQuoted(id, event.message_id, true));
+		}
+		return 'findable';
 	}
 
 	/**
@@ -3179,33 +3180,26 @@
 	}
 
 	/**
-	 * Goes to a reply's quoted message that isn't loaded, by paging back for it (`quoteRooms`) without leaving the
-	 * pane, keeping your place in it, then to wherever it was found. Paged back past where it would be, its quote says
-	 * it's unavailable; still short of it (`FIND_MESSAGE_PAGES`), following the quote again goes on from there. Not
-	 * once you have gone to another room or thread meanwhile: it stops, and takes you nowhere.
+	 * Goes to a reply's quoted message that isn't loaded: loads back for it (`Backfill`, under the job bar) in the
+	 * rooms it may be in (`quoteRooms`), without leaving the pane and keeping your place in it, then goes to it.
+	 * Looked for back to where it would be and not there, its quote says it's unavailable. Not once you have gone to
+	 * another room or thread meanwhile: it stops, and takes you nowhere. `quiet`, for one a page or so back
+	 * (`quoteUnresolved`): only found, into what this device keeps where it keeps it, with no bar and no jump.
 	 */
-	async function findQuoted(id: string, replyId: string): Promise<boolean> {
+	async function findQuoted(id: string, replyId: string, quiet = false): Promise<boolean> {
 		const reply = resolveMessage(replyId);
 		const chat = client;
 		const room = activeRoom?.id;
 		const thread = activeThread;
 		const still = () => client === chat && activeRoom?.id === room && activeThread === thread;
-		if (!reply || !chat || findingQuotes.has(id)) return false;
-		noteFinding(id, true);
-		let found = false;
-		try {
-			found = await viewport.holdPlace(async () => {
-				for (const roomId of quoteRooms(reply.room_id, id)) {
-					if (await loadBackTo(roomId, id, still)) return true;
-					// Gone elsewhere, or short of it here still: the next room only once this one is paged past it.
-					if (!still() || quoteRooms(roomId, id).includes(roomId)) return false;
-				}
-				return false;
-			});
-		} finally {
-			noteFinding(id, false);
-		}
-		return found && still() && jumpToMessage(id);
+		if (!reply || !chat) return false;
+		const rooms = quoteRooms(reply.room_id, id);
+		const ended = await viewport.holdPlace(() => backfill.run({ rooms, message: id, show: !quiet, still, quiet }));
+		if (ended.end === 'absent') absentQuotes = new Set([...absentQuotes, id]);
+		if (ended.end !== 'found') return false;
+		// Kept since it was looked for there.
+		keptMessages.recheck(id);
+		return !quiet && still() && jumpToMessage(id);
 	}
 
 	/** The message a link to this server names (Appendix A.4), for its card: where it is loaded here. Nothing is fetched to draw a card. */
@@ -3385,20 +3379,14 @@
 		if (opening) openDestination(destination.room, destination.thread);
 		const paneId = destination.thread ?? destination.room;
 		if (!session.room(paneId)?.timeline.events[id]) {
-			// Already being paged back to (a quote followed twice): that one goes on.
-			if (findingQuotes.has(id)) return false;
 			const isOpen = () => activeRoom?.id === destination.room && activeThread === destination.thread;
 			// A thread opened for it loads first: its newest page may hold it.
 			await until(() => Boolean(session.room(paneId)?.loaded) || !isOpen(), JUMP_WAIT_MS);
-			noteFinding(id, true);
-			try {
-				await viewport.holdPlace(() => loadBackTo(paneId, id, isOpen));
-			} finally {
-				noteFinding(id, false);
-			}
-			// Short of it after as far as a search goes: not to wait for a row that isn't coming. Otherwise (a room
-			// being rebuilt has nothing older to page), its row may still come, as the viewport waits for.
-			if (!session.room(paneId)?.timeline.events[id] && reachesBefore(session.room(paneId), id)) return false;
+			// Loaded back to it (a quote followed twice joins the load under way). Stopped short (Cancel, the
+			// retention): not to wait for a row that isn't coming. Otherwise (a room being rebuilt has nothing older to
+			// page), its row may still come, as the viewport waits for.
+			const ended = await loadBackTo(paneId, id, isOpen);
+			if (ended !== 'found' && reachesBefore(session.room(paneId), id)) return false;
 		}
 		const node = await viewport.jumpTo(id, opening);
 		if (!node) return false;
@@ -4379,6 +4367,10 @@
 	<!-- An uploaded Markdown file, rendered full screen, or a plain text file as written: opened from its card in the timeline. -->
 	{#if docViewerHost.once(docViewer.open, () => docViewer.closed())}{@const DocViewerHost = docViewerHost.component!}<DocViewerHost />{/if}
 	<!-- While reconnecting, the banner at the top already says what went wrong (statusLabel). -->
-	<Toasts {feedback} error={session.error && session.error !== dismissedError && session.connection !== 'reconnecting' ? session.error : undefined} ondismisserror={() => (dismissedError = session.error)} />
+	<Toasts {feedback} showJob={Boolean(backfill.job)} error={session.error && session.error !== dismissedError && session.connection !== 'reconnecting' ? session.error : undefined} ondismisserror={() => (dismissedError = session.error)} >
+		{#snippet job()}
+			{#if jobBarHost.once(Boolean(backfill.job)) && backfill.job}{@const JobBar = jobBarHost.component!}<JobBar job={backfill.job} oncancel={() => backfill.cancel()} ondismiss={() => backfill.dismiss()} onretention={() => { backfill.dismiss(); showHistoryPreferences(); }} />{/if}
+		{/snippet}
+	</Toasts>
 </AppShell>
 {/if}
