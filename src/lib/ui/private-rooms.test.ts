@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientSnapshot, OperationHandle, RoomSnapshot } from '$lib/protocol/client';
 import { roomSnapshot as room } from '$lib/test/builders';
-import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, privateRoomLine, privateRooms, quietestFirst, reachesStart, historyCutOff, startPrivateRoom } from './private-rooms';
+import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, privateRoomLine, privateRooms, quietestFirst, reachesStart, startPrivateRoom } from './private-rooms';
 
 const members = (...ids: string[]) => ids.map((user_id) => ({ user_id }));
 const dm = (id: string, ...ids: string[]) => room(id, [], { private: true, namedForMembers: true, members: members('ada', ...ids) });
@@ -54,18 +54,6 @@ describe('private rooms', () => {
 		expect(reachesStart(room('p1', [], { historyLogId: '100', record, recovering: true }))).toBe(false);
 		expect(reachesStart(room('p1', [], { historyLogId: '100', record, loaded: false }))).toBe(false);
 		expect(reachesStart(room('p1', []))).toBe(false);
-	});
-
-	it('knows when retention cut history short of the room’s start: all loaded, from after its first record', () => {
-		const record = { room_id: 'p1', log_id: '100' };
-		expect(historyCutOff(room('p1', [], { historyLogId: '150', record }))).toBe(true);
-		expect(historyCutOff(room('p1', [], { historyLogId: '150', firstRecordLogId: '120', record }))).toBe(true);
-		// From its start, nothing retrievable, not all loaded yet, or nothing says where it starts.
-		expect(historyCutOff(room('p1', [], { historyLogId: '100', record }))).toBe(false);
-		expect(historyCutOff(room('p1', [], { historyLogId: null, record }))).toBe(false);
-		expect(historyCutOff(room('p1', [], { historyLogId: '150', record, olderAvailable: true }))).toBe(false);
-		expect(historyCutOff(room('p1', [], { historyLogId: '150', record, recovering: true }))).toBe(false);
-		expect(historyCutOff(room('p1', [], { historyLogId: '150' }))).toBe(false);
 	});
 
 	it('puts the quietest first', () => {

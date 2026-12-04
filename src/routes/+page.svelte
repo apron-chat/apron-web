@@ -50,7 +50,7 @@
 	import MembershipLine from '$lib/components/MembershipLine.svelte';
 	import PrivateIntro from '$lib/design/components/PrivateIntro.svelte';
 	import AddedBanner from '$lib/design/components/AddedBanner.svelte';
-	import { ArrivalWatch, addRoomMembers, aloneIn, historyCutOff, othersIn, reachesStart } from '$lib/ui/private-rooms';
+	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn, reachesStart } from '$lib/ui/private-rooms';
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
@@ -90,7 +90,6 @@
 	import PanelToggle from '$lib/design/components/PanelToggle.svelte';
 	import { ViewKeeper } from '$lib/ui/view-keeper';
 	import type { HistoryKeeper } from '$lib/history/history-keeper';
-	import { timeLikeLog } from '$lib/history/history-db';
 	import { takeKeeper } from '$lib/history/startup';
 	import { takeEarlyConnection } from '$lib/protocol/early-connection';
 	import { startServer } from '$lib/ui/start-server';
@@ -103,7 +102,7 @@
 	import { onlyPreferencesDiffer, preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { nextRoomRow } from '$lib/ui/room-steps';
 	import { articleOf, isMessageRow, isTimelineItem, MESSAGE_STEPS, messageRows, rowControls, stepMessage, tabbableOutside, timelineItems } from '$lib/ui/message-focus';
-	import { buildRoomTimeline, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
+	import { buildRoomTimeline, historyEnd, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
 	import { takeSignInLink } from '$lib/ui/sign-in-link';
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
@@ -120,8 +119,8 @@
 	import { loadKeptSessionUser } from '$lib/protocol/client-internals';
 	import { PagePresence } from '$lib/ui/presence.svelte';
 	import { JUMP_WAIT_MS, TimelineViewport, until } from '$lib/ui/timeline-viewport.svelte';
-	import { KeptMessages } from '$lib/ui/kept-messages.svelte';
-	import { Backfill, estimateBack, BACKFILL_PAGE, type BackfillEnd } from '$lib/ui/backfill.svelte';
+	import { Backfill, reachesBefore, type BackfillEnd } from '$lib/ui/backfill.svelte';
+	import { Quotes } from '$lib/ui/quotes.svelte';
 	import { setAppBadge, closeReadNotifications, messageNotificationTag, notificationBody, notificationClickTarget, notificationGroup, notificationTitle, notificationPermission, pushClickTarget, PUSH_ID_PARAM, PUSH_ID_QUERY, PUSH_MESSAGE_PARAM, PUSH_ROOM_PARAM, pushRoute, offersAtSignIn, offersNotifications, requestNotificationPermission, showNotification, type PushTarget, type NotificationPermissionState, type NotificationTarget, type NotificationTestResult } from '$lib/ui/notifications';
 	import { playPing } from '$lib/ui/attention';
 	import { isPaused, muteFor, type PausedUntil } from '$lib/ui/pause';
@@ -206,12 +205,6 @@
 		mentions,
 		readThrough: (room) => readPositions.through(room, session.you, true)
 	});
-	/** Quoted messages from before what their rooms have loaded, from the history kept on this device. */
-	const keptMessages = new KeptMessages({
-		get keeper() { return sessionKeeper(); },
-		get server() { return client?.url; },
-		get you() { return session.you?.user_id; }
-	});
 	/**
 	 * Older history loading from the server, one job at a time under the job bar, for a quote, a link or a jump to a
 	 * message from further back than its room has loaded: into what this device keeps where it keeps it.
@@ -225,6 +218,16 @@
 			const you = session.you?.user_id;
 			return keeper && client && you !== undefined ? (await keeper.keptMessages(client.url, you, [id])).get(id) : undefined;
 		}
+	});
+	/** Replies' quoted messages: loaded here, kept on this device, or loaded back to (`Quotes`). */
+	const quotes = new Quotes({
+		get server() { return client?.url; },
+		get you() { return session.you?.user_id; },
+		get keeper() { return sessionKeeper(); },
+		backfill,
+		room: (id) => session.room(id),
+		loaded: (id) => resolveMessage(id),
+		holdPlace: (work) => viewport.holdPlace(work)
 	});
 	/** Its scroll handler, handed to the list's `onscroll` as it is: through `viewport.` it would be wrapped, a call more per scroll event. */
 	const trackScroll = viewport.trackScroll;
@@ -1142,18 +1145,10 @@
 		return { name: room.title, faces: roomFaces(room, session.you), detail };
 	});
 
-	/**
-	 * Where the open pane's history ends, once all of it is loaded and on screen and retention cut it short of the
-	 * room's start (`historyCutOff`): the line at the head of the timeline, named for what ends there. This device's
-	 * history, where it keeps the session's back to that point (its retention reaching past the server's); otherwise
-	 * the server's, the only source of anything older (not kept here, or kept for less long than the server keeps it).
-	 */
-	let historyEnd = $derived.by(() => {
-		const room = paneRoom;
-		if (!room || !historyCutOff(room) || viewport.reveal.hidden > 0) return undefined;
-		const cutoff = sessionKeeper()?.retentionCutoff();
-		const local = sessionKeeper() !== undefined && (cutoff === undefined || !timeLikeLog(room.historyLogId!) || Number(room.historyLogId) >= cutoff);
-		return local ? 'Local history ends here' : 'Server history ends here';
+	/** The line at the head of the open pane where its history ends, once it is all on screen (`historyEnd`). */
+	let historyEndLine = $derived.by(() => {
+		const keeper = sessionKeeper();
+		return paneRoom && viewport.reveal.hidden === 0 ? historyEnd(paneRoom, keeper ? keeper.retentionCutoff() : null) : undefined;
 	});
 
 	$effect(() => {
@@ -2245,14 +2240,6 @@
 	}
 
 	/**
-	 * Whether paging back in `room` can still reach the record logged at `logId` (a message's creation, §2): it has
-	 * older records, and what it has loaded starts after it.
-	 */
-	function reachesBefore(room: RoomSnapshot | undefined, logId: string): boolean {
-		return Boolean(room?.olderAvailable && (room.olderBefore === undefined || compareLogIds(room.olderBefore, logId) > 0));
-	}
-
-	/**
 	 * A link's message or user (or a notification's message) has been shown: it only says where to look once, so the
 	 * URL stops naming it. Kept, a reload (the update notice's Reload, a tab or an app brought back at its address)
 	 * would go back to that message or card every time, however far you had read since, rather than open the pane as
@@ -3147,74 +3134,18 @@
 	}
 
 	/**
-	 * The quoted message of a reply: as `resolveMessage` finds it, else as this device kept it (`KeptMessages`), from
-	 * before what its room has loaded. Until that is read, `quoteUnresolved` says so.
+	 * Follows a reply's quote of a message that isn't loaded: loads back to it (`Quotes.find`, under the job bar),
+	 * keeping your place in the pane, then goes to it. Not once you have gone to another room or thread meanwhile: it
+	 * stops, and takes you nowhere.
 	 */
-	function resolveReply(id: string): MessageRecord | undefined {
-		return resolveMessage(id) ?? keptMessages.get(id) ?? undefined;
-	}
-
-	/** Quoted messages looked for back to where they would be, and not there (`findQuoted`): replaced whole as one is added. */
-	let absentQuotes = $state.raw(new Set<string>());
-	/** Quotes loaded by themselves, being a page or so back (`quoteUnresolved`): each once. */
-	const autoQuotes = new Set<string>();
-
-	/**
-	 * A reply's quoted message that isn't found here (`resolveReply`): `loading` while it is looked for, `findable`
-	 * while paging back may still find it (`quoteRooms`), else undefined: what is loaded reaches back past where it
-	 * would be, and it isn't there.
-	 */
-	function quoteUnresolved(event: MessageRecord, id: string): 'loading' | 'findable' | undefined {
-		if (keptMessages.looking(id) || backfill.loading(id)) return 'loading';
-		// Its room not loaded yet: whether paging back may find it isn't known until it is.
-		const room = session.room(event.room_id);
-		if (room && !room.loaded && !room.recoveryError) return 'loading';
-		if (absentQuotes.has(id)) return undefined;
-		const rooms = quoteRooms(event.room_id, id);
-		if (!rooms.length) return undefined;
-		// A page or so back: loaded by itself, without the job bar, after this row is drawn.
-		const near = estimateBack(session.room(rooms[0]), id);
-		if (near !== undefined && near <= BACKFILL_PAGE && !autoQuotes.has(id) && !backfill.busy) {
-			autoQuotes.add(id);
-			queueMicrotask(() => void findQuoted(id, event.message_id, true));
-		}
-		return 'findable';
-	}
-
-	/**
-	 * Where paging back may find message `id`, quoted by a reply in `roomId`: that room, then the room a thread is in
-	 * (a thread's first reply quotes the message it was started from), each only while its history reaches back past
-	 * what it has loaded to before the message (a `message_id` is the `log_id` it was created at, §2).
-	 */
-	function quoteRooms(roomId: string, id: string): string[] {
-		const parent = session.room(roomId)?.parentRoomId;
-		return (parent === undefined ? [roomId] : [roomId, parent]).filter((each) => {
-			const room = session.room(each);
-			return Boolean(room?.loaded && reachesBefore(room, id));
-		});
-	}
-
-	/**
-	 * Goes to a reply's quoted message that isn't loaded: loads back for it (`Backfill`, under the job bar) in the
-	 * rooms it may be in (`quoteRooms`), without leaving the pane and keeping your place in it, then goes to it.
-	 * Looked for back to where it would be and not there, its quote says it's unavailable. Not once you have gone to
-	 * another room or thread meanwhile: it stops, and takes you nowhere. `quiet`, for one a page or so back
-	 * (`quoteUnresolved`): only found, into what this device keeps where it keeps it, with no bar and no jump.
-	 */
-	async function findQuoted(id: string, replyId: string, quiet = false): Promise<boolean> {
+	async function findQuoted(id: string, replyId: string): Promise<boolean> {
 		const reply = resolveMessage(replyId);
 		const chat = client;
 		const room = activeRoom?.id;
 		const thread = activeThread;
 		const still = () => client === chat && activeRoom?.id === room && activeThread === thread;
 		if (!reply || !chat) return false;
-		const rooms = quoteRooms(reply.room_id, id);
-		const ended = await viewport.holdPlace(() => backfill.run({ rooms, message: id, show: !quiet, still, quiet }));
-		if (ended.end === 'absent') absentQuotes = new Set([...absentQuotes, id]);
-		if (ended.end !== 'found') return false;
-		// Kept since it was looked for there.
-		keptMessages.recheck(id);
-		return !quiet && still() && jumpToMessage(id);
+		return (await quotes.find(reply, id, { still })) && still() && jumpToMessage(id);
 	}
 
 	/** The message a link to this server names (Appendix A.4), for its card: where it is loaded here. Nothing is fetched to draw a card. */
@@ -3231,8 +3162,8 @@
 	}
 
 	function replyPreview(id: string): { name?: string; text: string } {
-		const target = resolveReply(id);
-		if (!target) return { text: keptMessages.looking(id) ? 'Loading…' : 'Message not loaded' };
+		const target = quotes.resolve(id);
+		if (!target) return { text: quotes.lookingUp(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
 		return { name: senderName(target), text: messageSnippet(target) };
 	}
@@ -3270,8 +3201,8 @@
 
 	/** What every row reads from, each field only where a row needs it. */
 	const messageContext: MessageContext = {
-		resolve: resolveReply,
-		unresolved: quoteUnresolved,
+		resolve: (id) => quotes.resolve(id),
+		unresolved: (event, id) => quotes.state(event, id),
 		linked: linkedMessage,
 		linkedRoom,
 		get server() {
@@ -3386,7 +3317,7 @@
 	 * (`from`) that isn't found here is looked for (`findQuoted`).
 	 */
 	async function jumpToMessage(id: string, from?: MessageView): Promise<boolean> {
-		const target = resolveReply(id);
+		const target = quotes.resolve(id);
 		if (!target && from?.id) return findQuoted(id, from.id);
 		const destination = target ? destinationOf(target) : undefined;
 		if (!destination) return false;
@@ -4208,8 +4139,8 @@
 				{:else}
 					{#if privateIntro}
 						<PrivateIntro {...privateIntro} testid="private-intro" />
-					{:else if historyEnd}
-						<TimelineDivider kind="gap" label={historyEnd} testid="history-end" />
+					{:else if historyEndLine}
+						<TimelineDivider kind="gap" label={historyEndLine} testid="history-end" />
 					{/if}
 					{#each shownTimeline as item (item.key)}
 						{#if item.kind === 'date'}

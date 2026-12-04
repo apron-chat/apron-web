@@ -9,6 +9,7 @@ import { maskSpoilers } from '$lib/protocol/spoiler';
 import { isBaseline, MembershipRun } from './membership';
 import { isOwn, senderName, textOf } from './messages';
 import { dayKey, dayKeyOf, dayLabel, dayLabelOf, isGrouped } from './time';
+import { timeLikeLog } from '$lib/history/history-db';
 
 /** Longest title a thread started from a message gets, in characters. */
 const THREAD_TITLE_MAX = 60;
@@ -516,4 +517,22 @@ export function newDividerBefore(items: readonly TimelineItem[], after: string, 
 		return isOwn(item.event, you) ? undefined : item.event.message_id;
 	}
 	return undefined;
+}
+
+/**
+ * The line at the head of a room's timeline where its history ends, retention having cut it short of the room's start:
+ * once all of it is loaded, as far back as anything is retrievable (`history_log_id`, §4.3.3), and that is after the
+ * room's first record seen. Named for what ends there: this device's history, where it keeps the session's back to
+ * that point (`kept`: the retention's cutoff, undefined for everything loaded, null when nothing is kept here); else the
+ * server's, the only source of anything older. Undefined for a room whose history reaches its start, which shows that.
+ */
+export function historyEnd(
+	room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 'olderAvailable' | 'historyLogId' | 'firstRecordLogId' | 'record'>,
+	kept: number | undefined | null
+): 'Local history ends here' | 'Server history ends here' | undefined {
+	if (!room.loaded || room.recovering || room.olderAvailable || room.historyLogId === undefined || room.historyLogId === null) return undefined;
+	const start = room.firstRecordLogId ?? room.record?.log_id;
+	if (start === undefined || compareLogIds(room.historyLogId, start) <= 0) return undefined;
+	const local = kept !== null && (kept === undefined || !timeLikeLog(room.historyLogId) || Number(room.historyLogId) >= kept);
+	return local ? 'Local history ends here' : 'Server history ends here';
 }

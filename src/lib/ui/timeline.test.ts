@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtocolStore, applyRecords, decodeHistoryRecords, timelineEvents, type MembershipRecord } from '$lib/protocol/reducer';
 import { markdownText } from '$lib/protocol/markdown';
 import type { MessageRecord } from '$lib/protocol/types';
-import { byActivity, escapeMarkdown, buildRoomTimeline, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
+import { byActivity, escapeMarkdown, buildRoomTimeline, historyEnd, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
 import { isGrouped, dayLabel, GROUP_WINDOW_MS } from './time';
 import { messageSnippet, peopleIn, rangeBetween, spanOf } from './messages';
 import { roomSnapshot as room } from '$lib/test/builders';
@@ -489,5 +489,26 @@ describe('the New divider', () => {
 		expect(newDividerBefore(ids([1, 2, 5, 6, 7]), at(1), undefined, true)).toBe(at(2));
 		// The start of what is retained: everything loaded is unread.
 		expect(newDividerBefore(ids([5, 6, 7]), at(1), undefined, false)).toBe(at(5));
+	});
+});
+
+describe('historyEnd', () => {
+	const DAY = 86_400_000;
+	const now = Date.UTC(2026, 11, 4);
+	const record = { room_id: 'r', log_id: String(now - 30 * DAY) };
+	const cut = { historyLogId: String(now - 2 * DAY), record };
+	it('marks where retention cut history short of the room’s start, named for what ends there', () => {
+		// Kept here back that far, or kept whatever its age: this device's history ends there.
+		expect(historyEnd(room('r', [], cut), now - 7 * DAY)).toBe('Local history ends here');
+		expect(historyEnd(room('r', [], cut), undefined)).toBe('Local history ends here');
+		// Kept for less long than the server keeps it, or not kept here: the server's.
+		expect(historyEnd(room('r', [], cut), now - DAY)).toBe('Server history ends here');
+		expect(historyEnd(room('r', [], cut), null)).toBe('Server history ends here');
+	});
+
+	it('draws nothing until all of it is loaded, nor for a room whose history reaches its start', () => {
+		for (const fields of [{ olderAvailable: true }, { recovering: true }, { loaded: false }, { historyLogId: record.log_id }, { historyLogId: null }, { record: undefined }]) {
+			expect(historyEnd(room('r', [], { ...cut, ...fields }), undefined), JSON.stringify(fields)).toBeUndefined();
+		}
 	});
 });

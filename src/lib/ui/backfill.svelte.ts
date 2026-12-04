@@ -14,6 +14,7 @@
  * on servers whose `log_id`s are times, the room's pace over what is loaded says how many lie between.
  */
 import type { ChatClient, RoomSnapshot } from '$lib/protocol/client';
+import { compareLogIds } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
 import type { HistoryKeeper } from '$lib/history/history-keeper';
 import { timeLikeLog } from '$lib/history/history-db';
@@ -142,6 +143,14 @@ export class Backfill {
 		const cutoff = this.#host.keeper?.retentionCutoff();
 		return cutoff === undefined ? undefined : Math.round((Date.now() - cutoff) / 86_400_000);
 	}
+}
+
+/**
+ * Whether loading back in `room` can still reach the record logged at `logId` (a message's creation, §2): it has
+ * older records, and what it has loaded starts after it.
+ */
+export function reachesBefore(room: RoomSnapshot | undefined, logId: string): boolean {
+	return Boolean(room?.olderAvailable && (room.olderBefore === undefined || compareLogIds(room.olderBefore, logId) > 0));
 }
 
 /**
