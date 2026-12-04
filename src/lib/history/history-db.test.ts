@@ -183,24 +183,6 @@ describe('pruneHistory', () => {
 		expect(kept?.memberships).toEqual([]);
 	});
 
-	it('moves where history only this device keeps starts up to the cutoff, and drops it once that passes the floor', async () => {
-		const db = await opened();
-		await writeHistory(db, write({
-			whole: [{ room: 'general', messages: [message(at(40)), message(at(20)), message(at(1))], reactions: [], memberships: [] },
-				{ room: 'short', messages: [message(at(40), at(40), 'short')], reactions: [], memberships: [] }],
-			rooms: [
-				{ room: 'general', sync: { id: 'general', checkpoint: at(1), floor: at(10) }, localFrom: at(40) },
-				{ room: 'short', sync: { id: 'short', checkpoint: at(1), floor: at(35) }, localFrom: at(40) }
-			]
-		}), new Set());
-		await pruneHistory(db, now - 30 * day);
-		const rows = (await readKept(db))!.rooms;
-		expect(rows.find((row) => row.room === 'general')?.localFrom).toBe(String(now - 30 * day));
-		// Its floor is newer than the cutoff no more: nothing below it is kept.
-		expect(rows.find((row) => row.room === 'short')?.localFrom).toBeUndefined();
-		expect((await readKept(db))?.messages.map((record) => record.message_id).sort()).toEqual([at(20), at(1)].sort());
-	});
-
 	it('drops what is old in a room rebuilt and not settled since, which has no sync to go by', async () => {
 		const db = await opened();
 		const joined = (log: string, room: string) => ({ log_id: log, room_id: room, user: ada, joined: true });

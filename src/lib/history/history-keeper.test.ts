@@ -238,6 +238,44 @@ describe('HistoryKeeper', () => {
 		expect(keeper.keptFloor('general')).toBeUndefined();
 	});
 
+	it('keeps what the server lets go of, and reading back goes on into it from this device, after a reload too', async () => {
+		const server = new MemoryProtocolServer({ account: true });
+		for (let n = 0; n < 120; n++) server.post('general', 'ada', `#${n}`);
+		const indexedDB = new IDBFactory();
+		const first = new ChatClient(URL, 'Ada', server.factory);
+		clients.push(first);
+		const keeper = new HistoryKeeper({ indexedDB, locks: null });
+		keeper.watch(saved(first));
+		first.start();
+		await waitFor(() => Boolean(room(first.snapshot(), 'general')?.loaded));
+		while (room(first.snapshot(), 'general')?.olderAvailable) await first.loadOlder('general');
+		const all = ids(first.snapshot(), 'general');
+		await keeper.flush();
+		// The server keeps only its newest 30 now: the client lets the rest go, this device keeps them.
+		server.forget('general', all.length - 30);
+		await waitFor(() => ids(first.snapshot(), 'general').length === 30);
+		const floor = room(first.snapshot(), 'general')!.historyLogId;
+		expect(floor).toBe(all.at(-30));
+		await waitFor(() => Boolean(room(first.snapshot(), 'general')?.olderAvailable));
+		const from = server.frames.length;
+		while (room(first.snapshot(), 'general')?.olderAvailable) await first.loadOlder('general');
+		expect(ids(first.snapshot(), 'general')).toEqual(all);
+		// From this device alone: the server has none of it.
+		expect(historyOf(server, 'general', from)).toEqual([]);
+		await keeper.flush();
+		await keeper.stop();
+		first.stop();
+
+		// Restored, it still reaches below the floor.
+		const second = new ChatClient(URL, 'Ada', server.factory);
+		clients.push(second);
+		new HistoryKeeper({ indexedDB, locks: null }).watch(saved(second));
+		second.start();
+		await waitFor(() => Boolean(room(second.snapshot(), 'general')?.loaded));
+		while (room(second.snapshot(), 'general')?.olderAvailable) await second.loadOlder('general');
+		expect(ids(second.snapshot(), 'general')).toEqual(all);
+	});
+
 	it('pages from the server what a shorter retention pruned from this device', async () => {
 		const server = new MemoryProtocolServer({ account: true });
 		for (let n = 0; n < 400; n++) server.post('general', 'ada', `#${n}`);

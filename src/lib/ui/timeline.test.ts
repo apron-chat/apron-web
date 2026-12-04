@@ -507,26 +507,28 @@ describe('historyEnd', () => {
 	});
 
 	it('ends at this device’s history once what only it keeps is all loaded, whatever the room’s start', () => {
-		expect(historyEnd(room('r', [], { historyLogId: '50', localBefore: '10' }), null)).toBe('Local history ends here');
-		expect(historyEnd(room('r', [], { historyLogId: '50', localBefore: '10', olderAvailable: true }), undefined)).toBeUndefined();
+		const older = [message(10, 'ada', { message_id: '10', log_id: '10', room_id: 'r' })];
+		expect(historyEnd(room('r', older, { historyLogId: '50' }), null)).toBe('Local history ends here');
+		expect(historyEnd(room('r', older, { historyLogId: '50', olderAvailable: true }), undefined)).toBeUndefined();
 	});
 
 	it('marks where the server’s history ends among what only this device keeps, above the date line that heads it', () => {
 		const at = (n: number) => message(n, 'ada', { message_id: String(n), log_id: String(n), room_id: 'r' });
+		const shows = (ns: number[]) => room('r', ns.map(at), { historyLogId: '50' });
 		const items: TimelineItem[] = [
 			{ kind: 'message', key: '10', event: at(10), grouped: false },
 			{ kind: 'date', key: 'date:x', label: 'Today' },
 			{ kind: 'message', key: '50', event: at(50), grouped: false },
 			{ kind: 'message', key: '60', event: at(60), grouped: true }
 		];
-		expect(serverHistoryStart(items, { historyLogId: '50', localBefore: '10' })).toBe(1);
-		expect(markServerEnd(items, { historyLogId: '50', localBefore: '10' }).map((item) => item.key)).toEqual(['10', 'server-history-end', 'date:x', '50', '60']);
-		expect(markServerEnd(items, { historyLogId: '50' })).toBe(items);
+		expect(serverHistoryStart(items, shows([10, 50, 60]))).toBe(1);
+		expect(markServerEnd(items, shows([10, 50, 60])).map((item) => item.key)).toEqual(['10', 'server-history-end', 'date:x', '50', '60']);
+		expect(markServerEnd(items, shows([50, 60]))).toBe(items);
 		// Above the line, what only this device has is marked so: it can't be replied to, edited or reacted to.
-		expect(markServerEnd(items, { historyLogId: '50', localBefore: '10' }).filter((item) => item.kind === 'message' && item.local).map((item) => item.key)).toEqual(['10']);
+		expect(markServerEnd(items, shows([10, 50, 60])).filter((item) => item.kind === 'message' && item.local).map((item) => item.key)).toEqual(['10']);
 		// Nothing older loaded, or none of it only this device's: no line.
-		expect(serverHistoryStart(items.slice(1), { historyLogId: '50', localBefore: '10' })).toBeUndefined();
-		expect(serverHistoryStart(items, { historyLogId: '50' })).toBeUndefined();
+		expect(serverHistoryStart(items.slice(1), shows([50, 60]))).toBeUndefined();
+		expect(serverHistoryStart(items, shows([50, 60]))).toBeUndefined();
 		expect(localOnly(at(10), '50')).toBe(true);
 		expect(localOnly(at(50), '50')).toBe(false);
 		expect(localOnly(at(10), null)).toBe(false);

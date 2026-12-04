@@ -132,11 +132,6 @@ export interface RoomSnapshot {
 	 * `message_id`s loaded (a message moved in keeps its own, older one).
 	 */
 	olderBefore?: string;
-	/**
-	 * Records older than the server keeps (below `historyLogId`) are loaded from this device's history, from this
-	 * `log_id` on: what only this device has. The server can't take a reply to them.
-	 */
-	localBefore?: string;
 	/** A `loadOlder` request is in flight. */
 	loadingOlder?: boolean;
 	/** Your read cursor in this room (§4.6), as the server last reported or you advanced it. */

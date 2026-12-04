@@ -120,7 +120,7 @@ describe('history per room', () => {
 		expect(room('20').olderBefore).toBeUndefined();
 	});
 
-	it('pages history only this device keeps from below the floor, once the server’s is loaded, as it is', async () => {
+	it('pages on from the device below the floor, once the server’s is loaded, as it is', async () => {
 		await socket.reply('history', { messages: [], more: false, latest_log_id: '12', history_log_id: '10' });
 		socket.receive({ method: 'room_update', params: { joined: [{ room_id: '20', log_id: '20', parent_room_id: 'general', title: 'Side', latest_log_id: '40', history_log_id: '30' }] } });
 		const loaded = client.loadRoom('20');
@@ -140,7 +140,7 @@ describe('history per room', () => {
 		await client.loadOlder('20');
 		// Installed below the floor, from the device alone.
 		expect(room('20').timeline.order).toEqual(['25', '35', '40']);
-		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '25', localBefore: '25' });
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '25' });
 		await client.loadOlder('20');
 		expect(room('20').timeline.order).toEqual(['21', '25', '35', '40']);
 		expect(room('20').olderAvailable).toBeUndefined();
@@ -149,8 +149,7 @@ describe('history per room', () => {
 		// The floor rises: what was loaded below it goes, and pages from the device again.
 		socket.receive({ method: 'room_update', params: { joined: [{ room_id: '20', log_id: '20', parent_room_id: 'general', title: 'Side', latest_log_id: '40', history_log_id: '38' }] } });
 		expect(room('20').timeline.order).toEqual(['40']);
-		expect(room('20').localBefore).toBeUndefined();
-		expect(room('20').olderAvailable).toBe(true);
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '38' });
 	});
 
 	it('has nothing older once retention passes the oldest loaded page, or when the newest page reaches the start', async () => {

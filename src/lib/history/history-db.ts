@@ -53,11 +53,6 @@ export interface RoomRow {
 	room: string;
 	record?: RoomRecord;
 	sync?: RoomSync;
-	/**
-	 * Where what is kept of the room starts (`log_id`), where that is below its floor (`sync.floor`): history the server
-	 * no longer keeps, which stays here, to the retention chosen on this device, whatever the server keeps.
-	 */
-	localFrom?: string;
 }
 
 interface RecordRow {
@@ -565,18 +560,12 @@ export async function pruneHistory(db: IDBDatabase, cutoff: number): Promise<{ f
 	const rooms = await done(transaction.objectStore('rooms').getAll()) as RoomRow[];
 	// Every room's at once, not one after another: each request waits its turn on a busy page, as one loading does,
 	// and the transaction holds up every other read and write of what is kept until it is done.
-	const roomRows = transaction.objectStore('rooms');
 	const counts = rooms.map(async (row) => {
 		const { room, sync } = row;
 		if (sync ? !timeLike(sync) : !timeLikeLog(await newestLog(records, room))) return 0;
 		const range = roomRange(room, cutoff);
 		const counted = done(records.count(range));
 		records.delete(range);
-		// History only this device keeps starts no lower than the cutoff now, and none is left once that reaches the floor.
-		if (row.localFrom !== undefined && Number(row.localFrom) < cutoff) {
-			const { localFrom: _gone, ...rest } = row;
-			roomRows.put(sync?.floor !== undefined && cutoff < Number(sync.floor) ? { ...rest, localFrom: String(cutoff) } : rest);
-		}
 		return counted;
 	});
 	const pruned = (await Promise.all(counts)).some((count) => count > 0);

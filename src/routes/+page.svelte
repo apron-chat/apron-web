@@ -667,7 +667,7 @@
 	let historyGap = $state.raw<(HistoryGap & { pane: string }) | undefined>();
 	let timeline = $derived(markServerEnd(collapseGap((lastTimeline = steady(lastTimeline, buildRoomTimeline({
 		messages, threads: activeThread ? [] : threads, renames: paneRoom?.renames, notices: paneRoom?.notices, memberships: paneRoom?.timeline.memberships
-	}))), historyGap && historyGap.pane === paneRoom?.id ? historyGap : undefined), paneRoom?.localBefore !== undefined ? paneRoom : undefined));
+	}))), historyGap && historyGap.pane === paneRoom?.id ? historyGap : undefined), paneRoom));
 	const NO_RECEIPTS: ReadonlyMap<string, Face[]> = new Map();
 	// The receipts last shown, which `steadyReceipts` keeps what is unchanged from; not state, only a memo.
 	let lastReceipts: ReadonlyMap<string, Face[]> = NO_RECEIPTS;
