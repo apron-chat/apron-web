@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtocolStore, applyRecords, decodeHistoryRecords, timelineEvents, type MembershipRecord } from '$lib/protocol/reducer';
 import { markdownText } from '$lib/protocol/markdown';
 import type { MessageRecord } from '$lib/protocol/types';
-import { byActivity, escapeMarkdown, buildRoomTimeline, collapseGap, historyEnd, localOnly, serverHistoryStart, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
+import { byActivity, escapeMarkdown, buildRoomTimeline, collapseGap, historyEnd, localOnly, markServerEnd, serverHistoryStart, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
 import { isGrouped, dayLabel, GROUP_WINDOW_MS } from './time';
 import { messageSnippet, peopleIn, rangeBetween, spanOf } from './messages';
 import { roomSnapshot as room } from '$lib/test/builders';
@@ -519,13 +519,17 @@ describe('historyEnd', () => {
 			{ kind: 'message', key: '50', event: at(50), grouped: false },
 			{ kind: 'message', key: '60', event: at(60), grouped: true }
 		];
-		expect(serverHistoryStart(items, { historyLogId: '50', localBefore: '10' })).toBe('date:x');
+		expect(serverHistoryStart(items, { historyLogId: '50', localBefore: '10' })).toBe(1);
+		expect(markServerEnd(items, { historyLogId: '50', localBefore: '10' }).map((item) => item.key)).toEqual(['10', 'server-history-end', 'date:x', '50', '60']);
+		expect(markServerEnd(items, { historyLogId: '50' })).toBe(items);
+		// Above the line, what only this device has is marked so: it can't be replied to, edited or reacted to.
+		expect(markServerEnd(items, { historyLogId: '50', localBefore: '10' }).filter((item) => item.kind === 'message' && item.local).map((item) => item.key)).toEqual(['10']);
 		// Nothing older loaded, or none of it only this device's: no line.
 		expect(serverHistoryStart(items.slice(1), { historyLogId: '50', localBefore: '10' })).toBeUndefined();
 		expect(serverHistoryStart(items, { historyLogId: '50' })).toBeUndefined();
-		expect(localOnly(at(10), { historyLogId: '50' })).toBe(true);
-		expect(localOnly(at(50), { historyLogId: '50' })).toBe(false);
-		expect(localOnly(at(10), { historyLogId: null })).toBe(false);
+		expect(localOnly(at(10), '50')).toBe(true);
+		expect(localOnly(at(50), '50')).toBe(false);
+		expect(localOnly(at(10), null)).toBe(false);
 	});
 
 	it('draws nothing until all of it is loaded, nor for a room whose history reaches its start', () => {

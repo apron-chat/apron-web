@@ -287,6 +287,38 @@ test('a jump far back draws the message and what is around it, and leaves what l
 	await expect.poll(() => list.locator('article').count()).toBeGreaterThanOrEqual(900);
 });
 
+test('filling this device’s history from the server draws nothing in the room while it goes', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 1400 }, (_, n) => message(n));
+	messages[1399] = { ...message(1399), body: { text: 'Back to this' }, reply_to: { message_id: messages[2].message_id } } as typeof messages[number];
+	// Each older page waits for the test to let it go, once the room has opened.
+	const waiting: Array<() => void> = [];
+	let gated = false;
+	await keptServer(page, messages, [], { older: () => (gated ? new Promise<void>((resolve) => waiting.push(resolve)) : Promise.resolve()) });
+	await page.goto(`${base}/`);
+	const list = page.getByTestId('message-list');
+	const quote = page.locator('article').filter({ hasText: 'Back to this' }).getByTestId('reply-reference');
+	await expect(quote).toHaveText('Message not loaded');
+	const ids = () => list.evaluate((el) => [...el.querySelectorAll('article[data-message-id]')].map((row) => row.getAttribute('data-message-id')).join(' '));
+	const drawn = await ids();
+	gated = true;
+	await quote.click();
+	// A thousand messages filled in, five pages of 200, the room as it was all the while.
+	for (let page_ = 0; page_ < 5; page_++) {
+		await expect.poll(() => waiting.length).toBe(1);
+		expect(await ids()).toBe(drawn);
+		waiting.shift()!();
+	}
+	await expect(page.getByTestId('history-job')).toContainText(/Loading history from server: 1,000 of ~/);
+	gated = false;
+	while (waiting.length) waiting.shift()!();
+	await expect(page.locator(`article[data-message-id="${messages[2].message_id}"]`)).toBeInViewport();
+});
+
 test('a load of older history stops when cancelled, keeping what it loaded', async ({ page }) => {
 	const base = process.env.E2E_URL;
 	await page.clock.install();

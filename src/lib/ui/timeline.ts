@@ -62,14 +62,17 @@ export interface ThreadEntry {
 
 export type TimelineItem =
 	| { kind: 'date'; key: string; label: string }
-	| { kind: 'message'; key: string; event: MessageRecord; grouped: boolean }
+	/** `local`: only this device has it, older than the server keeps (`markServerEnd`). */
+	| { kind: 'message'; key: string; event: MessageRecord; grouped: boolean; local?: true }
 	| { kind: 'thread'; key: string; entry: ThreadEntry }
 	| { kind: 'renamed'; key: string; logId: string; title: string }
 	| { kind: 'notice'; key: string; notice: Notice }
 	/** Consecutive memberships netted out (see `MembershipRun`); `logId` is the last one's. */
 	| { kind: 'members'; key: string; logId: string; joined: Identity[]; left: Identity[] }
 	/** Messages loaded and not drawn, between a far jump's message and what was shown before it (`collapseGap`). */
-	| { kind: 'gap'; key: string; count: number };
+	| { kind: 'gap'; key: string; count: number }
+	/** Where the server's history ends, above which only this device's is (`markServerEnd`). */
+	| { kind: 'server-end'; key: string };
 
 /**
  * The rooms the sidebar lists at the top level: joined rooms without a
@@ -542,20 +545,19 @@ export function historyEnd(
 }
 
 /**
- * A message older than the server keeps (logged below the room's `history_log_id`), which only this device has
+ * A message older than the server keeps (logged below its room's `history_log_id`, `floor`), which only this device has
  * (`RoomSnapshot.localBefore`): the server can take no reply, reaction or edit to it, and a link to it leads nowhere.
  */
-export function localOnly(event: MessageRecord, room: Pick<RoomSnapshot, 'historyLogId'> | undefined): boolean {
-	const floor = room?.historyLogId;
+export function localOnly(event: MessageRecord, floor: string | null | undefined): boolean {
 	return typeof floor === 'string' && compareLogIds(event.log_id, floor) < 0;
 }
 
 /**
- * Where the server's history ends in a pane that shows older history only this device keeps (`localBefore`): the key
+ * Where the server's history ends in a pane that shows older history only this device keeps (`localBefore`): the index
  * of the item to draw the line above, the first of the server's (a message created at or after the room's
  * `history_log_id`, with the date line that heads it), once a message older than that is shown above it.
  */
-export function serverHistoryStart(items: readonly TimelineItem[], room: Pick<RoomSnapshot, 'historyLogId' | 'localBefore'>): string | undefined {
+export function serverHistoryStart(items: readonly TimelineItem[], room: Pick<RoomSnapshot, 'historyLogId' | 'localBefore'>): number | undefined {
 	const floor = room.historyLogId;
 	if (room.localBefore === undefined || typeof floor !== 'string') return undefined;
 	let local = false;
@@ -570,9 +572,21 @@ export function serverHistoryStart(items: readonly TimelineItem[], room: Pick<Ro
 		// Above the date line heading it, where there is one.
 		let at = index;
 		while (at > 0 && items[at - 1].kind === 'date') at--;
-		return items[at].key;
+		return at;
 	}
 	return undefined;
+}
+
+/**
+ * The pane's items with the line where the server's history ends among them (`serverHistoryStart`), and the messages
+ * above it that only this device has marked `local` (`localOnly`), where there are any. As they are otherwise.
+ */
+export function markServerEnd(items: TimelineItem[], room: Pick<RoomSnapshot, 'historyLogId' | 'localBefore'> | undefined): TimelineItem[] {
+	const at = room ? serverHistoryStart(items, room) : undefined;
+	if (at === undefined) return items;
+	const floor = room!.historyLogId;
+	const marked = items.map((item) => (item.kind === 'message' && localOnly(item.event, floor) ? { ...item, local: true as const } : item));
+	return [...marked.slice(0, at), { kind: 'server-end', key: 'server-history-end' }, ...marked.slice(at)];
 }
 
 /**

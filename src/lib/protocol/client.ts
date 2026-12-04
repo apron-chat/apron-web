@@ -801,7 +801,7 @@ export class ChatClient {
 					loading: room.loading,
 					...(this.loadsOnOpen(room) && room.resumed ? { resumed: true as const } : {}),
 					...(this.hasOlderRecords(room) ? { olderAvailable: true, olderBefore: room.olderBefore }
-						: this.hasLocalOlder(room) ? { olderAvailable: true, ...(room.localBefore ?? room.floor ? { olderBefore: room.localBefore ?? room.floor } : {}) } : {}),
+						: room.localFrom !== undefined && this.hasLocalOlder(room) ? { olderAvailable: true, ...(room.localBefore ?? room.floor ? { olderBefore: room.localBefore ?? room.floor } : {}) } : {}),
 					...(room.localBefore !== undefined ? { localBefore: room.localBefore } : {}),
 					...(room.loadingOlder ? { loadingOlder: true } : {}),
 					...(this.readCursor(room.id) !== undefined ? { readMessageId: this.readCursor(room.id) } : {}),

@@ -102,7 +102,7 @@
 	import { onlyPreferencesDiffer, preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { nextRoomRow } from '$lib/ui/room-steps';
 	import { articleOf, isMessageRow, isTimelineItem, MESSAGE_STEPS, messageRows, rowControls, stepMessage, tabbableOutside, timelineItems } from '$lib/ui/message-focus';
-	import { buildRoomTimeline, collapseGap, historyEnd, localOnly, serverHistoryStart, steady, type HistoryGap, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
+	import { buildRoomTimeline, collapseGap, historyEnd, markServerEnd, steady, type HistoryGap, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
 	import { takeSignInLink } from '$lib/ui/sign-in-link';
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
@@ -226,7 +226,7 @@
 		get keeper() { return sessionKeeper(); },
 		backfill,
 		room: (id) => session.room(id),
-		loaded: (id) => resolveMessage(id),
+		loaded: resolveMessage,
 		loadFar: (id, work) => loadFar(id, work)
 	});
 	/** Its scroll handler, handed to the list's `onscroll` as it is: through `viewport.` it would be wrapped, a call more per scroll event. */
@@ -665,16 +665,9 @@
 	 * to and what was shown before it, until Load history gap draws them (`loadFar`, `revealGap`).
 	 */
 	let historyGap = $state.raw<(HistoryGap & { pane: string }) | undefined>();
-	// Another pane: what this one held back goes with it.
-	$effect(() => {
-		const pane = paneRoom?.id;
-		untrack(() => {
-			if (historyGap && historyGap.pane !== pane) historyGap = undefined;
-		});
-	});
-	let timeline = $derived(collapseGap((lastTimeline = steady(lastTimeline, buildRoomTimeline({
+	let timeline = $derived(markServerEnd(collapseGap((lastTimeline = steady(lastTimeline, buildRoomTimeline({
 		messages, threads: activeThread ? [] : threads, renames: paneRoom?.renames, notices: paneRoom?.notices, memberships: paneRoom?.timeline.memberships
-	}))), historyGap && historyGap.pane === paneRoom?.id ? historyGap : undefined));
+	}))), historyGap && historyGap.pane === paneRoom?.id ? historyGap : undefined), paneRoom?.localBefore !== undefined ? paneRoom : undefined));
 	const NO_RECEIPTS: ReadonlyMap<string, Face[]> = new Map();
 	// The receipts last shown, which `steadyReceipts` keeps what is unchanged from; not state, only a memo.
 	let lastReceipts: ReadonlyMap<string, Face[]> = NO_RECEIPTS;
@@ -1156,9 +1149,6 @@
 		const detail = one ? `@${one.user_id}${bio ? ` · ${bio}` : ''}` : count ? `${count} ${count === 1 ? 'member' : 'members'}` : undefined;
 		return { name: room.title, faces: roomFaces(room, session.you), detail };
 	});
-
-	/** Where the server's history ends in the open pane, above which only this device's is (`serverHistoryStart`). */
-	let serverStartKey = $derived(paneRoom ? serverHistoryStart(shownTimeline, paneRoom) : undefined);
 
 	/** The line at the head of the open pane where its history ends, once it is all on screen (`historyEnd`). */
 	let historyEndLine = $derived.by(() => {
@@ -3268,8 +3258,8 @@
 
 	/** What every row reads from, each field only where a row needs it. */
 	const messageContext: MessageContext = {
-		resolve: (id) => quotes.resolve(id),
-		unresolved: (event, id) => quotes.state(event, id),
+		resolve: quotes.resolve,
+		unresolved: quotes.state,
 		linked: linkedMessage,
 		linkedRoom,
 		get server() {
@@ -3661,7 +3651,7 @@
 	}
 
 	/** Where a message sits in the pane and what the viewer may do to it: whether it mentions them is worked out once, for both. */
-	function rowOf(event: MessageRecord, grouped: boolean): MessageRow {
+	function rowOf(event: MessageRecord, grouped: boolean, local = false): MessageRow {
 		const mention = mentionsMe(event, session.you);
 		return {
 			grouped,
@@ -3672,16 +3662,16 @@
 			selecting: selection.active,
 			selected: selection.has(event.message_id),
 			editing: editingId === event.message_id,
-			caps: capsFor(event),
+			caps: capsFor(event, local),
 			seenBy: receipts.get(event.message_id)
 		};
 	}
 
 	/** What the toolbar offers: only what the server can do, and only on messages this viewer may change. */
-	function capsFor(event: MessageRecord): MessageCaps {
-		// Only this device has it, older than the server keeps (`localOnly`): it can be read, copied and selected, and
-		// nothing that asks the server of it.
-		if (localOnly(event, session.room(event.room_id))) return { reply: false, edit: false, startThread: false, select: canSelect(event), removeReply: false, check: false, react: false, link: false };
+	function capsFor(event: MessageRecord, local = false): MessageCaps {
+		// Only this device has it, older than the server keeps (its item's `local`, `markServerEnd`): it can be read,
+		// copied and selected, and nothing that asks the server of it.
+		if (local) return { reply: false, edit: false, startThread: false, select: canSelect(event), removeReply: false, check: false, react: false, link: false };
 		// Edits, moves and deletes are `message` requests: a reader who may not write makes none (`ext:permissions`).
 		const writes = session.canEdit && !session.readOnly;
 		const own = writes && isOwn(event, session.you);
@@ -4213,9 +4203,6 @@
 						<TimelineDivider kind="gap" label={historyEndLine} testid="history-end" />
 					{/if}
 					{#each shownTimeline as item (item.key)}
-						{#if item.key === serverStartKey}
-							<TimelineDivider kind="gap" label="Server history ends here" testid="server-history-end" />
-						{/if}
 						{#if item.kind === 'date'}
 							<TimelineDivider label={item.label} sticky={false} />
 						{:else if item.kind === 'thread'}
@@ -4227,6 +4214,8 @@
 						{:else if item.kind === 'renamed'}
 							{@const what = activeThread ? 'Thread' : 'Room'}
 							<SystemLine timestamp={idMillis(item.logId)} timelineItem testid={activeThread ? 'thread-renamed' : 'room-renamed'}>{#if item.title}{what} renamed to <span class="ap-msg-text">“{item.title}”</span>{:else}{what} name cleared{/if}</SystemLine>
+						{:else if item.kind === 'server-end'}
+							<TimelineDivider kind="gap" label="Server history ends here" testid="server-history-end" />
 						{:else if item.kind === 'gap'}
 							<TimelineDivider kind="gap" label={`${item.count.toLocaleString()} ${item.count === 1 ? 'message' : 'messages'} not shown`} action="Load history gap" onaction={revealGap} testid="history-gap" />
 						{:else}
@@ -4235,7 +4224,7 @@
 								<TimelineDivider kind="new" testid="new-divider" />
 							{/if}
 							<TimelineMessage
-								row={() => messageView(item.event, rowOf(item.event, item.grouped), messageContext)}
+								row={() => messageView(item.event, rowOf(item.event, item.grouped, item.local), messageContext)}
 								on={messageHandlers}
 								testids={MESSAGE_TESTIDS}
 								editor={(view) => (view.editing && messageEditor.component ? editMessage : undefined)}
