@@ -32,10 +32,14 @@ export interface BackfillHost {
 	kept(messageId: string): Promise<MessageRecord | undefined>;
 }
 
-/** What to load: in `rooms`, in order, back to message `message`; then, with `show`, into the room it is in. */
+/**
+ * What to load: in `rooms`, in order, back to message `message`, and then, with `show`, into the room it is in. Or,
+ * without a message, `entries` more of them, as far as their history goes (Search's Load More from Server).
+ */
 export interface BackfillAsk {
 	rooms: readonly string[];
-	message: string;
+	message?: string;
+	entries?: number;
 	show?: boolean;
 	/** Goes on only while this holds: the reader still where they asked from. Otherwise it stops, as if cancelled. */
 	still?: () => boolean;
@@ -47,7 +51,11 @@ export interface BackfillAsk {
  * How it ended: `found` (loaded, and in `room`, shown there with `show`), `absent` (each room is loaded back past
  * where it would be, or to its start), `retention` (it is older than what is kept), `cancelled`, `failed`.
  */
-export type BackfillEnd = { end: 'found'; room: string; record?: MessageRecord } | { end: 'absent' | 'retention' | 'cancelled' | 'failed' };
+export type BackfillEnd =
+	| { end: 'found'; room: string; record?: MessageRecord }
+	/** `entries` loaded, or all there is: `exhausted` names the rooms with nothing older left. */
+	| { end: 'loaded'; exhausted: string[] }
+	| { end: 'absent' | 'retention' | 'cancelled' | 'failed' };
 
 /** The job under way, for the bar; or how the last one ended, while that needs saying. */
 export interface BackfillJob {
@@ -90,10 +98,12 @@ export class Backfill {
 	 */
 	run(ask: BackfillAsk): Promise<BackfillEnd> {
 		// Loaded already: nothing to load, and nothing to wait for (its code isn't fetched for it).
-		const there = ask.rooms.find((room) => this.#host.room(room)?.timeline.events[ask.message]);
+		const message = ask.message;
+		const there = message === undefined ? undefined : ask.rooms.find((room) => this.#host.room(room)?.timeline.events[message]);
 		if (there !== undefined) return Promise.resolve({ end: 'found', room: there });
 		const current = this.#run;
-		if (current?.message === ask.message && current.done) {
+		const key = message ?? `load ${ask.rooms.join(' ')}`;
+		if (current?.message === key && current.done) {
 			// Asked for again, in so many words: it shows now.
 			if (!ask.quiet && current.quiet) current.quiet = false;
 			return current.done;
@@ -101,11 +111,11 @@ export class Backfill {
 		if (current && ask.quiet) return Promise.resolve({ end: 'cancelled' });
 		current?.stop();
 		let stopped = false;
-		const run: { message: string; done?: Promise<BackfillEnd>; stop: () => void; quiet: boolean } = { message: ask.message, quiet: Boolean(ask.quiet), stop: () => (stopped = true) };
+		const run: { message: string; done?: Promise<BackfillEnd>; stop: () => void; quiet: boolean } = { message: key, quiet: Boolean(ask.quiet), stop: () => (stopped = true) };
 		const going = () => !stopped && this.#run === run && (ask.still?.() ?? true);
 		// Current before it starts: it asks `going` at once.
 		this.#run = run;
-		this.message = ask.message;
+		this.message = message;
 		if (!run.quiet) this.job = { state: 'loading', loaded: 0 };
 		// What loads is its own chunk, fetched as the first job starts: not loaded with the app for what few need.
 		const done = import('./backfill-load').then(({ loadBack }) => loadBack(this.#host, ask, run, going, (job) => (this.job = job))).catch((cause: unknown) => ({ end: 'failed' as const, cause })).then((ended) => {

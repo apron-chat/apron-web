@@ -173,4 +173,15 @@ describe('Backfill', () => {
 		expect(await new Backfill(host).run({ rooms: ['general'], message: at(1910) })).toMatchObject({ end: 'found' });
 		expect(fetchOlder).toHaveBeenCalledTimes(1);
 	});
+
+	it('loads a number of messages more without a message to find, into what this device keeps, and says when a room has none older', async () => {
+		const { host, fetchOlder, added, loadOlder } = setup({ total: 500 });
+		const backfill = new Backfill(host);
+		expect(await backfill.run({ rooms: ['general'], entries: 300 })).toEqual({ end: 'loaded', exhausted: [] });
+		expect(added.length).toBeGreaterThanOrEqual(300);
+		expect(loadOlder).not.toHaveBeenCalled();
+		expect(await backfill.run({ rooms: ['general'], entries: 1000 })).toEqual({ end: 'loaded', exhausted: ['general'] });
+		expect(added).toContain(at(0));
+		expect(fetchOlder.mock.calls.length).toBe(3);
+	});
 });

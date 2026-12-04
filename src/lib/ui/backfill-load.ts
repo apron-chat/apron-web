@@ -14,10 +14,12 @@ import { BACKFILL_PAGE, Pace, type BackfillAsk, type BackfillEnd, type BackfillH
 const QUIET_MAX = 2 * BACKFILL_PAGE;
 
 export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quiet: boolean }, going: () => boolean, report: (job: BackfillJob) => void): Promise<BackfillEnd> {
+	if (ask.message === undefined) return loadEntries(host, ask, run, going, report);
+	const target = ask.message;
 	const keeper = host.keeper;
 	const cutoff = keeper?.retentionCutoff();
 	// From before the retention (a `message_id` is when it was made, §2): it wouldn't be kept, so it isn't loaded.
-	if (keeper && cutoff !== undefined && timeLikeLog(ask.message) && Number(ask.message) < cutoff) return { end: 'retention' };
+	if (keeper && cutoff !== undefined && timeLikeLog(target) && Number(target) < cutoff) return { end: 'retention' };
 	let loaded = 0;
 	// Going on: asked for still, and a quiet one not past its limit.
 	const on = () => going() && !(run.quiet && loaded >= QUIET_MAX);
@@ -28,13 +30,13 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 	for (const roomId of ask.rooms) {
 		if (!going()) return { end: 'cancelled' };
 		// Loaded there already: nothing to load.
-		if (host.room(roomId)?.timeline.events[ask.message]) return { end: 'found', room: roomId };
+		if (host.room(roomId)?.timeline.events[target]) return { end: 'found', room: roomId };
 		let floor = keeper?.keptFloor(roomId);
 		const pace = new Pace(host.room(roomId), floor?.from);
 		let found: MessageRecord | undefined;
 		// Kept here: filled into what this device keeps, from the server, nothing redrawn.
-		while (floor && !found && reaches(floor, ask.message) && on()) {
-			progress(pace.left(floor.from, ask.message, loaded));
+		while (floor && !found && reaches(floor, target) && on()) {
+			progress(pace.left(floor.from, target, loaded));
 			const client = host.client;
 			if (!client) return { end: 'cancelled' };
 			const fetched: FetchedPage = await client.fetchOlder(roomId, decrement(floor.from!), BACKFILL_PAGE);
@@ -48,14 +50,14 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 			}
 			loaded += page.messages.length;
 			pace.went(next.from, page.messages.length);
-			found = page.messages.find((message) => message.message_id === ask.message);
+			found = page.messages.find((message) => message.message_id === target);
 			floor = next;
 		}
 		// Stopped short of it (cancelled, or a quiet one at its limit): not to be taken for its absence.
-		if (!going() || (!found && floor && reaches(floor, ask.message))) return { end: 'cancelled' };
+		if (!going() || (!found && floor && reaches(floor, target))) return { end: 'cancelled' };
 		// What was kept already reaches past where it would be: it is here if it is kept.
 		if (floor && !found) {
-			const record = await host.kept(ask.message);
+			const record = await host.kept(target);
 			if (record?.room_id === roomId) found = record;
 		}
 		if (!going()) return { end: 'cancelled' };
@@ -65,10 +67,10 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 		// Shown in the room, or (not kept) looked for there: the client pages back to it, from the device where it
 		// was just filled, which is quick, else from the server as reading back does.
 		const kept = Boolean(found);
-		const shown = await pageClient(host, roomId, ask.message, on, (count) => {
+		const shown = await pageClient(host, roomId, target, on, (count) => {
 			if (kept) return;
 			loaded += count;
-			progress(pace.left(host.room(roomId)?.olderBefore, ask.message, loaded));
+			progress(pace.left(host.room(roomId)?.olderBefore, target, loaded));
 		});
 		if (shown) return { end: 'found', room: roomId, ...(found ? { record: found } : {}) };
 		if (!on()) return { end: 'cancelled' };
@@ -105,4 +107,55 @@ function reaches(floor: Coverage, logId: string): boolean {
 function retained(page: FetchedPage, cutoff: number): FetchedPage {
 	const kept = (record: { log_id: string }) => Number(record.log_id) >= cutoff;
 	return { messages: page.messages.filter(kept), reactions: page.reactions.filter(kept), memberships: page.memberships.filter(kept), first: String(cutoff), more: false };
+}
+
+/**
+ * `entries` more of `rooms`' history, in order, as far as each goes: into what this device keeps, where it keeps the
+ * room (no redraw, and search finds it there), else into the client as reading back does. Which rooms have nothing older.
+ */
+async function loadEntries(host: BackfillHost, ask: BackfillAsk, run: { quiet: boolean }, going: () => boolean, report: (job: BackfillJob) => void): Promise<BackfillEnd> {
+	const keeper = host.keeper;
+	const cutoff = keeper?.retentionCutoff();
+	const goal = ask.entries ?? BACKFILL_PAGE;
+	const exhausted: string[] = [];
+	let loaded = 0;
+	const progress = () => {
+		if (!run.quiet && going()) report({ state: 'loading', loaded, estimate: goal });
+	};
+	for (const roomId of ask.rooms) {
+		if (loaded >= goal || !going()) break;
+		let floor = keeper?.keptFloor(roomId);
+		while (floor?.older && floor.from !== undefined && loaded < goal && going()) {
+			progress();
+			const client = host.client;
+			if (!client) return { end: 'cancelled' };
+			const fetched = await client.fetchOlder(roomId, decrement(floor.from), BACKFILL_PAGE);
+			const page = cutoff !== undefined && fetched.first !== undefined && timeLikeLog(fetched.first) && Number(fetched.first) < cutoff ? retained(fetched, cutoff) : fetched;
+			const next = await keeper?.addOlder(roomId, page);
+			if (!next) {
+				floor = undefined;
+				break;
+			}
+			loaded += page.messages.length;
+			floor = next;
+		}
+		if (floor) {
+			if (!floor.older) exhausted.push(roomId);
+			continue;
+		}
+		// Not kept here: the client pages it.
+		while (host.room(roomId)?.olderAvailable && loaded < goal && going()) {
+			progress();
+			const room = host.room(roomId)!;
+			if (room.loadingOlder) {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				continue;
+			}
+			const before = room.timeline.order.length;
+			await host.client?.loadOlder(roomId, BACKFILL_PAGE);
+			loaded += Math.max(0, (host.room(roomId)?.timeline.order.length ?? before) - before);
+		}
+		if (!host.room(roomId)?.olderAvailable) exhausted.push(roomId);
+	}
+	return going() ? { end: 'loaded', exhausted } : { end: 'cancelled' };
 }
