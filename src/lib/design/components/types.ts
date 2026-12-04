@@ -431,6 +431,8 @@ export interface MessageReply {
 	deleted?: boolean;
 	/** Without an `id`: it isn't found yet, but is being looked for. */
 	loading?: boolean;
+	/** With its `id`: it isn't loaded, and following it looks for it. */
+	unloaded?: boolean;
 }
 
 /**
@@ -586,8 +588,8 @@ export interface MessageHandlers {
 	openRoom?: (roomId: string) => void;
 	/** A click outside select mode, such as on a mention or the sender: open their profile if it names someone, and say whether it did. */
 	openProfile?: (target: EventTarget | null) => boolean;
-	/** The reply's quote: go to the message it quotes. */
-	jump?: (messageId: string) => void;
+	/** The reply's (`view`'s) quote: go to the message it quotes, looking for it if it isn't loaded. */
+	jump?: (messageId: string, view: MessageView) => void;
 	/** A transient notice's ×: put it away. Offered only for notices that were never stored, which are gone on reload anyway. */
 	dismiss?: (view: MessageView) => void;
 	/** Decorate the code blocks in a body (highlighting; `copy` adds Copy buttons, on a notice). Runs again when the body changes. */

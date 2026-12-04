@@ -202,6 +202,34 @@ test('a reload quotes a reply to a message from before what it restored, from wh
 	expect(frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined)).toEqual([]);
 });
 
+test('a quote of a message not loaded, and not kept, finds it from the server when followed, or says it’s unavailable once loaded past it', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 300 }, (_, n) => message(n));
+	// The newest replies to the third, far older than the newest page; the one before it to a message there isn't.
+	messages[299] = { ...message(299), body: { text: 'Back to this' }, reply_to: { message_id: messages[2].message_id } } as typeof messages[number];
+	messages[298] = { ...message(298), body: { text: 'And to nothing' }, reply_to: { message_id: String(start + 1500) } } as typeof messages[number];
+	const frames: Frame[] = [];
+	await keptServer(page, messages, frames);
+	await page.goto(`${base}/`);
+	const quote = page.locator('article').filter({ hasText: 'Back to this' }).getByTestId('reply-reference');
+	const nothing = page.locator('article').filter({ hasText: 'And to nothing' }).getByTestId('reply-reference');
+	await expect(quote).toHaveText('Message not loaded');
+	await expect(nothing).toHaveText('Message not loaded');
+	const quoted = page.locator(`article[data-message-id="${messages[2].message_id}"]`);
+	await expect(quoted).toHaveCount(0);
+	await page.getByRole('button', { name: 'Replying to a message that isn’t loaded. Find it' }).last().click();
+	await expect(quoted).toBeInViewport();
+	await expect(quoted).toBeFocused();
+	expect(frames.some((frame) => frame.method === 'history' && frame.params?.before !== undefined)).toBe(true);
+	await expect(quote).toContainText('Message 2');
+	// Loaded back past where the other would be, and it isn't there.
+	await expect(nothing).toHaveText('Message unavailable');
+});
+
 test('reading back loads the page before well ahead of the top, not once the reader is there', async ({ page }) => {
 	const base = process.env.E2E_URL;
 	await page.clock.install();

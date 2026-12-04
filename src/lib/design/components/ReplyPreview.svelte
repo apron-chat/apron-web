@@ -5,7 +5,8 @@
 
 	/**
 	 * The quote above a reply (§3.5): who wrote the message it answers and one line of it, a button that jumps there.
-	 * Without the quoted message's `id` it couldn't be found, and says so, or that it's still being looked for (`loading`).
+	 * Not loaded (`unloaded`), it says so, and the button looks for it. Without the quoted message's `id` it couldn't be
+	 * found, and says so, or that it's still being looked for (`loading`).
 	 */
 	interface Props {
 		reply: MessageReply;
@@ -18,7 +19,11 @@
 </script>
 
 <!-- One line; inside a Message it sits on its own row above the sender's name (.ap-msg-reply), where a spine draws it from the avatar. Its mentions only read: the quote is itself a control. -->
-{#if reply.id}
+{#if reply.id && reply.unloaded}
+	<button class="ap-reply" data-testid={testid} type="button" aria-label="Replying to a message that isn’t loaded. Find it" onclick={() => onjump?.(reply.id!)}>
+		<span class="ap-reply-text"><em>Message not loaded</em></span>
+	</button>
+{:else if reply.id}
 	<button class="ap-reply" data-testid={testid} type="button" aria-label="Replying to {name}. Jump to their message" onclick={() => onjump?.(reply.id!)}>
 		<Avatar {name} src={reply.avatar} hue={reply.hue} size="xs" />
 		<span class="ap-reply-who">{name}</span>

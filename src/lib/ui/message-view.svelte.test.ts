@@ -116,7 +116,7 @@ describe('messageView', () => {
 		expect([selecting.system, selecting.selecting]).toEqual([undefined, true]);
 	});
 
-	it('quotes the message a reply names, with its mentions picked out, or says it is being looked for or unavailable', () => {
+	it('quotes the message a reply names, with its mentions picked out, or says it is being looked for, can be, or is unavailable', () => {
 		const quoted = messageRecord(5, 'other', { from: { user_id: 'ada' }, body: { text: 'ping @you in #ops\nmore' } });
 		const reply = messageView(messageRecord(6, 'ops', { from: you, reply_to: { message_id: '5' } }), row(), context([quoted])).reply;
 		expect(reply).toEqual({ id: '5', name: 'Ada', avatar: ada.avatar, hue: avatarHue('ada'), snippet: ['ping ', { user_id: 'you', name: 'You', me: true }, ' in ', { roomId: 'ops', name: 'ops', thread: undefined, hash: true }] });
@@ -125,8 +125,13 @@ describe('messageView', () => {
 		expect(messageView(messageRecord(11, 'ops', { reply_to: { message_id: '10' } }), row(), context([marked])).reply?.snippet).toEqual(['ping ', { user_id: 'you', name: 'You', me: true }]);
 		expect(messageView(messageRecord(7, 'ops', { reply_to: { message_id: '5' } }), row(), context([{ ...quoted, deleted: true }])).reply).toEqual({ id: '5', name: 'Ada', avatar: ada.avatar, hue: avatarHue('ada'), deleted: true });
 		expect(messageView(messageRecord(8, 'ops', { reply_to: { message_id: '404' } }), row(), context()).reply).toEqual({});
-		// Not found yet but being looked for (in what this device kept): says so rather than unavailable.
-		expect(messageView(messageRecord(12, 'ops', { reply_to: { message_id: '404' } }), row(), { ...context(), resolving: (id) => id === '404' }).reply).toEqual({ loading: true });
+		// Not found but being looked for (in what this device kept, or paging back): says so rather than unavailable.
+		const replying = messageRecord(12, 'ops', { reply_to: { message_id: '404' } });
+		expect(messageView(replying, row(), { ...context(), unresolved: () => 'loading' }).reply).toEqual({ loading: true });
+		// Not loaded, and paging back may find it: a quote that looks for it, asked of the reply and the id it quotes.
+		const unresolved = vi.fn(() => 'findable' as const);
+		expect(messageView(messageRecord(13, 'ops', { reply_to: { message_id: '404' } }), row(), { ...context(), unresolved }).reply).toEqual({ id: '404', unloaded: true });
+		expect(unresolved).toHaveBeenCalledWith(expect.objectContaining({ message_id: '13' }), '404');
 		expect(messageView(messageRecord(9, 'ops', { reply_to: { message_id: '5' }, deleted: true }), row(), context([quoted])).reply).toBeUndefined();
 	});
 

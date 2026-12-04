@@ -323,8 +323,8 @@
 	let offeringLink = $state(false);
 	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own. */
 	let awaitingOffer = false;
-	/** How far back a linked message is looked for, in pages of history. */
-	const LINKED_MESSAGE_PAGES = 20;
+	/** How far back a message is looked for (a link's, a reply's quote), in pages of history. */
+	const FIND_MESSAGE_PAGES = 20;
 	/** How long a pushed room waits for its account and rooms before it is dropped. */
 	const PUSH_ROOM_WAIT_MS = 30_000;
 	/** Tells this tab's notifications apart from other tabs' when the service worker relays a click. */
@@ -2205,13 +2205,13 @@
 
 	/**
 	 * Pages back through a room's or thread's history (`paneId`) until message `id` is loaded there, while `still`
-	 * holds, `LINKED_MESSAGE_PAGES` at most; whether it is. A `message_id` is the `log_id` it was created at (§2), so
+	 * holds, `FIND_MESSAGE_PAGES` at most; whether it is. A `message_id` is the `log_id` it was created at (§2), so
 	 * once what's loaded reaches back past that, it isn't here. Pages kept on this device come first, and quickly.
 	 */
 	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<boolean> {
 		const pane = () => session.room(paneId);
 		const found = () => Boolean(pane()?.timeline.events[id]);
-		for (let page = 0; page < LINKED_MESSAGE_PAGES && client && still() && !found(); page++) {
+		for (let page = 0; page < FIND_MESSAGE_PAGES && client && still() && !found(); page++) {
 			// A page on its way already (reading back, or a pane filling as it opens): it may be the one, and asking
 			// again meanwhile would do nothing.
 			await until(() => !pane()?.loadingOlder || !still(), JUMP_WAIT_MS);
@@ -3124,14 +3124,67 @@
 
 	/**
 	 * The quoted message of a reply: as `resolveMessage` finds it, else as this device kept it (`KeptMessages`), from
-	 * before what its room has loaded. Until that is read, `replyLoading` says so.
+	 * before what its room has loaded. Until that is read, `quoteUnresolved` says so.
 	 */
 	function resolveReply(id: string): MessageRecord | undefined {
 		return resolveMessage(id) ?? keptMessages.get(id) ?? undefined;
 	}
 
-	function replyLoading(id: string): boolean {
-		return keptMessages.looking(id);
+	/** Quoted messages being looked for by paging back (`findQuoted`): replaced whole as one starts or ends. */
+	let findingQuotes = $state.raw(new Set<string>());
+
+	function noteFinding(id: string, finding: boolean): void {
+		const next = new Set(findingQuotes);
+		if (finding) next.add(id);
+		else next.delete(id);
+		findingQuotes = next;
+	}
+
+	/**
+	 * A reply's quoted message that isn't found here (`resolveReply`): `loading` while it is looked for, `findable`
+	 * while paging back may still find it (`quoteRooms`), else undefined: what is loaded reaches back past where it
+	 * would be, and it isn't there.
+	 */
+	function quoteUnresolved(event: MessageRecord, id: string): 'loading' | 'findable' | undefined {
+		if (keptMessages.looking(id) || findingQuotes.has(id)) return 'loading';
+		return quoteRooms(event.room_id, id).length ? 'findable' : undefined;
+	}
+
+	/**
+	 * Where paging back may find message `id`, quoted by a reply in `roomId`: that room, then the room a thread is in
+	 * (a thread's first reply quotes the message it was started from), each only while its history reaches back past
+	 * what it has loaded to before the message (a `message_id` is the `log_id` it was created at, §2).
+	 */
+	function quoteRooms(roomId: string, id: string): string[] {
+		const parent = session.room(roomId)?.parentRoomId;
+		return (parent === undefined ? [roomId] : [roomId, parent]).filter((each) => {
+			const room = session.room(each);
+			const oldest = room?.timeline.order[0];
+			return Boolean(room?.loaded && room.olderAvailable && (oldest === undefined || compareLogIds(oldest, id) > 0));
+		});
+	}
+
+	/**
+	 * Goes to a reply's quoted message that isn't loaded, by paging back for it (`quoteRooms`) without leaving the
+	 * pane, then to wherever it was found. Paged back past where it would be, its quote says it's unavailable; still
+	 * short of it (`FIND_MESSAGE_PAGES`), following the quote again goes on from there.
+	 */
+	async function findQuoted(id: string, replyId: string): Promise<boolean> {
+		const reply = resolveMessage(replyId);
+		const chat = client;
+		if (!reply || !chat || findingQuotes.has(id)) return false;
+		noteFinding(id, true);
+		let found = false;
+		try {
+			for (const roomId of quoteRooms(reply.room_id, id)) {
+				found = await loadBackTo(roomId, id, () => client === chat);
+				// Found, gone elsewhere, or short of it here still: the next room only once this one is paged past it.
+				if (found || client !== chat || quoteRooms(roomId, id).includes(roomId)) break;
+			}
+		} finally {
+			noteFinding(id, false);
+		}
+		return found && jumpToMessage(id);
 	}
 
 	/** The message a link to this server names (Appendix A.4), for its card: where it is loaded here. Nothing is fetched to draw a card. */
@@ -3149,7 +3202,7 @@
 
 	function replyPreview(id: string): { name?: string; text: string } {
 		const target = resolveReply(id);
-		if (!target) return { text: replyLoading(id) ? 'Loading…' : 'Message unavailable' };
+		if (!target) return { text: keptMessages.looking(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
 		return { name: senderName(target), text: messageSnippet(target) };
 	}
@@ -3188,7 +3241,7 @@
 	/** What every row reads from, each field only where a row needs it. */
 	const messageContext: MessageContext = {
 		resolve: resolveReply,
-		resolving: replyLoading,
+		unresolved: quoteUnresolved,
 		linked: linkedMessage,
 		linkedRoom,
 		get server() {
@@ -3299,10 +3352,12 @@
 	 * Scrolls the timeline to a message and highlights it for a moment, first
 	 * opening the room or thread it lives in (and loading a thread's history),
 	 * then paging back to it if it's from before what is loaded, such as the
-	 * quoted message of a reply found in what this device kept.
+	 * quoted message of a reply found in what this device kept. A reply's quote
+	 * (`from`) that isn't found here is looked for (`findQuoted`).
 	 */
-	async function jumpToMessage(id: string): Promise<boolean> {
+	async function jumpToMessage(id: string, from?: MessageView): Promise<boolean> {
 		const target = resolveReply(id);
+		if (!target && from?.id) return findQuoted(id, from.id);
 		const destination = target ? destinationOf(target) : undefined;
 		if (!destination) return false;
 		const opening = destination.room !== activeRoom?.id || destination.thread !== activeThread;
