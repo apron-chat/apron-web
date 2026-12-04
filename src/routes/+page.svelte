@@ -323,8 +323,14 @@
 	let offeringLink = $state(false);
 	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own. */
 	let awaitingOffer = false;
-	/** How far back a message is looked for (a link's, a reply's quote), in pages of history. */
-	const FIND_MESSAGE_PAGES = 20;
+	/**
+	 * How far back a message is looked for (a link's, a reply's quote): `FIND_MESSAGE_PAGES` pages of `FIND_PAGE_SIZE`
+	 * entries, 1000 in all. Each page rebuilds the pane, so few large pages reach it two to three times sooner than
+	 * reading back's pages of 50. Further back, the jump takes many seconds on a phone, and scrolling what it loaded
+	 * stutters (nothing above it is let go): following the quote again goes on from there.
+	 */
+	const FIND_MESSAGE_PAGES = 5;
+	const FIND_PAGE_SIZE = 200;
 	/** How long a pushed room waits for its account and rooms before it is dropped. */
 	const PUSH_ROOM_WAIT_MS = 30_000;
 	/** Tells this tab's notifications apart from other tabs' when the service worker relays a click. */
@@ -2220,7 +2226,7 @@
 			const oldest = room?.timeline.order[0];
 			if (!room?.olderAvailable || (oldest !== undefined && compareLogIds(oldest, id) <= 0)) break;
 			try {
-				await client.loadOlder(paneId);
+				await client.loadOlder(paneId, FIND_PAGE_SIZE);
 			} catch {
 				break;
 			}
