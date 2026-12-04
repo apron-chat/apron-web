@@ -353,6 +353,11 @@ export interface HistoryWrite {
 	 * `floor`, the room's floor, which only this device keeps.
 	 */
 	whole: Array<{ room: string; from?: number; floor?: number; messages: MessageRecord[]; reactions: ReactionSet[]; memberships: MembershipEntry[] }>;
+	/**
+	 * Pages of a room's log from before what is kept of it (`HistoryKeeper.addOlder`), its row among `rooms` moved down
+	 * to cover them: a message or reaction set kept already at a later snapshot (an edit, a deletion, a move) keeps it.
+	 */
+	older?: Array<{ room: string; messages: MessageRecord[]; reactions: ReactionSet[]; memberships: MembershipEntry[] }>;
 	/** Room rows to put. */
 	rooms: RoomRow[];
 	/** Rooms to drop, rows and records. */
@@ -398,9 +403,17 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 	/**
 	 * Replaces the row of the same message or reaction set (`kind`, `id`) wherever it was, as `row` when its room
 	 * is kept (`always`: whatever `kept` says): a message moved to a room that isn't goes from the one it left all the same.
+	 * `older`: unless one kept is a later snapshot, which stays.
 	 */
-	const replace = async (row: RecordRow, always = false) => {
-		for (const key of await done(byKey.getAllKeys(IDBKeyRange.only([row.kind, row.id])))) records.delete(key);
+	const replace = async (row: RecordRow, always = false, older = false) => {
+		const range = IDBKeyRange.only([row.kind, row.id]);
+		if (older) {
+			const rows = await done(byKey.getAll(range)) as RecordRow[];
+			if (rows.some((each) => each.log >= row.log)) return;
+			for (const each of rows) records.delete([each.room, each.log, each.kind, each.id]);
+		} else {
+			for (const key of await done(byKey.getAllKeys(range))) records.delete(key);
+		}
 		if (always || kept.has(row.room)) records.put(row);
 	};
 	if (write.reset) {
@@ -479,6 +492,13 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 		}
 		for (const entry of room.memberships) records.put(membershipRow(entry));
 	}
+	for (const page of write.older ?? []) {
+		await Promise.all([
+			...page.messages.map((message) => replace(messageRow(message), true, true)),
+			...page.reactions.map((set) => replace(reactionRow(set, page.room), true, true))
+		]);
+		for (const entry of page.memberships) records.put(membershipRow(entry));
+	}
 	for (const row of write.rooms) rooms.put(row);
 	const keepOnly = write.keepOnly ? new Set(write.keepOnly) : undefined;
 	const others = keepOnly ? (await done(rooms.getAllKeys())).map((key) => key as string).filter((room) => !keepOnly.has(room)) : [];
@@ -492,57 +512,6 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 	meta.put({ ...fields, ...people, version, savedAt: Date.now() } satisfies MetaRow, META);
 	await finished;
 	return version;
-}
-
-/** A page of one room's log from before what is kept of it, and the room's row as it is with the page (`writeOlder`). */
-export interface OlderWrite {
-	room: RoomRow;
-	messages: MessageRecord[];
-	reactions: ReactionSet[];
-	memberships: MembershipEntry[];
-}
-
-/**
- * Writes a page of a room's log from before what is kept of it, with the room's row moved down to cover it, in one
- * transaction: what is kept stays one unbroken stretch of the room's log. A message or reaction set kept already, at
- * a later snapshot (an edit, a deletion, a move), keeps that one: the page's is older. Only over the version the
- * writer last wrote (`expect`): if another write came between, nothing is written, and it resolves undefined.
- * Resolves with the new version.
- */
-export async function writeOlder(db: IDBDatabase, write: OlderWrite, expect: number): Promise<number | undefined> {
-	const transaction = db.transaction(['meta', 'rooms', 'records'], 'readwrite', { durability: 'relaxed' });
-	const finished = committed(transaction);
-	try {
-		const meta = transaction.objectStore('meta');
-		const records = transaction.objectStore('records');
-		const byKey = records.index('key');
-		const previous = await done(meta.get(META)) as MetaRow | undefined;
-		if (!previous || previous.version !== expect) {
-			transaction.abort();
-			await finished.catch(() => undefined);
-			return undefined;
-		}
-		const room = write.room.room;
-		/** Puts `row` unless its message or set is kept at a later snapshot already, wherever it is now. */
-		const putIfNewest = async (row: RecordRow) => {
-			const kept = await done(byKey.getAll(IDBKeyRange.only([row.kind, row.id]))) as RecordRow[];
-			if (kept.some((each) => each.log >= row.log)) return;
-			for (const each of kept) records.delete([each.room, each.log, each.kind, each.id]);
-			records.put(row);
-		};
-		await Promise.all([
-			...write.messages.map((message) => putIfNewest(messageRow(message))),
-			...write.reactions.map((set) => putIfNewest(reactionRow(set, room)))
-		]);
-		for (const entry of write.memberships) records.put(membershipRow(entry));
-		transaction.objectStore('rooms').put(write.room);
-		const version = previous.version + 1;
-		meta.put({ ...previous, version, savedAt: Date.now() } satisfies MetaRow, META);
-		await finished;
-		return version;
-	} catch (cause) {
-		throw transaction.error ?? cause;
-	}
 }
 
 /**
