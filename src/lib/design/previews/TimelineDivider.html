@@ -1,4 +1,4 @@
-<!-- @dsCard group="Timeline" height=150 subtitle="Date (while scrolling), new, gap" -->
+<!-- @dsCard group="Timeline" height=190 subtitle="Date (while scrolling), new, gap, gap with an action" -->
 <!doctype html>
 <html>
 <head><meta charset="utf-8"><title>TimelineDivider</title></head>
@@ -10,6 +10,7 @@
   add(A.TimelineDivider, { kind: 'date', label: 'Today', scrolling: true });
   add(A.TimelineDivider, { kind: 'new' });
   add(A.TimelineDivider, { kind: 'gap' });
+  add(A.TimelineDivider, { kind: 'gap', label: '1,234 messages not shown', action: 'Load history gap', onaction: function () {} });
 </script>
 </body>
 </html>

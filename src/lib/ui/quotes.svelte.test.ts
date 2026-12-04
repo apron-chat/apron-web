@@ -27,7 +27,7 @@ function page({ kept = [] as number[], keeping = true, ends = (): BackfillEnd =>
 		backfill: { run, loading: () => false, busy: false },
 		room: (id) => rooms[id],
 		loaded: (id) => Object.values(rooms).map((room) => room.timeline.events[id]).find(Boolean),
-		holdPlace: (work) => work()
+		loadFar: (_message, work) => work()
 	};
 	return { host, quotes: new Quotes(host), keptMessages, run, rooms };
 }

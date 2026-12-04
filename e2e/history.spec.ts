@@ -264,6 +264,29 @@ test('a quote of a message further back finds it from the server when followed, 
 	await expect(nothing).toHaveText('Message unavailable');
 });
 
+test('a jump far back draws the message and what is around it, and leaves what lies between behind Load history gap', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 900 }, (_, n) => message(n));
+	messages[899] = { ...message(899), body: { text: 'Back to this' }, reply_to: { message_id: messages[2].message_id } } as typeof messages[number];
+	await keptServer(page, messages, []);
+	await page.goto(`${base}/`);
+	const list = page.getByTestId('message-list');
+	await page.locator('article').filter({ hasText: 'Back to this' }).getByTestId('reply-reference').click();
+	await expect(page.locator(`article[data-message-id="${messages[2].message_id}"]`)).toBeInViewport();
+	// Hundreds loaded, a few drawn: the message, what is around it, and what was shown before.
+	const gap = page.getByTestId('history-gap');
+	await expect(gap).toBeAttached();
+	await expect(gap).toContainText(/\d+ messages not shown/);
+	expect(await list.locator('article').count()).toBeLessThan(200);
+	await gap.getByRole('button', { name: 'Load history gap' }).click();
+	await expect(gap).toHaveCount(0);
+	await expect.poll(() => list.locator('article').count()).toBeGreaterThanOrEqual(900);
+});
+
 test('a load of older history stops when cancelled, keeping what it loaded', async ({ page }) => {
 	const base = process.env.E2E_URL;
 	await page.clock.install();

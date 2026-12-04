@@ -26,8 +26,11 @@ export interface QuotesHost {
 	room(id: string): RoomSnapshot | undefined;
 	/** A message loaded here, in any room: newer than anything kept, so it comes first. */
 	loaded(id: string): MessageRecord | undefined;
-	/** Runs `work`, which may load older items into the open pane, keeping the reader's place as they land. */
-	holdPlace<T>(work: () => Promise<T>): Promise<T>;
+	/**
+	 * Runs `work`, which may load older items into the open pane back to `message`: keeping the reader's place as
+	 * they land, and leaving undrawn what lies between (the page's history gap).
+	 */
+	loadFar<T>(message: string, work: () => Promise<T>): Promise<T>;
 }
 
 export class Quotes {
@@ -143,7 +146,7 @@ export class Quotes {
 	async find(reply: MessageRecord, id: string, options: { still?: () => boolean; quiet?: boolean } = {}): Promise<boolean> {
 		const key = this.#key(id);
 		const rooms = this.rooms(reply.room_id, id);
-		const ended = await this.#host.holdPlace(() => this.#host.backfill.run({ rooms, message: id, show: !options.quiet, ...(options.still ? { still: options.still } : {}), ...(options.quiet ? { quiet: true } : {}) }));
+		const ended = await this.#host.loadFar(id, () => this.#host.backfill.run({ rooms, message: id, show: !options.quiet, ...(options.still ? { still: options.still } : {}), ...(options.quiet ? { quiet: true } : {}) }));
 		if (ended.end === 'absent') this.#absent = new Set([...this.#absent, key]);
 		if (ended.end !== 'found') return false;
 		// Kept since it was looked for on this device: looked for there again.

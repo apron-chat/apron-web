@@ -3156,14 +3156,14 @@ export class ChatClient {
 	}
 
 	/**
-	 * A page of a room's history from the server, the newest `limit` entries at or before `before` and not before
-	 * `after` (§4.3.2), without installing it: nothing in the store or on screen changes. For filling what this device
-	 * keeps from further back than the room has loaded (`$lib/ui/backfill`). As `loadOlder`, it waits out a limit and
-	 * goes on (`retry`); `~private` messages are left out, as they always are.
+	 * A page of a room's history from the server, the newest `limit` entries at or before `before` (§4.3.2: without
+	 * `after`, which would make it the oldest), without installing it: nothing in the store or on screen changes. For
+	 * filling what this device keeps from further back than the room has loaded (`$lib/ui/backfill`). As `loadOlder`,
+	 * it waits out a limit and goes on (`retry`); `~private` messages are left out, as they always are.
 	 */
-	async fetchOlder(roomId: string, before: string, limit: number, after?: string): Promise<FetchedPage> {
+	async fetchOlder(roomId: string, before: string, limit: number): Promise<FetchedPage> {
 		if (!this.hasCap('history')) throw new Error('This server has no history');
-		const result = await this.historyQueue.request(roomId, { room_id: roomId, ...(after !== undefined ? { after } : {}), before, limit }, { retry: true }).promise;
+		const result = await this.historyQueue.request(roomId, { room_id: roomId, before, limit }, { retry: true }).promise;
 		if (!validHistoryMetadata(result)) throw new Error('Invalid history response');
 		const records = decodeHistoryRecords(result);
 		const first = isLogId(result.first_log_id) ? result.first_log_id : undefined;

@@ -67,7 +67,9 @@ export type TimelineItem =
 	| { kind: 'renamed'; key: string; logId: string; title: string }
 	| { kind: 'notice'; key: string; notice: Notice }
 	/** Consecutive memberships netted out (see `MembershipRun`); `logId` is the last one's. */
-	| { kind: 'members'; key: string; logId: string; joined: Identity[]; left: Identity[] };
+	| { kind: 'members'; key: string; logId: string; joined: Identity[]; left: Identity[] }
+	/** Messages loaded and not drawn, between a far jump's message and what was shown before it (`collapseGap`). */
+	| { kind: 'gap'; key: string; count: number };
 
 /**
  * The rooms the sidebar lists at the top level: joined rooms without a
@@ -571,4 +573,42 @@ export function serverHistoryStart(items: readonly TimelineItem[], room: Pick<Ro
 		return items[at].key;
 	}
 	return undefined;
+}
+
+/**
+ * Loaded messages left undrawn: those after `below` (a jump's message and a little after it; from the start when
+ * undefined) and before `above` (the oldest shown before the jump). Loading back a long way to a message draws only
+ * around it, not all that lies between, until asked.
+ */
+export interface HistoryGap {
+	below?: string;
+	above: string;
+}
+
+/**
+ * The pane's items with `gap`'s messages, and what lies among them, folded into one `gap` item counting them. The date
+ * line heading the first message after the gap stays with it. As they are, with no gap or nothing in it.
+ */
+export function collapseGap(items: TimelineItem[], gap: HistoryGap | undefined): TimelineItem[] {
+	if (!gap) return items;
+	let start = 0;
+	let end = -1;
+	let count = 0;
+	for (let index = 0; index < items.length; index++) {
+		const item = items[index];
+		if (item.kind !== 'message') continue;
+		const id = item.event.message_id;
+		if (gap.below !== undefined && compareLogIds(id, gap.below) <= 0) {
+			start = index + 1;
+			continue;
+		}
+		if (compareLogIds(id, gap.above) >= 0) {
+			end = index;
+			break;
+		}
+		count++;
+	}
+	if (end < 0 || !count) return items;
+	while (end > start && items[end - 1].kind === 'date') end--;
+	return [...items.slice(0, start), { kind: 'gap', key: 'history-gap', count }, ...items.slice(end)];
 }

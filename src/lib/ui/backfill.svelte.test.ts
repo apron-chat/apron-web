@@ -13,7 +13,7 @@ const message = (n: number, room = 'general'): MessageRecord => ({ message_id: a
  * A room of `total` messages, one a minute, the newest `loaded` of them in the client and the next `kept` older ones
  * on the device; the server has them all. `keeping` false: no device.
  */
-function setup({ total = 2000, loaded = 50, kept = 0, keeping = true, retentionDays }: { total?: number; loaded?: number; kept?: number; keeping?: boolean; retentionDays?: number } = {}) {
+function setup({ total = 2000, loaded = 50, kept = 0, keeping = true, retentionDays, cutoff }: { total?: number; loaded?: number; kept?: number; keeping?: boolean; retentionDays?: number; cutoff?: number } = {}) {
 	const all = Array.from({ length: total }, (_, n) => message(n));
 	let clientFrom = total - loaded;
 	let floor: Coverage = { from: at(total - loaded - kept), older: total - loaded - kept > 0 };
@@ -27,8 +27,8 @@ function setup({ total = 2000, loaded = 50, kept = 0, keeping = true, retentionD
 			...(clientFrom > 0 ? { olderAvailable: true, olderBefore: at(clientFrom) } : {})
 		} as unknown as RoomSnapshot;
 	};
-	const fetchOlder = vi.fn(async (_room: string, before: string, limit: number, after?: string): Promise<FetchedPage> => {
-		const below = all.filter((each) => Number(each.log_id) <= Number(before) && (after === undefined || Number(each.log_id) >= Number(after)));
+	const fetchOlder = vi.fn(async (_room: string, before: string, limit: number): Promise<FetchedPage> => {
+		const below = all.filter((each) => Number(each.log_id) <= Number(before));
 		const page = below.slice(-limit);
 		return { messages: page, reactions: [], memberships: [], ...(page.length ? { first: page[0].log_id } : {}), more: below.length > page.length };
 	});
@@ -44,10 +44,10 @@ function setup({ total = 2000, loaded = 50, kept = 0, keeping = true, retentionD
 				floor = { ...(page.first !== undefined ? { from: page.first } : floor.from !== undefined ? { from: floor.from } : {}), older: page.more };
 				return floor;
 			},
-			retentionCutoff: () => (retentionDays === undefined ? undefined : Date.now() - retentionDays * DAY)
+			retentionCutoff: () => cutoff ?? (retentionDays === undefined ? undefined : Date.now() - retentionDays * DAY)
 		} : undefined,
 		room: (id) => (id === 'general' ? room() : undefined),
-		kept: async (id) => all.find((each, n) => each.message_id === id && n >= total - loaded - kept && n < total - loaded)
+		kept: async (id) => all.find((each, n) => each.message_id === id && ((n >= total - loaded - kept && n < total - loaded) || added.includes(id)))
 	};
 	return { all, host, fetchOlder, loadOlder, added, clientFrom: () => clientFrom };
 }
@@ -58,8 +58,9 @@ describe('Backfill', () => {
 		const backfill = new Backfill(host);
 		const ended = await backfill.run({ rooms: ['general'], message: at(1000) });
 		expect(ended).toEqual({ end: 'found', room: 'general', record: all[1000] });
-		// 1950 kept down from 1950 to 1000: five pages of 200.
+		// 1950 kept down from 1950 to 1000: five pages of 200, each the newest before the last, so none is skipped.
 		expect(fetchOlder).toHaveBeenCalledTimes(5);
+		expect(fetchOlder.mock.calls.map(([, before]) => Number(before) + 1)).toEqual([1950, 1750, 1550, 1350, 1150].map((n) => Number(at(n))));
 		expect(fetchOlder.mock.calls.every(([, , limit]) => limit === BACKFILL_PAGE)).toBe(true);
 		expect(added).toContain(at(1000));
 		expect(loadOlder).not.toHaveBeenCalled();
@@ -162,5 +163,14 @@ describe('Backfill', () => {
 		expect(await backfill.run({ rooms: ['general'], message: at(10), quiet: true })).toEqual({ end: 'cancelled' });
 		expect(fetchOlder).toHaveBeenCalledTimes(2);
 		expect(backfill.job).toBeUndefined();
+	});
+
+	it('keeps what a page brings from after the retention’s cutoff, and asks for nothing older', async () => {
+		const { host, fetchOlder, added } = setup({ cutoff: Number(at(1900)) });
+		expect(await new Backfill(host).run({ rooms: ['general'], message: at(1920) })).toMatchObject({ end: 'found' });
+		expect(added).toContain(at(1900));
+		expect(added).not.toContain(at(1899));
+		expect(await new Backfill(host).run({ rooms: ['general'], message: at(1910) })).toMatchObject({ end: 'found' });
+		expect(fetchOlder).toHaveBeenCalledTimes(1);
 	});
 });

@@ -37,7 +37,9 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 			progress(pace.left(floor.from, ask.message, loaded));
 			const client = host.client;
 			if (!client) return { end: 'cancelled' };
-			const page: FetchedPage = await client.fetchOlder(roomId, decrement(floor.from!), BACKFILL_PAGE, cutoff !== undefined && timeLikeLog(floor.from) ? String(cutoff) : undefined);
+			const fetched: FetchedPage = await client.fetchOlder(roomId, decrement(floor.from!), BACKFILL_PAGE);
+			// Not below the retention: what reaches past it is left, and nothing older is asked for.
+			const page = cutoff !== undefined && fetched.first !== undefined && timeLikeLog(fetched.first) && Number(fetched.first) < cutoff ? retained(fetched, cutoff) : fetched;
 			const next = await keeper?.addOlder(roomId, page);
 			// Couldn't be kept (another tab took over writing): the client pages it instead, below.
 			if (!next) {
@@ -97,4 +99,10 @@ async function pageClient(host: BackfillHost, roomId: string, message: string, g
 /** Paging back can still reach the record logged at `logId` (a message's creation): more is older, from after it. */
 function reaches(floor: Coverage, logId: string): boolean {
 	return floor.older && (floor.from === undefined || compareLogIds(floor.from, logId) > 0);
+}
+
+/** A page with what lies before the retention's `cutoff` left out: kept from the cutoff, and nothing older. */
+function retained(page: FetchedPage, cutoff: number): FetchedPage {
+	const kept = (record: { log_id: string }) => Number(record.log_id) >= cutoff;
+	return { messages: page.messages.filter(kept), reactions: page.reactions.filter(kept), memberships: page.memberships.filter(kept), first: String(cutoff), more: false };
 }

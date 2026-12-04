@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtocolStore, applyRecords, decodeHistoryRecords, timelineEvents, type MembershipRecord } from '$lib/protocol/reducer';
 import { markdownText } from '$lib/protocol/markdown';
 import type { MessageRecord } from '$lib/protocol/types';
-import { byActivity, escapeMarkdown, buildRoomTimeline, historyEnd, localOnly, serverHistoryStart, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
+import { byActivity, escapeMarkdown, buildRoomTimeline, collapseGap, historyEnd, localOnly, serverHistoryStart, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
 import { isGrouped, dayLabel, GROUP_WINDOW_MS } from './time';
 import { messageSnippet, peopleIn, rangeBetween, spanOf } from './messages';
 import { roomSnapshot as room } from '$lib/test/builders';
@@ -532,5 +532,22 @@ describe('historyEnd', () => {
 		for (const fields of [{ olderAvailable: true }, { recovering: true }, { loaded: false }, { historyLogId: record.log_id }, { historyLogId: null }, { record: undefined }]) {
 			expect(historyEnd(room('r', [], { ...cut, ...fields }), undefined), JSON.stringify(fields)).toBeUndefined();
 		}
+	});
+});
+
+describe('collapseGap', () => {
+	const at = (n: number) => message(n, 'ada', { message_id: String(n), log_id: String(n) });
+	const row = (n: number): TimelineItem => ({ kind: 'message', key: String(n), event: at(n), grouped: false });
+	const items: TimelineItem[] = [row(10), row(20), row(30), { kind: 'date', key: 'date:a', label: 'Monday' }, row(40), { kind: 'date', key: 'date:b', label: 'Today' }, row(50), row(60)];
+	it('folds what lies between a jump’s message and what was shown into one gap, the date heading what follows kept', () => {
+		expect(collapseGap(items, { below: '10', above: '50' }).map((item) => item.key)).toEqual(['10', 'history-gap', 'date:b', '50', '60']);
+		expect(collapseGap(items, { below: '10', above: '50' })[1]).toEqual({ kind: 'gap', key: 'history-gap', count: 3 });
+		// Before the message is found: all that is older than what was shown.
+		expect(collapseGap(items, { above: '50' }).map((item) => item.key)).toEqual(['history-gap', 'date:b', '50', '60']);
+	});
+
+	it('leaves the items as they are with no gap, or nothing in it', () => {
+		expect(collapseGap(items, undefined)).toBe(items);
+		expect(collapseGap(items, { below: '40', above: '50' })).toBe(items);
 	});
 });
