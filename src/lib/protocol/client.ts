@@ -799,7 +799,7 @@ export class ChatClient {
 					loaded: !history || (this.loadsOnOpen(room) ? this.threadLoaded(room) : room.checkpoint !== undefined),
 					loading: room.loading,
 					...(this.loadsOnOpen(room) && room.resumed ? { resumed: true as const } : {}),
-					...(this.hasOlderRecords(room) ? { olderAvailable: true } : {}),
+					...(this.hasOlderRecords(room) ? { olderAvailable: true, olderBefore: room.olderBefore } : {}),
 					...(room.loadingOlder ? { loadingOlder: true } : {}),
 					...(this.readCursor(room.id) !== undefined ? { readMessageId: this.readCursor(room.id) } : {}),
 					...(record?.private === true ? this.readersOf(room.id) : {}),

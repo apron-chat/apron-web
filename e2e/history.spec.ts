@@ -21,7 +21,7 @@ const you = { user_id: 'kept_1', name: 'Kept' };
  * A server with one room of `messages`, a guest sign-in that hands out a token, and a token resume. `server` adds to
  * its `server` frame, which it sends once `ready` lets it.
  */
-async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void> } = {}): Promise<void> {
+async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void> } = {}): Promise<void> {
 	await page.route(OFFSITE, (route) => route.abort());
 	await page.routeWebSocket(/.*/, (ws) => {
 		const latest = () => String(messages.at(-1)!.log_id);
@@ -41,11 +41,16 @@ async function keptServer(page: Page, messages: Array<Record<string, unknown>>, 
 					const limit = Math.min(Number(params.limit) || 200, 200);
 					const all = messages.filter((message) => Number(message.log_id) >= after && Number(message.log_id) <= before);
 					const page = params.after !== undefined ? all.slice(0, limit) : all.slice(-limit);
-					return reply({ messages: page, more: all.length > page.length, latest_log_id: latest(), history_log_id: String(messages[0].log_id),
-						...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) });
+					// An older page (`before`) waits for `older`, where given.
+					if (params.before !== undefined && options.older) return void options.older().then(() => answer(page, all));
+					return answer(page, all);
 				}
 				default:
 					if (frame.id !== undefined) reply({});
+			}
+			function answer(page: Array<Record<string, unknown>>, all: Array<Record<string, unknown>>) {
+				return reply({ messages: page, more: all.length > page.length, latest_log_id: latest(), history_log_id: String(messages[0].log_id),
+						...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) });
 			}
 		});
 		const server = { apron: 11, agent: 'apron-e2e-kept', auth: ['guest', 'token'], ping: 60, capabilities: ['history', 'rooms'], ...options.server };
@@ -249,6 +254,41 @@ test('reading back loads the page before well ahead of the top, not once the rea
 	await expect.poll(older).toBeGreaterThan(asked);
 	// What landed above keeps the reader where they were, further from the top now.
 	await expect.poll(() => list.evaluate((node) => node.scrollTop > node.clientHeight * 2)).toBe(true);
+});
+
+test('reading on back while the page before is on its way, the reader stays where they read to once it lands', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 600 }, (_, n) => message(n));
+	const frames: Frame[] = [];
+	let release = () => {};
+	// Held once the room has opened (its first page asks with `before` too).
+	let held: Promise<void> | undefined;
+	await keptServer(page, messages, frames, { older: () => held ?? Promise.resolve() });
+	await page.goto(`${base}/`);
+	await expect(page.getByText('Message 599', { exact: true })).toBeVisible();
+	const list = page.getByTestId('message-list');
+	const older = () => frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined).length;
+	const asked = older();
+	held = new Promise<void>((resolve) => (release = resolve));
+	await list.evaluate((node) => node.scrollTo({ top: node.clientHeight * 1.5 }));
+	await expect.poll(older).toBe(asked + 1);
+	// On up, a screen, while it waits: the message now at the top is where the reader is.
+	const reading = await list.evaluate(async (node) => {
+		node.scrollTo({ top: node.scrollTop - node.clientHeight });
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const box = node.getBoundingClientRect();
+		const row = [...node.querySelectorAll<HTMLElement>('article[data-message-id]')].find((each) => each.getBoundingClientRect().top >= box.top);
+		return { id: row!.dataset.messageId!, at: row!.getBoundingClientRect().top - box.top };
+	});
+	const rows = await list.locator('article').count();
+	release();
+	await expect.poll(() => list.locator('article').count()).toBeGreaterThan(rows);
+	const row = list.locator(`article[data-message-id="${reading.id}"]`);
+	await expect.poll(() => row.evaluate((node) => Math.round(node.getBoundingClientRect().top - node.closest('[data-testid="message-list"]')!.getBoundingClientRect().top))).toBe(Math.round(reading.at));
 });
 
 test('a reload draws the avatars it kept from the media origin the server named, before the server answers', async ({ page }) => {

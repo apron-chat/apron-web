@@ -600,6 +600,10 @@ export class TimelineViewport {
 			return;
 		}
 		const atBottom = atLatest(scroller);
+		// The reader moved while older items are on their way: kept from here once they land, not from where the load
+		// began, which would take them back up to two screens down. Not once they have landed (the list grew), when this
+		// event may be the browser's own anchoring, which `keepPlace` goes by.
+		for (const place of this.#places) if (place.scroller === scroller && place.height === scroller.scrollHeight) place.top = top;
 		// The scroll has laid the list out already: its height is read without laying it out again.
 		if (top < Math.max(OLDER_REPLIES_MARGIN_PX, scroller.clientHeight * OLDER_AHEAD_SCREENS)) void this.#loadOlder();
 		if (!atBottom && pinned) {
@@ -639,6 +643,20 @@ export class TimelineViewport {
 		}
 		await tick();
 		this.#keepPlace(place);
+	}
+
+	/**
+	 * Runs `work`, which may load older items into the open pane (paging back to a message), and keeps the reader's
+	 * place as they land, as reading back does: where `work` ends without going anywhere, they are still where they were.
+	 */
+	async holdPlace<T>(work: () => Promise<T>): Promise<T> {
+		const place = this.#place();
+		try {
+			return await work();
+		} finally {
+			await tick();
+			this.#keepPlace(place);
+		}
 	}
 
 	/**

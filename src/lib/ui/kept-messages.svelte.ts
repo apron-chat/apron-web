@@ -38,7 +38,12 @@ export class KeptMessages {
 	 */
 	get(id: string): MessageRecord | null | undefined {
 		const { keeper, server, you } = this.host;
-		if (!keeper || server === undefined || you === undefined) return null;
+		if (!keeper || server === undefined || you === undefined) {
+			// Nothing kept now (keeping turned off, signed out): what was found may be gone with it. Looked for afresh
+			// once something is (`#read` starts over for another scope).
+			this.#scope = '';
+			return null;
+		}
 		const scope = `${server}\n${you}`;
 		// Read first, whoever's it is, so a caller that tracks what it reads hears when it lands.
 		const found = this.#found.get(id);

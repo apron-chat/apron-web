@@ -127,6 +127,11 @@ export interface RoomSnapshot {
 	 * `loadOlder`; its message count is a lower bound until they are.
 	 */
 	olderAvailable?: boolean;
+	/**
+	 * While `olderAvailable`: the `log_id` the oldest page loaded starts at. Older records are before it, whatever the
+	 * `message_id`s loaded (a message moved in keeps its own, older one).
+	 */
+	olderBefore?: string;
 	/** A `loadOlder` request is in flight. */
 	loadingOlder?: boolean;
 	/** Your read cursor in this room (§4.6), as the server last reported or you advanced it. */

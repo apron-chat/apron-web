@@ -64,4 +64,21 @@ describe('KeptMessages', () => {
 		await settle();
 		expect(kept.get('1')).toEqual(record('1'));
 	});
+
+	it('looks again once keeping comes back, rather than hand back what was found in history since gone', async () => {
+		const host: { -readonly [K in keyof KeptMessagesHost]: KeptMessagesHost[K] } = { keeper: keeperOf(['1']), server: 'wss://a/', you: 'ada' };
+		const kept = new KeptMessages(host);
+		kept.get('1');
+		await settle();
+		expect(kept.get('1')).toEqual(record('1'));
+		const keeper = host.keeper;
+		host.keeper = undefined;
+		expect(kept.get('1')).toBeNull();
+		// Kept again, and empty now.
+		host.keeper = keeperOf([]);
+		expect(kept.get('1')).toBeUndefined();
+		await settle();
+		expect(kept.get('1')).toBeNull();
+		expect(keeper).not.toBe(host.keeper);
+	});
 });

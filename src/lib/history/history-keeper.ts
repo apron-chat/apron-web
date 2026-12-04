@@ -474,15 +474,18 @@ export class HistoryKeeper {
 
 	/**
 	 * The messages of `ids` kept here of `userId`'s history on `server`, by `message_id`, whatever the page holds
-	 * of them: such as the quoted message of a reply, from before what a room has loaded. Empty where nothing is
-	 * kept for that account, or there is no IndexedDB.
+	 * of them: such as the quoted message of a reply, from before what a room has loaded. Not one older than the
+	 * retention, which the next prune drops and older pages don't come from (`reach`). Empty where nothing is kept for
+	 * that account, or there is no IndexedDB.
 	 */
 	async keptMessages(server: string, userId: string, ids: readonly string[]): Promise<Map<string, MessageRecord>> {
+		if (!ids.length) return new Map();
 		try {
 			// Only a database there is: opening one that isn't would make it.
-			const name = historyName(server, userId);
-			if (!ids.length || !(await this.openKept(name))) return new Map();
-			return await findMessages(await this.openNamed(name), ids);
+			const found = await findMessages(await this.openExisting(server, userId), ids);
+			const cutoff = this.retentionMs === undefined || this.retentionMs === null ? undefined : this.now() - this.retentionMs;
+			if (cutoff !== undefined) for (const [id, message] of found) if (timeLikeLog(message.log_id) && Number(message.log_id) < cutoff) found.delete(id);
+			return found;
 		} catch {
 			return new Map();
 		}

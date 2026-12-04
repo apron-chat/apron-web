@@ -2222,9 +2222,7 @@
 			// again meanwhile would do nothing.
 			await until(() => !pane()?.loadingOlder || !still(), JUMP_WAIT_MS);
 			if (found()) break;
-			const room = pane();
-			const oldest = room?.timeline.order[0];
-			if (!room?.olderAvailable || (oldest !== undefined && compareLogIds(oldest, id) <= 0)) break;
+			if (!reachesBefore(pane(), id)) break;
 			try {
 				await client.loadOlder(paneId, FIND_PAGE_SIZE);
 			} catch {
@@ -2232,6 +2230,14 @@
 			}
 		}
 		return found();
+	}
+
+	/**
+	 * Whether paging back in `room` can still reach the record logged at `logId` (a message's creation, §2): it has
+	 * older records, and what it has loaded starts after it.
+	 */
+	function reachesBefore(room: RoomSnapshot | undefined, logId: string): boolean {
+		return Boolean(room?.olderAvailable && (room.olderBefore === undefined || compareLogIds(room.olderBefore, logId) > 0));
 	}
 
 	/**
@@ -3153,6 +3159,9 @@
 	 */
 	function quoteUnresolved(event: MessageRecord, id: string): 'loading' | 'findable' | undefined {
 		if (keptMessages.looking(id) || findingQuotes.has(id)) return 'loading';
+		// Its room not loaded yet: whether paging back may find it isn't known until it is.
+		const room = session.room(event.room_id);
+		if (room && !room.loaded && !room.recoveryError) return 'loading';
 		return quoteRooms(event.room_id, id).length ? 'findable' : undefined;
 	}
 
@@ -3165,32 +3174,38 @@
 		const parent = session.room(roomId)?.parentRoomId;
 		return (parent === undefined ? [roomId] : [roomId, parent]).filter((each) => {
 			const room = session.room(each);
-			const oldest = room?.timeline.order[0];
-			return Boolean(room?.loaded && room.olderAvailable && (oldest === undefined || compareLogIds(oldest, id) > 0));
+			return Boolean(room?.loaded && reachesBefore(room, id));
 		});
 	}
 
 	/**
 	 * Goes to a reply's quoted message that isn't loaded, by paging back for it (`quoteRooms`) without leaving the
-	 * pane, then to wherever it was found. Paged back past where it would be, its quote says it's unavailable; still
-	 * short of it (`FIND_MESSAGE_PAGES`), following the quote again goes on from there.
+	 * pane, keeping your place in it, then to wherever it was found. Paged back past where it would be, its quote says
+	 * it's unavailable; still short of it (`FIND_MESSAGE_PAGES`), following the quote again goes on from there. Not
+	 * once you have gone to another room or thread meanwhile: it stops, and takes you nowhere.
 	 */
 	async function findQuoted(id: string, replyId: string): Promise<boolean> {
 		const reply = resolveMessage(replyId);
 		const chat = client;
+		const room = activeRoom?.id;
+		const thread = activeThread;
+		const still = () => client === chat && activeRoom?.id === room && activeThread === thread;
 		if (!reply || !chat || findingQuotes.has(id)) return false;
 		noteFinding(id, true);
 		let found = false;
 		try {
-			for (const roomId of quoteRooms(reply.room_id, id)) {
-				found = await loadBackTo(roomId, id, () => client === chat);
-				// Found, gone elsewhere, or short of it here still: the next room only once this one is paged past it.
-				if (found || client !== chat || quoteRooms(roomId, id).includes(roomId)) break;
-			}
+			found = await viewport.holdPlace(async () => {
+				for (const roomId of quoteRooms(reply.room_id, id)) {
+					if (await loadBackTo(roomId, id, still)) return true;
+					// Gone elsewhere, or short of it here still: the next room only once this one is paged past it.
+					if (!still() || quoteRooms(roomId, id).includes(roomId)) return false;
+				}
+				return false;
+			});
 		} finally {
 			noteFinding(id, false);
 		}
-		return found && jumpToMessage(id);
+		return found && still() && jumpToMessage(id);
 	}
 
 	/** The message a link to this server names (Appendix A.4), for its card: where it is loaded here. Nothing is fetched to draw a card. */
@@ -3370,10 +3385,20 @@
 		if (opening) openDestination(destination.room, destination.thread);
 		const paneId = destination.thread ?? destination.room;
 		if (!session.room(paneId)?.timeline.events[id]) {
+			// Already being paged back to (a quote followed twice): that one goes on.
+			if (findingQuotes.has(id)) return false;
 			const isOpen = () => activeRoom?.id === destination.room && activeThread === destination.thread;
 			// A thread opened for it loads first: its newest page may hold it.
 			await until(() => Boolean(session.room(paneId)?.loaded) || !isOpen(), JUMP_WAIT_MS);
-			if (!(await loadBackTo(paneId, id, isOpen))) return false;
+			noteFinding(id, true);
+			try {
+				await viewport.holdPlace(() => loadBackTo(paneId, id, isOpen));
+			} finally {
+				noteFinding(id, false);
+			}
+			// Short of it after as far as a search goes: not to wait for a row that isn't coming. Otherwise (a room
+			// being rebuilt has nothing older to page), its row may still come, as the viewport waits for.
+			if (!session.room(paneId)?.timeline.events[id] && reachesBefore(session.room(paneId), id)) return false;
 		}
 		const node = await viewport.jumpTo(id, opening);
 		if (!node) return false;
