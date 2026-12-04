@@ -49,6 +49,8 @@ export class MessageSearch {
 	private loads = $state(0);
 	/** Rooms Load More found nothing older in, though the client may page more: all their history is here. */
 	private exhausted = $state.raw(new Set<string>());
+	/** Rooms Load More filled back to the history retention: the server has older, which it doesn't load. */
+	private retained = $state.raw(new Set<string>());
 	/** Counts searches: one that a newer one replaced stops, and its results go unshown. */
 	private generation = 0;
 
@@ -69,7 +71,7 @@ export class MessageSearch {
 			const ids = new Set(host.rooms.filter((room) => named.some((value) => folded(room.id) === value || folded(room.title) === value)).map((room) => room.id));
 			return host.rooms.filter((room) => ids.has(room.id) || (room.parentRoomId !== undefined && ids.has(room.parentRoomId)));
 		});
-		this.older = $derived(this.searched.filter((room) => !room.recoveryError && !room.loading && !room.loadingOlder && !this.exhausted.has(room.id) && (!room.loaded || room.olderAvailable)));
+		this.older = $derived(this.searched.filter((room) => !room.recoveryError && !room.loading && !room.loadingOlder && !this.exhausted.has(room.id) && !this.retained.has(room.id) && (!room.loaded || room.olderAvailable)));
 		this.foot = $derived.by(() => {
 			if (!host.active || !asks(host.query) || !this.searched.length) return undefined;
 			const where = host.query.rooms.length ? (this.searched.find((room) => room.parentRoomId === undefined) ?? this.searched[0]).title : 'your rooms';
@@ -79,7 +81,11 @@ export class MessageSearch {
 				const count = (n: number) => n.toLocaleString();
 				return { note: `Loading history from server: ${count(job.loaded)}${job.estimate !== undefined ? ` of ~${count(job.estimate)}` : ''} messages`, label: 'Cancel', onclick: () => host.backfill?.cancel() };
 			}
-			if (!this.older.length && !this.loading) return { note: this.loadError || `Everything the server has in ${where} is loaded, and searched.` };
+			if (!this.older.length && !this.loading) {
+				// Stopped by the retention, not the server's start: say which, and where to change it.
+				const kept = this.searched.some((room) => this.retained.has(room.id));
+				return { note: this.loadError || (kept ? `Everything in ${where} back to your history retention is loaded, and searched. Change it in Preferences → History to search further back.` : `Everything the server has in ${where} is loaded, and searched.`) };
+			}
 			return { note: this.loadError || `Older messages in ${where} are on the server.`, label: 'Load More from Server', busy: this.loading, onclick: () => void this.loadMore() };
 		});
 		$effect(() => {
@@ -133,6 +139,7 @@ export class MessageSearch {
 		if (backfill && loaded.length) {
 			const ended = await backfill.run({ rooms: loaded.map((room) => room.id), entries: LOAD_ENTRIES });
 			if (ended.end === 'loaded' && ended.exhausted.length) this.exhausted = new Set([...this.exhausted, ...ended.exhausted]);
+			if (ended.end === 'loaded' && ended.retention.length) this.retained = new Set([...this.retained, ...ended.retention]);
 			if (ended.end === 'failed') {
 				failed ??= new Error(backfill.job?.error ?? '');
 				none = pages.every((page) => page.status === 'rejected');

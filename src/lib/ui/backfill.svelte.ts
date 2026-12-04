@@ -53,8 +53,11 @@ export interface BackfillAsk {
  */
 export type BackfillEnd =
 	| { end: 'found'; room: string; record?: MessageRecord }
-	/** `entries` loaded, or all there is: `exhausted` names the rooms with nothing older left. */
-	| { end: 'loaded'; exhausted: string[] }
+	/**
+	 * `entries` loaded, or all there is: `exhausted` names the rooms with nothing older left, `retention` those kept
+	 * back to the retention, whose older history the server has but this doesn't load.
+	 */
+	| { end: 'loaded'; exhausted: string[]; retention: string[] }
 	| { end: 'absent' | 'retention' | 'cancelled' | 'failed' };
 
 /** The job under way, for the bar; or how the last one ended, while that needs saying. */

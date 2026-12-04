@@ -94,7 +94,7 @@ describe('MessageSearch', () => {
 		stop();
 	});
 
-	it('loads more of the rooms loaded with the history loader, saying how far it has got with a Cancel, and leaves out those it found nothing older in', async () => {
+	it('loads more of the rooms loaded with the history loader, saying how far it has got with a Cancel, and leaves out those it found nothing older in, or reached the retention in', async () => {
 		const rooms = [
 			roomSnapshot('general', [], { latestLogId: '50', olderAvailable: true }),
 			roomSnapshot('t1', [], { parentRoomId: 'general', loaded: false, latestLogId: '60' }),
@@ -119,10 +119,19 @@ describe('MessageSearch', () => {
 		expect(loadRoom).toHaveBeenCalledWith('t1');
 		expect(run).toHaveBeenCalledWith({ rooms: ['general', 'quiet'], entries: 1000 });
 		expect(loadOlder).not.toHaveBeenCalled();
-		finish({ end: 'loaded', exhausted: ['quiet'] });
+		finish({ end: 'loaded', exhausted: ['quiet'], retention: [] });
 		await loading;
 		flushSync();
 		expect(search.older.map((room) => room.id)).toEqual(['general', 't1']);
+		// Kept back to the retention: the server has older, but Load More stops there, and says so.
+		state.query = 'room:#general deploy';
+		await searched();
+		const again = search.loadMore();
+		for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+		finish({ end: 'loaded', exhausted: [], retention: ['general'] });
+		await again;
+		flushSync();
+		expect(search.older.map((room) => room.id)).toEqual(['t1']);
 		stop();
 	});
 });

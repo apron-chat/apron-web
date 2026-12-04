@@ -103,21 +103,32 @@ function reaches(floor: Coverage, logId: string): boolean {
 	return floor.older && (floor.from === undefined || compareLogIds(floor.from, logId) > 0);
 }
 
-/** A page with what lies before the retention's `cutoff` left out: kept from the cutoff, and nothing older. */
+/**
+ * A page with what lies before the retention's `cutoff` left out: kept from the cutoff. The server still has older
+ * (reading back pages it from there, as past any retention), so `more` holds: the loaders stop at the cutoff
+ * themselves (`atCutoff`).
+ */
 function retained(page: FetchedPage, cutoff: number): FetchedPage {
 	const kept = (record: { log_id: string }) => Number(record.log_id) >= cutoff;
-	return { messages: page.messages.filter(kept), reactions: page.reactions.filter(kept), memberships: page.memberships.filter(kept), first: String(cutoff), more: false };
+	return { messages: page.messages.filter(kept), reactions: page.reactions.filter(kept), memberships: page.memberships.filter(kept), first: String(cutoff), more: true };
+}
+
+/** What is kept of a room reaches down to the retention's `cutoff`: nothing older is filled in. */
+function atCutoff(floor: Coverage, cutoff: number | undefined): boolean {
+	return cutoff !== undefined && floor.from !== undefined && timeLikeLog(floor.from) && Number(floor.from) <= cutoff;
 }
 
 /**
  * `entries` more of `rooms`' history, in order, as far as each goes: into what this device keeps, where it keeps the
- * room (no redraw, and search finds it there), else into the client as reading back does. Which rooms have nothing older.
+ * room (no redraw, and search finds it there), else into the client as reading back does. Which rooms have nothing
+ * older, and which are kept back to the retention, so get nothing older from this.
  */
 async function loadEntries(host: BackfillHost, ask: BackfillAsk, run: { quiet: boolean }, going: () => boolean, report: (job: BackfillJob) => void): Promise<BackfillEnd> {
 	const keeper = host.keeper;
 	const cutoff = keeper?.retentionCutoff();
 	const goal = ask.entries ?? BACKFILL_PAGE;
 	const exhausted: string[] = [];
+	const retention: string[] = [];
 	let loaded = 0;
 	const progress = () => {
 		if (!run.quiet && going()) report({ state: 'loading', loaded, estimate: goal });
@@ -125,7 +136,7 @@ async function loadEntries(host: BackfillHost, ask: BackfillAsk, run: { quiet: b
 	for (const roomId of ask.rooms) {
 		if (loaded >= goal || !going()) break;
 		let floor = keeper?.keptFloor(roomId);
-		while (floor?.older && floor.from !== undefined && loaded < goal && going()) {
+		while (floor?.older && floor.from !== undefined && !atCutoff(floor, cutoff) && loaded < goal && going()) {
 			progress();
 			const client = host.client;
 			if (!client) return { end: 'cancelled' };
@@ -141,6 +152,7 @@ async function loadEntries(host: BackfillHost, ask: BackfillAsk, run: { quiet: b
 		}
 		if (floor) {
 			if (!floor.older) exhausted.push(roomId);
+			else if (atCutoff(floor, cutoff)) retention.push(roomId);
 			continue;
 		}
 		// Not kept here: the client pages it.
@@ -157,5 +169,5 @@ async function loadEntries(host: BackfillHost, ask: BackfillAsk, run: { quiet: b
 		}
 		if (!host.room(roomId)?.olderAvailable) exhausted.push(roomId);
 	}
-	return going() ? { end: 'loaded', exhausted } : { end: 'cancelled' };
+	return going() ? { end: 'loaded', exhausted, retention } : { end: 'cancelled' };
 }
