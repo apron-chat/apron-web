@@ -5,7 +5,8 @@
  */
 import type { SearchFoot } from '$lib/design/components/types';
 import type { HistoryKeeper } from '$lib/history/history-keeper';
-import type { Backfill } from './backfill.svelte';
+import { FAILED, loadingNote, type Backfill } from './backfill.svelte';
+import { messageOf } from './task.svelte';
 import type { ChatClient, RoomSnapshot } from '$lib/protocol/client';
 import { compareLogIds } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
@@ -20,11 +21,11 @@ export const LOAD_ENTRIES = 1000;
 
 /** What a message search reads, as it changes. */
 export interface MessageSearchHost {
-	readonly client: Pick<ChatClient, 'url' | 'snapshot' | 'roomRecord' | 'storedRecords' | 'loadOlder' | 'loadRoom'>;
+	readonly client: Pick<ChatClient, 'url' | 'snapshot' | 'roomRecord' | 'storedRecords' | 'loadRoom'>;
 	/** What keeps history on this device, while it keeps this session's. */
 	readonly keeper?: Pick<HistoryKeeper, 'searchKept'>;
 	/** What loads older history from the server, with its progress and a way to stop it: Load More's, for rooms loaded. */
-	readonly backfill?: Pick<Backfill, 'run' | 'cancel' | 'job'>;
+	readonly backfill: Pick<Backfill, 'run' | 'cancel' | 'job'>;
 	/** The rooms shown: joined, or open without joining. */
 	readonly rooms: readonly RoomSnapshot[];
 	/** What is typed, read (`parseQuery`). */
@@ -78,8 +79,7 @@ export class MessageSearch {
 			// Loading: how far it has got, and a way to stop it (the dialog covers the page's job bar).
 			const job = host.backfill?.job;
 			if (this.loading && job?.state === 'loading') {
-				const count = (n: number) => n.toLocaleString();
-				return { note: `Loading history from server: ${count(job.loaded)}${job.estimate !== undefined ? ` of ~${count(job.estimate)}` : ''} messages`, label: 'Cancel', onclick: () => host.backfill?.cancel() };
+				return { note: loadingNote(job), label: 'Cancel', onclick: () => host.backfill.cancel() };
 			}
 			if (!this.older.length && !this.loading) {
 				// Stopped by the retention, not the server's start: say which, and where to change it.
@@ -120,8 +120,7 @@ export class MessageSearch {
 
 	/**
 	 * Further back in the LOAD_ROOMS most recently active rooms with more, and the search again: LOAD_ENTRIES messages
-	 * in turn (`Backfill`, into what this device keeps where it keeps them), or without it a page each; a room not
-	 * loaded yet (a thread) loads first.
+	 * in turn (`Backfill`, into what this device keeps where it keeps them); a room not loaded yet (a thread) loads first.
 	 */
 	async loadMore(): Promise<void> {
 		if (this.loading) return;
@@ -130,23 +129,17 @@ export class MessageSearch {
 		this.loadError = '';
 		const { client, backfill } = this.host;
 		const loaded = next.filter((room) => room.loaded);
-		const pages = await Promise.allSettled([
-			...next.filter((room) => !room.loaded).map((room) => client.loadRoom(room.id)),
-			...(backfill ? [] : loaded.map((room) => client.loadOlder(room.id)))
-		]);
-		let failed = pages.find((page): page is PromiseRejectedResult => page.status === 'rejected')?.reason as unknown;
-		let none = pages.length > 0 && pages.every((page) => page.status === 'rejected');
-		if (backfill && loaded.length) {
-			const ended = await backfill.run({ rooms: loaded.map((room) => room.id), entries: LOAD_ENTRIES });
-			if (ended.end === 'loaded' && ended.exhausted.length) this.exhausted = new Set([...this.exhausted, ...ended.exhausted]);
-			if (ended.end === 'loaded' && ended.retention.length) this.retained = new Set([...this.retained, ...ended.retention]);
-			if (ended.end === 'failed') {
-				failed ??= new Error(backfill.job?.error ?? '');
-				none = pages.every((page) => page.status === 'rejected');
-			}
+		const pages = await Promise.allSettled(next.filter((room) => !room.loaded).map((room) => client.loadRoom(room.id)));
+		const ended = loaded.length ? await backfill.run({ rooms: loaded.map((room) => room.id), entries: LOAD_ENTRIES }) : undefined;
+		if (ended?.end === 'loaded') {
+			if (ended.exhausted.length) this.exhausted = new Set([...this.exhausted, ...ended.exhausted]);
+			if (ended.retention.length) this.retained = new Set([...this.retained, ...ended.retention]);
 		}
+		// Said only when nothing came: every room's load failed, and the loader's.
+		const failed = pages.filter((page): page is PromiseRejectedResult => page.status === 'rejected').map((page) => messageOf(page.reason, ''));
+		if (ended?.end === 'failed') failed.push(ended.error === FAILED ? '' : ended.error);
 		this.loading = false;
-		if (failed !== undefined && none) this.loadError = failed instanceof Error && failed.message ? `The server didn’t send them: ${failed.message}` : 'The server didn’t send them.';
+		if (failed.length && failed.length === pages.length + (ended ? 1 : 0)) this.loadError = failed[0] ? `The server didn’t send them: ${failed[0]}` : 'The server didn’t send them.';
 		this.loads++;
 	}
 }

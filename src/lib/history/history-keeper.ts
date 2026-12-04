@@ -498,7 +498,7 @@ export class HistoryKeeper {
 		try {
 			// Only a database there is: opening one that isn't would make it.
 			const found = await findMessages(await this.openExisting(server, userId), ids);
-			const cutoff = this.retentionMs === undefined || this.retentionMs === null ? undefined : this.now() - this.retentionMs;
+			const cutoff = this.retentionCutoff();
 			if (cutoff !== undefined) for (const [id, message] of found) if (timeLikeLog(message.log_id) && Number(message.log_id) < cutoff) found.delete(id);
 			return found;
 		} catch {

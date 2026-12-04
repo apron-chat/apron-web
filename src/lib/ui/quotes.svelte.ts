@@ -149,11 +149,12 @@ export class Quotes {
 		const ended = await this.#host.loadFar(id, () => this.#host.backfill.run({ rooms, message: id, show: !options.quiet, ...(options.still ? { still: options.still } : {}), ...(options.quiet ? { quiet: true } : {}) }));
 		if (ended.end === 'absent') this.#absent = new Set([...this.#absent, key]);
 		if (ended.end !== 'found') return false;
-		// Kept since it was looked for on this device: looked for there again.
+		// Kept since it was looked for on this device: what loading found it as, else looked for there again.
 		const kept = this.#keptKey(id);
-		if (kept !== undefined && this.#found.has(kept)) {
+		if (kept !== undefined && (ended.record || this.#found.has(kept))) {
 			const next = new Map(this.#found);
-			next.delete(kept);
+			if (ended.record) next.set(kept, ended.record);
+			else next.delete(kept);
 			this.#found = next;
 		}
 		return true;

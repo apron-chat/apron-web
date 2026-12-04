@@ -153,7 +153,7 @@ describe('Backfill', () => {
 		const { host, fetchOlder } = setup();
 		fetchOlder.mockRejectedValueOnce(new Error('Too many requests'));
 		const backfill = new Backfill(host);
-		expect(await backfill.run({ rooms: ['general'], message: at(1000) })).toEqual({ end: 'failed' });
+		expect(await backfill.run({ rooms: ['general'], message: at(1000) })).toEqual({ end: 'failed', error: 'Too many requests' });
 		expect(backfill.job).toEqual({ state: 'failed', loaded: 0, error: 'Too many requests' });
 	});
 

@@ -3062,7 +3062,7 @@ export class ChatClient {
 				// First load: only the newest page, as recovery without a
 				// checkpoint may (§4.3.5). Everything up to H is then covered for
 				// live delivery, and older pages load on demand.
-				const result = await this.historyQueue.request(room.id, { room_id: room.id, before: head, limit: THREAD_PAGE_SIZE }, { retry: true }).promise;
+				const result = await this.requestOlder(room.id, head, THREAD_PAGE_SIZE);
 				if (stale()) return;
 				if (!validHistoryMetadata(result)) throw new Error('Invalid history response');
 				this.observeHistoryResponse(room, result);

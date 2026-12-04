@@ -667,9 +667,10 @@
 	let messages = $derived(timelineMessages(paneRoom));
 	// Kept item by item while each says the same (`steady`), so a change elsewhere redraws no row: not state, only what was last worked out.
 	let lastTimeline: TimelineItem[] = [];
-	let timeline = $derived(markServerEnd(collapseGap((lastTimeline = steady(lastTimeline, buildRoomTimeline({
+	// The gap and the server's end marked before `steady`, so a row they mark is kept as it was too.
+	let timeline = $derived((lastTimeline = steady(lastTimeline, markServerEnd(collapseGap(buildRoomTimeline({
 		messages, threads: activeThread ? [] : threads, renames: paneRoom?.renames, notices: paneRoom?.notices, memberships: paneRoom?.timeline.memberships
-	}))), gaps.in(paneRoom?.id)), paneRoom?.localLoaded ? paneRoom : undefined));
+	}), gaps.in(paneRoom?.id)), paneRoom?.localLoaded ? paneRoom : undefined))));
 	const NO_RECEIPTS: ReadonlyMap<string, Face[]> = new Map();
 	// The receipts last shown, which `steadyReceipts` keeps what is unchanged from; not state, only a memo.
 	let lastReceipts: ReadonlyMap<string, Face[]> = NO_RECEIPTS;

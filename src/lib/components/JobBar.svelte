@@ -2,7 +2,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import Button from '$lib/design/components/Button.svelte';
-	import type { BackfillJob } from '$lib/ui/backfill.svelte';
+	import { loadingNote, type BackfillJob } from '$lib/ui/backfill.svelte';
 
 	/**
 	 * Older history loading from the server (`$lib/ui/backfill`), in the toasts above the composer: how far it has got,
@@ -21,7 +21,7 @@
 </script>
 
 <StatusBanner tone={job.state === 'loading' ? 'warn' : job.state === 'failed' ? 'danger' : 'none'} role={job.state === 'failed' ? 'alert' : 'status'} live={job.state !== 'loading'} action={jobAction} textTestid="history-job">
-	{#if job.state === 'loading'}Loading history from server: {count(job.loaded)}{job.estimate !== undefined ? ` of ~${count(job.estimate)}` : ''} messages{:else if job.state === 'retention'}That’s older than your history retention{job.days !== undefined ? ` (${count(job.days)} ${job.days === 1 ? 'day' : 'days'})` : ''}, so it isn’t loaded.{:else}Couldn’t load older history: {job.error}{/if}
+	{#if job.state === 'loading'}{loadingNote(job)}{:else if job.state === 'retention'}That’s older than your history retention{job.days !== undefined ? ` (${count(job.days)} ${job.days === 1 ? 'day' : 'days'})` : ''}, so it isn’t loaded.{:else}Couldn’t load older history: {job.error}{/if}
 </StatusBanner>
 {#snippet jobAction()}
 	{#if job.state === 'loading'}

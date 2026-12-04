@@ -8,7 +8,7 @@ import { compareLogIds } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
 import type { Coverage } from '$lib/history/history-keeper';
 import { timeLikeLog } from '$lib/history/history-db';
-import { BACKFILL_PAGE, Pace, type BackfillAsk, type BackfillEnd, type BackfillHost, type BackfillJob } from './backfill.svelte';
+import { BACKFILL_PAGE, FAILED, Pace, reachesBefore, type BackfillAsk, type BackfillEnd, type BackfillHost, type BackfillJob } from './backfill.svelte';
 
 /** The most a job without the bar loads: it was guessed to be a page or so, and a wrong guess goes no further unseen. */
 const QUIET_MAX = 2 * BACKFILL_PAGE;
@@ -59,14 +59,14 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 		// Shown in the room, or (not kept, or another tab took over keeping) looked for there: the client pages back to
 		// it, from the device where it was just filled, which is quick, else from the server as reading back does.
 		const kept = Boolean(found);
-		await pageClient(host, roomId, (room) => !room.timeline.events[target] && (room.olderBefore === undefined || compareLogIds(room.olderBefore, target) > 0) && on(), (count) => {
+		await pageClient(host, roomId, (room) => !room.timeline.events[target] && reachesBefore(room, target) && on(), (count) => {
 			if (kept) return;
 			loaded += count;
 			progress(pace.left(host.room(roomId)?.olderBefore, target, loaded));
 		});
 		if (host.room(roomId)?.timeline.events[target]) return { end: 'found', room: roomId, ...(found ? { record: found } : {}) };
 		if (!on()) return { end: 'cancelled' };
-		if (kept) return { end: 'failed' };
+		if (kept) return { end: 'failed', error: FAILED };
 	}
 	return going() ? { end: 'absent' } : { end: 'cancelled' };
 }

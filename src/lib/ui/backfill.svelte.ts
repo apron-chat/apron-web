@@ -18,9 +18,19 @@ import { compareLogIds } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
 import type { HistoryKeeper } from '$lib/history/history-keeper';
 import { timeLikeLog } from '$lib/history/history-db';
+import { messageOf } from './task.svelte';
 
 /** Entries a page asks for: few large pages reach far back sooner than many small ones, each a request and a write. */
 export const BACKFILL_PAGE = 200;
+
+/** Why a job failed, when nothing says more. */
+export const FAILED = 'The server didn’t send it.';
+
+/** What a job under way says: how far it has got, of about how many (the job bar's, and Search's while it loads). */
+export function loadingNote(job: Pick<BackfillJob, 'loaded' | 'estimate'>): string {
+	const count = (n: number) => n.toLocaleString();
+	return `Loading history from server: ${count(job.loaded)}${job.estimate !== undefined ? ` of ~${count(job.estimate)}` : ''} messages`;
+}
 
 /** What a job reads of the page, as it changes. */
 export interface BackfillHost {
@@ -58,7 +68,9 @@ export type BackfillEnd =
 	 * back to the retention, whose older history the server has but this doesn't load.
 	 */
 	| { end: 'loaded'; exhausted: string[]; retention: string[] }
-	| { end: 'absent' | 'retention' | 'cancelled' | 'failed' };
+	/** Why it failed, as the job bar says it. */
+	| { end: 'failed'; error: string }
+	| { end: 'absent' | 'retention' | 'cancelled' };
 
 /** The job under way, for the bar; or how the last one ended, while that needs saying. */
 export interface BackfillJob {
@@ -121,17 +133,17 @@ export class Backfill {
 		this.message = message;
 		if (!run.quiet) this.job = { state: 'loading', loaded: 0 };
 		// What loads is its own chunk, fetched as the first job starts: not loaded with the app for what few need.
-		const done = import('./backfill-load').then(({ loadBack }) => loadBack(this.#host, ask, run, going, (job) => (this.job = job))).catch((cause: unknown) => ({ end: 'failed' as const, cause })).then((ended) => {
+		const done = import('./backfill-load').then(({ loadBack }) => loadBack(this.#host, ask, run, going, (job) => (this.job = job))).catch((cause: unknown): BackfillEnd => ({ end: 'failed', error: messageOf(cause, FAILED) })).then((ended) => {
 			if (this.#run === run) {
 				this.#run = undefined;
 				this.message = undefined;
 				const days = this.#days();
 				this.job = run.quiet ? undefined
 					: ended.end === 'retention' ? { state: 'retention', loaded: 0, ...(days !== undefined ? { days } : {}) }
-					: ended.end === 'failed' ? { state: 'failed', loaded: 0, error: 'cause' in ended && ended.cause instanceof Error ? ended.cause.message : 'The server didn’t send it.' }
+					: ended.end === 'failed' ? { state: 'failed', loaded: 0, error: ended.error }
 					: undefined;
 			}
-			return 'cause' in ended ? { end: 'failed' as const } : ended;
+			return ended;
 		});
 		run.done = done;
 		return done;

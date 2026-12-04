@@ -214,6 +214,11 @@ function roomRange(room: string, below?: number): IDBKeyRange {
 	return below === undefined ? IDBKeyRange.bound([room], [room, []]) : IDBKeyRange.bound([room], [room, below], false, true);
 }
 
+/** A room's records from `from` up (all of them when undefined). */
+function roomRangeFrom(room: string, from: number | undefined): IDBKeyRange {
+	return from === undefined ? roomRange(room) : IDBKeyRange.bound([room, from], [room, []]);
+}
+
 /** Calls `visit` for each row in `range`, which may delete it, then resolves. */
 function eachRow(store: IDBObjectStore, range: IDBKeyRange | undefined, visit: (row: RecordRow, cursor: IDBCursorWithValue) => void): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -448,7 +453,7 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 				// A rebuild: its messages and reactions from its floor up go, and its sync with them until the room settles
 				// again. What lies below the floor stays: history the server no longer keeps.
 				if (!kept.has(change.room)) break;
-				const above = change.floor === undefined ? roomRange(change.room) : IDBKeyRange.bound([change.room, Number(change.floor)], [change.room, []]);
+				const above = roomRangeFrom(change.room, change.floor === undefined ? undefined : Number(change.floor));
 				await eachRow(records, above, (row, cursor) => { if (row.kind !== 'j') cursor.delete(); });
 				const row = await done(rooms.get(change.room)) as RoomRow | undefined;
 				if (row?.sync) rooms.put({ room: change.room, ...(row.record ? { record: row.record } : {}) });
@@ -477,13 +482,13 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 	for (const room of write.whole) {
 		if (room.from === undefined) {
 			// All of it from the floor up: what lies below is history only this device keeps.
-			records.delete(room.floor === undefined ? roomRange(room.room) : IDBKeyRange.bound([room.room, room.floor], [room.room, []]));
+			records.delete(roomRangeFrom(room.room, room.floor));
 			for (const message of room.messages) records.put(messageRow(message));
 			for (const set of room.reactions) records.put(reactionRow(set, room.room));
 		} else {
 			// Over what is kept below `from`: an earlier snapshot of a message or set there is replaced, not kept beside.
 			// A creation is its message's only snapshot, as with a change: there is none to look up, one request each.
-			records.delete(IDBKeyRange.bound([room.room, room.from], [room.room, []]));
+			records.delete(roomRangeFrom(room.room, room.from));
 			for (const message of room.messages) {
 				if (message.log_id === message.message_id) records.put(messageRow(message));
 				else await replace(messageRow(message), true);

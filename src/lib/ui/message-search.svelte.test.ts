@@ -8,9 +8,22 @@ import { parseQuery } from './search';
 import type { BackfillAsk, BackfillEnd, BackfillJob } from './backfill.svelte';
 
 /** A search over `records` (what the page holds) and `kept` (what the device keeps), and what it asks the client to load. */
-function setup(rooms: RoomSnapshot[], records: MessageRecord[], kept: MessageRecord[] = [], backfill?: MessageSearchHost['backfill']) {
+function setup(rooms: RoomSnapshot[], records: MessageRecord[], kept: MessageRecord[] = [], loader?: MessageSearchHost['backfill']) {
 	const state = $state({ query: '', active: true, rooms });
 	const loadOlder = vi.fn(async (_roomId: string) => {});
+	// The loader as it pages rooms not kept here: a page each, through the client.
+	const backfill = loader ?? {
+		job: undefined,
+		cancel: () => undefined,
+		run: async (ask: BackfillAsk): Promise<BackfillEnd> => {
+			try {
+				for (const room of ask.rooms) await loadOlder(room);
+			} catch (cause) {
+				return { end: 'failed', error: (cause as Error).message };
+			}
+			return { end: 'loaded', exhausted: [], retention: [] };
+		}
+	};
 	const loadRoom = vi.fn(async (_roomId: string) => {});
 	const client = {
 		url: 'wss://chat.example', loadOlder, loadRoom,
@@ -21,7 +34,7 @@ function setup(rooms: RoomSnapshot[], records: MessageRecord[], kept: MessageRec
 	const searchKept = vi.fn(async (_server: string, _user: string, test: (message: MessageRecord) => boolean) => kept.filter(test));
 	let search!: MessageSearch;
 	const stop = $effect.root(() => {
-		search = new MessageSearch({ client, keeper: { searchKept }, ...(backfill ? { backfill } : {}), get rooms() { return state.rooms; }, get query() { return parseQuery(state.query); }, get active() { return state.active; } });
+		search = new MessageSearch({ client, keeper: { searchKept }, backfill, get rooms() { return state.rooms; }, get query() { return parseQuery(state.query); }, get active() { return state.active; } });
 	});
 	return { state, search, loadOlder, loadRoom, searchKept, stop };
 }

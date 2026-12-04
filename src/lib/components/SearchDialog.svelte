@@ -28,7 +28,7 @@
 		/** What keeps history on this device, while it keeps this session's; none against an in-memory server. */
 		keeper?: HistoryKeeper;
 		/** Loads older history from the server for Load More from Server, with its progress and Cancel. */
-		backfill?: Backfill;
+		backfill: Backfill;
 		/** The rooms shown: joined, or open without joining. */
 		rooms: RoomSnapshot[];
 		/** The rooms listed to join (`room_list` `not_joined`, §4.2.1), and each room's threads listed to join. */
