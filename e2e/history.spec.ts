@@ -21,12 +21,14 @@ const you = { user_id: 'kept_1', name: 'Kept' };
  * A server with one room of `messages`, a guest sign-in that hands out a token, and a token resume. `server` adds to
  * its `server` frame, which it sends once `ready` lets it.
  */
-async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void>; createdAt?: string } = {}): Promise<void> {
+async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void>; createdAt?: string; floor?: () => string | undefined } = {}): Promise<void> {
 	await page.route(OFFSITE, (route) => route.abort());
 	await page.routeWebSocket(/.*/, (ws) => {
 		const latest = () => String(messages.at(-1)!.log_id);
+		// Where the server's history starts: its first message, or later (`floor`), once it has let go of the rest.
+		const floor = () => options.floor?.() ?? String(messages[0].log_id);
 		// Made with its first message, or earlier (`createdAt`): retention since took what came before that message.
-		const general = () => ({ room_id: 'general', title: 'General', log_id: options.createdAt ?? String(messages[0].log_id), latest_log_id: latest(), history_log_id: String(messages[0].log_id), members: [{ user_id: you.user_id }, { user_id: ada.user_id }] });
+		const general = () => ({ room_id: 'general', title: 'General', log_id: options.createdAt ?? String(messages[0].log_id), latest_log_id: latest(), history_log_id: floor(), members: [{ user_id: you.user_id }, { user_id: ada.user_id }] });
 		ws.onMessage((data) => {
 			const frame = JSON.parse(String(data));
 			frames.push(frame);
@@ -40,7 +42,7 @@ async function keptServer(page: Page, messages: Array<Record<string, unknown>>, 
 					const after = params.after === undefined ? -Infinity : Number(params.after);
 					const before = params.before === undefined ? Infinity : Number(params.before);
 					const limit = Math.min(Number(params.limit) || 200, 200);
-					const all = messages.filter((message) => Number(message.log_id) >= after && Number(message.log_id) <= before);
+					const all = messages.filter((message) => Number(message.log_id) >= Math.max(after, Number(floor())) && Number(message.log_id) <= before);
 					const page = params.after !== undefined ? all.slice(0, limit) : all.slice(-limit);
 					// An older page (`before`) waits for `older`, where given.
 					if (params.before !== undefined && options.older) return void options.older().then(() => answer(page, all));
@@ -50,7 +52,7 @@ async function keptServer(page: Page, messages: Array<Record<string, unknown>>, 
 					if (frame.id !== undefined) reply({});
 			}
 			function answer(page: Array<Record<string, unknown>>, all: Array<Record<string, unknown>>) {
-				return reply({ messages: page, more: all.length > page.length, latest_log_id: latest(), history_log_id: String(messages[0].log_id),
+				return reply({ messages: page, more: all.length > page.length, latest_log_id: latest(), history_log_id: floor(),
 						...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) });
 			}
 		});
@@ -353,6 +355,53 @@ test('a room whose history reaches its start has no such line', async ({ page })
 	await page.goto(`${base}/`);
 	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
 	await expect(page.getByTestId('history-end')).toHaveCount(0);
+});
+
+test('history kept on this device outlasts the server’s: reading back reaches it, past where the server’s ends, and search finds it', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number, text = `Message ${n}`) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text } });
+	const messages = Array.from({ length: 60 }, (_, n) => message(n, n === 5 ? 'The needle only this device has' : `Message ${n}`));
+	let floor: string | undefined;
+	await keptServer(page, messages, [], { floor: () => floor });
+	await page.goto(`${base}/`);
+	const list = page.getByTestId('message-list');
+	await expect(async () => {
+		await list.evaluate((el) => (el.scrollTop = 0));
+		await expect(page.getByText('Message 0', { exact: true })).toBeVisible({ timeout: 500 });
+	}).toPass();
+	await keptAfterFlush(page, 60);
+
+	// The server lets go of its older half; this device keeps it, to its own retention.
+	floor = messages[30].log_id;
+	await page.reload();
+	await expect(page.getByText('Message 59', { exact: true })).toBeVisible();
+	const top = page.getByTestId('history-end');
+	await expect(async () => {
+		await list.evaluate((el) => (el.scrollTop = 0));
+		await expect(top).toBeVisible({ timeout: 500 });
+	}).toPass();
+	await expect(top).toHaveAttribute('aria-label', 'Local history ends here');
+	await expect(page.getByText('Message 0', { exact: true })).toBeAttached();
+	// Where the server's history ends: between the last message only this device has and the server's first.
+	const order = await list.evaluate((el) => [...el.querySelectorAll('[data-testid="server-history-end"], article[data-message-id]')].map((node) => node.getAttribute('data-testid') ?? node.textContent!.match(/Message \d+/)?.[0] ?? ''));
+	const line = order.indexOf('server-history-end');
+	expect(order.slice(line - 1, line + 2)).toEqual(['Message 29', 'server-history-end', 'Message 30']);
+	// Only this device has it: no reply, which the server would refuse.
+	const local = page.locator('article').filter({ hasText: 'Message 29' });
+	await local.hover();
+	await expect(local.getByRole('button', { name: 'Reply to message' })).toHaveCount(0);
+	const server = page.locator('article').filter({ hasText: 'Message 30' });
+	await server.hover();
+	await expect(server.getByRole('button', { name: 'Reply to message' })).toHaveCount(1);
+
+	// Search reaches it too.
+	await page.keyboard.press('ControlOrMeta+f');
+	const search = page.getByRole('dialog', { name: 'Search Local History' });
+	await search.getByRole('combobox').fill('needle only this device');
+	await expect(search.getByTestId('search-results').getByRole('option')).toHaveCount(1);
 });
 
 test('reading back loads the page before well ahead of the top, not once the reader is there', async ({ page }) => {

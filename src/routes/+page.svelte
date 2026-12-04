@@ -102,7 +102,7 @@
 	import { onlyPreferencesDiffer, preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { nextRoomRow } from '$lib/ui/room-steps';
 	import { articleOf, isMessageRow, isTimelineItem, MESSAGE_STEPS, messageRows, rowControls, stepMessage, tabbableOutside, timelineItems } from '$lib/ui/message-focus';
-	import { buildRoomTimeline, historyEnd, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
+	import { buildRoomTimeline, historyEnd, localOnly, serverHistoryStart, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
 	import { takeSignInLink } from '$lib/ui/sign-in-link';
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
@@ -1144,6 +1144,9 @@
 		const detail = one ? `@${one.user_id}${bio ? ` · ${bio}` : ''}` : count ? `${count} ${count === 1 ? 'member' : 'members'}` : undefined;
 		return { name: room.title, faces: roomFaces(room, session.you), detail };
 	});
+
+	/** Where the server's history ends in the open pane, above which only this device's is (`serverHistoryStart`). */
+	let serverStartKey = $derived(paneRoom ? serverHistoryStart(shownTimeline, paneRoom) : undefined);
 
 	/** The line at the head of the open pane where its history ends, once it is all on screen (`historyEnd`). */
 	let historyEndLine = $derived.by(() => {
@@ -3612,6 +3615,9 @@
 
 	/** What the toolbar offers: only what the server can do, and only on messages this viewer may change. */
 	function capsFor(event: MessageRecord): MessageCaps {
+		// Only this device has it, older than the server keeps (`localOnly`): it can be read, copied and selected, and
+		// nothing that asks the server of it.
+		if (localOnly(event, session.room(event.room_id))) return { reply: false, edit: false, startThread: false, select: canSelect(event), removeReply: false, check: false, react: false, link: false };
 		// Edits, moves and deletes are `message` requests: a reader who may not write makes none (`ext:permissions`).
 		const writes = session.canEdit && !session.readOnly;
 		const own = writes && isOwn(event, session.you);
@@ -4143,6 +4149,9 @@
 						<TimelineDivider kind="gap" label={historyEndLine} testid="history-end" />
 					{/if}
 					{#each shownTimeline as item (item.key)}
+						{#if item.key === serverStartKey}
+							<TimelineDivider kind="gap" label="Server history ends here" testid="server-history-end" />
+						{/if}
 						{#if item.kind === 'date'}
 							<TimelineDivider label={item.label} sticky={false} />
 						{:else if item.kind === 'thread'}

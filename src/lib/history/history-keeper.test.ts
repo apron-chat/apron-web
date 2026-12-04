@@ -47,7 +47,8 @@ function saved(client: ChatClient): HistoryClient {
 		roomRecord: (id) => client.roomRecord(id),
 		restore: (state) => client.restore(state),
 		beforeFreshSession: (hook) => client.beforeFreshSession(hook),
-		olderPagesFrom: (source) => client.olderPagesFrom(source)
+		olderPagesFrom: (source) => client.olderPagesFrom(source),
+		keptBelow: (roomId, from) => client.keptBelow(roomId, from)
 	};
 }
 
@@ -65,7 +66,8 @@ function stub(): HistoryClient {
 		roomRecord: () => undefined,
 		restore: () => true,
 		beforeFreshSession: () => undefined,
-		olderPagesFrom: () => undefined
+		olderPagesFrom: () => undefined,
+		keptBelow: () => undefined
 	};
 }
 

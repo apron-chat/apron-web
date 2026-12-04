@@ -800,7 +800,9 @@ export class ChatClient {
 					loaded: !history || (this.loadsOnOpen(room) ? this.threadLoaded(room) : room.checkpoint !== undefined),
 					loading: room.loading,
 					...(this.loadsOnOpen(room) && room.resumed ? { resumed: true as const } : {}),
-					...(this.hasOlderRecords(room) ? { olderAvailable: true, olderBefore: room.olderBefore } : {}),
+					...(this.hasOlderRecords(room) ? { olderAvailable: true, olderBefore: room.olderBefore }
+						: this.hasLocalOlder(room) ? { olderAvailable: true, ...(room.localBefore ?? room.floor ? { olderBefore: room.localBefore ?? room.floor } : {}) } : {}),
+					...(room.localBefore !== undefined ? { localBefore: room.localBefore } : {}),
 					...(room.loadingOlder ? { loadingOlder: true } : {}),
 					...(this.readCursor(room.id) !== undefined ? { readMessageId: this.readCursor(room.id) } : {}),
 					...(record?.private === true ? this.readersOf(room.id) : {}),
@@ -3123,7 +3125,9 @@ export class ChatClient {
 	 */
 	async loadOlder(roomId: string, limit = THREAD_PAGE_SIZE): Promise<void> {
 		const room = this.rooms.get(roomId);
-		if (!room || room.loadingOlder || !this.hasOlderRecords(room) || room.olderBefore === undefined) return;
+		if (!room || room.loadingOlder) return;
+		if (!this.hasOlderRecords(room)) return this.hasLocalOlder(room) ? this.loadKeptBelow(room, limit) : undefined;
+		if (room.olderBefore === undefined) return;
 		const generation = room.loadGeneration;
 		const stale = () => this.rooms.get(room.id) !== room || room.loadGeneration !== generation;
 		room.loadingOlder = true;
@@ -3170,6 +3174,57 @@ export class ChatClient {
 			...(first !== undefined ? { first } : {}),
 			more: result.more && first !== undefined
 		};
+	}
+
+	/**
+	 * The page before what is loaded from below the room's floor, older than the server keeps: from this device's
+	 * history alone (`olderSource`), installed as it is, below the floor. Nothing there: nothing older.
+	 */
+	private async loadKeptBelow(room: RoomState, limit: number): Promise<void> {
+		const bottom = room.localBefore ?? room.floor;
+		if (bottom === undefined || !this.olderSource) return;
+		const generation = room.loadGeneration;
+		const stale = () => this.rooms.get(room.id) !== room || room.loadGeneration !== generation;
+		room.loadingOlder = true;
+		this.emit();
+		try {
+			const kept = await this.olderSource(room.id, decrement(bottom), limit).catch(() => undefined);
+			if (stale()) return;
+			const first = kept && validHistoryMetadata(kept) && isLogId(kept.first_log_id) ? kept.first_log_id : undefined;
+			if (!kept || first === undefined) {
+				room.localMore = false;
+				room.localBefore ??= bottom;
+				return;
+			}
+			this.installPage(kept, room, true);
+			room.localBefore = first;
+			room.localMore = Boolean(kept.more);
+		} finally {
+			if (!stale()) room.loadingOlder = false;
+			this.emit();
+		}
+	}
+
+	/**
+	 * Says where this device keeps `roomId`'s history from, below its floor (`from`), or that it keeps none there
+	 * (undefined): what `loadOlder` may page from it once the server's is loaded (`$lib/history`).
+	 */
+	keptBelow(roomId: string, from: string | undefined): void {
+		const room = this.rooms.get(roomId) ?? this.retainedRooms.get(roomId);
+		if (!room || room.localFrom === from) return;
+		room.localFrom = from;
+		if (from === undefined) {
+			room.localBefore = undefined;
+			room.localMore = undefined;
+		}
+		this.emit();
+	}
+
+	/** Older records only this device keeps, below the floor, are still to load: the server's are all loaded. */
+	private hasLocalOlder(room: RoomState): boolean {
+		if (this.hasOlderRecords(room) || room.localFrom === undefined || room.floor === undefined || !this.olderSource) return false;
+		if (room.localBefore === undefined) return compareLogIds(room.localFrom, room.floor) < 0;
+		return room.localMore === true;
 	}
 
 	/** Records where a backward page ended: its `first_log_id` bounds the next one. */
@@ -4607,7 +4662,9 @@ export class ChatClient {
 		const recovery = room.recovery;
 		if (!recovery?.rebuild) return;
 		recovery.rebuild = false;
-		this.store.clearRoom(room.id);
+		this.store.clearRoom(room.id, room.floor);
+		room.localBefore = undefined;
+		room.localMore = undefined;
 		for (const live of recovery.buffer) this.applyLive(live);
 		room.timeline = createTimeline(room.id);
 	}
@@ -4695,7 +4752,7 @@ export class ChatClient {
 	 * room's, whose head the record moves as a live one does. Memberships keep a room's member list current; a
 	 * listing's members already cover the ones at or below its head.
 	 */
-	private installPage(result: JsonObject, room?: RoomState): void {
+	private installPage(result: JsonObject, room?: RoomState, belowFloor = false): void {
 		// `~private` messages are never installed (Appendix A.1), from history either.
 		const page = Array.isArray(result.messages)
 			? { ...result, messages: result.messages.filter((message) => !(isJsonObject(message) && isIdentity(message.from) && message.from.user_id === '~private')) }
@@ -4705,7 +4762,8 @@ export class ChatClient {
 		for (const record of [...records.messages, ...records.embedded, ...records.reactions]) this.noteRecorded(record.from, record.log_id);
 		for (const record of records.memberships) this.noteRecorded(record.user, record.log_id);
 		const retained = room
-			? (record: { log_id: string }) => room.floor === undefined || compareLogIds(record.log_id, room.floor) >= 0
+			// A page from below the floor (`loadKeptBelow`) is what this device kept older than the server keeps: all of it.
+			? (record: { log_id: string }) => belowFloor || room.floor === undefined || compareLogIds(record.log_id, room.floor) >= 0
 			: (record: { room_id?: string; log_id: string }) => {
 				const own = record.room_id === undefined ? undefined : this.rooms.get(record.room_id);
 				if (own?.floor !== undefined && compareLogIds(record.log_id, own.floor) < 0) return false;
@@ -4786,6 +4844,9 @@ export class ChatClient {
 		room.floor = effective;
 		room.historyLogId = advertised;
 		this.store.evictBefore(room.id, effective);
+		// What was loaded from below the old floor went with it: paged from the device again, from the new one.
+		room.localBefore = undefined;
+		room.localMore = undefined;
 		const recovery = room.recovery;
 		if (!recovery) {
 			if (this.recoversAutomatically(room) && room.latestLogId !== undefined &&

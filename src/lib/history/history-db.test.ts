@@ -45,35 +45,34 @@ describe('writeHistory', () => {
 		expect((await readKept(db))?.messages).toEqual([]);
 	});
 
-	it('drops what a bound or a rebuild drops, and a rebuild’s sync with it', async () => {
+	it('keeps what lies below a room’s floor, which only this device has, through a bound, a rebuild and a rewrite', async () => {
 		const db = await opened();
 		const membership = { log_id: at(3), room_id: 'general', user: ada, joined: true };
-		const grace = { user_id: 'grace' };
+		const below = { log_id: at(3), message_id: at(3), room_id: 'general', from: ada, emojis: ['👀'] };
+		const above = { log_id: at(1, 1), message_id: at(1), room_id: 'general', from: ada, emojis: ['🎉'] };
 		await writeHistory(db, write({
-			whole: [{
-				room: 'general', messages: [message(at(3)), message(at(1))], memberships: [membership],
-				reactions: [
-					{ log_id: at(3), message_id: at(1), room_id: 'general', from: ada, emojis: ['👍'] },
-					// On the message the bound evicts, logged below it and above.
-					{ log_id: at(3, 1), message_id: at(3), room_id: 'general', from: grace, emojis: ['👀'] },
-					{ log_id: at(1, 1), message_id: at(3), room_id: 'general', from: ada, emojis: ['🎉'] }
-				]
-			}],
+			whole: [{ room: 'general', messages: [message(at(3)), message(at(1))], memberships: [membership], reactions: [below, above] }],
 			rooms: [{ room: 'general', record: { room_id: 'general' }, sync: { id: 'general', checkpoint: at(1) } }]
 		}), new Set());
+		// The server's floor rises past the older message: nothing goes.
 		await writeHistory(db, write({ changes: [{ kind: 'evict', room: 'general', floor: at(2) }] }), new Set(['general']));
 		let kept = await readKept(db);
-		expect(kept?.messages.map((record) => record.message_id)).toEqual([at(1)]);
-		expect(kept?.memberships).toEqual([]);
-		// The set below the bound on a message above it stays; the evicted message's go with it.
-		expect(kept?.reactions.map((set) => set.emojis)).toEqual([['👍']]);
+		expect(kept?.messages.map((record) => record.message_id)).toEqual([at(3), at(1)]);
 
-		await writeHistory(db, write({ changes: [{ kind: 'membership', entry: membership }, { kind: 'clearRoom', room: 'general' }] }), new Set(['general']));
+		// A rebuild from the floor clears what lies above it, and the sync; what lies below stays.
+		await writeHistory(db, write({ changes: [{ kind: 'clearRoom', room: 'general', floor: at(2) }] }), new Set(['general']));
 		kept = await readKept(db);
-		expect(kept?.messages).toEqual([]);
-		expect(kept?.reactions).toEqual([]);
+		expect(kept?.messages.map((record) => record.message_id)).toEqual([at(3)]);
+		expect(kept?.reactions).toEqual([below]);
 		expect(kept?.memberships).toEqual([membership]);
 		expect(kept?.rooms).toEqual([{ room: 'general', record: { room_id: 'general' } }]);
+
+		// Written whole again from the floor: what lies below stays too.
+		await writeHistory(db, write({ whole: [{ room: 'general', floor: Number(at(2)), messages: [message(at(1))], reactions: [], memberships: [] }] }), new Set());
+		expect((await readKept(db))?.messages.map((record) => record.message_id)).toEqual([at(3), at(1)]);
+		// Without a floor (one the server never bounded), all of it is the server's to replace.
+		await writeHistory(db, write({ whole: [{ room: 'general', messages: [message(at(1))], reactions: [], memberships: [] }] }), new Set());
+		expect((await readKept(db))?.messages.map((record) => record.message_id)).toEqual([at(1)]);
 	});
 
 	it('drops a removed user’s messages with every set on them, their sets and memberships, in every room', async () => {
@@ -182,6 +181,24 @@ describe('pruneHistory', () => {
 		// Even a reaction set on a message edited since: a page from here, which starts at the cutoff, never holds it.
 		expect(kept?.reactions).toEqual([]);
 		expect(kept?.memberships).toEqual([]);
+	});
+
+	it('moves where history only this device keeps starts up to the cutoff, and drops it once that passes the floor', async () => {
+		const db = await opened();
+		await writeHistory(db, write({
+			whole: [{ room: 'general', messages: [message(at(40)), message(at(20)), message(at(1))], reactions: [], memberships: [] },
+				{ room: 'short', messages: [message(at(40), at(40), 'short')], reactions: [], memberships: [] }],
+			rooms: [
+				{ room: 'general', sync: { id: 'general', checkpoint: at(1), floor: at(10) }, localFrom: at(40) },
+				{ room: 'short', sync: { id: 'short', checkpoint: at(1), floor: at(35) }, localFrom: at(40) }
+			]
+		}), new Set());
+		await pruneHistory(db, now - 30 * day);
+		const rows = (await readKept(db))!.rooms;
+		expect(rows.find((row) => row.room === 'general')?.localFrom).toBe(String(now - 30 * day));
+		// Its floor is newer than the cutoff no more: nothing below it is kept.
+		expect(rows.find((row) => row.room === 'short')?.localFrom).toBeUndefined();
+		expect((await readKept(db))?.messages.map((record) => record.message_id).sort()).toEqual([at(20), at(1)].sort());
 	});
 
 	it('drops what is old in a room rebuilt and not settled since, which has no sync to go by', async () => {

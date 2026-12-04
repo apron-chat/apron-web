@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtocolStore, applyRecords, decodeHistoryRecords, timelineEvents, type MembershipRecord } from '$lib/protocol/reducer';
 import { markdownText } from '$lib/protocol/markdown';
 import type { MessageRecord } from '$lib/protocol/types';
-import { byActivity, escapeMarkdown, buildRoomTimeline, historyEnd, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
+import { byActivity, escapeMarkdown, buildRoomTimeline, historyEnd, localOnly, serverHistoryStart, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
 import { isGrouped, dayLabel, GROUP_WINDOW_MS } from './time';
 import { messageSnippet, peopleIn, rangeBetween, spanOf } from './messages';
 import { roomSnapshot as room } from '$lib/test/builders';
@@ -504,6 +504,28 @@ describe('historyEnd', () => {
 		// Kept for less long than the server keeps it, or not kept here: the server's.
 		expect(historyEnd(room('r', [], cut), now - DAY)).toBe('Server history ends here');
 		expect(historyEnd(room('r', [], cut), null)).toBe('Server history ends here');
+	});
+
+	it('ends at this device’s history once what only it keeps is all loaded, whatever the room’s start', () => {
+		expect(historyEnd(room('r', [], { historyLogId: '50', localBefore: '10' }), null)).toBe('Local history ends here');
+		expect(historyEnd(room('r', [], { historyLogId: '50', localBefore: '10', olderAvailable: true }), undefined)).toBeUndefined();
+	});
+
+	it('marks where the server’s history ends among what only this device keeps, above the date line that heads it', () => {
+		const at = (n: number) => message(n, 'ada', { message_id: String(n), log_id: String(n), room_id: 'r' });
+		const items: TimelineItem[] = [
+			{ kind: 'message', key: '10', event: at(10), grouped: false },
+			{ kind: 'date', key: 'date:x', label: 'Today' },
+			{ kind: 'message', key: '50', event: at(50), grouped: false },
+			{ kind: 'message', key: '60', event: at(60), grouped: true }
+		];
+		expect(serverHistoryStart(items, { historyLogId: '50', localBefore: '10' })).toBe('date:x');
+		// Nothing older loaded, or none of it only this device's: no line.
+		expect(serverHistoryStart(items.slice(1), { historyLogId: '50', localBefore: '10' })).toBeUndefined();
+		expect(serverHistoryStart(items, { historyLogId: '50' })).toBeUndefined();
+		expect(localOnly(at(10), { historyLogId: '50' })).toBe(true);
+		expect(localOnly(at(50), { historyLogId: '50' })).toBe(false);
+		expect(localOnly(at(10), { historyLogId: null })).toBe(false);
 	});
 
 	it('draws nothing until all of it is loaded, nor for a room whose history reaches its start', () => {

@@ -53,6 +53,11 @@ export interface RoomRow {
 	room: string;
 	record?: RoomRecord;
 	sync?: RoomSync;
+	/**
+	 * Where what is kept of the room starts (`log_id`), where that is below its floor (`sync.floor`): history the server
+	 * no longer keeps, which stays here, to the retention chosen on this device, whatever the server keeps.
+	 */
+	localFrom?: string;
 }
 
 interface RecordRow {
@@ -348,8 +353,11 @@ export async function readMeta(db: IDBDatabase): Promise<MetaRow | undefined> {
 export interface HistoryWrite {
 	/** Changes to the records of rooms kept as they are, in the order they were made. */
 	changes: StoreChange[];
-	/** Rooms whose rows are replaced with these records: all of them, or only those from `from` up. */
-	whole: Array<{ room: string; from?: number; messages: MessageRecord[]; reactions: ReactionSet[]; memberships: MembershipEntry[] }>;
+	/**
+	 * Rooms whose rows are replaced with these records: all of them, or only those from `from` up; never those below
+	 * `floor`, the room's floor, which only this device keeps.
+	 */
+	whole: Array<{ room: string; from?: number; floor?: number; messages: MessageRecord[]; reactions: ReactionSet[]; memberships: MembershipEntry[] }>;
 	/** Room rows to put. */
 	rooms: RoomRow[];
 	/** Rooms to drop, rows and records. */
@@ -424,25 +432,16 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 			case 'membership':
 				if (kept.has(change.entry.room_id)) records.put(membershipRow(change.entry));
 				break;
-			case 'evict': {
-				// What the client drops below a room's bound (`evictBefore`): its memberships, and its messages with their
-				// reaction sets wherever those are logged. A set below the bound on a message above it stays with its message.
-				if (!kept.has(change.room)) break;
-				const evicted: string[] = [];
-				await eachRow(records, roomRange(change.room, Number(change.floor)), (row, cursor) => {
-					if (row.kind === 'r') return;
-					if (row.kind === 'm') evicted.push(row.id);
-					cursor.delete();
-				});
-				// A set's id is its message's and its sender's (`reactionRow`): every set of a message is one index range.
-				const sets = await Promise.all(evicted.map((id) => done(byKey.getAllKeys(IDBKeyRange.bound(['r', `${id} `], ['r', `${id}!`], false, true)))));
-				for (const key of sets.flat()) if ((key as [string])[0] === change.room) records.delete(key);
+			// What the client drops below a room's floor (`evictBefore`) stays here: history the server no longer keeps,
+			// kept to this device's own retention (`pruneHistory`).
+			case 'evict':
 				break;
-			}
 			case 'clearRoom': {
-				// A rebuild: its messages and reactions go, and its sync with them until the room settles again.
+				// A rebuild: its messages and reactions from its floor up go, and its sync with them until the room settles
+				// again. What lies below the floor stays: history the server no longer keeps.
 				if (!kept.has(change.room)) break;
-				await eachRow(records, roomRange(change.room), (row, cursor) => { if (row.kind !== 'j') cursor.delete(); });
+				const above = change.floor === undefined ? roomRange(change.room) : IDBKeyRange.bound([change.room, Number(change.floor)], [change.room, []]);
+				await eachRow(records, above, (row, cursor) => { if (row.kind !== 'j') cursor.delete(); });
 				const row = await done(rooms.get(change.room)) as RoomRow | undefined;
 				if (row?.sync) rooms.put({ room: change.room, ...(row.record ? { record: row.record } : {}) });
 				break;
@@ -469,7 +468,8 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 	}
 	for (const room of write.whole) {
 		if (room.from === undefined) {
-			records.delete(roomRange(room.room));
+			// All of it from the floor up: what lies below is history only this device keeps.
+			records.delete(room.floor === undefined ? roomRange(room.room) : IDBKeyRange.bound([room.room, room.floor], [room.room, []]));
 			for (const message of room.messages) records.put(messageRow(message));
 			for (const set of room.reactions) records.put(reactionRow(set, room.room));
 		} else {
@@ -565,11 +565,18 @@ export async function pruneHistory(db: IDBDatabase, cutoff: number): Promise<{ f
 	const rooms = await done(transaction.objectStore('rooms').getAll()) as RoomRow[];
 	// Every room's at once, not one after another: each request waits its turn on a busy page, as one loading does,
 	// and the transaction holds up every other read and write of what is kept until it is done.
-	const counts = rooms.map(async ({ room, sync }) => {
+	const roomRows = transaction.objectStore('rooms');
+	const counts = rooms.map(async (row) => {
+		const { room, sync } = row;
 		if (sync ? !timeLike(sync) : !timeLikeLog(await newestLog(records, room))) return 0;
 		const range = roomRange(room, cutoff);
 		const counted = done(records.count(range));
 		records.delete(range);
+		// History only this device keeps starts no lower than the cutoff now, and none is left once that reaches the floor.
+		if (row.localFrom !== undefined && Number(row.localFrom) < cutoff) {
+			const { localFrom: _gone, ...rest } = row;
+			roomRows.put(sync?.floor !== undefined && cutoff < Number(sync.floor) ? { ...rest, localFrom: String(cutoff) } : rest);
+		}
 		return counted;
 	});
 	const pruned = (await Promise.all(counts)).some((count) => count > 0);

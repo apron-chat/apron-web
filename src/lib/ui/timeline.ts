@@ -527,12 +527,48 @@ export function newDividerBefore(items: readonly TimelineItem[], after: string, 
  * server's, the only source of anything older. Undefined for a room whose history reaches its start, which shows that.
  */
 export function historyEnd(
-	room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 'olderAvailable' | 'historyLogId' | 'firstRecordLogId' | 'record'>,
+	room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 'olderAvailable' | 'historyLogId' | 'firstRecordLogId' | 'record' | 'localBefore'>,
 	kept: number | undefined | null
 ): 'Local history ends here' | 'Server history ends here' | undefined {
 	if (!room.loaded || room.recovering || room.olderAvailable || room.historyLogId === undefined || room.historyLogId === null) return undefined;
+	// What only this device keeps is loaded, all of it: its history ends here.
+	if (room.localBefore !== undefined) return 'Local history ends here';
 	const start = room.firstRecordLogId ?? room.record?.log_id;
 	if (start === undefined || compareLogIds(room.historyLogId, start) <= 0) return undefined;
 	const local = kept !== null && (kept === undefined || !timeLikeLog(room.historyLogId) || Number(room.historyLogId) >= kept);
 	return local ? 'Local history ends here' : 'Server history ends here';
+}
+
+/**
+ * A message older than the server keeps (logged below the room's `history_log_id`), which only this device has
+ * (`RoomSnapshot.localBefore`): the server can take no reply, reaction or edit to it, and a link to it leads nowhere.
+ */
+export function localOnly(event: MessageRecord, room: Pick<RoomSnapshot, 'historyLogId'> | undefined): boolean {
+	const floor = room?.historyLogId;
+	return typeof floor === 'string' && compareLogIds(event.log_id, floor) < 0;
+}
+
+/**
+ * Where the server's history ends in a pane that shows older history only this device keeps (`localBefore`): the key
+ * of the item to draw the line above, the first of the server's (a message created at or after the room's
+ * `history_log_id`, with the date line that heads it), once a message older than that is shown above it.
+ */
+export function serverHistoryStart(items: readonly TimelineItem[], room: Pick<RoomSnapshot, 'historyLogId' | 'localBefore'>): string | undefined {
+	const floor = room.historyLogId;
+	if (room.localBefore === undefined || typeof floor !== 'string') return undefined;
+	let local = false;
+	for (let index = 0; index < items.length; index++) {
+		const item = items[index];
+		if (item.kind !== 'message') continue;
+		if (compareLogIds(item.event.message_id, floor) < 0) {
+			local = true;
+			continue;
+		}
+		if (!local) return undefined;
+		// Above the date line heading it, where there is one.
+		let at = index;
+		while (at > 0 && items[at - 1].kind === 'date') at--;
+		return items[at].key;
+	}
+	return undefined;
 }

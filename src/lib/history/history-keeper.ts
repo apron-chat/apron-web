@@ -41,6 +41,8 @@ export interface HistoryClient {
 	restore(state: RestoredState): boolean;
 	beforeFreshSession(hook: (() => Promise<void>) | undefined): void;
 	olderPagesFrom(source: ((roomId: string, before: string, limit: number) => Promise<JsonObject | undefined>) | undefined): void;
+	/** Where this device keeps a room's history from below its floor, or none (`ChatClient.keptBelow`). */
+	keptBelow(roomId: string, from: string | undefined): void;
 }
 
 /** The longest a batch of changes waits to be written. */
@@ -157,7 +159,7 @@ interface Writer {
 	reset: boolean;
 	swept: boolean;
 	/** Each room's row as last written: its record (the store's own, compared by reference) and its sync. */
-	rows: Map<string, { record: RoomRecord | undefined; sync: RoomSync }>;
+	rows: Map<string, { record: RoomRecord | undefined; sync: RoomSync; localFrom?: string }>;
 	/** The client's `usersRevision` when the users were last written. */
 	usersRevision?: number;
 	/** `complete` and `current` as last written. */
@@ -214,6 +216,12 @@ export class HistoryKeeper {
 	private prepared: Prepared | undefined;
 	/** How far down each room's kept log reaches below what the client holds, for the server `known` names. */
 	private coverage = new Map<string, Coverage>();
+	/**
+	 * Where what is kept of each room starts, where that is below the room's floor: history the server no longer
+	 * keeps, which stays here to this device's own retention, and older pages come from below the floor (`olderPage`).
+	 * Kept in each room's row (`RoomRow.localFrom`), for the server `known` names.
+	 */
+	private localFrom = new Map<string, string>();
 	/** The ranges of each room's log served from here (`olderPage`): their records are kept already, so their changes aren't written again. */
 	private served = new Map<string, Array<[string, string]>>();
 	/** The writer: who for, and whether this tab holds the lock. */
@@ -373,6 +381,9 @@ export class HistoryKeeper {
 			this.known = { server: client.url, userId: state.userId, version: kept.meta.version, synced: new Set(state.rooms.map((room) => room.id)) };
 			this.coverage = coverage;
 			this.served.clear();
+			// History only this device keeps, below each room's floor: the client pages it from here.
+			this.localFrom = new Map(kept.rooms.filter(({ row }) => row.localFrom !== undefined && state.rooms.some((room) => room.id === row.room)).map(({ row }) => [row.room, row.localFrom!]));
+			for (const [roomId, from] of this.localFrom) client.keptBelow(roomId, from);
 		} catch (cause) {
 			console.warn('[apron] kept history could not be read', cause);
 		}
@@ -420,10 +431,16 @@ export class HistoryKeeper {
 	 */
 	async olderPage(server: string, roomId: string, before: string, limit: number): Promise<JsonObject | undefined> {
 		const kept = this.coverage.get(roomId);
-		const cover = kept && this.reach(kept, before);
-		if (cover && cover !== kept) this.coverage.set(roomId, cover);
+		const reached = kept && this.reach(kept, before);
+		if (reached && reached !== kept) this.coverage.set(roomId, reached);
 		const known = this.known;
-		if (!cover || known?.server !== server || (cover.from !== undefined && compareLogIds(before, cover.from) < 0)) return undefined;
+		if (known?.server !== server) return undefined;
+		// Above the floor, what is kept of the server's history (`coverage`); below it, what only this device keeps.
+		const local = this.localFrom.get(roomId);
+		const cover = reached && (reached.from === undefined || compareLogIds(before, reached.from) >= 0) ? reached
+			: local !== undefined && compareLogIds(before, this.reachLocal(local)) >= 0 ? { from: this.reachLocal(local), older: false }
+			: undefined;
+		if (!cover) return undefined;
 		try {
 			const { page, more, version } = await pageHistory(await this.openExisting(server, known.userId), roomId, { before, limit }, cover.from === undefined ? undefined : Number(cover.from));
 			// Another tab wrote meanwhile: what is kept may no longer be what this one restored from.
@@ -534,10 +551,11 @@ export class HistoryKeeper {
 			const sync: RoomSync = { ...rest, ...(cover.from !== undefined ? { olderBefore: cover.from } : {}), ...(cover.older ? { hasOlder: true } : {}) };
 			try {
 				const db = await this.openExisting(writer.server, writer.userId);
-				const version = await writeOlder(db, { room: { room: roomId, ...(last.record ? { record: last.record } : {}), sync }, messages: page.messages, reactions: page.reactions, memberships: page.memberships }, known.version);
+				const localFrom = this.localFrom.get(roomId);
+				const version = await writeOlder(db, { room: { room: roomId, ...(last.record ? { record: last.record } : {}), sync, ...(localFrom !== undefined ? { localFrom } : {}) }, messages: page.messages, reactions: page.reactions, memberships: page.memberships }, known.version);
 				if (version === undefined || this.writer !== writer) return undefined;
 				known.version = version;
-				writer.rows.set(roomId, { record: last.record, sync });
+				writer.rows.set(roomId, { record: last.record, sync, ...(localFrom !== undefined ? { localFrom } : {}) });
 				// Below what the client holds: older pages come from here (`olderPage`).
 				this.coverage.set(roomId, cover);
 				return cover;
@@ -559,6 +577,47 @@ export class HistoryKeeper {
 			}
 		});
 		return run;
+	}
+
+	/**
+	 * The room's floor rose to `floor` (or it is rebuilt from there): what is kept below it stays, as history only this
+	 * device has, from where what is kept starts. Told to the client, which pages it from here once the server's is in.
+	 */
+	private keepBelow(roomId: string, floor: string): void {
+		const bottom = this.keptBottom(roomId);
+		if (bottom === undefined || compareLogIds(bottom, floor) >= 0) return;
+		const known = this.localFrom.get(roomId);
+		if (known !== undefined && compareLogIds(known, bottom) <= 0) return;
+		this.localFrom.set(roomId, bottom);
+		// Written with the room's row, the next write.
+		this.writer?.rows.delete(roomId);
+		this.schedule();
+		const client = this.client;
+		// Not while the client is changing its store: once it is done.
+		queueMicrotask(() => client?.keptBelow(roomId, this.localFrom.get(roomId)));
+	}
+
+	/**
+	 * Where what is kept of a room starts, as far as this page knows: deeper than the client holds (`coverage`), else
+	 * where the client's oldest page starts, or (holding it from its start) the start. Undefined where nothing is
+	 * known kept: a room not written here yet, nor restored.
+	 */
+	private keptBottom(roomId: string): string | undefined {
+		const local = this.localFrom.get(roomId);
+		if (local !== undefined) return local;
+		const cover = this.coverage.get(roomId);
+		if (cover) return cover.from ?? '0';
+		if (!this.writer?.rows.has(roomId) && !this.known?.synced.has(roomId)) return undefined;
+		const sync = this.client?.keptState(false)?.rooms.find((room) => room.id === roomId)?.sync;
+		if (!sync) return undefined;
+		return sync.olderBefore ?? (sync.hasOlder ? undefined : '0');
+	}
+
+	/** Where history only this device keeps of a room starts now: no lower than the retention's cutoff. */
+	private reachLocal(from: string): string {
+		if (this.retentionMs === undefined || this.retentionMs === null || !timeLikeLog(from)) return from;
+		const cutoff = this.now() - this.retentionMs;
+		return Number(from) < cutoff ? String(cutoff) : from;
 	}
 
 	/**
@@ -668,6 +727,14 @@ export class HistoryKeeper {
 			if (!timeLike(syncs.get(room))) continue;
 			if (cover.from === undefined || Number(cover.from) < cutoff) this.coverage.set(room, { from: String(cutoff), older: true });
 		}
+		// History only this device keeps starts no lower than the cutoff either, and none is left once that is the floor.
+		for (const [room, from] of this.localFrom) {
+			const sync = syncs.get(room);
+			if (!timeLike(sync) || Number(from) >= cutoff) continue;
+			if (sync?.floor !== undefined && cutoff < Number(sync.floor)) this.localFrom.set(room, String(cutoff));
+			else this.localFrom.delete(room);
+			this.client?.keptBelow(room, this.localFrom.get(room));
+		}
 		try {
 			const entries = await listHistories(this.factory);
 			// After a restore under way: signing in waits on it (`FRESH_HOOK_MS` at most), and a prune's write, begun
@@ -696,6 +763,7 @@ export class HistoryKeeper {
 			this.endWriter();
 			this.known = undefined;
 			this.coverage.clear();
+			this.localFrom.clear();
 			this.served.clear();
 			this.queue = [];
 			return;
@@ -708,7 +776,9 @@ export class HistoryKeeper {
 		}
 		// What a page from here brings into the client is here already.
 		if (this.kept(change)) return;
-		// A rebuild drops the room's sync with its records: written again once the room settles, whatever it says.
+		// What is kept below a room's floor stays: history the server no longer keeps, from where what is kept starts.
+		if (change.kind === 'evict' || (change.kind === 'clearRoom' && change.floor !== undefined)) this.keepBelow(change.room, change.floor!);
+		// A rebuild drops the room's sync with its records from its floor up: written again once the room settles.
 		if (change.kind === 'clearRoom') {
 			this.writer?.rows.delete(change.room);
 			this.writer?.withSync.delete(change.room);
@@ -716,7 +786,7 @@ export class HistoryKeeper {
 			this.coverage.delete(change.room);
 			this.served.delete(change.room);
 		}
-		// What is kept below a room's bound goes with it.
+		// The server's part of what is kept starts at the floor now.
 		if (change.kind === 'evict') {
 			const cover = this.coverage.get(change.room);
 			if (cover && (cover.from === undefined || compareLogIds(cover.from, change.floor) < 0)) this.coverage.set(change.room, { ...cover, from: change.floor });
@@ -789,6 +859,8 @@ export class HistoryKeeper {
 					// written over only as far down as the client holds it, and what is kept below stays.
 					const rows = await readRoomRows(db).catch(() => []);
 					writer.disk = new Map(rows.filter((row) => row.sync).map((row) => [row.room, row.sync!]));
+					// What only this device keeps of each room stays, and goes on being written with its row.
+					for (const row of rows) if (row.localFrom !== undefined && !this.localFrom.has(row.room)) this.localFrom.set(row.room, row.localFrom);
 					writer.withSync = new Set(writer.disk.keys());
 					writer.reset = false;
 				}
@@ -904,19 +976,20 @@ export class HistoryKeeper {
 				covered.push(room.id);
 			}
 			const { messages, reactions, memberships } = client.storedRecords(room.id);
-			whole.push({ room: room.id, ...(merge.from !== undefined ? { from: merge.from } : {}), messages, reactions, memberships });
+			whole.push({ room: room.id, ...(merge.from !== undefined ? { from: merge.from } : {}), ...(room.sync.floor !== undefined ? { floor: Number(room.sync.floor) } : {}), messages, reactions, memberships });
 			budget -= messages.length + reactions.length + memberships.length;
 		}
 		const rows: RoomRow[] = [];
-		const written = new Map<string, { record: RoomRecord | undefined; sync: RoomSync }>();
+		const written = new Map<string, { record: RoomRecord | undefined; sync: RoomSync; localFrom?: string }>();
 		for (const room of state.rooms) {
 			if (!room.sync || !synced.has(room.id)) continue;
 			const record = client.roomRecord(room.id);
 			const sync = this.keptSync(room.id, room.sync);
+			const localFrom = this.localFrom.get(room.id);
 			const last = writer.rows.get(room.id);
-			if (last && last.record === record && sameSync(last.sync, sync)) continue;
-			rows.push({ room: room.id, ...(record ? { record } : {}), sync });
-			written.set(room.id, { record, sync });
+			if (last && last.record === record && sameSync(last.sync, sync) && last.localFrom === localFrom) continue;
+			rows.push({ room: room.id, ...(record ? { record } : {}), sync, ...(localFrom !== undefined ? { localFrom } : {}) });
+			written.set(room.id, { record, sync, ...(localFrom !== undefined ? { localFrom } : {}) });
 		}
 		// Once the joined set is complete, a room kept and no longer joined goes, and so, the first time, does
 		// anything kept from before that isn't joined now.
