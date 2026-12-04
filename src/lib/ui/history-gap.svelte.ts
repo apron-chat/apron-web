@@ -52,11 +52,14 @@ export class HistoryGaps {
 		}
 	};
 
-	/** Load history gap: draws what the gap held, a chunk a frame from its top, keeping the reader's place. */
+	/**
+	 * Load history gap: draws what the gap held, a chunk a frame from its top, keeping the reader's place. Stops once
+	 * its pane isn't open: the rest stays behind the gap there.
+	 */
 	readonly reveal = (): void => {
 		const step = () => {
 			const gap = this.#gap;
-			if (!gap) return;
+			if (!gap || this.#host.pane?.id !== gap.pane) return;
 			const order = this.#host.room(gap.pane)?.timeline.order ?? [];
 			const next = (gap.below === undefined ? -1 : order.indexOf(gap.below)) + GAP_CHUNK;
 			const end = order.indexOf(gap.above);

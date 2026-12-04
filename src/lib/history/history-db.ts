@@ -622,3 +622,11 @@ export function timeLikeLog(log: string | undefined): boolean {
 	const position = Number(log);
 	return Number.isSafeInteger(position) && position >= EARLIEST_TIME;
 }
+
+/**
+ * `log` is from before the retention's `cutoff` (epoch milliseconds), so isn't kept: on a server whose `log_id`s are
+ * times. Never without a cutoff, nor where they aren't times.
+ */
+export function beforeCutoff(log: string, cutoff: number | undefined): boolean {
+	return cutoff !== undefined && timeLikeLog(log) && Number(log) < cutoff;
+}

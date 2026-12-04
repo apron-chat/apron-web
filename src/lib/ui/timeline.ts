@@ -525,21 +525,25 @@ export function newDividerBefore(items: readonly TimelineItem[], after: string, 
 }
 
 /**
- * The line at the head of a room's timeline where its history ends, retention having cut it short of the room's start:
- * once all of it is loaded, as far back as anything is retrievable (`history_log_id`, §4.3.3), and that is after the
- * room's first record seen. Named for what ends there: this device's history, where it keeps the session's back to
- * that point (`kept`: the retention's cutoff, undefined for everything loaded, null when nothing is kept here); else the
- * server's, the only source of anything older. Undefined for a room whose history reaches its start, which shows that.
+ * What heads a room's timeline once all of its history is loaded (undefined until then): its start (`'start'`), where
+ * the least position still retrievable (`history_log_id`, §4.3.3) is at or before the room's first record seen, or
+ * nothing is retrievable at all (a room with nothing in it yet), where a private room's intro goes. Else the line where
+ * its history ends, retention having cut it short: named for what ends there, this device's history where it keeps
+ * the session's back to that point (`kept`: the retention's cutoff, undefined for everything loaded, null when nothing
+ * is kept here) or shows history only it has (`localLoaded`); else the server's, the only source of anything older.
  */
-export function historyEnd(
+export function historyHead(
 	room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 'olderAvailable' | 'historyLogId' | 'firstRecordLogId' | 'record' | 'localLoaded'>,
 	kept: number | undefined | null
-): 'Local history ends here' | 'Server history ends here' | undefined {
-	if (!room.loaded || room.recovering || room.olderAvailable || room.historyLogId === undefined || room.historyLogId === null) return undefined;
+): 'start' | 'Local history ends here' | 'Server history ends here' | undefined {
+	if (!room.loaded || room.recovering || room.olderAvailable) return undefined;
+	if (room.historyLogId === null) return 'start';
+	if (room.historyLogId === undefined) return undefined;
 	// What only this device keeps is loaded, all of it: its history ends here.
 	if (room.localLoaded) return 'Local history ends here';
 	const start = room.firstRecordLogId ?? room.record?.log_id;
-	if (start === undefined || compareLogIds(room.historyLogId, start) <= 0) return undefined;
+	if (start === undefined) return undefined;
+	if (compareLogIds(room.historyLogId, start) <= 0) return 'start';
 	const local = kept !== null && (kept === undefined || !timeLikeLog(room.historyLogId) || Number(room.historyLogId) >= kept);
 	return local ? 'Local history ends here' : 'Server history ends here';
 }

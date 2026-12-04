@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientSnapshot, OperationHandle, RoomSnapshot } from '$lib/protocol/client';
 import { roomSnapshot as room } from '$lib/test/builders';
-import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, privateRoomLine, privateRooms, quietestFirst, reachesStart, startPrivateRoom } from './private-rooms';
+import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, privateRoomLine, privateRooms, quietestFirst, startPrivateRoom } from './private-rooms';
 
 const members = (...ids: string[]) => ids.map((user_id) => ({ user_id }));
 const dm = (id: string, ...ids: string[]) => room(id, [], { private: true, namedForMembers: true, members: members('ada', ...ids) });
@@ -42,18 +42,6 @@ describe('private rooms', () => {
 		expect(privateRoomLine(['Bob'])).toBe('Only you and Bob can see this room');
 		expect(privateRoomLine(['Bob', 'Carol'], 'Online')).toBe('Only members can see this room');
 		expect(privateRoomLine([])).toBe('Only you can see this room');
-	});
-
-	it('knows when history reaches back to the room’s start: all loaded, from at or before its first record', () => {
-		const record = { room_id: 'p1', log_id: '100' };
-		expect(reachesStart(room('p1', [], { historyLogId: '100', record }))).toBe(true);
-		expect(reachesStart(room('p1', [], { historyLogId: '90', firstRecordLogId: '100', record }))).toBe(true);
-		expect(reachesStart(room('p1', [], { historyLogId: null }))).toBe(true);
-		// Retention took the start, or it isn't all loaded yet, or nothing says where it starts.
-		expect(reachesStart(room('p1', [], { historyLogId: '150', record }))).toBe(false);
-		expect(reachesStart(room('p1', [], { historyLogId: '100', record, recovering: true }))).toBe(false);
-		expect(reachesStart(room('p1', [], { historyLogId: '100', record, loaded: false }))).toBe(false);
-		expect(reachesStart(room('p1', []))).toBe(false);
 	});
 
 	it('puts the quietest first', () => {

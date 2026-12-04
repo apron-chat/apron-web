@@ -20,14 +20,14 @@ function page({ kept = [] as number[], keeping = true, ends = (): BackfillEnd =>
 		t: roomSnapshot('t', [message(2000, 't')], { parentRoomId: 'general' })
 	};
 	const keptMessages = vi.fn(async (_server: string, _you: string, ids: readonly string[]) => new Map(ids.filter((id) => kept.includes(Number(id))).map((id) => [id, message(Number(id))])));
-	const run = vi.fn(async (_ask: BackfillAsk) => ends());
+	const run = vi.fn(async (_ask: BackfillAsk): Promise<BackfillEnd> => ends());
 	const host: { -readonly [K in keyof QuotesHost]: QuotesHost[K] } = {
 		server: 'wss://a/', you: 'ada',
 		keeper: keeping ? { keptMessages } : undefined,
-		backfill: { run, loading: () => false, busy: false },
+		backfill: { loading: () => false, busy: false },
 		room: (id) => rooms[id],
 		loaded: (id) => Object.values(rooms).map((room) => room.timeline.events[id]).find(Boolean),
-		loadFar: (_message, work) => work()
+		loadBack: run
 	};
 	return { host, quotes: new Quotes(host), keptMessages, run, rooms };
 }
@@ -77,7 +77,7 @@ describe('Quotes', () => {
 		const reply = message(1049);
 		expect(await quotes.find(reply, '500', { still: () => true })).toBe(true);
 		expect(run).toHaveBeenLastCalledWith(expect.objectContaining({ rooms: ['general'], message: '500', show: true }));
-		host.backfill = { ...host.backfill, run: vi.fn(async () => ({ end: 'absent' as const })) };
+		run.mockImplementation(async () => ({ end: 'absent' }));
 		quotes.resolve('600');
 		await settle();
 		expect(await quotes.find(reply, '600')).toBe(false);

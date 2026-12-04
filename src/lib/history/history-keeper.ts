@@ -18,7 +18,7 @@ import type { ClientSnapshot, FetchedPage, KeptState, RestoredState, RoomSync } 
 import { compareLogIds, type StoreChange, type StoredRecords } from '$lib/protocol/reducer';
 import type { JsonObject, MessageRecord, RoomRecord } from '$lib/protocol/types';
 import { decrement, loadKeptSessionUser } from '$lib/protocol/client-internals';
-import { deleteHistory, findMessages, HistoryGone, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
+import { beforeCutoff, deleteHistory, findMessages, HistoryGone, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
 import { clearView, clearViewOf } from '$lib/ui/session-cache';
 import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
 import { notifyAccount } from '$lib/ui/notify-scopes';
@@ -499,7 +499,7 @@ export class HistoryKeeper {
 			// Only a database there is: opening one that isn't would make it.
 			const found = await findMessages(await this.openExisting(server, userId), ids);
 			const cutoff = this.retentionCutoff();
-			if (cutoff !== undefined) for (const [id, message] of found) if (timeLikeLog(message.log_id) && Number(message.log_id) < cutoff) found.delete(id);
+			for (const [id, message] of found) if (beforeCutoff(message.log_id, cutoff)) found.delete(id);
 			return found;
 		} catch {
 			return new Map();
@@ -574,7 +574,7 @@ export class HistoryKeeper {
 		const cover = this.coverage.get(roomId);
 		const bottom = floor === undefined ? undefined : cover ? cover.from : sync?.olderBefore;
 		const cutoff = this.retentionCutoff();
-		const from = bottom !== undefined && cutoff !== undefined && timeLikeLog(bottom) && Number(bottom) < cutoff ? String(cutoff) : bottom;
+		const from = bottom !== undefined && beforeCutoff(bottom, cutoff) ? String(cutoff) : bottom;
 		const local = from !== undefined && compareLogIds(from, floor!) < 0 ? from : undefined;
 		// Told none, and none to tell: as most rooms are.
 		if (local === undefined && !this.below.delete(roomId)) return;

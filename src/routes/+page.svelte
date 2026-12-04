@@ -50,7 +50,7 @@
 	import MembershipLine from '$lib/components/MembershipLine.svelte';
 	import PrivateIntro from '$lib/design/components/PrivateIntro.svelte';
 	import AddedBanner from '$lib/design/components/AddedBanner.svelte';
-	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn, reachesStart } from '$lib/ui/private-rooms';
+	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn } from '$lib/ui/private-rooms';
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
@@ -102,7 +102,7 @@
 	import { onlyPreferencesDiffer, preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { nextRoomRow } from '$lib/ui/room-steps';
 	import { articleOf, isMessageRow, isTimelineItem, MESSAGE_STEPS, messageRows, rowControls, stepMessage, tabbableOutside, timelineItems } from '$lib/ui/message-focus';
-	import { buildRoomTimeline, collapseGap, historyEnd, markServerEnd, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
+	import { buildRoomTimeline, collapseGap, historyHead, markServerEnd, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
 	import { takeSignInLink } from '$lib/ui/sign-in-link';
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
@@ -119,7 +119,7 @@
 	import { loadKeptSessionUser } from '$lib/protocol/client-internals';
 	import { PagePresence } from '$lib/ui/presence.svelte';
 	import { JUMP_WAIT_MS, TimelineViewport, until } from '$lib/ui/timeline-viewport.svelte';
-	import { Backfill, reachesBefore, type BackfillEnd } from '$lib/ui/backfill.svelte';
+	import { Backfill, reachesBefore, type BackfillAsk, type BackfillEnd } from '$lib/ui/backfill.svelte';
 	import { HistoryGaps } from '$lib/ui/history-gap.svelte';
 	import { Quotes } from '$lib/ui/quotes.svelte';
 	import { setAppBadge, closeReadNotifications, messageNotificationTag, notificationBody, notificationClickTarget, notificationGroup, notificationTitle, notificationPermission, pushClickTarget, PUSH_ID_PARAM, PUSH_ID_QUERY, PUSH_MESSAGE_PARAM, PUSH_ROOM_PARAM, pushRoute, offersAtSignIn, offersNotifications, requestNotificationPermission, showNotification, type PushTarget, type NotificationPermissionState, type NotificationTarget, type NotificationTestResult } from '$lib/ui/notifications';
@@ -234,7 +234,7 @@
 		backfill,
 		room: (id) => session.room(id),
 		loaded: resolveMessage,
-		loadFar: gaps.loadFar
+		loadBack: (ask) => loadBack(ask)
 	});
 	/** Its scroll handler, handed to the list's `onscroll` as it is: through `viewport.` it would be wrapped, a call more per scroll event. */
 	const trackScroll = viewport.trackScroll;
@@ -1138,13 +1138,19 @@
 		void activeRoom?.id;
 		addedTask.reset();
 	});
+	/** What heads the open pane once all of its history is on screen (`historyHead`): its start, or where it ends. */
+	let paneHead = $derived.by(() => {
+		const keeper = sessionKeeper();
+		return paneRoom && viewport.reveal.hidden === 0 ? historyHead(paneRoom, keeper ? keeper.retentionCutoff() : null) : undefined;
+	});
+
 	/**
-	 * The start of the open private room, once its history reaches back to it (`reachesStart`) and all of it is on
-	 * screen: who it's with, and what private means, at the head of the timeline.
+	 * The start of the open private room, once its history reaches back to it and all of it is on screen (`paneHead`):
+	 * who it's with, and what private means, at the head of the timeline.
 	 */
 	let privateIntro = $derived.by(() => {
 		const room = activeThread ? undefined : activeRoom;
-		if (!room?.private || room.parentRoomId !== undefined || !reachesStart(room) || viewport.reveal.hidden > 0) return undefined;
+		if (!room?.private || room.parentRoomId !== undefined || paneHead !== 'start') return undefined;
 		const others = othersIn(room, session.you?.user_id);
 		const one = room.namedForMembers && others.length === 1 ? directory.person(others[0]) : undefined;
 		const bio = one && keepsBio(session.server) ? directory.bio(one)?.split('\n')[0] : undefined;
@@ -1153,11 +1159,8 @@
 		return { name: room.title, faces: roomFaces(room, session.you), detail };
 	});
 
-	/** The line at the head of the open pane where its history ends, once it is all on screen (`historyEnd`). */
-	let historyEndLine = $derived.by(() => {
-		const keeper = sessionKeeper();
-		return paneRoom && viewport.reveal.hidden === 0 ? historyEnd(paneRoom, keeper ? keeper.retentionCutoff() : null) : undefined;
-	});
+	/** The line at the head of the open pane where its history ends, once it is all on screen (`paneHead`). */
+	let historyEndLine = $derived(paneHead === 'start' ? undefined : paneHead);
 
 	$effect(() => {
 		const roomId = activeRoom?.id;
@@ -2244,7 +2247,15 @@
 	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<BackfillEnd['end']> {
 		// There already: on to it at once, as before anything was loaded for it.
 		if (session.room(paneId)?.timeline.events[id]) return 'found';
-		return gaps.loadFar(id, async () => (await backfill.run({ rooms: [paneId], message: id, show: true, still })).end);
+		return (await loadBack({ rooms: [paneId], message: id, show: true, still })).end;
+	}
+
+	/**
+	 * Loads back to a message (`Backfill.run`), keeping the reader's place in the open pane as what it loads lands, and
+	 * leaving undrawn what lies between (`HistoryGaps`): the one way the page loads back to one, for a link or a quote.
+	 */
+	function loadBack(ask: BackfillAsk): Promise<BackfillEnd> {
+		return gaps.loadFar(ask.message ?? '', () => backfill.run(ask));
 	}
 
 	/**

@@ -10,7 +10,7 @@
 import type { HistoryKeeper } from '$lib/history/history-keeper';
 import type { RoomSnapshot } from '$lib/protocol/client';
 import type { MessageRecord } from '$lib/protocol/types';
-import { BACKFILL_PAGE, estimateBack, reachesBefore, type Backfill } from './backfill.svelte';
+import { BACKFILL_PAGE, estimateBack, reachesBefore, type Backfill, type BackfillAsk, type BackfillEnd } from './backfill.svelte';
 
 /** A quote not found here: being looked for, findable by loading back, or (undefined) unavailable. */
 export type QuoteState = 'loading' | 'findable' | undefined;
@@ -22,15 +22,15 @@ export interface QuotesHost {
 	readonly you: string | undefined;
 	/** The keeper of this session's history, while it keeps one: none for a guest, or with keeping off. */
 	readonly keeper: Pick<HistoryKeeper, 'keptMessages'> | undefined;
-	readonly backfill: Pick<Backfill, 'run' | 'loading' | 'busy'>;
+	readonly backfill: Pick<Backfill, 'loading' | 'busy'>;
 	room(id: string): RoomSnapshot | undefined;
 	/** A message loaded here, in any room: newer than anything kept, so it comes first. */
 	loaded(id: string): MessageRecord | undefined;
 	/**
-	 * Runs `work`, which may load older items into the open pane back to `message`: keeping the reader's place as
-	 * they land, and leaving undrawn what lies between (the page's history gap).
+	 * Loads back to a message (`Backfill.run`), keeping the reader's place in the open pane as what it loads lands, and
+	 * leaving undrawn what lies between (the page's history gap): the page's one way to, as for a link.
 	 */
-	loadFar<T>(message: string, work: () => Promise<T>): Promise<T>;
+	loadBack(ask: BackfillAsk): Promise<BackfillEnd>;
 }
 
 export class Quotes {
@@ -146,7 +146,7 @@ export class Quotes {
 	async find(reply: MessageRecord, id: string, options: { still?: () => boolean; quiet?: boolean } = {}): Promise<boolean> {
 		const key = this.#key(id);
 		const rooms = this.rooms(reply.room_id, id);
-		const ended = await this.#host.loadFar(id, () => this.#host.backfill.run({ rooms, message: id, show: !options.quiet, ...(options.still ? { still: options.still } : {}), ...(options.quiet ? { quiet: true } : {}) }));
+		const ended = await this.#host.loadBack({ rooms, message: id, show: !options.quiet, ...(options.still ? { still: options.still } : {}), ...(options.quiet ? { quiet: true } : {}) });
 		if (ended.end === 'absent') this.#absent = new Set([...this.#absent, key]);
 		if (ended.end !== 'found') return false;
 		// Kept since it was looked for on this device: what loading found it as, else looked for there again.

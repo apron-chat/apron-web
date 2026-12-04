@@ -7,7 +7,7 @@ import { decrement } from '$lib/protocol/client-internals';
 import { compareLogIds } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
 import type { Coverage } from '$lib/history/history-keeper';
-import { timeLikeLog } from '$lib/history/history-db';
+import { beforeCutoff, timeLikeLog } from '$lib/history/history-db';
 import { BACKFILL_PAGE, FAILED, Pace, reachesBefore, type BackfillAsk, type BackfillEnd, type BackfillHost, type BackfillJob } from './backfill.svelte';
 
 /** The most a job without the bar loads: it was guessed to be a page or so, and a wrong guess goes no further unseen. */
@@ -19,7 +19,7 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 	const keeper = host.keeper;
 	const cutoff = keeper?.retentionCutoff();
 	// From before the retention (a `message_id` is when it was made, §2): it wouldn't be kept, so it isn't loaded.
-	if (keeper && cutoff !== undefined && timeLikeLog(target) && Number(target) < cutoff) return { end: 'retention' };
+	if (keeper && beforeCutoff(target, cutoff)) return { end: 'retention' };
 	let loaded = 0;
 	// Going on: asked for still, and a quiet one not past its limit.
 	const on = () => going() && !(run.quiet && loaded >= QUIET_MAX);
@@ -115,7 +115,7 @@ async function fillKept(host: BackfillHost, roomId: string, floor: Coverage, cut
 		if (!client) break;
 		const fetched = await client.fetchOlder(roomId, decrement(floor.from), BACKFILL_PAGE);
 		// Not below the retention: what reaches past it is left, and nothing older is asked for.
-		const page = cutoff !== undefined && fetched.first !== undefined && timeLikeLog(fetched.first) && Number(fetched.first) < cutoff ? retained(fetched, cutoff) : fetched;
+		const page = fetched.first !== undefined && beforeCutoff(fetched.first, cutoff) ? retained(fetched, cutoff!) : fetched;
 		const next = await host.keeper?.addOlder(roomId, page);
 		if (!next) return undefined;
 		paged(page, next);
