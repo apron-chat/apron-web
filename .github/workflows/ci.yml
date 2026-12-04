@@ -100,6 +100,8 @@ jobs:
           key: chromium-ubuntu-24.04-${{ steps.playwright.outputs.version }}
       - if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright-core install --with-deps chromium
+      # The page's sans-serif is the system's: the suite measures layout in Inter, as a machine that has it draws it.
+      - run: sudo apt-get install -y --no-install-recommends fonts-inter
       - run: npm run e2e:short
       # A failure's screenshot, trace and report, to look at without running it again.
       - if: failure()
