@@ -102,7 +102,7 @@
 	import { onlyPreferencesDiffer, preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { nextRoomRow } from '$lib/ui/room-steps';
 	import { articleOf, isMessageRow, isTimelineItem, MESSAGE_STEPS, messageRows, rowControls, stepMessage, tabbableOutside, timelineItems } from '$lib/ui/message-focus';
-	import { buildRoomTimeline, collapseGap, historyEnd, markServerEnd, steady, type HistoryGap, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
+	import { buildRoomTimeline, collapseGap, historyEnd, markServerEnd, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
 	import { takeSignInLink } from '$lib/ui/sign-in-link';
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
@@ -120,6 +120,7 @@
 	import { PagePresence } from '$lib/ui/presence.svelte';
 	import { JUMP_WAIT_MS, TimelineViewport, until } from '$lib/ui/timeline-viewport.svelte';
 	import { Backfill, reachesBefore, type BackfillEnd } from '$lib/ui/backfill.svelte';
+	import { HistoryGaps } from '$lib/ui/history-gap.svelte';
 	import { Quotes } from '$lib/ui/quotes.svelte';
 	import { setAppBadge, closeReadNotifications, messageNotificationTag, notificationBody, notificationClickTarget, notificationGroup, notificationTitle, notificationPermission, pushClickTarget, PUSH_ID_PARAM, PUSH_ID_QUERY, PUSH_MESSAGE_PARAM, PUSH_ROOM_PARAM, pushRoute, offersAtSignIn, offersNotifications, requestNotificationPermission, showNotification, type PushTarget, type NotificationPermissionState, type NotificationTarget, type NotificationTestResult } from '$lib/ui/notifications';
 	import { playPing } from '$lib/ui/attention';
@@ -219,6 +220,12 @@
 			return keeper && client && you !== undefined ? (await keeper.keptMessages(client.url, you, [id])).get(id) : undefined;
 		}
 	});
+	/** Messages a far jump loaded and left undrawn until asked for (`HistoryGaps`). */
+	const gaps: HistoryGaps = new HistoryGaps({
+		get pane() { return paneRoom; },
+		room: (id) => session.room(id),
+		holdPlace: <T,>(work: () => Promise<T>): Promise<T> => viewport.holdPlace(work)
+	});
 	/** Replies' quoted messages: loaded here, kept on this device, or loaded back to (`Quotes`). */
 	const quotes = new Quotes({
 		get server() { return client?.url; },
@@ -227,7 +234,7 @@
 		backfill,
 		room: (id) => session.room(id),
 		loaded: resolveMessage,
-		loadFar: (id, work) => loadFar(id, work)
+		loadFar: gaps.loadFar
 	});
 	/** Its scroll handler, handed to the list's `onscroll` as it is: through `viewport.` it would be wrapped, a call more per scroll event. */
 	const trackScroll = viewport.trackScroll;
@@ -660,14 +667,9 @@
 	let messages = $derived(timelineMessages(paneRoom));
 	// Kept item by item while each says the same (`steady`), so a change elsewhere redraws no row: not state, only what was last worked out.
 	let lastTimeline: TimelineItem[] = [];
-	/**
-	 * Messages loaded into the open pane and left undrawn (`collapseGap`): those between a message a jump loaded back
-	 * to and what was shown before it, until Load history gap draws them (`loadFar`, `revealGap`).
-	 */
-	let historyGap = $state.raw<(HistoryGap & { pane: string }) | undefined>();
 	let timeline = $derived(markServerEnd(collapseGap((lastTimeline = steady(lastTimeline, buildRoomTimeline({
 		messages, threads: activeThread ? [] : threads, renames: paneRoom?.renames, notices: paneRoom?.notices, memberships: paneRoom?.timeline.memberships
-	}))), historyGap && historyGap.pane === paneRoom?.id ? historyGap : undefined), paneRoom));
+	}))), gaps.in(paneRoom?.id)), paneRoom));
 	const NO_RECEIPTS: ReadonlyMap<string, Face[]> = new Map();
 	// The receipts last shown, which `steadyReceipts` keeps what is unchanged from; not state, only a memo.
 	let lastReceipts: ReadonlyMap<string, Face[]> = NO_RECEIPTS;
@@ -2241,59 +2243,7 @@
 	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<BackfillEnd['end']> {
 		// There already: on to it at once, as before anything was loaded for it.
 		if (session.room(paneId)?.timeline.events[id]) return 'found';
-		return loadFar(id, async () => (await backfill.run({ rooms: [paneId], message: id, show: true, still })).end);
-	}
-
-	/** Messages drawn after a far jump's message, before the history gap: enough to read on from it. */
-	const GAP_CONTEXT = 30;
-	/** A gap of fewer messages than this is drawn after all: not worth a line of its own. */
-	const GAP_MIN = 200;
-	/** Messages a history gap draws each frame once asked (`revealGap`). */
-	const GAP_CHUNK = 100;
-
-	/**
-	 * Runs `work`, which loads older history into the open pane back to message `id`, keeping the reader's place as it
-	 * lands, and draws none of it meanwhile: what loads goes behind a history gap below what was shown. Found, the gap
-	 * narrows to what lies between the message (and a little after it) and what was shown; drawing that many would
-	 * cost more than it is worth until asked for (Load history gap). Not found, what loaded is drawn after all.
-	 */
-	async function loadFar<T>(id: string, work: () => Promise<T>): Promise<T> {
-		const pane = paneRoom;
-		const above = pane?.timeline.order[0];
-		if (pane && above !== undefined && !pane.timeline.events[id] && !historyGap) historyGap = { pane: pane.id, above };
-		try {
-			return await viewport.holdPlace(work);
-		} finally {
-			if (pane) settleGap(pane.id, id);
-		}
-	}
-
-	function settleGap(pane: string, id: string): void {
-		const gap = historyGap;
-		if (!gap || gap.pane !== pane || gap.below !== undefined) return;
-		const order = session.room(pane)?.timeline.order ?? [];
-		const at = order.indexOf(id);
-		const end = order.indexOf(gap.above);
-		if (at < 0 || end < 0) return revealGap();
-		const below = at + GAP_CONTEXT;
-		historyGap = end - below < GAP_MIN ? undefined : { ...gap, below: order[below] };
-	}
-
-	/** Load history gap: draws what the gap held, a chunk a frame from its top, keeping the reader's place. */
-	function revealGap(): void {
-		const step = () => {
-			const gap = historyGap;
-			if (!gap) return;
-			const order = session.room(gap.pane)?.timeline.order ?? [];
-			const next = (gap.below === undefined ? -1 : order.indexOf(gap.below)) + GAP_CHUNK;
-			const end = order.indexOf(gap.above);
-			void viewport.holdPlace(async () => {
-				historyGap = end < 0 || next >= end - 1 ? undefined : { ...gap, below: order[next] };
-			}).then(() => {
-				if (historyGap) requestAnimationFrame(step);
-			});
-		};
-		step();
+		return gaps.loadFar(id, async () => (await backfill.run({ rooms: [paneId], message: id, show: true, still })).end);
 	}
 
 	/**
@@ -4217,7 +4167,7 @@
 						{:else if item.kind === 'server-end'}
 							<TimelineDivider kind="gap" label="Server history ends here" testid="server-history-end" />
 						{:else if item.kind === 'gap'}
-							<TimelineDivider kind="gap" label={`${item.count.toLocaleString()} ${item.count === 1 ? 'message' : 'messages'} not shown`} action="Load history gap" onaction={revealGap} testid="history-gap" />
+							<TimelineDivider kind="gap" label={`${item.count.toLocaleString()} ${item.count === 1 ? 'message' : 'messages'} not shown`} action="Load history gap" onaction={gaps.reveal} testid="history-gap" />
 						{:else}
 							{@const event = item.event}
 							{#if event.message_id === viewport.newDividerAt}
