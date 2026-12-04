@@ -75,6 +75,42 @@ jobs:
       - run: APRON_PREVIEW=1 npm run build
       - run: npm run qa -- budget --build build --shard ${{ matrix.shard }}/3
 
+  # The browser suite's short run (`npm run e2e:short`, about a minute): the built preview driven by Playwright, less
+  # its slowest files and the tests tagged @full, which `npm run e2e` adds before merging (see AGENTS.md). It catches
+  # what renders wrong, which unit tests and the perf budget's counts don't.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - id: playwright
+        run: echo "version=$(node -p "require('playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+      - id: chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-ubuntu-24.04-${{ steps.playwright.outputs.version }}
+      - if: steps.chromium.outputs.cache-hit != 'true'
+        run: npx playwright-core install --with-deps chromium
+      - run: npm run e2e:short
+      # A failure's screenshot, trace and report, to look at without running it again.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            .qa/e2e/results
+            .qa/e2e/report
+          retention-days: 7
+
   # The check branch protection and reviewers see: passes once every shard has.
   perf-budget:
     needs: perf-budget-shard

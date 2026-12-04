@@ -4,7 +4,7 @@ import { chromiumPath } from '../scripts/qa/lib/browser.js';
 
 /**
  * The browser suite: the built app's `/__preview` route (the full client on the in-memory protocol server),
- * driven by Playwright. `npm run e2e` builds and runs it; see scripts/qa/README.md. It runs locally, not in CI.
+ * driven by Playwright. `npm run e2e` builds and runs it; see scripts/qa/README.md. CI runs the short run below.
  *
  * `E2E_URL` tests a build served elsewhere; `E2E_BUILD` serves another build directory (default `build/`).
  *
