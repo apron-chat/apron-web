@@ -799,7 +799,7 @@ export class ChatClient {
 					loaded: !history || (this.loadsOnOpen(room) ? this.threadLoaded(room) : room.checkpoint !== undefined),
 					loading: room.loading,
 					...(this.loadsOnOpen(room) && room.resumed ? { resumed: true as const } : {}),
-					...(this.hasOlderRecords(room) ? { olderAvailable: true } : {}),
+					...(this.hasOlderRecords(room) ? { olderAvailable: true, olderBefore: room.olderBefore } : {}),
 					...(room.loadingOlder ? { loadingOlder: true } : {}),
 					...(this.readCursor(room.id) !== undefined ? { readMessageId: this.readCursor(room.id) } : {}),
 					...(record?.private === true ? this.readersOf(room.id) : {}),
@@ -3117,9 +3117,10 @@ export class ChatClient {
 
 	/**
 	 * Loads the page of a thread's history just before what is loaded, when a
-	 * newest-first load left older records (§4.3.2, backward paging).
+	 * newest-first load left older records (§4.3.2, backward paging). `limit`
+	 * entries at most (`THREAD_PAGE_SIZE` unless asked otherwise).
 	 */
-	async loadOlder(roomId: string): Promise<void> {
+	async loadOlder(roomId: string, limit = THREAD_PAGE_SIZE): Promise<void> {
 		const room = this.rooms.get(roomId);
 		if (!room || room.loadingOlder || !this.hasOlderRecords(room) || room.olderBefore === undefined) return;
 		const generation = room.loadGeneration;
@@ -3129,14 +3130,14 @@ export class ChatClient {
 		try {
 			const before = decrement(room.olderBefore);
 			// What this device kept first: it says nothing new of the server's log, so only its records apply.
-			const kept = this.olderSource ? await this.olderSource(room.id, before, THREAD_PAGE_SIZE).catch(() => undefined) : undefined;
+			const kept = this.olderSource ? await this.olderSource(room.id, before, limit).catch(() => undefined) : undefined;
 			if (stale()) return;
 			if (kept && validHistoryMetadata(kept)) {
 				this.installPage(kept, room);
 				this.noteOlderPage(room, kept);
 				return;
 			}
-			const result = await this.historyQueue.request(room.id, { room_id: room.id, before, limit: THREAD_PAGE_SIZE }, { retry: true }).promise;
+			const result = await this.historyQueue.request(room.id, { room_id: room.id, before, limit }, { retry: true }).promise;
 			if (stale()) return;
 			if (!validHistoryMetadata(result)) throw new Error('Invalid history response');
 			this.observeHistoryResponse(room, result);

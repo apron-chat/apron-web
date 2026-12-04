@@ -100,18 +100,23 @@ describe('history per room', () => {
 		void client.loadOlder('20');
 		expect(socket.sent.filter((frame) => frame.method === 'history' && (frame.params as { room_id: string }).room_id === '20')).toHaveLength(2);
 		expect(bounds(socket.request('history').params)).toEqual({ room_id: '20', before: '37' });
+		expect(socket.request('history').params).toMatchObject({ limit: 50 });
 		await socket.reply('history', { messages: [message('25', { room_id: '20' }), message('30', { room_id: '20' })], first_log_id: '25', last_log_id: '30', more: true, latest_log_id: '40', history_log_id: '20' });
 		await older;
 		expect(room('20').timeline.order).toEqual(['25', '30', '38', '40']);
-		expect(room('20')).toMatchObject({ olderAvailable: true });
+		// Where the oldest page starts: older records are before it.
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '25' });
 		expect(room('20').loadingOlder).toBeUndefined();
 
-		const oldest = client.loadOlder('20');
+		// As large a page as asked for: one looking for a message far back.
+		const oldest = client.loadOlder('20', 200);
 		expect(bounds(socket.request('history').params)).toEqual({ room_id: '20', before: '24' });
+		expect(socket.request('history').params).toMatchObject({ limit: 200 });
 		await socket.reply('history', { rooms: [{ room_id: '20', log_id: '20', parent_room_id: 'general', title: 'Side' }], messages: [message('21', { room_id: '20' })], first_log_id: '20', last_log_id: '21', more: false, latest_log_id: '40', history_log_id: '20' });
 		await oldest;
 		expect(room('20').timeline.order).toEqual(['21', '25', '30', '38', '40']);
 		expect(room('20').olderAvailable).toBeUndefined();
+		expect(room('20').olderBefore).toBeUndefined();
 	});
 
 	it('has nothing older once retention passes the oldest loaded page, or when the newest page reaches the start', async () => {

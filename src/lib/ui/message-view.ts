@@ -54,6 +54,12 @@ export interface MessageContext {
 	/** The quoted message of a reply, in any room (`reply_to` may cross rooms). */
 	resolve(messageId: string): MessageRecord | undefined;
 	/**
+	 * A reply's (`event`'s) quoted message that isn't found: `loading` while it is looked for (in what this device
+	 * kept, or by paging back), `findable` while paging back may find it, else undefined: unavailable. Read only when
+	 * it isn't found.
+	 */
+	unresolved?(event: MessageRecord, messageId: string): 'loading' | 'findable' | undefined;
+	/**
 	 * The message a link in a message names (Appendix A.4), asked only of a
 	 * link to the server the page is on: where it is loaded here. Read only for
 	 * a message with such links.
@@ -197,17 +203,23 @@ function snippetOf(text: string): (string | MessageMention)[] {
 	});
 }
 
-/** The quote of the message `reply_to` names, or one that says it's unavailable. */
+/** The quote of the message `reply_to` names; else one that says it's being looked for, can be, or is unavailable. */
 function replyOf(event: MessageRecord, context: MessageContext): MessageReply | undefined {
 	const id = event.reply_to?.message_id;
 	if (!id || event.deleted) return undefined;
 	const target = context.resolve(id);
-	if (!target) return {};
+	if (!target) {
+		const state = context.unresolved?.(event, id);
+		return state === 'loading' ? LOADING_REPLY : state === 'findable' ? { id, unloaded: true } : UNAVAILABLE_REPLY;
+	}
 	const reply: MessageReply = { id: target.message_id, name: directory.name(target.from), avatar: directory.avatar(target.from), hue: hueOf(directory.person(target.from)?.user_id) };
 	if (target.deleted) reply.deleted = true;
 	else reply.snippet = snippetOf(messageSnippet(target));
 	return reply;
 }
+
+const LOADING_REPLY: MessageReply = { loading: true };
+const UNAVAILABLE_REPLY: MessageReply = {};
 
 /** A room or thread on a card: named as the directory knows it, else by its `room_id`. */
 function placeOf(roomId: string, thread = false): LinkCardPlace {
@@ -463,7 +475,7 @@ const samePart = (a: string | MessageMention, b: string | MessageMention) => (ty
 const sameSender = (a: MessageSender, b: MessageSender) =>
 	a.user_id === b.user_id && a.name === b.name && a.handle === b.handle && a.avatar === b.avatar && a.hue === b.hue && sameList(a.roles, b.roles, Object.is);
 const sameReply = (a: MessageReply, b: MessageReply) =>
-	a.id === b.id && a.name === b.name && a.avatar === b.avatar && a.hue === b.hue && a.deleted === b.deleted && sameList(a.snippet, b.snippet, samePart);
+	a.id === b.id && a.name === b.name && a.avatar === b.avatar && a.hue === b.hue && a.deleted === b.deleted && a.loading === b.loading && a.unloaded === b.unloaded && sameList(a.snippet, b.snippet, samePart);
 const sameCard = (a: MessageLinkCard, b: MessageLinkCard) =>
 	a.href === b.href && a.kind === b.kind && a.server === b.server && sameFields(a.in, b.in) && sameFields(a.room, b.room) && sameFields(a.sender, b.sender)
 	&& a.timestamp === b.timestamp && a.time === b.time && a.deleted === b.deleted && sameList(a.snippet, b.snippet, samePart)

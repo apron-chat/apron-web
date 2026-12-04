@@ -21,7 +21,7 @@ const you = { user_id: 'kept_1', name: 'Kept' };
  * A server with one room of `messages`, a guest sign-in that hands out a token, and a token resume. `server` adds to
  * its `server` frame, which it sends once `ready` lets it.
  */
-async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void> } = {}): Promise<void> {
+async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void> } = {}): Promise<void> {
 	await page.route(OFFSITE, (route) => route.abort());
 	await page.routeWebSocket(/.*/, (ws) => {
 		const latest = () => String(messages.at(-1)!.log_id);
@@ -41,11 +41,16 @@ async function keptServer(page: Page, messages: Array<Record<string, unknown>>, 
 					const limit = Math.min(Number(params.limit) || 200, 200);
 					const all = messages.filter((message) => Number(message.log_id) >= after && Number(message.log_id) <= before);
 					const page = params.after !== undefined ? all.slice(0, limit) : all.slice(-limit);
-					return reply({ messages: page, more: all.length > page.length, latest_log_id: latest(), history_log_id: String(messages[0].log_id),
-						...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) });
+					// An older page (`before`) waits for `older`, where given.
+					if (params.before !== undefined && options.older) return void options.older().then(() => answer(page, all));
+					return answer(page, all);
 				}
 				default:
 					if (frame.id !== undefined) reply({});
+			}
+			function answer(page: Array<Record<string, unknown>>, all: Array<Record<string, unknown>>) {
+				return reply({ messages: page, more: all.length > page.length, latest_log_id: latest(), history_log_id: String(messages[0].log_id),
+						...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) });
 			}
 		});
 		const server = { apron: 11, agent: 'apron-e2e-kept', auth: ['guest', 'token'], ping: 60, capabilities: ['history', 'rooms'], ...options.server };
@@ -168,6 +173,122 @@ test('a link to a message that came while away opens at it once the room has cau
 	await expect(page.getByText('Message 100', { exact: true })).toBeInViewport();
 	await expect(page.getByText('The linked message isn’t available here.')).toHaveCount(0);
 	await expect(page).toHaveURL(/#room=general$/);
+});
+
+test('a reload quotes a reply to a message from before what it restored, from what it kept, and jumps to it from there', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	// More than a reload restores and pages back to as the room opens, so the third stays out of reach.
+	const messages = Array.from({ length: 300 }, (_, n) => message(n));
+	// The newest replies to the third.
+	messages[299] = { ...message(299), body: { text: 'Back to this' }, reply_to: { message_id: messages[2].message_id } } as typeof messages[number];
+	const frames: Frame[] = [];
+	await keptServer(page, messages, frames);
+	const quoted = page.locator(`article[data-message-id="${messages[2].message_id}"]`);
+	// Read back to it (a link to it pages back), so all of it is kept.
+	await page.goto(`${base}/#room=general&message=${messages[2].message_id}`);
+	await expect(quoted).toBeInViewport();
+	await keptAfterFlush(page, 300);
+
+	await page.goto('about:blank');
+	frames.length = 0;
+	await page.goto(`${base}/`);
+	const reply = page.locator('article').filter({ hasText: 'Back to this' });
+	await expect(reply.getByTestId('reply-reference')).toContainText('Message 2');
+	await expect(page.getByText('Message unavailable')).toHaveCount(0);
+	// Not loaded: the quote pages back to it, from what this device kept rather than the server.
+	await expect(quoted).toHaveCount(0);
+	await reply.getByTestId('reply-reference').click();
+	await expect(quoted).toBeInViewport();
+	await expect(quoted).toBeFocused();
+	expect(frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined)).toEqual([]);
+});
+
+test('a quote of a message not loaded, and not kept, finds it from the server when followed, or says it’s unavailable once loaded past it', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 300 }, (_, n) => message(n));
+	// The newest replies to the third, far older than the newest page; the one before it to a message there isn't.
+	messages[299] = { ...message(299), body: { text: 'Back to this' }, reply_to: { message_id: messages[2].message_id } } as typeof messages[number];
+	messages[298] = { ...message(298), body: { text: 'And to nothing' }, reply_to: { message_id: String(start + 1500) } } as typeof messages[number];
+	const frames: Frame[] = [];
+	await keptServer(page, messages, frames);
+	await page.goto(`${base}/`);
+	const quote = page.locator('article').filter({ hasText: 'Back to this' }).getByTestId('reply-reference');
+	const nothing = page.locator('article').filter({ hasText: 'And to nothing' }).getByTestId('reply-reference');
+	await expect(quote).toHaveText('Message not loaded');
+	await expect(nothing).toHaveText('Message not loaded');
+	const quoted = page.locator(`article[data-message-id="${messages[2].message_id}"]`);
+	await expect(quoted).toHaveCount(0);
+	await page.getByRole('button', { name: 'Replying to a message that isn’t loaded. Find it' }).last().click();
+	await expect(quoted).toBeInViewport();
+	await expect(quoted).toBeFocused();
+	expect(frames.some((frame) => frame.method === 'history' && frame.params?.before !== undefined)).toBe(true);
+	await expect(quote).toContainText('Message 2');
+	// Loaded back past where the other would be, and it isn't there.
+	await expect(nothing).toHaveText('Message unavailable');
+});
+
+test('reading back loads the page before well ahead of the top, not once the reader is there', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 600 }, (_, n) => message(n));
+	const frames: Frame[] = [];
+	await keptServer(page, messages, frames);
+	await page.goto(`${base}/`);
+	await expect(page.getByText('Message 599', { exact: true })).toBeVisible();
+	const list = page.getByTestId('message-list');
+	const older = () => frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined).length;
+	const asked = older();
+	// A screen and a half from the top: far from it still, but within two screens.
+	await list.evaluate((node) => node.scrollTo({ top: node.clientHeight * 1.5 }));
+	await expect.poll(older).toBeGreaterThan(asked);
+	// What landed above keeps the reader where they were, further from the top now.
+	await expect.poll(() => list.evaluate((node) => node.scrollTop > node.clientHeight * 2)).toBe(true);
+});
+
+test('reading on back while the page before is on its way, the reader stays where they read to once it lands', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 600 }, (_, n) => message(n));
+	const frames: Frame[] = [];
+	let release = () => {};
+	// Held once the room has opened (its first page asks with `before` too).
+	let held: Promise<void> | undefined;
+	await keptServer(page, messages, frames, { older: () => held ?? Promise.resolve() });
+	await page.goto(`${base}/`);
+	await expect(page.getByText('Message 599', { exact: true })).toBeVisible();
+	const list = page.getByTestId('message-list');
+	const older = () => frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined).length;
+	const asked = older();
+	held = new Promise<void>((resolve) => (release = resolve));
+	await list.evaluate((node) => node.scrollTo({ top: node.clientHeight * 1.5 }));
+	await expect.poll(older).toBe(asked + 1);
+	// On up, a screen, while it waits: the message now at the top is where the reader is.
+	const reading = await list.evaluate(async (node) => {
+		node.scrollTo({ top: node.scrollTop - node.clientHeight });
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const box = node.getBoundingClientRect();
+		const row = [...node.querySelectorAll<HTMLElement>('article[data-message-id]')].find((each) => each.getBoundingClientRect().top >= box.top);
+		return { id: row!.dataset.messageId!, at: row!.getBoundingClientRect().top - box.top };
+	});
+	const rows = await list.locator('article').count();
+	release();
+	await expect.poll(() => list.locator('article').count()).toBeGreaterThan(rows);
+	const row = list.locator(`article[data-message-id="${reading.id}"]`);
+	await expect.poll(() => row.evaluate((node) => Math.round(node.getBoundingClientRect().top - node.closest('[data-testid="message-list"]')!.getBoundingClientRect().top))).toBe(Math.round(reading.at));
 });
 
 test('a reload draws the avatars it kept from the media origin the server named, before the server answers', async ({ page }) => {

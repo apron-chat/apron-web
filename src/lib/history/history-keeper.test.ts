@@ -542,6 +542,30 @@ describe('HistoryKeeper', () => {
 		await keeper.stop();
 	});
 
+	it('finds kept messages by id only in the history of the account asked for, within the retention, making none for another', async () => {
+		const server = new MemoryProtocolServer({ account: true });
+		const indexedDB = new IDBFactory();
+		const client = new ChatClient(URL, 'Ada', server.factory);
+		clients.push(client);
+		const keeper = new HistoryKeeper({ indexedDB, locks: null });
+		keeper.watch(saved(client));
+		client.start();
+		await waitFor(() => Boolean(room(client.snapshot(), 'general')?.loaded));
+		await keeper.flush();
+		const kept = room(client.snapshot(), 'general')!.timeline.order[0];
+		const found = await keeper.keptMessages(URL, ACCOUNT, [kept, '404']);
+		expect([...found.keys()]).toEqual([kept]);
+		expect(found.get(kept)).toEqual(client.message(kept));
+		expect((await keeper.keptMessages(URL, 'someone_else', [kept])).size).toBe(0);
+		expect((await keeper.keptMessages('wss://other.example/', ACCOUNT, [kept])).size).toBe(0);
+		expect((await listHistories(indexedDB)).map((entry) => [entry.server, entry.userId])).toEqual([[URL, ACCOUNT]]);
+		// Not one older than the retention, which the next prune drops.
+		const recent = new HistoryKeeper({ indexedDB, locks: null, retentionMs: 1, now: () => Number(kept) + 2 });
+		expect((await recent.keptMessages(URL, ACCOUNT, [kept])).size).toBe(0);
+		expect((await new HistoryKeeper({ indexedDB, locks: null, retentionMs: 10, now: () => Number(kept) + 2 }).keptMessages(URL, ACCOUNT, [kept])).size).toBe(1);
+		await keeper.stop();
+	});
+
 	it('keeps nothing where the browser can’t list its databases, since signing out couldn’t find them to delete', async () => {
 		const server = new MemoryProtocolServer({ account: true });
 		const indexedDB = new IDBFactory();

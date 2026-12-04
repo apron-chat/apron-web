@@ -78,7 +78,7 @@
 		"scroll-timeline": {
 			"layouts": 6,
 			"styleRecalcs": 6,
-			"calls": 5934
+			"calls": 5971
 		},
 		"type-composer-role": {
 			"layouts": 46,
@@ -112,7 +112,7 @@
 	},
 	"production": {
 		"startupFiles": 13,
-		"startupJsKB": 891.2,
-		"startupJsBrotliKB": 247.9
+		"startupJsKB": 900.8,
+		"startupJsBrotliKB": 250.5
 	}
 }
