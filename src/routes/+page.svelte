@@ -3258,8 +3258,8 @@
 
 	/** What every row reads from, each field only where a row needs it. */
 	const messageContext: MessageContext = {
-		resolve: quotes.resolve,
-		unresolved: quotes.state,
+		resolve: (id) => quotes.resolve(id),
+		unresolved: (event, id) => quotes.state(event, id),
 		linked: linkedMessage,
 		linkedRoom,
 		get server() {
