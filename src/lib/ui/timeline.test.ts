@@ -507,14 +507,13 @@ describe('historyEnd', () => {
 	});
 
 	it('ends at this device’s history once what only it keeps is all loaded, whatever the room’s start', () => {
-		const older = [message(10, 'ada', { message_id: '10', log_id: '10', room_id: 'r' })];
-		expect(historyEnd(room('r', older, { historyLogId: '50' }), null)).toBe('Local history ends here');
-		expect(historyEnd(room('r', older, { historyLogId: '50', olderAvailable: true }), undefined)).toBeUndefined();
+		expect(historyEnd(room('r', [], { historyLogId: '50', localLoaded: true }), null)).toBe('Local history ends here');
+		expect(historyEnd(room('r', [], { historyLogId: '50', localLoaded: true, olderAvailable: true }), undefined)).toBeUndefined();
 	});
 
 	it('marks where the server’s history ends among what only this device keeps, above the date line that heads it', () => {
 		const at = (n: number) => message(n, 'ada', { message_id: String(n), log_id: String(n), room_id: 'r' });
-		const shows = (ns: number[]) => room('r', ns.map(at), { historyLogId: '50' });
+		const shows = (ns: number[]) => room('r', ns.map(at), { historyLogId: '50', ...(ns[0] < 50 ? { localLoaded: true as const } : {}) });
 		const items: TimelineItem[] = [
 			{ kind: 'message', key: '10', event: at(10), grouped: false },
 			{ kind: 'date', key: 'date:x', label: 'Today' },
@@ -529,6 +528,9 @@ describe('historyEnd', () => {
 		// Nothing older loaded, or none of it only this device's: no line.
 		expect(serverHistoryStart(items.slice(1), shows([50, 60]))).toBeUndefined();
 		expect(serverHistoryStart(items, shows([50, 60]))).toBeUndefined();
+		// A message moved in since keeps its older `message_id`, but the server has it: logged at or after the floor.
+		const moved = { kind: 'message' as const, key: '20', event: message(20, 'ada', { message_id: '20', log_id: '55', room_id: 'r' }), grouped: false };
+		expect(markServerEnd([items[0], moved, ...items.slice(1)], shows([10, 20, 50, 60])).map((item) => item.key)).toEqual(['10', 'server-history-end', '20', 'date:x', '50', '60']);
 		expect(localOnly(at(10), '50')).toBe(true);
 		expect(localOnly(at(50), '50')).toBe(false);
 		expect(localOnly(at(10), null)).toBe(false);

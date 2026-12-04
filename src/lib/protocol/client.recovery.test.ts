@@ -136,11 +136,12 @@ describe('history per room', () => {
 		});
 		client.keptBelow('20', '21');
 		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '30' });
+		expect(room('20').localLoaded).toBeUndefined();
 		const sent = socket.sent.length;
 		await client.loadOlder('20');
 		// Installed below the floor, from the device alone.
 		expect(room('20').timeline.order).toEqual(['25', '35', '40']);
-		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '25' });
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '25', localLoaded: true });
 		await client.loadOlder('20');
 		expect(room('20').timeline.order).toEqual(['21', '25', '35', '40']);
 		expect(room('20').olderAvailable).toBeUndefined();
@@ -150,6 +151,7 @@ describe('history per room', () => {
 		socket.receive({ method: 'room_update', params: { joined: [{ room_id: '20', log_id: '20', parent_room_id: 'general', title: 'Side', latest_log_id: '40', history_log_id: '38' }] } });
 		expect(room('20').timeline.order).toEqual(['40']);
 		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '38' });
+		expect(room('20').localLoaded).toBeUndefined();
 	});
 
 	it('has nothing older once retention passes the oldest loaded page, or when the newest page reaches the start', async () => {

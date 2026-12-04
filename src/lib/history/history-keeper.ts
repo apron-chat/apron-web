@@ -219,6 +219,8 @@ export class HistoryKeeper {
 	 * room's floor, where this device keeps history the server no longer does, to its own retention (`tellBelow`).
 	 */
 	private coverage = new Map<string, Coverage>();
+	/** Rooms the client was told this device keeps history of below their floor (`tellBelow`). */
+	private below = new Set<string>();
 	/** Pages from before what is kept (`addOlder`), for the next write, and what each says once written. */
 	private olderPages: Array<{ room: string; page: FetchedPage; cover: Coverage; done: (cover: Coverage | undefined) => void }> = [];
 	/** The ranges of each room's log served from here (`olderPage`): their records are kept already, so their changes aren't written again. */
@@ -380,8 +382,9 @@ export class HistoryKeeper {
 			this.known = { server: client.url, userId: state.userId, version: kept.meta.version, synced: new Set(state.rooms.map((room) => room.id)) };
 			this.coverage = coverage;
 			this.served.clear();
+			this.below.clear();
 			// History only this device keeps, below each room's floor: the client pages it from here.
-			for (const room of state.rooms) this.tellBelow(room.id, room.floor, room);
+			for (const room of state.rooms) if (room.floor !== undefined && (coverage.has(room.id) || room.olderBefore !== undefined)) this.tellBelow(room.id, room.floor, room);
 		} catch (cause) {
 			console.warn('[apron] kept history could not be read', cause);
 		}
@@ -554,7 +557,7 @@ export class HistoryKeeper {
 			this.coverage.delete(roomId);
 			return;
 		}
-		this.coverage.set(roomId, { ...(bottom !== '0' ? { from: bottom } : {}), older: false });
+		this.coverage.set(roomId, { from: bottom, older: false });
 		this.writer?.rows.delete(roomId);
 		this.schedule();
 		// Not while the client is changing its store: once it is done.
@@ -566,10 +569,17 @@ export class HistoryKeeper {
 	 * (`ChatClient.keptBelow`), or that it keeps none there. `sync` is the room's as the client holds it, where known.
 	 */
 	private tellBelow(roomId: string, floor: string | undefined, sync?: RoomSync): void {
-		const bottom = floor === undefined ? undefined : this.bottomOf(roomId, sync);
+		// Where what is kept starts, as a position: one kept from the room's start (none) is below a floor only once the
+		// floor rose past it, when `keepBelow` puts it down as one ('0').
+		const cover = this.coverage.get(roomId);
+		const bottom = floor === undefined ? undefined : cover ? cover.from : sync?.olderBefore;
 		const cutoff = this.retentionCutoff();
 		const from = bottom !== undefined && cutoff !== undefined && timeLikeLog(bottom) && Number(bottom) < cutoff ? String(cutoff) : bottom;
-		this.client?.keptBelow(roomId, from !== undefined && compareLogIds(from, floor!) < 0 ? from : undefined);
+		const local = from !== undefined && compareLogIds(from, floor!) < 0 ? from : undefined;
+		// Told none, and none to tell: as most rooms are.
+		if (local === undefined && !this.below.delete(roomId)) return;
+		if (local !== undefined) this.below.add(roomId);
+		this.client?.keptBelow(roomId, local);
 	}
 
 	/**
@@ -578,14 +588,10 @@ export class HistoryKeeper {
 	 * known kept: a room not written here yet, nor restored.
 	 */
 	private keptBottom(roomId: string): string | undefined {
-		if (!this.coverage.has(roomId) && !this.writer?.rows.has(roomId) && !this.known?.synced.has(roomId)) return undefined;
-		return this.bottomOf(roomId, this.coverage.has(roomId) ? undefined : this.client?.keptState(false)?.rooms.find((room) => room.id === roomId)?.sync);
-	}
-
-	/** Where what is kept of a room starts: `coverage`'s, else that of `sync`, the client's (`keptBottom`). */
-	private bottomOf(roomId: string, sync: RoomSync | undefined): string | undefined {
 		const cover = this.coverage.get(roomId);
 		if (cover) return cover.from ?? '0';
+		if (!this.writer?.rows.has(roomId) && !this.known?.synced.has(roomId)) return undefined;
+		const sync = this.client?.keptState(false)?.rooms.find((room) => room.id === roomId)?.sync;
 		if (!sync) return undefined;
 		return sync.olderBefore ?? (sync.hasOlder ? undefined : '0');
 	}
@@ -698,7 +704,10 @@ export class HistoryKeeper {
 			if (cover.from === undefined || Number(cover.from) < cutoff) this.coverage.set(room, { from: String(cutoff), older: true });
 		}
 		// History only this device keeps starts no lower than the cutoff either, and none is left once that is the floor.
-		for (const [room, sync] of syncs) if (timeLike(sync)) this.tellBelow(room, sync?.floor, sync);
+		for (const room of this.below) {
+			const sync = syncs.get(room);
+			if (timeLike(sync)) this.tellBelow(room, sync?.floor, sync);
+		}
 		try {
 			const entries = await listHistories(this.factory);
 			// After a restore under way: signing in waits on it (`FRESH_HOOK_MS` at most), and a prune's write, begun
@@ -727,6 +736,7 @@ export class HistoryKeeper {
 			this.endWriter();
 			this.known = undefined;
 			this.coverage.clear();
+			this.below.clear();
 			this.served.clear();
 			this.queue = [];
 			return;

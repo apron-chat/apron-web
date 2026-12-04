@@ -801,6 +801,8 @@ export class ChatClient {
 					loading: room.loading,
 					...(this.loadsOnOpen(room) && room.resumed ? { resumed: true as const } : {}),
 					...(this.hasOlderRecords(room) ? { olderAvailable: true, olderBefore: room.olderBefore ?? room.floor } : {}),
+					// Paged below the floor, from the device: only a room it keeps history of there can be.
+					...(room.localFrom !== undefined && room.olderBefore !== undefined && room.floor !== undefined && compareLogIds(room.olderBefore, room.floor) < 0 ? { localLoaded: true as const } : {}),
 					...(room.loadingOlder ? { loadingOlder: true } : {}),
 					...(this.readCursor(room.id) !== undefined ? { readMessageId: this.readCursor(room.id) } : {}),
 					...(record?.private === true ? this.readersOf(room.id) : {}),
@@ -3132,11 +3134,11 @@ export class ChatClient {
 		try {
 			const before = decrement(bottom);
 			// What this device kept first: it says nothing new of the server's log, so only its records apply. Below the
-			// floor, it is all there is: what only this device keeps, installed as it is.
+			// floor, where it keeps history there (`localFrom`), it is all there is: installed as it is.
 			const kept = this.olderSource ? await this.olderSource(room.id, before, limit).catch(() => undefined) : undefined;
 			if (stale()) return;
 			if (kept && validHistoryMetadata(kept)) {
-				this.installPage(kept, room, true);
+				this.installPage(kept, room, room.localFrom !== undefined);
 				this.noteOlderPage(room, kept);
 				return;
 			}
@@ -3147,6 +3149,7 @@ export class ChatClient {
 			}
 			const result = await this.requestOlder(room.id, before, limit);
 			if (stale()) return;
+			if (!validHistoryMetadata(result)) throw new Error('Invalid history response');
 			this.observeHistoryResponse(room, result);
 			if (stale()) return;
 			this.installPage(result, room);
@@ -3166,6 +3169,7 @@ export class ChatClient {
 	async fetchOlder(roomId: string, before: string, limit: number): Promise<FetchedPage> {
 		if (!this.hasCap('history')) throw new Error('This server has no history');
 		const result = await this.requestOlder(roomId, before, limit);
+		if (!validHistoryMetadata(result)) throw new Error('Invalid history response');
 		const records = decodeHistoryRecords(result);
 		const first = isLogId(result.first_log_id) ? result.first_log_id : undefined;
 		return {
@@ -3177,11 +3181,12 @@ export class ChatClient {
 		};
 	}
 
-	/** The newest `limit` entries of a room's log at or before `before` (§4.3.2), as the server answers: waits out a limit. */
-	private async requestOlder(roomId: string, before: string, limit: number): Promise<ValidHistoryResponse> {
-		const result = await this.historyQueue.request(roomId, { room_id: roomId, before, limit }, { retry: true }).promise;
-		if (!validHistoryMetadata(result)) throw new Error('Invalid history response');
-		return result;
+	/**
+	 * The newest `limit` entries of a room's log at or before `before` (§4.3.2), as the server answers: waits out a
+	 * limit. The request's own promise, not one more: what awaits it goes on as soon as the answer is in.
+	 */
+	private requestOlder(roomId: string, before: string, limit: number): Promise<JsonObject> {
+		return this.historyQueue.request(roomId, { room_id: roomId, before, limit }, { retry: true }).promise;
 	}
 
 	/**
@@ -3207,9 +3212,11 @@ export class ChatClient {
 	 * keeps from below it (`localFrom`).
 	 */
 	private hasOlderRecords(room: RoomState): boolean {
-		if (this.serverHasOlder(room)) return true;
+		// Asked of every room each snapshot: the server's part inline (`serverHasOlder`), the device's only where it keeps any.
+		if (room.hasOlder && room.olderBefore !== undefined && (room.floor === undefined || compareLogIds(room.olderBefore, room.floor) > 0)) return true;
+		if (room.localFrom === undefined) return false;
 		const bottom = room.olderBefore ?? room.floor;
-		return room.localFrom !== undefined && bottom !== undefined && this.olderSource !== undefined && compareLogIds(room.localFrom, bottom) < 0;
+		return bottom !== undefined && this.olderSource !== undefined && compareLogIds(room.localFrom, bottom) < 0;
 	}
 
 	/** The server has older records than what is loaded, above the room's floor. */
