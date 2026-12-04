@@ -50,7 +50,7 @@
 	import MembershipLine from '$lib/components/MembershipLine.svelte';
 	import PrivateIntro from '$lib/design/components/PrivateIntro.svelte';
 	import AddedBanner from '$lib/design/components/AddedBanner.svelte';
-	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn, reachesStart } from '$lib/ui/private-rooms';
+	import { ArrivalWatch, addRoomMembers, aloneIn, historyCutOff, othersIn, reachesStart } from '$lib/ui/private-rooms';
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
@@ -90,6 +90,7 @@
 	import PanelToggle from '$lib/design/components/PanelToggle.svelte';
 	import { ViewKeeper } from '$lib/ui/view-keeper';
 	import type { HistoryKeeper } from '$lib/history/history-keeper';
+	import { timeLikeLog } from '$lib/history/history-db';
 	import { takeKeeper } from '$lib/history/startup';
 	import { takeEarlyConnection } from '$lib/protocol/early-connection';
 	import { startServer } from '$lib/ui/start-server';
@@ -1139,6 +1140,20 @@
 		const count = Math.max(room.memberCount ?? 0, room.members?.length ?? 0);
 		const detail = one ? `@${one.user_id}${bio ? ` · ${bio}` : ''}` : count ? `${count} ${count === 1 ? 'member' : 'members'}` : undefined;
 		return { name: room.title, faces: roomFaces(room, session.you), detail };
+	});
+
+	/**
+	 * Where the open pane's history ends, once all of it is loaded and on screen and retention cut it short of the
+	 * room's start (`historyCutOff`): the line at the head of the timeline, named for what ends there. This device's
+	 * history, where it keeps the session's back to that point (its retention reaching past the server's); otherwise
+	 * the server's, the only source of anything older (not kept here, or kept for less long than the server keeps it).
+	 */
+	let historyEnd = $derived.by(() => {
+		const room = paneRoom;
+		if (!room || !historyCutOff(room) || viewport.reveal.hidden > 0) return undefined;
+		const cutoff = sessionKeeper()?.retentionCutoff();
+		const local = sessionKeeper() !== undefined && (cutoff === undefined || !timeLikeLog(room.historyLogId!) || Number(room.historyLogId) >= cutoff);
+		return local ? 'Local history ends here' : 'Server history ends here';
 	});
 
 	$effect(() => {
@@ -4193,6 +4208,8 @@
 				{:else}
 					{#if privateIntro}
 						<PrivateIntro {...privateIntro} testid="private-intro" />
+					{:else if historyEnd}
+						<TimelineDivider kind="gap" label={historyEnd} testid="history-end" />
 					{/if}
 					{#each shownTimeline as item (item.key)}
 						{#if item.kind === 'date'}

@@ -80,6 +80,18 @@ export function reachesStart(room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 
 	return room.historyLogId !== undefined && start !== undefined && compareLogIds(room.historyLogId, start) <= 0;
 }
 
+/**
+ * Whether the room's loaded history stops short of its creation, cut off by retention: all of it is loaded, as far
+ * back as anything is retrievable (`history_log_id`, §4.3.3), and that is after the room's first record seen. The
+ * top of its timeline is then where history ends, which the pane marks; a room whose history reaches its start
+ * (`reachesStart`) shows its start instead.
+ */
+export function historyCutOff(room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 'olderAvailable' | 'historyLogId' | 'firstRecordLogId' | 'record'>): boolean {
+	if (!room.loaded || room.recovering || room.olderAvailable || room.historyLogId === undefined || room.historyLogId === null) return false;
+	const start = room.firstRecordLogId ?? room.record?.log_id;
+	return start !== undefined && compareLogIds(room.historyLogId, start) > 0;
+}
+
 /** Resolves with the room once the client lists it as joined; rejects after `waitMs` without it. */
 export function whenJoined(client: Pick<ChatClient, 'subscribe'>, roomId: string, waitMs = JOINED_WAIT_MS): Promise<RoomSnapshot> {
 	return new Promise((resolve, reject) => {

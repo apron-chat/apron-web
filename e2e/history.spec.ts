@@ -21,11 +21,12 @@ const you = { user_id: 'kept_1', name: 'Kept' };
  * A server with one room of `messages`, a guest sign-in that hands out a token, and a token resume. `server` adds to
  * its `server` frame, which it sends once `ready` lets it.
  */
-async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void> } = {}): Promise<void> {
+async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void>; createdAt?: string } = {}): Promise<void> {
 	await page.route(OFFSITE, (route) => route.abort());
 	await page.routeWebSocket(/.*/, (ws) => {
 		const latest = () => String(messages.at(-1)!.log_id);
-		const general = () => ({ room_id: 'general', title: 'General', log_id: String(messages[0].log_id), latest_log_id: latest(), history_log_id: String(messages[0].log_id), members: [{ user_id: you.user_id }, { user_id: ada.user_id }] });
+		// Made with its first message, or earlier (`createdAt`): retention since took what came before that message.
+		const general = () => ({ room_id: 'general', title: 'General', log_id: options.createdAt ?? String(messages[0].log_id), latest_log_id: latest(), history_log_id: String(messages[0].log_id), members: [{ user_id: you.user_id }, { user_id: ada.user_id }] });
 		ws.onMessage((data) => {
 			const frame = JSON.parse(String(data));
 			frames.push(frame);
@@ -306,6 +307,52 @@ test('a quote of a message older than the retention isn’t loaded, and the bar 
 	await page.getByRole('button', { name: 'Change retention' }).click();
 	await expect(page.getByTestId('history-job')).toHaveCount(0);
 	await expect(page.getByRole('dialog', { name: /Preferences/ })).toBeVisible();
+});
+
+test('the top of a room whose history retention cut short says where history ends: here, this device’s', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 20 }, (_, n) => message(n));
+	// Made a week before its oldest message still there.
+	await keptServer(page, messages, [], { createdAt: String(start - 7 * DAY) });
+	await page.goto(`${base}/`);
+	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
+	const end = page.getByTestId('history-end');
+	await expect(end).toHaveAttribute('aria-label', 'Local history ends here');
+	// At the head of the timeline, above its first message.
+	expect(await page.getByTestId('message-list').evaluate((list) => {
+		const line = list.querySelector('[data-testid="history-end"]')!;
+		const first = list.querySelector('article[data-message-id]')!;
+		return Boolean(line.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
+	})).toBe(true);
+});
+
+test('with history not kept on this device, the line says the server’s history ends there', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const messages = Array.from({ length: 20 }, (_, n) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } }));
+	await page.addInitScript(() => localStorage.setItem('apron.historyRetention', 'off'));
+	await keptServer(page, messages, [], { createdAt: String(start - 7 * DAY) });
+	await page.goto(`${base}/`);
+	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
+	await expect(page.getByTestId('history-end')).toHaveAttribute('aria-label', 'Server history ends here');
+});
+
+test('a room whose history reaches its start has no such line', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const messages = Array.from({ length: 20 }, (_, n) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } }));
+	await keptServer(page, messages, []);
+	await page.goto(`${base}/`);
+	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
+	await expect(page.getByTestId('history-end')).toHaveCount(0);
 });
 
 test('reading back loads the page before well ahead of the top, not once the reader is there', async ({ page }) => {
