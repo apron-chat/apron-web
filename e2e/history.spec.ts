@@ -366,7 +366,7 @@ test('a quote of a message older than the retention isn’t loaded, and the bar 
 	await expect(page.getByRole('dialog', { name: /Preferences/ })).toBeVisible();
 });
 
-test('the top of a room whose history retention cut short says where history ends: here, this device’s', async ({ page }) => {
+test('the top of a room whose history retention cut short says where history ends: here, this device’s and the server’s both', async ({ page }) => {
 	const base = process.env.E2E_URL;
 	await page.clock.install();
 	await page.clock.setFixedTime(NOW);
@@ -378,7 +378,7 @@ test('the top of a room whose history retention cut short says where history end
 	await page.goto(`${base}/`);
 	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
 	const end = page.getByTestId('history-end');
-	await expect(end).toHaveAttribute('aria-label', 'Local history ends here');
+	await expect(end).toHaveAttribute('aria-label', 'History ends here');
 	// At the head of the timeline, above its first message.
 	expect(await page.getByTestId('message-list').evaluate((list) => {
 		const line = list.querySelector('[data-testid="history-end"]')!;
@@ -453,7 +453,7 @@ test('history kept on this device outlasts the server’s: reading back reaches 
 	await expect(server.getByRole('button', { name: 'Reply to message' })).toHaveCount(1);
 
 	// Search reaches it too.
-	await page.keyboard.press('ControlOrMeta+f');
+	await page.keyboard.press('ControlOrMeta+Alt+/');
 	const search = page.getByRole('dialog', { name: 'Search Local History' });
 	await search.getByRole('combobox').fill('needle only this device');
 	await expect(search.getByTestId('search-results').getByRole('option')).toHaveCount(1);
@@ -618,7 +618,7 @@ test('search finds a message only this device still has, and opens it where it i
 	await expect(page.getByText('Message 149', { exact: true })).toBeVisible();
 	await expect(page.getByText('The needle in the haystack')).toHaveCount(0);
 	frames.length = 0;
-	await page.keyboard.press('ControlOrMeta+f');
+	await page.keyboard.press('ControlOrMeta+Alt+/');
 	const search = page.getByRole('dialog', { name: 'Search Local History' });
 	await search.getByRole('combobox').fill('NEEDLE in  the hay');
 	const results = search.getByTestId('search-results');
