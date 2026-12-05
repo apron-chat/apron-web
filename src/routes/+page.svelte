@@ -59,7 +59,7 @@
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel, statusLabel } from '$lib/ui/connection';
 	import { directory } from '$lib/ui/directory.svelte';
-	import { FeedbackState, type Feedback } from '$lib/ui/feedback.svelte';
+	import { FeedbackState, refusedAs, type Feedback } from '$lib/ui/feedback.svelte';
 	import type { LiveComposer } from '$lib/ui/live-composer.svelte';
 	import type { Attachment } from '$lib/ui/images';
 	import { MentionTracker } from '$lib/ui/mentions.svelte';
@@ -157,6 +157,11 @@
 	 * joined room's members came with its listing and stay current by memberships (§4.2.2), so it lists nothing.
 	 */
 	const MEMBERS_FRESH_MS = 15_000;
+	/** Before the server's words when it refuses a message, an edit, a delete or a reaction, so they don't read as this app's own. */
+	const MESSAGE_REFUSED = 'Message refused';
+	const EDIT_REFUSED = 'Edit refused';
+	const DELETE_REFUSED = 'Delete refused';
+	const REACTION_REFUSED = 'Reaction refused';
 	/** How long the open room's messages wait for its thread listing, so the cards arrive with them. */
 	const THREADS_WAIT_MS = 3000;
 	/** The shortest gap between listings made because the pane has no members. */
@@ -2766,7 +2771,7 @@
 			const ready = previews ? awaitPreviews(roomId, previews, joining) : joining;
 			const send = () => {
 				const embeds = linkPreviews.embeds(action.text, dismissed);
-				feedback.track(chat.send(roomId, action.text, 'markdown', { ...options, ...(embeds.length ? { embeds } : {}), ...(editors ? { ext: SHARED_TEXT } : {}) }), 'Sending…', restore);
+				feedback.track(chat.send(roomId, action.text, 'markdown', { ...options, ...(embeds.length ? { embeds } : {}), ...(editors ? { ext: SHARED_TEXT } : {}) }), 'Sending…', restore, MESSAGE_REFUSED);
 			};
 			if (ready) {
 				ready.then(send, (cause: unknown) => {
@@ -2953,9 +2958,14 @@
 		}
 		if (files.length === 0 && !text.trim()) return;
 		const joining = command ? undefined : joinFirst(chat, room);
+		// A refused join is not a refused message: it reads as the server said it, as for a message without files.
+		let joinFailed = false;
 		const { sent, uploaded } = joining
 			? (() => {
-				const posted = joining.then(() => chat.sendFiles(roomId, text, files, 'markdown', options, command));
+				const posted = joining.then(() => chat.sendFiles(roomId, text, files, 'markdown', options, command), (cause: unknown) => {
+					joinFailed = true;
+					throw cause;
+				});
 				return { sent: posted.then(({ sent }) => sent), uploaded: posted.then(({ uploaded }) => uploaded) };
 			})()
 			: chat.sendFiles(roomId, text, files, 'markdown', options, command);
@@ -2964,7 +2974,7 @@
 				feedback.clear();
 				chat.notify(roomId, cause instanceof Error && cause.message ? cause.message : 'The command failed');
 			} else {
-				feedback.error(cause, 'Unable to send the attachment');
+				feedback.error(joinFailed ? cause : refusedAs(cause, MESSAGE_REFUSED), 'Unable to send the attachment');
 			}
 			restore();
 		});
@@ -3210,7 +3220,7 @@
 			saveRecentReactions((recentReactions = rememberReaction(recentReactions ?? loadRecentReactions(), emoji)));
 			quickList = undefined;
 		}
-		feedback.track(client.toggleReaction(event.message_id, emoji), 'Reacting…');
+		feedback.track(client.toggleReaction(event.message_id, emoji), 'Reacting…', undefined, REACTION_REFUSED);
 	}
 
 	// --- Message rows ---
@@ -3314,7 +3324,7 @@
 			if (!client || !session.canEdit || !view.id) return false;
 			const handle = client.toggleTask(view.id, line, checked);
 			if (!handle) return false;
-			feedback.track(handle, 'Saving edit…');
+			feedback.track(handle, 'Saving edit…', undefined, EDIT_REFUSED);
 			return handle.promise.then(() => true, () => false);
 		}
 	};
@@ -3673,14 +3683,14 @@
 	/** `mentions` undefined keeps the message's: an editor of shared text (`ext:editors`) changes only its text. */
 	function saveEdit(event: MessageRecord, text: string, edits: EmbedEdits | undefined, mentions: string[] | undefined): void {
 		if (!client || !session.canEdit) return;
-		feedback.track(client.editMessage(event.message_id, text, undefined, edits, mentions), 'Saving edit…');
+		feedback.track(client.editMessage(event.message_id, text, undefined, edits, mentions), 'Saving edit…', undefined, EDIT_REFUSED);
 		endEdit();
 	}
 
 	function deleteMessage(event: MessageRecord): void {
 		if (!client || !session.canEdit) return;
 		if (!confirm('Delete this message? This cannot be undone.')) return;
-		feedback.track(client.deleteMessage(event.message_id), 'Deleting message…');
+		feedback.track(client.deleteMessage(event.message_id), 'Deleting message…', undefined, DELETE_REFUSED);
 	}
 
 	/** The (x) on one of your embeds: saves the message without it. Hosted files and live output go with it, so those ask first. */
@@ -3688,12 +3698,12 @@
 		if (!client || !session.canEdit) return;
 		const question = removeEmbedQuestion(embed);
 		if (question && !confirm(question)) return;
-		feedback.track(client.removeEmbed(event.message_id, embed), 'Removing embed…');
+		feedback.track(client.removeEmbed(event.message_id, embed), 'Removing embed…', undefined, EDIT_REFUSED);
 	}
 
 	function removeReply(event: MessageRecord): void {
 		if (!client || !session.canEdit) return;
-		feedback.track(client.setMessageReply(event.message_id, null), 'Removing reply reference…');
+		feedback.track(client.setMessageReply(event.message_id, null), 'Removing reply reference…', undefined, EDIT_REFUSED);
 	}
 
 	/**

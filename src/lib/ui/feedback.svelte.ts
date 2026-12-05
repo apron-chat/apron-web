@@ -1,6 +1,22 @@
 import { RateLimitError, type OperationHandle } from '$lib/protocol/client-types';
 
+/** JSON-RPC's internal error: the server failed, rather than refused. */
+const INTERNAL_ERROR = -32603;
+
 export type Feedback = { kind: 'pending' | 'error'; text: string };
+
+/**
+ * `cause` with `prefix` before its words when the server refused the request: an error answer carries its
+ * `code`, while a failure of this client's own (not connected, not sent) does not. A wait (`RateLimitError`)
+ * stays as it is, so the page can still show it where it applies, and so does an internal error (-32603): the
+ * server failing, or an error answer this client could not read, is not a refusal.
+ */
+export function refusedAs(cause: unknown, prefix: string): unknown {
+	if (!(cause instanceof Error) || cause instanceof RateLimitError) return cause;
+	const code = (cause as { code?: unknown }).code;
+	if (typeof code !== 'number' || code === INTERNAL_ERROR) return cause;
+	return new Error(`${prefix}: ${cause.message}`);
+}
 
 /** How long a request may take before the toast admits it is still pending. */
 const QUIET_MS = 600;
@@ -47,9 +63,10 @@ export class FeedbackState {
 
 	/**
 	 * Shows the pending copy only when a request takes noticeably long, and its error until the next request:
-	 * while the toast is still this request's. `onError` runs on a failure either way.
+	 * while the toast is still this request's. `onError` runs on a failure either way. With `refused`, the
+	 * server's refusal is toasted after it (`refusedAs`).
 	 */
-	track(handle: OperationHandle, pendingText: string, onError?: () => void): void {
+	track(handle: OperationHandle, pendingText: string, onError?: () => void, refused?: string): void {
 		this.clear();
 		const turn = this.turn;
 		this.timer = setTimeout(() => (this.current = { kind: 'pending', text: pendingText }), QUIET_MS);
@@ -58,7 +75,7 @@ export class FeedbackState {
 				if (this.turn === turn) this.clear();
 			},
 			(cause: unknown) => {
-				if (this.turn === turn) this.error(cause);
+				if (this.turn === turn) this.error(refused ? refusedAs(cause, refused) : cause);
 				onError?.();
 			}
 		);

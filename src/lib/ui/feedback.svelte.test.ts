@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RateLimitError } from '$lib/protocol/client';
-import { FeedbackState } from './feedback.svelte';
+import { FeedbackState, refusedAs } from './feedback.svelte';
 
 describe('FeedbackState', () => {
 	it('toasts an error, a wait on anything else as one, and leaves a wait on history or messages to the page', () => {
@@ -20,6 +20,18 @@ describe('FeedbackState', () => {
 		expect(feedback.current).toEqual({ kind: 'error', text: 'Posting limit reached. Try again in 3m.' });
 	});
 
+	it("puts a prefix before a refusal from the server, and leaves this client's own failures and waits as they are", () => {
+		const refused = Object.assign(new Error("reply_to refers to a message that is unknown or no longer kept"), { code: -32602 });
+		expect((refusedAs(refused, 'Message refused') as Error).message).toBe("Message refused: reply_to refers to a message that is unknown or no longer kept");
+		const unsent = new Error('Connection closed; not sent. Please retry');
+		expect(refusedAs(unsent, 'Message refused')).toBe(unsent);
+		const wait = new RateLimitError('Posting limit reached. Try again in 3m.', 'Posting limit reached', 180_000, 'write', 'message');
+		expect(refusedAs(wait, 'Message refused')).toBe(wait);
+		// The server failing, or an error answer this client couldn't read, is not a refusal.
+		const failed = Object.assign(new Error('Server temporarily unavailable'), { code: -32603 });
+		expect(refusedAs(failed, 'Message refused')).toBe(failed);
+	});
+
 	describe('tracking a request', () => {
 		afterEach(() => vi.useRealTimers());
 
@@ -29,6 +41,16 @@ describe('FeedbackState', () => {
 			const promise = new Promise<Record<string, never>>((yes, no) => ((resolve = () => yes({})), (reject = no)));
 			return { handle: { id: 'x', promise }, resolve, reject };
 		}
+
+		it('toasts a refusal with the prefix it was given', async () => {
+			const feedback = new FeedbackState();
+			const send = handle();
+			feedback.track(send.handle, 'Sending…', undefined, 'Message refused');
+			send.reject(Object.assign(new Error('Unknown room'), { code: -32602 }));
+			await Promise.resolve();
+			await Promise.resolve();
+			expect(feedback.current).toEqual({ kind: 'error', text: 'Message refused: Unknown room' });
+		});
 
 		it('says a slow request is pending, and clears once it is done', async () => {
 			vi.useFakeTimers();
