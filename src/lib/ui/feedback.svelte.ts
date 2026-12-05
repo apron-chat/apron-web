@@ -1,14 +1,20 @@
 import { RateLimitError, type OperationHandle } from '$lib/protocol/client-types';
 
+/** JSON-RPC's internal error: the server failed, rather than refused. */
+const INTERNAL_ERROR = -32603;
+
 export type Feedback = { kind: 'pending' | 'error'; text: string };
 
 /**
  * `cause` with `prefix` before its words when the server refused the request: an error answer carries its
  * `code`, while a failure of this client's own (not connected, not sent) does not. A wait (`RateLimitError`)
- * stays as it is, so the page can still show it where it applies.
+ * stays as it is, so the page can still show it where it applies, and so does an internal error (-32603): the
+ * server failing, or an error answer this client could not read, is not a refusal.
  */
 export function refusedAs(cause: unknown, prefix: string): unknown {
-	if (!(cause instanceof Error) || cause instanceof RateLimitError || typeof (cause as { code?: unknown }).code !== 'number') return cause;
+	if (!(cause instanceof Error) || cause instanceof RateLimitError) return cause;
+	const code = (cause as { code?: unknown }).code;
+	if (typeof code !== 'number' || code === INTERNAL_ERROR) return cause;
 	return new Error(`${prefix}: ${cause.message}`);
 }
 

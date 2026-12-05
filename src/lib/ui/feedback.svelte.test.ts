@@ -27,6 +27,9 @@ describe('FeedbackState', () => {
 		expect(refusedAs(unsent, 'Message refused')).toBe(unsent);
 		const wait = new RateLimitError('Posting limit reached. Try again in 3m.', 'Posting limit reached', 180_000, 'write', 'message');
 		expect(refusedAs(wait, 'Message refused')).toBe(wait);
+		// The server failing, or an error answer this client couldn't read, is not a refusal.
+		const failed = Object.assign(new Error('Server temporarily unavailable'), { code: -32603 });
+		expect(refusedAs(failed, 'Message refused')).toBe(failed);
 	});
 
 	describe('tracking a request', () => {

@@ -2957,9 +2957,14 @@
 		}
 		if (files.length === 0 && !text.trim()) return;
 		const joining = command ? undefined : joinFirst(chat, room);
+		// A refused join is not a refused message: it reads as the server said it, as for a message without files.
+		let joinFailed = false;
 		const { sent, uploaded } = joining
 			? (() => {
-				const posted = joining.then(() => chat.sendFiles(roomId, text, files, 'markdown', options, command));
+				const posted = joining.then(() => chat.sendFiles(roomId, text, files, 'markdown', options, command), (cause: unknown) => {
+					joinFailed = true;
+					throw cause;
+				});
 				return { sent: posted.then(({ sent }) => sent), uploaded: posted.then(({ uploaded }) => uploaded) };
 			})()
 			: chat.sendFiles(roomId, text, files, 'markdown', options, command);
@@ -2968,7 +2973,7 @@
 				feedback.clear();
 				chat.notify(roomId, cause instanceof Error && cause.message ? cause.message : 'The command failed');
 			} else {
-				feedback.error(refusedAs(cause, MESSAGE_REFUSED), 'Unable to send the attachment');
+				feedback.error(joinFailed ? cause : refusedAs(cause, MESSAGE_REFUSED), 'Unable to send the attachment');
 			}
 			restore();
 		});
