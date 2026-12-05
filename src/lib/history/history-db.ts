@@ -214,6 +214,17 @@ function roomRange(room: string, below?: number): IDBKeyRange {
 	return below === undefined ? IDBKeyRange.bound([room], [room, []]) : IDBKeyRange.bound([room], [room, below], false, true);
 }
 
+/** Of rows for the same message or reaction set (`kind`, `id`), the latest snapshot's alone. */
+function newestRows(rows: RecordRow[]): RecordRow[] {
+	const newest = new Map<string, RecordRow>();
+	for (const row of rows) {
+		const key = `${row.kind} ${row.id}`;
+		const kept = newest.get(key);
+		if (!kept || row.log > kept.log) newest.set(key, row);
+	}
+	return [...newest.values()];
+}
+
 /** A room's records from `from` up (all of them when undefined). */
 function roomRangeFrom(room: string, from: number | undefined): IDBKeyRange {
 	return from === undefined ? roomRange(room) : IDBKeyRange.bound([room, from], [room, []]);
@@ -498,10 +509,8 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 		for (const entry of room.memberships) records.put(membershipRow(entry));
 	}
 	for (const page of write.older ?? []) {
-		await Promise.all([
-			...page.messages.map((message) => replace(messageRow(message), true, true)),
-			...page.reactions.map((set) => replace(reactionRow(set, page.room), true, true))
-		]);
+		// The newest snapshot of each in the page: written side by side, two of one would each find none kept.
+		await Promise.all(newestRows([...page.messages.map(messageRow), ...page.reactions.map((set) => reactionRow(set, page.room))]).map((row) => replace(row, true, true)));
 		for (const entry of page.memberships) records.put(membershipRow(entry));
 	}
 	for (const row of write.rooms) rooms.put(row);

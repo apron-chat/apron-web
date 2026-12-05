@@ -3143,8 +3143,9 @@ export class ChatClient {
 				return;
 			}
 			if (!this.serverHasOlder(room)) {
-				// The device had nothing more after all (pruned meanwhile): its history ends here.
-				room.localFrom = undefined;
+				// The device has nothing older after all (pruned meanwhile, or it reached its start): its history ends at what
+				// is loaded, which stays what only it has.
+				room.localFrom = room.olderBefore !== undefined && room.floor !== undefined && compareLogIds(room.olderBefore, room.floor) < 0 ? room.olderBefore : undefined;
 				return;
 			}
 			const result = await this.requestOlder(room.id, before, limit);
@@ -4648,6 +4649,9 @@ export class ChatClient {
 		if (!recovery?.rebuild) return;
 		recovery.rebuild = false;
 		this.store.clearRoom(room.id, room.floor);
+		// What was paged back meanwhile (from the device, below the floor) went with the rest: paged again from the floor.
+		room.olderBefore = undefined;
+		room.hasOlder = false;
 		for (const live of recovery.buffer) this.applyLive(live);
 		room.timeline = createTimeline(room.id);
 	}

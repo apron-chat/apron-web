@@ -5,13 +5,15 @@ import { GAP_CHUNK, GAP_CONTEXT, HistoryGaps } from './history-gap.svelte';
 /** A pane whose messages are `from` up to 399, by id; a far load brings in the rest down to 0. */
 function setup(from = 300) {
 	let order = Array.from({ length: 400 - from }, (_, n) => String(from + n));
-	const pane = () => ({ id: 'general', timeline: { order, events: Object.fromEntries(order.map((id) => [id, {}])) } }) as unknown as RoomSnapshot;
-	const gaps = new HistoryGaps({ get pane() { return pane(); }, room: () => pane(), holdPlace: (work) => work() });
+	let open = 'general';
+	const pane = () => ({ id: open, timeline: { order, events: Object.fromEntries(order.map((id) => [id, {}])) } }) as unknown as RoomSnapshot;
+	const gaps = new HistoryGaps({ get pane() { return pane(); }, scope: 'wss://a/\nada', room: () => pane(), holdPlace: (work) => work() });
 	const loadAll = async () => {
 		order = Array.from({ length: 400 }, (_, n) => String(n));
 		return 'found';
 	};
-	return { gaps, loadAll };
+	const elsewhere = () => (open = 'random');
+	return { gaps, loadAll, elsewhere };
 }
 
 describe('HistoryGaps', () => {
@@ -39,6 +41,15 @@ describe('HistoryGaps', () => {
 		expect(near.gaps.in('general')).toBeUndefined();
 		const { gaps } = setup();
 		await gaps.loadFar('5', async () => 'absent');
+		expect(gaps.in('general')).toBeUndefined();
+	});
+
+	it('goes once the reader is elsewhere when a far jump ends, so the pane draws in full when next shown', async () => {
+		const { gaps, elsewhere } = setup();
+		await gaps.loadFar('5', async () => {
+			elsewhere();
+			return 'cancelled';
+		});
 		expect(gaps.in('general')).toBeUndefined();
 	});
 });

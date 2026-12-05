@@ -223,6 +223,13 @@ describe('writeHistory older pages', () => {
 		expect(kept?.memberships).toHaveLength(1);
 		expect(kept?.rooms.find((row) => row.room === 'general')?.sync).toEqual(older);
 	});
+
+	it('keeps one snapshot of a message a page holds two of: the later', async () => {
+		const db = await opened();
+		await writeHistory(db, write({ whole: [{ room: 'general', messages: [message('200')], reactions: [], memberships: [] }], rooms: [{ room: 'general', sync: { id: 'general', checkpoint: '300', olderBefore: '200', hasOlder: true } }] }), new Set());
+		await writeHistory(db, write({ older: [{ room: 'general', messages: [message('120', '120', 'general', 'secret'), message('120', '150', 'general', 'deleted')], reactions: [], memberships: [] }] }), new Set(['general']));
+		expect((await readKept(db))?.messages.filter((each) => each.message_id === '120').map((each) => each.log_id)).toEqual(['150']);
+	});
 });
 
 describe('findMessages', () => {

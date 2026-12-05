@@ -152,6 +152,15 @@ describe('history per room', () => {
 		expect(room('20').timeline.order).toEqual(['40']);
 		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '38' });
 		expect(room('20').localLoaded).toBeUndefined();
+		// Told it keeps from further down than it has (a start rounded down, or pruned since): once the device has nothing
+		// more, what is loaded is where its history ends, and stays what only it has.
+		client.olderPagesFrom(async (_room, before) => (before === '37' ? { messages: [message('36', { room_id: '20' }) as JsonObject], first_log_id: '36', last_log_id: '36', more: true, latest_log_id: '40', history_log_id: '21' } : undefined));
+		await client.loadOlder('20');
+		expect(room('20')).toMatchObject({ olderAvailable: true, localLoaded: true });
+		await client.loadOlder('20');
+		expect(room('20').olderAvailable).toBeUndefined();
+		expect(room('20').localLoaded).toBe(true);
+		expect(room('20').timeline.order).toEqual(['36', '40']);
 	});
 
 	it('has nothing older once retention passes the oldest loaded page, or when the newest page reaches the start', async () => {

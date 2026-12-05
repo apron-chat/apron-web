@@ -34,7 +34,7 @@ export function loadingNote(job: Pick<BackfillJob, 'loaded' | 'estimate'>): stri
 
 /** What a job reads of the page, as it changes. */
 export interface BackfillHost {
-	readonly client: Pick<ChatClient, 'fetchOlder' | 'loadOlder'> | undefined;
+	readonly client: Pick<ChatClient, 'url' | 'fetchOlder' | 'loadOlder'> | undefined;
 	/** The keeper of this session's history, while it keeps one. */
 	readonly keeper: Pick<HistoryKeeper, 'keptFloor' | 'addOlder' | 'retentionCutoff'> | undefined;
 	room(id: string): RoomSnapshot | undefined;
@@ -127,7 +127,9 @@ export class Backfill {
 		current?.stop();
 		let stopped = false;
 		const run: { message: string; done?: Promise<BackfillEnd>; stop: () => void; quiet: boolean } = { message: key, quiet: Boolean(ask.quiet), stop: () => (stopped = true) };
-		const going = () => !stopped && this.#run === run && (ask.still?.() ?? true);
+		// Stops as if cancelled once the client is on another server: a room of the same id there is another room.
+		const server = this.#host.client?.url;
+		const going = () => !stopped && this.#run === run && this.#host.client?.url === server && (ask.still?.() ?? true);
 		// Current before it starts: it asks `going` at once.
 		this.#run = run;
 		this.message = message;

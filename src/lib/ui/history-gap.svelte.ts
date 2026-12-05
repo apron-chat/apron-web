@@ -17,13 +17,15 @@ export const GAP_CHUNK = 100;
 export interface HistoryGapsHost {
 	/** The open pane: a room, or a thread. */
 	readonly pane: RoomSnapshot | undefined;
+	/** Whose panes they are (server and account): a gap is in one of theirs, not another's of the same id. */
+	readonly scope: string | undefined;
 	room(id: string): RoomSnapshot | undefined;
 	/** Runs `work`, keeping the reader's place as what it changes lands (`TimelineViewport.holdPlace`). */
 	holdPlace<T>(work: () => Promise<T>): Promise<T>;
 }
 
 export class HistoryGaps {
-	#gap = $state.raw<(HistoryGap & { pane: string }) | undefined>();
+	#gap = $state.raw<(HistoryGap & { pane: string; scope: string | undefined }) | undefined>();
 	#host: HistoryGapsHost;
 
 	constructor(host: HistoryGapsHost) {
@@ -33,7 +35,7 @@ export class HistoryGaps {
 	/** The gap in pane `paneId`, if it has one, for `collapseGap`. */
 	in(paneId: string | undefined): HistoryGap | undefined {
 		const gap = this.#gap;
-		return gap && gap.pane === paneId ? gap : undefined;
+		return gap && gap.pane === paneId && gap.scope === this.#host.scope ? gap : undefined;
 	}
 
 	/**
@@ -44,7 +46,8 @@ export class HistoryGaps {
 	readonly loadFar = async <T>(id: string, work: () => Promise<T>): Promise<T> => {
 		const pane = this.#host.pane;
 		const above = pane?.timeline.order[0];
-		if (pane && above !== undefined && !pane.timeline.events[id] && !this.#gap) this.#gap = { pane: pane.id, above };
+		// One gap at a time: a jump in another pane draws that one's, and the other's draws in full when it is next shown.
+		if (pane && above !== undefined && !pane.timeline.events[id] && !this.in(pane.id)) this.#gap = { pane: pane.id, scope: this.#host.scope, above };
 		try {
 			return await this.#host.holdPlace(work);
 		} finally {
@@ -53,13 +56,17 @@ export class HistoryGaps {
 	};
 
 	/**
-	 * Load history gap: draws what the gap held, a chunk a frame from its top, keeping the reader's place. Stops once
-	 * its pane isn't open: the rest stays behind the gap there.
+	 * Load history gap: draws what the gap held, a chunk a frame from its top, keeping the reader's place. Once its
+	 * pane isn't open, the gap goes: that pane draws what it held when it is next shown.
 	 */
 	readonly reveal = (): void => {
 		const step = () => {
 			const gap = this.#gap;
-			if (!gap || this.#host.pane?.id !== gap.pane) return;
+			if (!gap) return;
+			if (this.#host.pane?.id !== gap.pane || this.#host.scope !== gap.scope) {
+				this.#gap = undefined;
+				return;
+			}
 			const order = this.#host.room(gap.pane)?.timeline.order ?? [];
 			const next = (gap.below === undefined ? -1 : order.indexOf(gap.below)) + GAP_CHUNK;
 			const end = order.indexOf(gap.above);

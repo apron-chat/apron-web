@@ -223,6 +223,7 @@
 	/** Messages a far jump loaded and left undrawn until asked for (`HistoryGaps`). */
 	const gaps: HistoryGaps = new HistoryGaps({
 		get pane() { return paneRoom; },
+		get scope() { return client && `${client.url}\n${session.you?.user_id ?? ''}`; },
 		room: (id) => session.room(id),
 		holdPlace: <T,>(work: () => Promise<T>): Promise<T> => viewport.holdPlace(work)
 	});

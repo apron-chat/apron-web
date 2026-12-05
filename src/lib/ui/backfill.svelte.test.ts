@@ -36,7 +36,7 @@ function setup({ total = 2000, loaded = 50, kept = 0, keeping = true, retentionD
 		clientFrom = Math.max(0, clientFrom - limit);
 	});
 	const host: BackfillHost = {
-		client: { fetchOlder, loadOlder },
+		client: { url: 'wss://chat.example/', fetchOlder, loadOlder },
 		keeper: keeping ? {
 			keptFloor: () => floor,
 			addOlder: async (_room: string, page: FetchedPage) => {
