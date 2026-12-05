@@ -3956,7 +3956,7 @@
 		// the browser's as usual. Ctrl/⌘F is always the browser's find. In search, Ctrl+Alt+/ and Ctrl/⌘K switch to
 		// their mode (SearchDialog).
 		// The key is read first, so typing calls nothing more here.
-		const searching = (event.key === '/' || event.ctrlKey || event.metaKey) && !event.defaultPrevented && canSearch ? searchKey(event, event.key === '/' && !inField(keyOrigin(event))) : undefined;
+		const searching = (event.key === '/' || event.ctrlKey || event.metaKey) && !event.defaultPrevented && canSearch && !connectOpen ? searchKey(event, event.key === '/' && !inField(keyOrigin(event))) : undefined;
 		if (searching && !modalOpen()) {
 			event.preventDefault();
 			searchMode = searching;

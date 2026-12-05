@@ -504,6 +504,8 @@ describe('historyHead', () => {
 		// Kept for less long than the server keeps it, or not kept here: the server's.
 		expect(historyHead(room('r', [], cut), now - DAY)).toBe('Server history ends here');
 		expect(historyHead(room('r', [], cut), null)).toBe('Server history ends here');
+		// Counted positions, not times: kept here as far as can be told.
+		expect(historyHead(room('r', [], { historyLogId: '50', record: { room_id: 'r', log_id: '10' } }), now - DAY)).toBe('History ends here');
 	});
 
 	it('ends at this device’s history once what only it keeps is all loaded, whatever the room’s start', () => {

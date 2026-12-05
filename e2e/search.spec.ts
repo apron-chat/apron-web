@@ -97,6 +97,9 @@ test('/, Ctrl+Alt+/ and Ctrl/⌘K open no search over another dialog, the histor
 		await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
 		await page.keyboard.press('ControlOrMeta+Alt+/');
 		await expect(page.getByRole('dialog', { name: 'Search Local History' })).toHaveCount(0);
+		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+		await page.keyboard.press('/');
+		await expect(page.getByRole('dialog', { name: 'Search Local History' })).toHaveCount(0);
 		await page.keyboard.press('ControlOrMeta+k');
 		await expect(page.getByRole('dialog', { name: 'Search Local History' })).toHaveCount(0);
 		await page.keyboard.press('Escape');

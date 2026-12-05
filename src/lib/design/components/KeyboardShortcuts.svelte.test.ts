@@ -7,7 +7,7 @@ import * as dom from '$lib/test/dom';
 beforeAll(dom.stubDialog);
 
 const groups = [
-	{ title: 'General', shortcuts: [{ label: 'Search local history', keys: [['⌘', 'F']] }, { label: 'Show keyboard shortcuts', keys: [['?'], ['⌘', '/']] }] },
+	{ title: 'General', shortcuts: [{ label: 'Search local history', keys: [['/'], ['⌘', '⌥', '/']] }, { label: 'Show keyboard shortcuts', keys: [['?'], ['⌘', '/']] }] },
 	{ title: 'Composer', shortcuts: [{ label: 'Edit your last message', where: 'In an empty composer', keys: [['↑']] }] }
 ];
 
