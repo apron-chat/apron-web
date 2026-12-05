@@ -18,7 +18,8 @@ export function shortcutGroups(mac: boolean): ShortcutGroup[] {
 				// +page.svelte's windowKeydown.
 				{ label: 'Show shortcuts', keys: [['?'], [mod, '/']] },
 				{ label: 'Search rooms and threads', keys: [[mod, 'K']] },
-				{ label: 'Search messages', keys: [[mod, 'F']] }
+				// search-keys.ts.
+				{ label: 'Search messages', keys: [['/'], [mod, alt, '/']] }
 			]
 		},
 		{

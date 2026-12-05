@@ -942,7 +942,7 @@ removes what passed the retention every few hours, as a reload does.
 Preferences says how much Apron keeps on this device, and why it stopped
 keeping more if the device ran out of space.
 
-**Search local history** (first in the room header's ⋯ menu, or Ctrl+F, ⌘F on a Mac, in place of the browser's find while signed in and no other dialog is open, or its Messages switch)
+**Search local history** (first in the room header's ⋯ menu, or `/` outside a text field, or Ctrl+Alt+/, ⌘⌥/ on a Mac, from anywhere, while signed in and no other dialog is open, or its Messages switch; Ctrl/⌘F is always the browser's find)
 starts narrowed to the open room or thread (`room:#general `, the caret after
 it; Backspace widens it to everywhere), and looks through this server's history kept on this device for the
 account signed in (none as a guest, or while keeping is off) and what the page has
@@ -973,7 +973,7 @@ goes a page further back. Once none has more, it says everything the server has
 there is loaded.
 
 **Rooms and threads**, search's other mode (Ctrl+K, ⌘K on a Mac, as Search local
-history opens on it, or its Rooms and Threads switch; Ctrl/⌘F and Ctrl/⌘K switch
+history opens on it, or its Rooms and Threads switch; Ctrl+Alt+/ (⌘⌥/) and Ctrl/⌘K switch
 between the two from anywhere in it, keeping what's typed, under the one title)
 finds rooms and threads by name among those the page knows of: the ones you've
 joined, which the server lists in full, threads included (§4.2.1), however long

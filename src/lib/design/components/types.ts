@@ -790,7 +790,7 @@ export interface Shortcut {
 	label: string;
 	/** Where it works, when not everywhere, such as "In an empty composer". */
 	where?: string;
-	/** Its keys: each alternative a combination pressed together, each key as written on it (`['⌘', 'F']`, `['Esc']`). */
+	/** Its keys: each alternative a combination pressed together, each key as written on it (`['⌘', 'K']`, `['Esc']`). */
 	keys: string[][];
 }
 

@@ -6,7 +6,7 @@
 	/**
 	 * The keyboard shortcuts, in a centered Dialog: each group titled (and where it works, when all of it works in one place), each shortcut what it does (and where, when not
 	 * everywhere) beside its keys, as many columns as fit. A combination's keys are written as they are on the keyboard
-	 * (`⌘` `F`) and named in words for a screen reader (Command F).
+	 * (`⌘` `K`) and named in words for a screen reader (Command K).
 	 */
 	interface Props {
 		/** Shown as a centered modal while true; bindable, and set false however it closes. */

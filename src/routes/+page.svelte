@@ -102,6 +102,7 @@
 	import { onlyPreferencesDiffer, preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { nextRoomRow } from '$lib/ui/room-steps';
 	import { articleOf, isMessageRow, isTimelineItem, MESSAGE_STEPS, messageRows, rowControls, stepMessage, tabbableOutside, timelineItems } from '$lib/ui/message-focus';
+	import { searchKey } from '$lib/ui/search-keys';
 	import { buildRoomTimeline, collapseGap, historyHead, markServerEnd, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
 	import { takeSignInLink } from '$lib/ui/sign-in-link';
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
@@ -2144,10 +2145,10 @@
 
 	/** Search can be opened: signed in, with rooms listed. */
 	let canSearch = $derived(Boolean(client) && session.ready);
-	/** Search's shortcut, as this platform writes it; none on a touch screen, which has no keys for it. */
-	const searchHint = globalThis.matchMedia?.('(pointer: coarse)').matches ? undefined : onMac() ? '⌘F' : 'Ctrl+F';
-	/** The shortcuts of search's two modes, beside their names; none on a touch screen. */
-	const searchKeys = searchHint === undefined ? undefined : searchHint === '⌘F' ? { rooms: '⌘K', messages: '⌘F' } : { rooms: 'Ctrl K', messages: 'Ctrl F' };
+	/** Search's shortcut (`searchKey`); none on a touch screen, which has no keys for it. */
+	const searchHint = globalThis.matchMedia?.('(pointer: coarse)').matches ? undefined : '/';
+	/** The shortcuts of search's two modes, beside their names, as this platform writes them; none on a touch screen. */
+	const searchKeys = searchHint === undefined ? undefined : onMac() ? { rooms: '⌘K', messages: '⌘⌥/' } : { rooms: 'Ctrl K', messages: 'Ctrl Alt /' };
 
 	/** What keeps this session's history on this device, if anything does: a session saved here, while keeping is on. */
 	function sessionKeeper(): HistoryKeeper | undefined {
@@ -3950,12 +3951,15 @@
 			row.click();
 			return;
 		}
-		// Ctrl+F (⌘F on a Mac) searches local history's messages, and Ctrl+K (⌘K) its rooms and threads, from anywhere on the
-		// page but another dialog; there, and before signing in, the browser's keys are its own as usual. In search,
-		// either switches to its mode (SearchDialog).
-		if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key.toLowerCase() === 'f' || event.key.toLowerCase() === 'k') && canSearch && !modalOpen()) {
+		// `/` outside a field, or Ctrl+Alt+/ (⌘⌥/ on a Mac) anywhere, searches local history's messages, and Ctrl+K (⌘K)
+		// its rooms and threads, from anywhere on the page but another dialog; there, and before signing in, the keys are
+		// the browser's as usual. Ctrl/⌘F is always the browser's find. In search, Ctrl+Alt+/ and Ctrl/⌘K switch to
+		// their mode (SearchDialog).
+		// The key is read first, so typing calls nothing more here.
+		const searching = (event.key === '/' || event.ctrlKey || event.metaKey) && !event.defaultPrevented && canSearch && !connectOpen ? searchKey(event, event.key === '/' && !inField(keyOrigin(event))) : undefined;
+		if (searching && !modalOpen()) {
 			event.preventDefault();
-			searchMode = event.key.toLowerCase() === 'k' ? 'rooms' : 'messages';
+			searchMode = searching;
 			return;
 		}
 		// Escape over the description with the keyboard on the header (its Edit or ×): a step back, as in the sheet itself.

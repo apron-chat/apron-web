@@ -13,6 +13,7 @@
 	import { plainTextOf, senderName } from '$lib/ui/messages';
 	import { searchRooms, type RoomSuggestion } from '$lib/ui/room-autocomplete';
 	import { RoomFinder } from '$lib/ui/room-finder.svelte';
+	import { searchKey } from '$lib/ui/search-keys';
 	import { filterAtCaret, parseQuery, searchPeople, snippet, withFilterValue } from '$lib/ui/search';
 	import { dayLabelOf } from '$lib/ui/time';
 
@@ -45,7 +46,7 @@
 		note?: string;
 		/** What the field starts with for messages, the caret after it: such as the open room's filter, `room:#general `. */
 		initial?: string;
-		/** Each mode's shortcut, as the platform writes it ("⌘K", "Ctrl F"); none on a touch screen. */
+		/** Each mode's shortcut, as the platform writes it ("⌘K", "Ctrl Alt /"); none on a touch screen. */
 		keys?: { rooms: string; messages: string };
 		onopen: (message: MessageRecord) => void;
 		/** A room or thread picked, by its `room_id`: it opens, joined or to read. */
@@ -97,19 +98,19 @@
 	const modifier = $derived(keys?.rooms.startsWith('⌘') ? 'Meta' : 'Control');
 	const modes = $derived<SearchMode[]>([
 		{ id: 'rooms', label: 'Rooms and threads', ...(keys ? { keys: keys.rooms, shortcut: `${modifier}+K` } : {}) },
-		{ id: 'messages', label: 'Messages', ...(keys ? { keys: keys.messages, shortcut: `${modifier}+F` } : {}) }
+		{ id: 'messages', label: 'Messages', ...(keys ? { keys: keys.messages, shortcut: `${modifier}+Alt+/` } : {}) }
 	]);
 
 	/**
-	 * Ctrl/⌘K and Ctrl/⌘F switch to rooms and to messages, wherever the keyboard is in the dialog: the page's own
-	 * shortcuts stand aside while a dialog is open, and the browser's would open its find bar or search box.
+	 * Ctrl/⌘K and Ctrl+Alt+/ (⌘⌥/) switch to rooms and to messages, wherever the keyboard is in the dialog: the page's
+	 * own shortcuts stand aside while a dialog is open. `/` alone is typed, and Ctrl/⌘F is the browser's find.
 	 */
 	function switchKey(event: KeyboardEvent): void {
-		if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-		const key = event.key.toLowerCase();
-		if (key !== 'k' && key !== 'f') return;
+		if (event.defaultPrevented) return;
+		const to = searchKey(event, false);
+		if (!to) return;
 		event.preventDefault();
-		mode = key === 'k' ? 'rooms' : 'messages';
+		mode = to;
 	}
 
 	// --- Suggesting a filter's value, as the composer suggests a mention ---

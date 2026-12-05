@@ -498,12 +498,14 @@ describe('historyHead', () => {
 	const record = { room_id: 'r', log_id: String(now - 30 * DAY) };
 	const cut = { historyLogId: String(now - 2 * DAY), record };
 	it('marks where retention cut history short of the room’s start, named for what ends there', () => {
-		// Kept here back that far, or kept whatever its age: this device's history ends there.
-		expect(historyHead(room('r', [], cut), now - 7 * DAY)).toBe('Local history ends here');
-		expect(historyHead(room('r', [], cut), undefined)).toBe('Local history ends here');
+		// Kept here back that far, or kept whatever its age, with nothing older here: both end there.
+		expect(historyHead(room('r', [], cut), now - 7 * DAY)).toBe('History ends here');
+		expect(historyHead(room('r', [], cut), undefined)).toBe('History ends here');
 		// Kept for less long than the server keeps it, or not kept here: the server's.
 		expect(historyHead(room('r', [], cut), now - DAY)).toBe('Server history ends here');
 		expect(historyHead(room('r', [], cut), null)).toBe('Server history ends here');
+		// Counted positions, not times: kept here as far as can be told.
+		expect(historyHead(room('r', [], { historyLogId: '50', record: { room_id: 'r', log_id: '10' } }), now - DAY)).toBe('History ends here');
 	});
 
 	it('ends at this device’s history once what only it keeps is all loaded, whatever the room’s start', () => {
