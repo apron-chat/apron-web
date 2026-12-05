@@ -31,5 +31,7 @@ export { default as FormatToolbar } from './FormatToolbar.svelte';
 export { default as DraftPreview } from './DraftPreview.svelte';
 // Readying a file attached to a draft for upload: an image shrunk and stripped of its metadata.
 export { prepareUpload } from '$lib/ui/images';
+// Older history loading from the server, above the composer: drawn once a job first shows.
+export { default as JobBar } from './JobBar.svelte';
 // Dragging a room in the sidebar (Sidebar's `reorderable`), which waits for this chunk rather than asking for it.
 export { dragRooms } from '$lib/ui/room-drag';

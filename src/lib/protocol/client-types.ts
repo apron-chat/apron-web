@@ -132,6 +132,11 @@ export interface RoomSnapshot {
 	 * `message_id`s loaded (a message moved in keeps its own, older one).
 	 */
 	olderBefore?: string;
+	/**
+	 * Records older than the server keeps (below `historyLogId`) are loaded, from this device's history: what only it
+	 * has. The server can't take a reply to them.
+	 */
+	localLoaded?: true;
 	/** A `loadOlder` request is in flight. */
 	loadingOlder?: boolean;
 	/** Your read cursor in this room (§4.6), as the server last reported or you advanced it. */
@@ -190,6 +195,20 @@ export interface RoomListing {
  * category the server gave: posts, reactions, joins, leaves and room changes
  * (`write`), or only requests that add an upload (`upload`).
  */
+/**
+ * A page of one room's history fetched without installing it (`ChatClient.fetchOlder`): its records that belong to
+ * the room (a snapshot of a message moved elsewhere is in the log too, and left out), and where the page starts.
+ */
+export interface FetchedPage {
+	messages: MessageRecord[];
+	reactions: ReactionSet[];
+	memberships: MembershipEntry[];
+	/** The page's first `log_id` (§4.3.2): the next page back ends just before it. None for an empty page. */
+	first?: string;
+	/** More records lie before `first`, within the bounds asked. */
+	more: boolean;
+}
+
 export type LimitScope = 'history' | 'message' | 'write' | 'upload';
 
 /** A wait the server asked for: until requests of its scope go again, in epoch milliseconds. */

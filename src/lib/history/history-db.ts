@@ -214,6 +214,22 @@ function roomRange(room: string, below?: number): IDBKeyRange {
 	return below === undefined ? IDBKeyRange.bound([room], [room, []]) : IDBKeyRange.bound([room], [room, below], false, true);
 }
 
+/** Of rows for the same message or reaction set (`kind`, `id`), the latest snapshot's alone. */
+function newestRows(rows: RecordRow[]): RecordRow[] {
+	const newest = new Map<string, RecordRow>();
+	for (const row of rows) {
+		const key = `${row.kind} ${row.id}`;
+		const kept = newest.get(key);
+		if (!kept || row.log > kept.log) newest.set(key, row);
+	}
+	return [...newest.values()];
+}
+
+/** A room's records from `from` up (all of them when undefined). */
+function roomRangeFrom(room: string, from: number | undefined): IDBKeyRange {
+	return from === undefined ? roomRange(room) : IDBKeyRange.bound([room, from], [room, []]);
+}
+
 /** Calls `visit` for each row in `range`, which may delete it, then resolves. */
 function eachRow(store: IDBObjectStore, range: IDBKeyRange | undefined, visit: (row: RecordRow, cursor: IDBCursorWithValue) => void): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -348,8 +364,16 @@ export async function readMeta(db: IDBDatabase): Promise<MetaRow | undefined> {
 export interface HistoryWrite {
 	/** Changes to the records of rooms kept as they are, in the order they were made. */
 	changes: StoreChange[];
-	/** Rooms whose rows are replaced with these records: all of them, or only those from `from` up. */
-	whole: Array<{ room: string; from?: number; messages: MessageRecord[]; reactions: ReactionSet[]; memberships: MembershipEntry[] }>;
+	/**
+	 * Rooms whose rows are replaced with these records: all of them, or only those from `from` up; never those below
+	 * `floor`, the room's floor, which only this device keeps.
+	 */
+	whole: Array<{ room: string; from?: number; floor?: number; messages: MessageRecord[]; reactions: ReactionSet[]; memberships: MembershipEntry[] }>;
+	/**
+	 * Pages of a room's log from before what is kept of it (`HistoryKeeper.addOlder`), its row among `rooms` moved down
+	 * to cover them: a message or reaction set kept already at a later snapshot (an edit, a deletion, a move) keeps it.
+	 */
+	older?: Array<{ room: string; messages: MessageRecord[]; reactions: ReactionSet[]; memberships: MembershipEntry[] }>;
 	/** Room rows to put. */
 	rooms: RoomRow[];
 	/** Rooms to drop, rows and records. */
@@ -395,9 +419,17 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 	/**
 	 * Replaces the row of the same message or reaction set (`kind`, `id`) wherever it was, as `row` when its room
 	 * is kept (`always`: whatever `kept` says): a message moved to a room that isn't goes from the one it left all the same.
+	 * `older`: unless one kept is a later snapshot, which stays.
 	 */
-	const replace = async (row: RecordRow, always = false) => {
-		for (const key of await done(byKey.getAllKeys(IDBKeyRange.only([row.kind, row.id])))) records.delete(key);
+	const replace = async (row: RecordRow, always = false, older = false) => {
+		const range = IDBKeyRange.only([row.kind, row.id]);
+		if (older) {
+			const rows = await done(byKey.getAll(range)) as RecordRow[];
+			if (rows.some((each) => each.log >= row.log)) return;
+			for (const each of rows) records.delete([each.room, each.log, each.kind, each.id]);
+		} else {
+			for (const key of await done(byKey.getAllKeys(range))) records.delete(key);
+		}
 		if (always || kept.has(row.room)) records.put(row);
 	};
 	if (write.reset) {
@@ -424,25 +456,16 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 			case 'membership':
 				if (kept.has(change.entry.room_id)) records.put(membershipRow(change.entry));
 				break;
-			case 'evict': {
-				// What the client drops below a room's bound (`evictBefore`): its memberships, and its messages with their
-				// reaction sets wherever those are logged. A set below the bound on a message above it stays with its message.
-				if (!kept.has(change.room)) break;
-				const evicted: string[] = [];
-				await eachRow(records, roomRange(change.room, Number(change.floor)), (row, cursor) => {
-					if (row.kind === 'r') return;
-					if (row.kind === 'm') evicted.push(row.id);
-					cursor.delete();
-				});
-				// A set's id is its message's and its sender's (`reactionRow`): every set of a message is one index range.
-				const sets = await Promise.all(evicted.map((id) => done(byKey.getAllKeys(IDBKeyRange.bound(['r', `${id} `], ['r', `${id}!`], false, true)))));
-				for (const key of sets.flat()) if ((key as [string])[0] === change.room) records.delete(key);
+			// What the client drops below a room's floor (`evictBefore`) stays here: history the server no longer keeps,
+			// kept to this device's own retention (`pruneHistory`).
+			case 'evict':
 				break;
-			}
 			case 'clearRoom': {
-				// A rebuild: its messages and reactions go, and its sync with them until the room settles again.
+				// A rebuild: its messages and reactions from its floor up go, and its sync with them until the room settles
+				// again. What lies below the floor stays: history the server no longer keeps.
 				if (!kept.has(change.room)) break;
-				await eachRow(records, roomRange(change.room), (row, cursor) => { if (row.kind !== 'j') cursor.delete(); });
+				const above = roomRangeFrom(change.room, change.floor === undefined ? undefined : Number(change.floor));
+				await eachRow(records, above, (row, cursor) => { if (row.kind !== 'j') cursor.delete(); });
 				const row = await done(rooms.get(change.room)) as RoomRow | undefined;
 				if (row?.sync) rooms.put({ room: change.room, ...(row.record ? { record: row.record } : {}) });
 				break;
@@ -469,13 +492,14 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 	}
 	for (const room of write.whole) {
 		if (room.from === undefined) {
-			records.delete(roomRange(room.room));
+			// All of it from the floor up: what lies below is history only this device keeps.
+			records.delete(roomRangeFrom(room.room, room.floor));
 			for (const message of room.messages) records.put(messageRow(message));
 			for (const set of room.reactions) records.put(reactionRow(set, room.room));
 		} else {
 			// Over what is kept below `from`: an earlier snapshot of a message or set there is replaced, not kept beside.
 			// A creation is its message's only snapshot, as with a change: there is none to look up, one request each.
-			records.delete(IDBKeyRange.bound([room.room, room.from], [room.room, []]));
+			records.delete(roomRangeFrom(room.room, room.from));
 			for (const message of room.messages) {
 				if (message.log_id === message.message_id) records.put(messageRow(message));
 				else await replace(messageRow(message), true);
@@ -483,6 +507,11 @@ async function writeIn(transaction: IDBTransaction, write: HistoryWrite, kept: R
 			for (const set of room.reactions) await replace(reactionRow(set, room.room), true);
 		}
 		for (const entry of room.memberships) records.put(membershipRow(entry));
+	}
+	for (const page of write.older ?? []) {
+		// The newest snapshot of each in the page: written side by side, two of one would each find none kept.
+		await Promise.all(newestRows([...page.messages.map(messageRow), ...page.reactions.map((set) => reactionRow(set, page.room))]).map((row) => replace(row, true, true)));
+		for (const entry of page.memberships) records.put(membershipRow(entry));
 	}
 	for (const row of write.rooms) rooms.put(row);
 	const keepOnly = write.keepOnly ? new Set(write.keepOnly) : undefined;
@@ -514,7 +543,8 @@ export async function pruneHistory(db: IDBDatabase, cutoff: number): Promise<{ f
 	const rooms = await done(transaction.objectStore('rooms').getAll()) as RoomRow[];
 	// Every room's at once, not one after another: each request waits its turn on a busy page, as one loading does,
 	// and the transaction holds up every other read and write of what is kept until it is done.
-	const counts = rooms.map(async ({ room, sync }) => {
+	const counts = rooms.map(async (row) => {
+		const { room, sync } = row;
 		if (sync ? !timeLike(sync) : !timeLikeLog(await newestLog(records, room))) return 0;
 		const range = roomRange(room, cutoff);
 		const counted = done(records.count(range));
@@ -600,4 +630,12 @@ export function timeLike(sync: RoomSync | undefined): boolean {
 export function timeLikeLog(log: string | undefined): boolean {
 	const position = Number(log);
 	return Number.isSafeInteger(position) && position >= EARLIEST_TIME;
+}
+
+/**
+ * `log` is from before the retention's `cutoff` (epoch milliseconds), so isn't kept: on a server whose `log_id`s are
+ * times. Never without a cutoff, nor where they aren't times.
+ */
+export function beforeCutoff(log: string, cutoff: number | undefined): boolean {
+	return cutoff !== undefined && timeLikeLog(log) && Number(log) < cutoff;
 }

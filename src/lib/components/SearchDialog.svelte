@@ -5,6 +5,7 @@
 	import type { SearchMode, SearchResult } from '$lib/design/components/types';
 	import { times } from '$lib/design/components/util';
 	import type { HistoryKeeper } from '$lib/history/history-keeper';
+	import type { Backfill } from '$lib/ui/backfill.svelte';
 	import type { ChatClient, RoomListing, RoomSnapshot } from '$lib/protocol/client';
 	import { isSystemId, type MessageRecord } from '$lib/protocol/types';
 	import { directory } from '$lib/ui/directory.svelte';
@@ -26,6 +27,8 @@
 		mode: 'rooms' | 'messages';
 		/** What keeps history on this device, while it keeps this session's; none against an in-memory server. */
 		keeper?: HistoryKeeper;
+		/** Loads older history from the server for Load More from Server, with its progress and Cancel. */
+		backfill: Backfill;
 		/** The rooms shown: joined, or open without joining. */
 		rooms: RoomSnapshot[];
 		/** The rooms listed to join (`room_list` `not_joined`, §4.2.1), and each room's threads listed to join. */
@@ -52,7 +55,7 @@
 		onhistory?: () => void;
 		onclose: () => void;
 	}
-	let { client, mode: opening, keeper, rooms, listed = [], threadsListed = {}, unread = {}, mentions = {}, canList = false, roomSuggestions, note, initial = '', keys, onopen, onopenroom, kept, onhistory, onclose }: Props = $props();
+	let { client, mode: opening, keeper, backfill, rooms, listed = [], threadsListed = {}, unread = {}, mentions = {}, canList = false, roomSuggestions, note, initial = '', keys, onopen, onopenroom, kept, onhistory, onclose }: Props = $props();
 
 	let open = $state(true);
 	let mode = $state(untrack(() => opening));
@@ -72,6 +75,7 @@
 	const messages = new MessageSearch({
 		get client() { return client; },
 		get keeper() { return keeper; },
+		get backfill() { return backfill; },
 		get rooms() { return rooms; },
 		get query() { return parsed; },
 		get active() { return mode === 'messages'; }

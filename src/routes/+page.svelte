@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
+	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fromAction, type Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { pushState, replaceState } from '$app/navigation';
@@ -50,7 +50,7 @@
 	import MembershipLine from '$lib/components/MembershipLine.svelte';
 	import PrivateIntro from '$lib/design/components/PrivateIntro.svelte';
 	import AddedBanner from '$lib/design/components/AddedBanner.svelte';
-	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn, reachesStart } from '$lib/ui/private-rooms';
+	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn } from '$lib/ui/private-rooms';
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
@@ -102,7 +102,7 @@
 	import { onlyPreferencesDiffer, preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { nextRoomRow } from '$lib/ui/room-steps';
 	import { articleOf, isMessageRow, isTimelineItem, MESSAGE_STEPS, messageRows, rowControls, stepMessage, tabbableOutside, timelineItems } from '$lib/ui/message-focus';
-	import { buildRoomTimeline, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
+	import { buildRoomTimeline, collapseGap, historyHead, markServerEnd, steady, threadEntries, threadStartedFrom, threadDescriptionFor, threadTitleFor, type ThreadEntry, type TimelineItem } from '$lib/ui/timeline';
 	import { takeSignInLink } from '$lib/ui/sign-in-link';
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
@@ -119,7 +119,9 @@
 	import { loadKeptSessionUser } from '$lib/protocol/client-internals';
 	import { PagePresence } from '$lib/ui/presence.svelte';
 	import { JUMP_WAIT_MS, TimelineViewport, until } from '$lib/ui/timeline-viewport.svelte';
-	import { KeptMessages } from '$lib/ui/kept-messages.svelte';
+	import { Backfill, reachesBefore, type BackfillAsk, type BackfillEnd } from '$lib/ui/backfill.svelte';
+	import { HistoryGaps } from '$lib/ui/history-gap.svelte';
+	import { Quotes } from '$lib/ui/quotes.svelte';
 	import { setAppBadge, closeReadNotifications, messageNotificationTag, notificationBody, notificationClickTarget, notificationGroup, notificationTitle, notificationPermission, pushClickTarget, PUSH_ID_PARAM, PUSH_ID_QUERY, PUSH_MESSAGE_PARAM, PUSH_ROOM_PARAM, pushRoute, offersAtSignIn, offersNotifications, requestNotificationPermission, showNotification, type PushTarget, type NotificationPermissionState, type NotificationTarget, type NotificationTestResult } from '$lib/ui/notifications';
 	import { playPing } from '$lib/ui/attention';
 	import { isPaused, muteFor, type PausedUntil } from '$lib/ui/pause';
@@ -204,11 +206,36 @@
 		mentions,
 		readThrough: (room) => readPositions.through(room, session.you, true)
 	});
-	/** Quoted messages from before what their rooms have loaded, from the history kept on this device. */
-	const keptMessages = new KeptMessages({
+	/**
+	 * Older history loading from the server, one job at a time under the job bar, for a quote, a link or a jump to a
+	 * message from further back than its room has loaded: into what this device keeps where it keeps it.
+	 */
+	const backfill = new Backfill({
+		get client() { return client; },
 		get keeper() { return sessionKeeper(); },
+		room: (id) => session.room(id),
+		kept: async (id) => {
+			const keeper = sessionKeeper();
+			const you = session.you?.user_id;
+			return keeper && client && you !== undefined ? (await keeper.keptMessages(client.url, you, [id])).get(id) : undefined;
+		}
+	});
+	/** Messages a far jump loaded and left undrawn until asked for (`HistoryGaps`). */
+	const gaps: HistoryGaps = new HistoryGaps({
+		get pane() { return paneRoom; },
+		get scope() { return client && `${client.url}\n${session.you?.user_id ?? ''}`; },
+		room: (id) => session.room(id),
+		holdPlace: <T,>(work: () => Promise<T>): Promise<T> => viewport.holdPlace(work)
+	});
+	/** Replies' quoted messages: loaded here, kept on this device, or loaded back to (`Quotes`). */
+	const quotes = new Quotes({
 		get server() { return client?.url; },
-		get you() { return session.you?.user_id; }
+		get you() { return session.you?.user_id; },
+		get keeper() { return sessionKeeper(); },
+		backfill,
+		room: (id) => session.room(id),
+		loaded: resolveMessage,
+		loadBack: (ask) => loadBack(ask)
 	});
 	/** Its scroll handler, handed to the list's `onscroll` as it is: through `viewport.` it would be wrapped, a call more per scroll event. */
 	const trackScroll = viewport.trackScroll;
@@ -323,14 +350,6 @@
 	let offeringLink = $state(false);
 	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own. */
 	let awaitingOffer = false;
-	/**
-	 * How far back a message is looked for (a link's, a reply's quote): `FIND_MESSAGE_PAGES` pages of `FIND_PAGE_SIZE`
-	 * entries, 1000 in all. Each page rebuilds the pane, so few large pages reach it two to three times sooner than
-	 * reading back's pages of 50. Further back, the jump takes many seconds on a phone, and scrolling what it loaded
-	 * stutters (nothing above it is let go): following the quote again goes on from there.
-	 */
-	const FIND_MESSAGE_PAGES = 5;
-	const FIND_PAGE_SIZE = 200;
 	/** How long a pushed room waits for its account and rooms before it is dropped. */
 	const PUSH_ROOM_WAIT_MS = 30_000;
 	/** Tells this tab's notifications apart from other tabs' when the service worker relays a click. */
@@ -649,9 +668,10 @@
 	let messages = $derived(timelineMessages(paneRoom));
 	// Kept item by item while each says the same (`steady`), so a change elsewhere redraws no row: not state, only what was last worked out.
 	let lastTimeline: TimelineItem[] = [];
-	let timeline = $derived((lastTimeline = steady(lastTimeline, buildRoomTimeline({
+	// The gap and the server's end marked before `steady`, so a row they mark is kept as it was too.
+	let timeline = $derived((lastTimeline = steady(lastTimeline, markServerEnd(collapseGap(buildRoomTimeline({
 		messages, threads: activeThread ? [] : threads, renames: paneRoom?.renames, notices: paneRoom?.notices, memberships: paneRoom?.timeline.memberships
-	}))));
+	}), gaps.in(paneRoom?.id)), paneRoom?.localLoaded ? paneRoom : undefined))));
 	const NO_RECEIPTS: ReadonlyMap<string, Face[]> = new Map();
 	// The receipts last shown, which `steadyReceipts` keeps what is unchanged from; not state, only a memo.
 	let lastReceipts: ReadonlyMap<string, Face[]> = NO_RECEIPTS;
@@ -1119,13 +1139,19 @@
 		void activeRoom?.id;
 		addedTask.reset();
 	});
+	/** What heads the open pane once all of its history is on screen (`historyHead`): its start, or where it ends. */
+	let paneHead = $derived.by(() => {
+		const keeper = sessionKeeper();
+		return paneRoom && viewport.reveal.hidden === 0 ? historyHead(paneRoom, keeper ? keeper.retentionCutoff() : null) : undefined;
+	});
+
 	/**
-	 * The start of the open private room, once its history reaches back to it (`reachesStart`) and all of it is on
-	 * screen: who it's with, and what private means, at the head of the timeline.
+	 * The start of the open private room, once its history reaches back to it and all of it is on screen (`paneHead`):
+	 * who it's with, and what private means, at the head of the timeline.
 	 */
 	let privateIntro = $derived.by(() => {
 		const room = activeThread ? undefined : activeRoom;
-		if (!room?.private || room.parentRoomId !== undefined || !reachesStart(room) || viewport.reveal.hidden > 0) return undefined;
+		if (!room?.private || room.parentRoomId !== undefined || paneHead !== 'start') return undefined;
 		const others = othersIn(room, session.you?.user_id);
 		const one = room.namedForMembers && others.length === 1 ? directory.person(others[0]) : undefined;
 		const bio = one && keepsBio(session.server) ? directory.bio(one)?.split('\n')[0] : undefined;
@@ -1133,6 +1159,9 @@
 		const detail = one ? `@${one.user_id}${bio ? ` · ${bio}` : ''}` : count ? `${count} ${count === 1 ? 'member' : 'members'}` : undefined;
 		return { name: room.title, faces: roomFaces(room, session.you), detail };
 	});
+
+	/** The line at the head of the open pane where its history ends, once it is all on screen (`paneHead`). */
+	let historyEndLine = $derived(paneHead === 'start' ? undefined : paneHead);
 
 	$effect(() => {
 		const roomId = activeRoom?.id;
@@ -2189,9 +2218,10 @@
 	}
 
 	/**
-	 * Scrolls to a linked message in the open room or thread, paging back
-	 * through its history until it is loaded (`loadBackTo`). Only the linked
-	 * room or thread is searched; `missing` runs when the message isn't in it.
+	 * Scrolls to a linked message in the open room or thread, loading back to
+	 * it as far as it takes (`loadBackTo`). Only the linked room or thread is
+	 * searched; `missing` runs when the message isn't in it. Stopped (Cancel,
+	 * or the retention), it stays where it opened, and the job bar says why.
 	 */
 	async function revealLinkedMessage(roomId: string, thread: string | undefined, id: string, missing: () => void): Promise<void> {
 		const paneId = thread ?? roomId;
@@ -2199,10 +2229,10 @@
 		// Loaded and caught up: a room restored from history kept on this device is loaded before what came since
 		// arrives, and a message from then (a notification's, as often as not) would read as not there.
 		await until(() => Boolean(session.room(paneId)?.loaded && paneCaughtUp) || !isOpen(), JUMP_WAIT_MS * 2);
-		const found = await loadBackTo(paneId, id, isOpen);
+		const ended = await loadBackTo(paneId, id, isOpen);
 		if (!isOpen()) return;
-		if (!found) {
-			missing();
+		if (ended !== 'found') {
+			if (ended === 'absent') missing();
 			return;
 		}
 		// Not shown (its row didn't draw in time): the address keeps it, so a reload tries again.
@@ -2210,34 +2240,23 @@
 	}
 
 	/**
-	 * Pages back through a room's or thread's history (`paneId`) until message `id` is loaded there, while `still`
-	 * holds, `FIND_MESSAGE_PAGES` at most; whether it is. A `message_id` is the `log_id` it was created at (§2), so
-	 * once what's loaded reaches back past that, it isn't here. Pages kept on this device come first, and quickly.
+	 * Loads a room's or thread's history (`paneId`) back to message `id` and into the pane, while `still` holds, as
+	 * far as it takes, under the job bar (`Backfill`), keeping the reader's place as it lands: how it ended. Found when
+	 * it is loaded there now; `absent` once what is loaded reaches back past where it would be (a `message_id` is the
+	 * `log_id` it was created at, §2).
 	 */
-	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<boolean> {
-		const pane = () => session.room(paneId);
-		const found = () => Boolean(pane()?.timeline.events[id]);
-		for (let page = 0; page < FIND_MESSAGE_PAGES && client && still() && !found(); page++) {
-			// A page on its way already (reading back, or a pane filling as it opens): it may be the one, and asking
-			// again meanwhile would do nothing.
-			await until(() => !pane()?.loadingOlder || !still(), JUMP_WAIT_MS);
-			if (found()) break;
-			if (!reachesBefore(pane(), id)) break;
-			try {
-				await client.loadOlder(paneId, FIND_PAGE_SIZE);
-			} catch {
-				break;
-			}
-		}
-		return found();
+	async function loadBackTo(paneId: string, id: string, still: () => boolean): Promise<BackfillEnd['end']> {
+		// There already: on to it at once, as before anything was loaded for it.
+		if (session.room(paneId)?.timeline.events[id]) return 'found';
+		return (await loadBack({ rooms: [paneId], message: id, show: true, still })).end;
 	}
 
 	/**
-	 * Whether paging back in `room` can still reach the record logged at `logId` (a message's creation, §2): it has
-	 * older records, and what it has loaded starts after it.
+	 * Loads back to a message (`Backfill.run`), keeping the reader's place in the open pane as what it loads lands, and
+	 * leaving undrawn what lies between (`HistoryGaps`): the one way the page loads back to one, for a link or a quote.
 	 */
-	function reachesBefore(room: RoomSnapshot | undefined, logId: string): boolean {
-		return Boolean(room?.olderAvailable && (room.olderBefore === undefined || compareLogIds(room.olderBefore, logId) > 0));
+	function loadBack(ask: BackfillAsk): Promise<BackfillEnd> {
+		return gaps.loadFar(ask.message ?? '', () => backfill.run(ask));
 	}
 
 	/**
@@ -3135,54 +3154,9 @@
 	}
 
 	/**
-	 * The quoted message of a reply: as `resolveMessage` finds it, else as this device kept it (`KeptMessages`), from
-	 * before what its room has loaded. Until that is read, `quoteUnresolved` says so.
-	 */
-	function resolveReply(id: string): MessageRecord | undefined {
-		return resolveMessage(id) ?? keptMessages.get(id) ?? undefined;
-	}
-
-	/** Quoted messages being looked for by paging back (`findQuoted`): replaced whole as one starts or ends. */
-	let findingQuotes = $state.raw(new Set<string>());
-
-	function noteFinding(id: string, finding: boolean): void {
-		const next = new Set(findingQuotes);
-		if (finding) next.add(id);
-		else next.delete(id);
-		findingQuotes = next;
-	}
-
-	/**
-	 * A reply's quoted message that isn't found here (`resolveReply`): `loading` while it is looked for, `findable`
-	 * while paging back may still find it (`quoteRooms`), else undefined: what is loaded reaches back past where it
-	 * would be, and it isn't there.
-	 */
-	function quoteUnresolved(event: MessageRecord, id: string): 'loading' | 'findable' | undefined {
-		if (keptMessages.looking(id) || findingQuotes.has(id)) return 'loading';
-		// Its room not loaded yet: whether paging back may find it isn't known until it is.
-		const room = session.room(event.room_id);
-		if (room && !room.loaded && !room.recoveryError) return 'loading';
-		return quoteRooms(event.room_id, id).length ? 'findable' : undefined;
-	}
-
-	/**
-	 * Where paging back may find message `id`, quoted by a reply in `roomId`: that room, then the room a thread is in
-	 * (a thread's first reply quotes the message it was started from), each only while its history reaches back past
-	 * what it has loaded to before the message (a `message_id` is the `log_id` it was created at, §2).
-	 */
-	function quoteRooms(roomId: string, id: string): string[] {
-		const parent = session.room(roomId)?.parentRoomId;
-		return (parent === undefined ? [roomId] : [roomId, parent]).filter((each) => {
-			const room = session.room(each);
-			return Boolean(room?.loaded && reachesBefore(room, id));
-		});
-	}
-
-	/**
-	 * Goes to a reply's quoted message that isn't loaded, by paging back for it (`quoteRooms`) without leaving the
-	 * pane, keeping your place in it, then to wherever it was found. Paged back past where it would be, its quote says
-	 * it's unavailable; still short of it (`FIND_MESSAGE_PAGES`), following the quote again goes on from there. Not
-	 * once you have gone to another room or thread meanwhile: it stops, and takes you nowhere.
+	 * Follows a reply's quote of a message that isn't loaded: loads back to it (`Quotes.find`, under the job bar),
+	 * keeping your place in the pane, then goes to it. Not once you have gone to another room or thread meanwhile: it
+	 * stops, and takes you nowhere.
 	 */
 	async function findQuoted(id: string, replyId: string): Promise<boolean> {
 		const reply = resolveMessage(replyId);
@@ -3190,22 +3164,8 @@
 		const room = activeRoom?.id;
 		const thread = activeThread;
 		const still = () => client === chat && activeRoom?.id === room && activeThread === thread;
-		if (!reply || !chat || findingQuotes.has(id)) return false;
-		noteFinding(id, true);
-		let found = false;
-		try {
-			found = await viewport.holdPlace(async () => {
-				for (const roomId of quoteRooms(reply.room_id, id)) {
-					if (await loadBackTo(roomId, id, still)) return true;
-					// Gone elsewhere, or short of it here still: the next room only once this one is paged past it.
-					if (!still() || quoteRooms(roomId, id).includes(roomId)) return false;
-				}
-				return false;
-			});
-		} finally {
-			noteFinding(id, false);
-		}
-		return found && still() && jumpToMessage(id);
+		if (!reply || !chat) return false;
+		return (await quotes.find(reply, id, { still })) && still() && jumpToMessage(id);
 	}
 
 	/** The message a link to this server names (Appendix A.4), for its card: where it is loaded here. Nothing is fetched to draw a card. */
@@ -3222,8 +3182,8 @@
 	}
 
 	function replyPreview(id: string): { name?: string; text: string } {
-		const target = resolveReply(id);
-		if (!target) return { text: keptMessages.looking(id) ? 'Loading…' : 'Message not loaded' };
+		const target = quotes.resolve(id);
+		if (!target) return { text: quotes.lookingUp(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
 		return { name: senderName(target), text: messageSnippet(target) };
 	}
@@ -3261,8 +3221,8 @@
 
 	/** What every row reads from, each field only where a row needs it. */
 	const messageContext: MessageContext = {
-		resolve: resolveReply,
-		unresolved: quoteUnresolved,
+		resolve: (id) => quotes.resolve(id),
+		unresolved: (event, id) => quotes.state(event, id),
 		linked: linkedMessage,
 		linkedRoom,
 		get server() {
@@ -3377,7 +3337,7 @@
 	 * (`from`) that isn't found here is looked for (`findQuoted`).
 	 */
 	async function jumpToMessage(id: string, from?: MessageView): Promise<boolean> {
-		const target = resolveReply(id);
+		const target = quotes.resolve(id);
 		if (!target && from?.id) return findQuoted(id, from.id);
 		const destination = target ? destinationOf(target) : undefined;
 		if (!destination) return false;
@@ -3385,20 +3345,14 @@
 		if (opening) openDestination(destination.room, destination.thread);
 		const paneId = destination.thread ?? destination.room;
 		if (!session.room(paneId)?.timeline.events[id]) {
-			// Already being paged back to (a quote followed twice): that one goes on.
-			if (findingQuotes.has(id)) return false;
 			const isOpen = () => activeRoom?.id === destination.room && activeThread === destination.thread;
 			// A thread opened for it loads first: its newest page may hold it.
 			await until(() => Boolean(session.room(paneId)?.loaded) || !isOpen(), JUMP_WAIT_MS);
-			noteFinding(id, true);
-			try {
-				await viewport.holdPlace(() => loadBackTo(paneId, id, isOpen));
-			} finally {
-				noteFinding(id, false);
-			}
-			// Short of it after as far as a search goes: not to wait for a row that isn't coming. Otherwise (a room
-			// being rebuilt has nothing older to page), its row may still come, as the viewport waits for.
-			if (!session.room(paneId)?.timeline.events[id] && reachesBefore(session.room(paneId), id)) return false;
+			// Loaded back to it (a quote followed twice joins the load under way). Stopped short (Cancel, the
+			// retention): not to wait for a row that isn't coming. Otherwise (a room being rebuilt has nothing older to
+			// page), its row may still come, as the viewport waits for.
+			const ended = await loadBackTo(paneId, id, isOpen);
+			if (ended !== 'found' && reachesBefore(session.room(paneId), id)) return false;
 		}
 		const node = await viewport.jumpTo(id, opening);
 		if (!node) return false;
@@ -3660,7 +3614,7 @@
 	}
 
 	/** Where a message sits in the pane and what the viewer may do to it: whether it mentions them is worked out once, for both. */
-	function rowOf(event: MessageRecord, grouped: boolean): MessageRow {
+	function rowOf(event: MessageRecord, grouped: boolean, local = false): MessageRow {
 		const mention = mentionsMe(event, session.you);
 		return {
 			grouped,
@@ -3671,13 +3625,16 @@
 			selecting: selection.active,
 			selected: selection.has(event.message_id),
 			editing: editingId === event.message_id,
-			caps: capsFor(event),
+			caps: capsFor(event, local),
 			seenBy: receipts.get(event.message_id)
 		};
 	}
 
 	/** What the toolbar offers: only what the server can do, and only on messages this viewer may change. */
-	function capsFor(event: MessageRecord): MessageCaps {
+	function capsFor(event: MessageRecord, local = false): MessageCaps {
+		// Only this device has it, older than the server keeps (its item's `local`, `markServerEnd`): it can be read,
+		// copied and selected, and nothing that asks the server of it.
+		if (local) return { reply: false, edit: false, startThread: false, select: canSelect(event), removeReply: false, check: false, react: false, link: false };
 		// Edits, moves and deletes are `message` requests: a reader who may not write makes none (`ext:permissions`).
 		const writes = session.canEdit && !session.readOnly;
 		const own = writes && isOwn(event, session.you);
@@ -4205,6 +4162,8 @@
 				{:else}
 					{#if privateIntro}
 						<PrivateIntro {...privateIntro} testid="private-intro" />
+					{:else if historyEndLine}
+						<TimelineDivider kind="gap" label={historyEndLine} testid="history-end" />
 					{/if}
 					{#each shownTimeline as item (item.key)}
 						{#if item.kind === 'date'}
@@ -4218,13 +4177,17 @@
 						{:else if item.kind === 'renamed'}
 							{@const what = activeThread ? 'Thread' : 'Room'}
 							<SystemLine timestamp={idMillis(item.logId)} timelineItem testid={activeThread ? 'thread-renamed' : 'room-renamed'}>{#if item.title}{what} renamed to <span class="ap-msg-text">“{item.title}”</span>{:else}{what} name cleared{/if}</SystemLine>
+						{:else if item.kind === 'server-end'}
+							<TimelineDivider kind="gap" label="Server history ends here" testid="server-history-end" />
+						{:else if item.kind === 'gap'}
+							<TimelineDivider kind="gap" label={`${item.count.toLocaleString()} ${item.count === 1 ? 'message' : 'messages'} not shown`} action="Load history gap" onaction={gaps.reveal} testid="history-gap" />
 						{:else}
 							{@const event = item.event}
 							{#if event.message_id === viewport.newDividerAt}
 								<TimelineDivider kind="new" testid="new-divider" />
 							{/if}
 							<TimelineMessage
-								row={() => messageView(item.event, rowOf(item.event, item.grouped), messageContext)}
+								row={() => messageView(item.event, rowOf(item.event, item.grouped, item.local), messageContext)}
 								on={messageHandlers}
 								testids={MESSAGE_TESTIDS}
 								editor={(view) => (view.editing && messageEditor.component ? editMessage : undefined)}
@@ -4344,7 +4307,7 @@
 	{#if searchMode && client && searchDialog.component}
 		{@const SearchDialog = searchDialog.component}
 		<SearchDialog
-			{client} mode={searchMode} keeper={sessionKeeper()} rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom}
+			{client} mode={searchMode} keeper={sessionKeeper()} {backfill} rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom}
 			canList={session.canManageRooms} {roomSuggestions} initial={paneRoom ? `room:#${paneRoom.id} ` : ''} note={searchNote()} keys={searchKeys}
 			onopen={openFound} onopenroom={openSwitched} kept={historySettings.title} onhistory={showHistoryPreferences} onclose={() => (searchMode = undefined)}
 		/>
@@ -4379,6 +4342,10 @@
 	<!-- An uploaded Markdown file, rendered full screen, or a plain text file as written: opened from its card in the timeline. -->
 	{#if docViewerHost.once(docViewer.open, () => docViewer.closed())}{@const DocViewerHost = docViewerHost.component!}<DocViewerHost />{/if}
 	<!-- While reconnecting, the banner at the top already says what went wrong (statusLabel). -->
-	<Toasts {feedback} error={session.error && session.error !== dismissedError && session.connection !== 'reconnecting' ? session.error : undefined} ondismisserror={() => (dismissedError = session.error)} />
+	<Toasts {feedback} showJob={Boolean(backfill.job)} error={session.error && session.error !== dismissedError && session.connection !== 'reconnecting' ? session.error : undefined} ondismisserror={() => (dismissedError = session.error)} >
+		{#snippet job()}
+			{#if jobBarHost.once(Boolean(backfill.job)) && backfill.job}{@const JobBar = jobBarHost.component!}<JobBar job={backfill.job} oncancel={() => backfill.cancel()} ondismiss={() => backfill.dismiss()} onretention={() => { backfill.dismiss(); showHistoryPreferences(); }} />{/if}
+		{/snippet}
+	</Toasts>
 </AppShell>
 {/if}

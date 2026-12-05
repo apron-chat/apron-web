@@ -1086,6 +1086,9 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* Toast — a StatusBanner floating over the page's foot, above the composer: a change under way, or an error until it's closed (ap-toast-close) */
 .ap-toast { position: fixed; z-index: var(--z-toast); left: 50%; bottom: calc(var(--space-4) + 64px); transform: translateX(-50%); max-width: min(var(--toast-max-w), calc(100% - var(--space-8))); }
 .ap-toast .ap-status { box-shadow: var(--shadow-float); }
+.ap-divider-action { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.ap-divider-action:hover { color: var(--ink); }
+.ap-toast-stack { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
 /* At the right, apart from one in the middle: the connection's error. Across the foot on a phone. */
 .ap-toast-end { inset-inline-start: auto; inset-inline-end: var(--space-4); transform: none; }
 @media (max-width: 719px) { .ap-toast-end { inset-inline: var(--space-4); max-width: none; } }
