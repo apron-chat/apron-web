@@ -156,8 +156,11 @@
 	 * joined room's members came with its listing and stay current by memberships (§4.2.2), so it lists nothing.
 	 */
 	const MEMBERS_FRESH_MS = 15_000;
-	/** Before the server's words when it refuses a message, so they don't read as this app's own. */
+	/** Before the server's words when it refuses a message, an edit, a delete or a reaction, so they don't read as this app's own. */
 	const MESSAGE_REFUSED = 'Message rejected by server';
+	const EDIT_REFUSED = 'Edit rejected by server';
+	const DELETE_REFUSED = 'Delete rejected by server';
+	const REACTION_REFUSED = 'Reaction rejected by server';
 	/** How long the open room's messages wait for its thread listing, so the cards arrive with them. */
 	const THREADS_WAIT_MS = 3000;
 	/** The shortest gap between listings made because the pane has no members. */
@@ -3211,7 +3214,7 @@
 			saveRecentReactions((recentReactions = rememberReaction(recentReactions ?? loadRecentReactions(), emoji)));
 			quickList = undefined;
 		}
-		feedback.track(client.toggleReaction(event.message_id, emoji), 'Reacting…');
+		feedback.track(client.toggleReaction(event.message_id, emoji), 'Reacting…', undefined, REACTION_REFUSED);
 	}
 
 	// --- Message rows ---
@@ -3315,7 +3318,7 @@
 			if (!client || !session.canEdit || !view.id) return false;
 			const handle = client.toggleTask(view.id, line, checked);
 			if (!handle) return false;
-			feedback.track(handle, 'Saving edit…');
+			feedback.track(handle, 'Saving edit…', undefined, EDIT_REFUSED);
 			return handle.promise.then(() => true, () => false);
 		}
 	};
@@ -3674,14 +3677,14 @@
 	/** `mentions` undefined keeps the message's: an editor of shared text (`ext:editors`) changes only its text. */
 	function saveEdit(event: MessageRecord, text: string, edits: EmbedEdits | undefined, mentions: string[] | undefined): void {
 		if (!client || !session.canEdit) return;
-		feedback.track(client.editMessage(event.message_id, text, undefined, edits, mentions), 'Saving edit…');
+		feedback.track(client.editMessage(event.message_id, text, undefined, edits, mentions), 'Saving edit…', undefined, EDIT_REFUSED);
 		endEdit();
 	}
 
 	function deleteMessage(event: MessageRecord): void {
 		if (!client || !session.canEdit) return;
 		if (!confirm('Delete this message? This cannot be undone.')) return;
-		feedback.track(client.deleteMessage(event.message_id), 'Deleting message…');
+		feedback.track(client.deleteMessage(event.message_id), 'Deleting message…', undefined, DELETE_REFUSED);
 	}
 
 	/** The (x) on one of your embeds: saves the message without it. Hosted files and live output go with it, so those ask first. */
@@ -3689,12 +3692,12 @@
 		if (!client || !session.canEdit) return;
 		const question = removeEmbedQuestion(embed);
 		if (question && !confirm(question)) return;
-		feedback.track(client.removeEmbed(event.message_id, embed), 'Removing embed…');
+		feedback.track(client.removeEmbed(event.message_id, embed), 'Removing embed…', undefined, EDIT_REFUSED);
 	}
 
 	function removeReply(event: MessageRecord): void {
 		if (!client || !session.canEdit) return;
-		feedback.track(client.setMessageReply(event.message_id, null), 'Removing reply reference…');
+		feedback.track(client.setMessageReply(event.message_id, null), 'Removing reply reference…', undefined, EDIT_REFUSED);
 	}
 
 	/**
