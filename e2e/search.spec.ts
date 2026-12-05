@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { DEVICES, expect, test } from './fixtures';
 
 /**
- * Search local history (`SearchDialog`): Ctrl/⌘F or the room header's ⋯ menu, text, and `user:` and `room:`
+ * Search local history (`SearchDialog`): `/`, Ctrl+Alt+/ (⌘⌥/) or the room header's ⋯ menu, text, and `user:` and `room:`
  * filters; and its rooms and threads, the other mode, Ctrl/⌘K. On `/__preview`, which keeps nothing on the device, it searches what the page holds; history.spec.ts
  * searches what a reload kept.
  */
@@ -25,7 +25,7 @@ test('suggests people for user: and rooms for room:, narrows by room and by pers
 	await preview.open();
 
 	await test.step('suggests people for user: and rooms for room:, as the composer does for @ and #', async () => {
-		await page.keyboard.press('ControlOrMeta+f');
+		await page.keyboard.press('ControlOrMeta+Alt+/');
 		const search = page.getByRole('dialog', { name: 'Search Local History' });
 		const field = search.getByRole('combobox');
 		const suggestions = search.getByTestId('search-suggestions');
@@ -89,24 +89,39 @@ test('suggests people for user: and rooms for room:, narrows by room and by pers
 	});
 });
 
-test('Ctrl/⌘F and Ctrl/⌘K open no search over another dialog, the history kept opens its preferences, and opened from a thread, search starts narrowed to it', async ({ preview, page }) => {
+test('/, Ctrl+Alt+/ and Ctrl/⌘K open no search over another dialog, the history kept opens its preferences, and opened from a thread, search starts narrowed to it', async ({ preview, page }) => {
 	await preview.open();
 
-	await test.step('Ctrl/⌘F and Ctrl/⌘K open no search over another dialog', async () => {
+	await test.step('/, Ctrl+Alt+/ and Ctrl/⌘K open no search over another dialog', async () => {
 		await page.getByRole('button', { name: /^Open preferences/ }).click();
 		await expect(page.getByRole('dialog', { name: 'Preferences' })).toBeVisible();
-		await page.keyboard.press('ControlOrMeta+f');
+		await page.keyboard.press('ControlOrMeta+Alt+/');
 		await expect(page.getByRole('dialog', { name: 'Search Local History' })).toHaveCount(0);
 		await page.keyboard.press('ControlOrMeta+k');
 		await expect(page.getByRole('dialog', { name: 'Search Local History' })).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog', { name: 'Preferences' })).toHaveCount(0);
-		await page.keyboard.press('ControlOrMeta+f');
+		await page.keyboard.press('ControlOrMeta+Alt+/');
 		await expect(page.getByRole('dialog', { name: 'Search Local History' })).toBeVisible();
 	});
 
+	await test.step('/ outside a field opens it, and is typed in one', async () => {
+		const search = page.getByRole('dialog', { name: 'Search Local History' });
+		await search.getByRole('combobox').press('Escape');
+		await search.getByRole('combobox').press('Escape');
+		await expect(search).toHaveCount(0);
+		await preview.composer().click();
+		await page.keyboard.press('/');
+		await expect(preview.composer()).toHaveText('/');
+		await expect(search).toHaveCount(0);
+		await page.keyboard.press('Backspace');
+		await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+		await page.keyboard.press('/');
+		await expect(search).toBeVisible();
+	});
+
 	await test.step('the history kept, beside the title, opens the history preferences', async () => {
-		// The search Ctrl/⌘F just opened, closed: Escape clears the field, then closes it.
+		// The search just opened, closed: Escape clears the field, then closes it.
 		const search = page.getByRole('dialog', { name: 'Search Local History' });
 		await search.getByRole('combobox').press('Escape');
 		await search.getByRole('combobox').press('Escape');
@@ -118,12 +133,12 @@ test('Ctrl/⌘F and Ctrl/⌘K open no search over another dialog, the history ke
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('dialog', { name: 'Preferences' })).toHaveCount(0);
 		await preview.openThread('thread_deploy');
-		await page.keyboard.press('ControlOrMeta+f');
+		await page.keyboard.press('ControlOrMeta+Alt+/');
 		await expect(page.getByRole('dialog', { name: 'Search Local History' }).getByRole('combobox')).toHaveValue('room:#thread_deploy ');
 	});
 });
 
-test('Ctrl/⌘K searches rooms and threads: joined ones first, → into a room\'s threads, listed from the server, one not joined opens to read, and Ctrl/⌘F searches messages from there', async ({ preview, page }) => {
+test('Ctrl/⌘K searches rooms and threads: joined ones first, → into a room\'s threads, listed from the server, one not joined opens to read, and Ctrl+Alt+/ searches messages from there', async ({ preview, page }) => {
 	await preview.open();
 	await page.keyboard.press('ControlOrMeta+k');
 	const search = page.getByRole('dialog', { name: 'Search Local History' });
@@ -155,9 +170,9 @@ test('Ctrl/⌘K searches rooms and threads: joined ones first, → into a room\'
 		await expect(field).toHaveValue('');
 	});
 
-	await test.step('Ctrl/⌘F switches to messages, keeping what is typed, and Ctrl/⌘K back', async () => {
+	await test.step('Ctrl+Alt+/ (⌘⌥/) switches to messages, keeping what is typed, and Ctrl/⌘K back', async () => {
 		await field.fill('deploy');
-		await field.press('ControlOrMeta+f');
+		await field.press('ControlOrMeta+Alt+/');
 		await expect(search.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
 		await expect(search.getByRole('combobox')).toHaveValue('deploy');
 		await expect(search.locator('.ap-search-row').first()).toBeVisible();
@@ -165,29 +180,27 @@ test('Ctrl/⌘K searches rooms and threads: joined ones first, → into a room\'
 		await expect(search.getByRole('button', { name: 'Rooms and threads' })).toHaveAttribute('aria-pressed', 'true');
 		// From the switch itself, and while room: suggestions show, too.
 		await search.getByRole('button', { name: 'Messages' }).focus();
-		await page.keyboard.press('ControlOrMeta+f');
+		await page.keyboard.press('ControlOrMeta+Alt+/');
 		await expect(search.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
 		await page.keyboard.press('ControlOrMeta+k');
 		await field.fill('room:');
 		await expect(search.getByTestId('search-suggestions')).toBeVisible();
 		await expect(search.getByTestId('search-suggestions')).not.toContainText('Deploy checklist');
-		await field.press('ControlOrMeta+f');
+		await field.press('ControlOrMeta+Alt+/');
 		await expect(search.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
 		await search.getByRole('combobox').press('ControlOrMeta+k');
 		await expect(search.getByRole('button', { name: 'Rooms and threads' })).toHaveAttribute('aria-pressed', 'true');
 	});
 
-	await test.step('Ctrl/⌘F again, on messages, closes search and is left to the browser’s find; the next opens it again', async () => {
-		await field.press('ControlOrMeta+f');
-		await expect(search.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
+	await test.step('/ is typed in the field, and Ctrl/⌘F is left to the browser’s find', async () => {
+		await field.fill('');
+		await field.press('/');
+		await expect(field).toHaveValue('/');
+		await expect(search.getByRole('button', { name: 'Rooms and threads' })).toHaveAttribute('aria-pressed', 'true');
 		// Read after every other listener: none took the key from the browser.
-		await page.evaluate(() => window.addEventListener('keydown', (event) => ((window as unknown as { prevented?: boolean }).prevented = event.defaultPrevented), { once: true }));
+		await page.evaluate(() => window.addEventListener('keydown', (event) => event.key === 'f' && ((window as unknown as { prevented?: boolean }).prevented = event.defaultPrevented)));
 		await field.press('ControlOrMeta+f');
-		await expect(search).toHaveCount(0);
 		expect(await page.evaluate(() => (window as unknown as { prevented?: boolean }).prevented)).toBe(false);
-		await page.keyboard.press('ControlOrMeta+f');
-		await expect(search.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
-		await field.press('ControlOrMeta+k');
 		await expect(search.getByRole('button', { name: 'Rooms and threads' })).toHaveAttribute('aria-pressed', 'true');
 	});
 
@@ -205,7 +218,7 @@ test.describe('with more history than the first page', () => {
 
 	test('Load More from Server pages older messages into the rooms searched, and searches them too', async ({ preview, page }) => {
 		await preview.open();
-		await page.keyboard.press('ControlOrMeta+f');
+		await page.keyboard.press('ControlOrMeta+Alt+/');
 		const search = page.getByRole('dialog', { name: 'Search Local History' });
 		const field = search.getByRole('combobox');
 		const results = search.getByTestId('search-results').getByRole('option');
