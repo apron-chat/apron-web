@@ -157,10 +157,10 @@
 	 */
 	const MEMBERS_FRESH_MS = 15_000;
 	/** Before the server's words when it refuses a message, an edit, a delete or a reaction, so they don't read as this app's own. */
-	const MESSAGE_REFUSED = 'Message rejected by server';
-	const EDIT_REFUSED = 'Edit rejected by server';
-	const DELETE_REFUSED = 'Delete rejected by server';
-	const REACTION_REFUSED = 'Reaction rejected by server';
+	const MESSAGE_REFUSED = 'Message refused';
+	const EDIT_REFUSED = 'Edit refused';
+	const DELETE_REFUSED = 'Delete refused';
+	const REACTION_REFUSED = 'Reaction refused';
 	/** How long the open room's messages wait for its thread listing, so the cards arrive with them. */
 	const THREADS_WAIT_MS = 3000;
 	/** The shortest gap between listings made because the pane has no members. */

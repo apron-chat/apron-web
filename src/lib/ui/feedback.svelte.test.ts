@@ -21,12 +21,12 @@ describe('FeedbackState', () => {
 	});
 
 	it("puts a prefix before a refusal from the server, and leaves this client's own failures and waits as they are", () => {
-		const refused = Object.assign(new Error("reply_to is outside this server's message window"), { code: -32602 });
-		expect((refusedAs(refused, 'Message rejected by server') as Error).message).toBe("Message rejected by server: reply_to is outside this server's message window");
+		const refused = Object.assign(new Error("reply_to refers to a message that is unknown or no longer kept"), { code: -32602 });
+		expect((refusedAs(refused, 'Message refused') as Error).message).toBe("Message refused: reply_to refers to a message that is unknown or no longer kept");
 		const unsent = new Error('Connection closed; not sent. Please retry');
-		expect(refusedAs(unsent, 'Message rejected by server')).toBe(unsent);
+		expect(refusedAs(unsent, 'Message refused')).toBe(unsent);
 		const wait = new RateLimitError('Posting limit reached. Try again in 3m.', 'Posting limit reached', 180_000, 'write', 'message');
-		expect(refusedAs(wait, 'Message rejected by server')).toBe(wait);
+		expect(refusedAs(wait, 'Message refused')).toBe(wait);
 	});
 
 	describe('tracking a request', () => {
@@ -42,11 +42,11 @@ describe('FeedbackState', () => {
 		it('toasts a refusal with the prefix it was given', async () => {
 			const feedback = new FeedbackState();
 			const send = handle();
-			feedback.track(send.handle, 'Sending…', undefined, 'Message rejected by server');
+			feedback.track(send.handle, 'Sending…', undefined, 'Message refused');
 			send.reject(Object.assign(new Error('Unknown room'), { code: -32602 }));
 			await Promise.resolve();
 			await Promise.resolve();
-			expect(feedback.current).toEqual({ kind: 'error', text: 'Message rejected by server: Unknown room' });
+			expect(feedback.current).toEqual({ kind: 'error', text: 'Message refused: Unknown room' });
 		});
 
 		it('says a slow request is pending, and clears once it is done', async () => {
