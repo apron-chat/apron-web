@@ -59,7 +59,7 @@
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel, statusLabel } from '$lib/ui/connection';
 	import { directory } from '$lib/ui/directory.svelte';
-	import { FeedbackState, type Feedback } from '$lib/ui/feedback.svelte';
+	import { FeedbackState, refusedAs, type Feedback } from '$lib/ui/feedback.svelte';
 	import type { LiveComposer } from '$lib/ui/live-composer.svelte';
 	import type { Attachment } from '$lib/ui/images';
 	import { MentionTracker } from '$lib/ui/mentions.svelte';
@@ -156,6 +156,8 @@
 	 * joined room's members came with its listing and stay current by memberships (§4.2.2), so it lists nothing.
 	 */
 	const MEMBERS_FRESH_MS = 15_000;
+	/** Before the server's words when it refuses a message, so they don't read as this app's own. */
+	const MESSAGE_REFUSED = 'Message rejected by server';
 	/** How long the open room's messages wait for its thread listing, so the cards arrive with them. */
 	const THREADS_WAIT_MS = 3000;
 	/** The shortest gap between listings made because the pane has no members. */
@@ -2765,7 +2767,7 @@
 			const ready = previews ? awaitPreviews(roomId, previews, joining) : joining;
 			const send = () => {
 				const embeds = linkPreviews.embeds(action.text, dismissed);
-				feedback.track(chat.send(roomId, action.text, 'markdown', { ...options, ...(embeds.length ? { embeds } : {}), ...(editors ? { ext: SHARED_TEXT } : {}) }), 'Sending…', restore);
+				feedback.track(chat.send(roomId, action.text, 'markdown', { ...options, ...(embeds.length ? { embeds } : {}), ...(editors ? { ext: SHARED_TEXT } : {}) }), 'Sending…', restore, MESSAGE_REFUSED);
 			};
 			if (ready) {
 				ready.then(send, (cause: unknown) => {
@@ -2963,7 +2965,7 @@
 				feedback.clear();
 				chat.notify(roomId, cause instanceof Error && cause.message ? cause.message : 'The command failed');
 			} else {
-				feedback.error(cause, 'Unable to send the attachment');
+				feedback.error(refusedAs(cause, MESSAGE_REFUSED), 'Unable to send the attachment');
 			}
 			restore();
 		});
