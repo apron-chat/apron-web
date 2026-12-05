@@ -366,7 +366,7 @@ test('a quote of a message older than the retention isn’t loaded, and the bar 
 	await expect(page.getByRole('dialog', { name: /Preferences/ })).toBeVisible();
 });
 
-test('the top of a room whose history retention cut short says where history ends: here, this device’s', async ({ page }) => {
+test('the top of a room whose history retention cut short says where history ends: here, this device’s and the server’s both', async ({ page }) => {
 	const base = process.env.E2E_URL;
 	await page.clock.install();
 	await page.clock.setFixedTime(NOW);
@@ -378,7 +378,7 @@ test('the top of a room whose history retention cut short says where history end
 	await page.goto(`${base}/`);
 	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
 	const end = page.getByTestId('history-end');
-	await expect(end).toHaveAttribute('aria-label', 'Local history ends here');
+	await expect(end).toHaveAttribute('aria-label', 'History ends here');
 	// At the head of the timeline, above its first message.
 	expect(await page.getByTestId('message-list').evaluate((list) => {
 		const line = list.querySelector('[data-testid="history-end"]')!;

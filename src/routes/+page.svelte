@@ -3952,7 +3952,7 @@
 		}
 		// Ctrl+F (⌘F on a Mac) searches local history's messages, and Ctrl+K (⌘K) its rooms and threads, from anywhere on the
 		// page but another dialog; there, and before signing in, the browser's keys are its own as usual. In search,
-		// either switches to its mode (SearchDialog).
+		// either switches to its mode, and Ctrl/⌘F on messages closes it for the browser's find (SearchDialog).
 		if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key.toLowerCase() === 'f' || event.key.toLowerCase() === 'k') && canSearch && !modalOpen()) {
 			event.preventDefault();
 			searchMode = event.key.toLowerCase() === 'k' ? 'rooms' : 'messages';

@@ -102,12 +102,18 @@
 
 	/**
 	 * Ctrl/⌘K and Ctrl/⌘F switch to rooms and to messages, wherever the keyboard is in the dialog: the page's own
-	 * shortcuts stand aside while a dialog is open, and the browser's would open its find bar or search box.
+	 * shortcuts stand aside while a dialog is open, and the browser's would open its find bar or search box. Ctrl/⌘F
+	 * again, on messages, is the browser's: the dialog closes and the browser's find bar opens, and the next one is
+	 * the page's again.
 	 */
 	function switchKey(event: KeyboardEvent): void {
 		if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
 		const key = event.key.toLowerCase();
 		if (key !== 'k' && key !== 'f') return;
+		if (key === 'f' && mode === 'messages') {
+			open = false;
+			return;
+		}
 		event.preventDefault();
 		mode = key === 'k' ? 'rooms' : 'messages';
 	}

@@ -177,6 +177,20 @@ test('Ctrl/⌘K searches rooms and threads: joined ones first, → into a room\'
 		await expect(search.getByRole('button', { name: 'Rooms and threads' })).toHaveAttribute('aria-pressed', 'true');
 	});
 
+	await test.step('Ctrl/⌘F again, on messages, closes search and is left to the browser’s find; the next opens it again', async () => {
+		await field.press('ControlOrMeta+f');
+		await expect(search.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
+		// Read after every other listener: none took the key from the browser.
+		await page.evaluate(() => window.addEventListener('keydown', (event) => ((window as unknown as { prevented?: boolean }).prevented = event.defaultPrevented), { once: true }));
+		await field.press('ControlOrMeta+f');
+		await expect(search).toHaveCount(0);
+		expect(await page.evaluate(() => (window as unknown as { prevented?: boolean }).prevented)).toBe(false);
+		await page.keyboard.press('ControlOrMeta+f');
+		await expect(search.getByRole('button', { name: 'Messages' })).toHaveAttribute('aria-pressed', 'true');
+		await field.press('ControlOrMeta+k');
+		await expect(search.getByRole('button', { name: 'Rooms and threads' })).toHaveAttribute('aria-pressed', 'true');
+	});
+
 	await test.step('a thread not joined opens to read, under its room, with Join in its header', async () => {
 		await field.fill('logo');
 		await field.press('Enter');
