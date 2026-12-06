@@ -512,11 +512,11 @@ describe('sign-in', () => {
 	});
 
 	/** Opens a link's connection to `url` and greets it with these schemes; returns it once ready. */
-	async function linkConnection(auth: string[], url = 'ws://fake.test/'): Promise<FakeSocket> {
+	async function linkConnection(auth: string[], url = 'ws://fake.test/', capabilities: string[] = ['rooms']): Promise<FakeSocket> {
 		const socket = latest();
 		expect(socket.url).toBe(url);
 		socket.open();
-		socket.receive({ method: 'server', params: { apron: 11, auth, capabilities: ['rooms'] } });
+		socket.receive({ method: 'server', params: { apron: 11, auth, capabilities } });
 		await settle();
 		return socket;
 	}
@@ -632,6 +632,21 @@ describe('sign-in', () => {
 		const other = await linkConnection(['email', 'token'], 'ws://other.test/');
 		await expect(unsupported).rejects.toThrow('does not support external sign-in');
 		expect(other.sent).toEqual([]);
+	});
+
+	it('names the way an external sign-in goes only to a server that lists ways (ext:auth_external)', async () => {
+		await latest().greet([], { auth: ['external', 'token', 'guest'] });
+		const begun = client.beginExternal('ws://fake.test/', 'ethereum');
+		const side = await linkConnection(['external', 'token'], 'ws://fake.test/', ['rooms', 'ext:auth_external']);
+		expect(side.request('auth').params).toEqual({ scheme: 'external', ext: { auth_external: { prefer: 'ethereum' } }, agent: 'apron-web/0.4' });
+		side.receive({ id: side.request('auth').id, result: { external: { url: 'https://chat.example/oauth/authorize?provider=ethereum' } } });
+		await expect(begun).resolves.toEqual({ url: 'https://chat.example/oauth/authorize?provider=ethereum' });
+		// A server that doesn't advertise the extension gets a plain begin.
+		const plain = client.beginExternal('ws://fake.test/', 'ethereum');
+		const other = await linkConnection(['external', 'token']);
+		expect(other.request('auth').params).toEqual({ scheme: 'external', agent: 'apron-web/0.4' });
+		other.receive({ id: other.request('auth').id, result: { external: { url: 'https://chat.example/oauth/authorize' } } });
+		await plain;
 	});
 
 	it('signs in with an external code on a fresh connection, and carries on with it', async () => {
