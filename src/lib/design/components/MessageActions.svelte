@@ -42,6 +42,8 @@
 	const hasMore = $derived(!open && (visible(more).length > 0 || Boolean(onmore)));
 
 	async function press(it: MessageAction, event: MouseEvent): Promise<void> {
+		// Kept focusable, so its tooltip and name still say what it is and why it waits.
+		if (it.disabled) return;
 		// Whose press this is, before the await: the toolbar may serve another owner by the time it resolves.
 		const mine = whose;
 		if (!it.done) openFor = undefined;
@@ -188,6 +190,7 @@
 			title={menu ? undefined : tip(it)}
 			aria-haspopup={it.popup ? 'dialog' : undefined}
 			aria-expanded={it.popup ? Boolean(it.expanded) : undefined}
+			aria-disabled={it.disabled || undefined}
 			{@attach it.attach ?? noAttach}
 			onclick={(event) => press(it, event)}
 		>{#if icon}{@render icon()}<span class="ap-actions-label">{said ? (said.glyph ?? said.label) : (it.glyph ?? it.label)}</span>{:else}{said ? (said.glyph ?? said.label) : (it.glyph ?? it.label)}{/if}</button>

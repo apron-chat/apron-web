@@ -1,0 +1,122 @@
+import { DEVICES, expect, test, type Preview } from './fixtures';
+
+/**
+ * Offline (behavior.md, "**Offline**"): with no network, the page keeps what it has to read and search, says it's offline
+ * rather than reconnecting, queues what you send above the composer, and says when it's back. The browser's network
+ * is played with Playwright's offline mode; the memory server's sockets, which live in the page, are dropped as the
+ * network going would drop them, and the client waits for the network before connecting again.
+ */
+
+test.use({ ...DEVICES.desktop, knobs: { capabilities: ['status'] } });
+
+/** The network goes: the browser says it's offline, and the connection drops with it. */
+async function goOffline(preview: Preview): Promise<void> {
+	await preview.page.context().setOffline(true);
+	await preview.page.evaluate(() => {
+		const server = (window as unknown as { __apronPreview: { sockets: Set<{ close(): void }> } }).__apronPreview;
+		for (const socket of [...server.sockets]) socket.close();
+	});
+}
+
+function goOnline(preview: Preview): Promise<void> {
+	return preview.page.context().setOffline(false);
+}
+
+/** The offline banner, once the way back's first quiet moments have passed. */
+function banner(preview: Preview) {
+	return preview.page.locator('.ap-shell-banner').filter({ hasText: 'You’re offline' });
+}
+
+/** The messages the memory server has for a room, newest last, by their text. */
+function posted(preview: Preview, roomId: string): Promise<string[]> {
+	return preview.page.evaluate((room) => {
+		type Server = { messages?: Map<string, { room_id: string; body?: { text?: string } }> | Array<{ room_id: string; body?: { text?: string } }> };
+		const server = (window as unknown as { __apronPreview: Server }).__apronPreview;
+		const all = server.messages instanceof Map ? [...server.messages.values()] : server.messages ?? [];
+		return all.filter((message) => message.room_id === room).map((message) => message.body?.text ?? '');
+	}, roomId);
+}
+
+test('offline, the page says so, keeps what you can do here, and queues what you send until it is back', async ({ preview, page }) => {
+	await preview.open('#room=general');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	await expect(banner(preview)).toContainText('messages you send go once you’re back');
+	// Nothing to retry: the network isn't there.
+	await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
+	// The member list shows the last statuses known, as such.
+	await expect(page.locator('.ap-memberlist-sectionhead').first()).toContainText('Last seen online');
+	await expect(page.locator('.ap-memberlist-stale')).toBeVisible();
+
+	// Reply works; what asks the server shows, waiting.
+	const last = page.getByTestId('message-list').locator('article[data-message-id]').last();
+	await last.hover();
+	await expect(last.getByRole('button', { name: 'Reply to message' })).toBeVisible();
+	await expect(last.getByRole('button', { name: 'React', exact: true })).toHaveAttribute('aria-disabled', 'true');
+
+	// Sent while offline: queued above the composer, in order, and the composer empties.
+	await preview.composer().click();
+	await page.keyboard.type('First while away');
+	await page.keyboard.press('Enter');
+	await page.keyboard.type('Second while away');
+	await page.keyboard.press('Enter');
+	const queued = page.getByTestId('queued-message');
+	await expect(queued).toHaveText(['First while away', 'Second while away']);
+	await expect(page.getByTestId('queued-messages')).toContainText('2 messages waiting to send');
+	await expect(preview.composer()).toHaveText('');
+
+	// Edit takes one back into the message box; sent again, it goes after the other.
+	await queued.first().getByRole('button', { name: 'Edit' }).click();
+	await expect(queued).toHaveText(['Second while away']);
+	await expect(preview.composer()).toHaveText('First while away');
+	await page.keyboard.type(', edited');
+	await page.keyboard.press('Enter');
+	await expect(queued).toHaveText(['Second while away', 'First while away, edited']);
+
+	// Back: they go in order, the queue goes, and the page says it's back.
+	await goOnline(preview);
+	await expect(banner(preview)).toHaveCount(0);
+	await expect(page.getByTestId('queued-messages')).toHaveCount(0);
+	await expect(preview.message('Second while away')).toBeVisible();
+	await expect(preview.message('First while away, edited')).toBeVisible();
+	const texts = await page.getByTestId('message-list').locator('article[data-message-id]').allTextContents();
+	expect(texts.findIndex((text) => text.includes('Second while away'))).toBeLessThan(texts.findIndex((text) => text.includes('First while away, edited')));
+	await expect(page.getByTestId('back-online')).toContainText('Back online');
+	await expect(page.getByTestId('back-online')).toContainText('2 sent');
+	await expect(page.locator('.ap-memberlist-stale')).toHaveCount(0);
+	await expect(page.locator('.ap-memberlist-sectionhead').first()).toHaveText(/^Online/);
+});
+
+test('Discard drops a queued message', async ({ preview, page }) => {
+	await preview.open('#room=general');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	await preview.composer().click();
+	await page.keyboard.type('Never mind');
+	await page.keyboard.press('Enter');
+	await page.getByTestId('queued-message').getByRole('button', { name: 'Discard' }).click();
+	await expect(page.getByTestId('queued-messages')).toHaveCount(0);
+	await goOnline(preview);
+	await expect(banner(preview)).toHaveCount(0);
+	await expect(page.getByTestId('back-online')).toBeVisible();
+	await expect(preview.message('Never mind')).toHaveCount(0);
+});
+
+test('offline, search finds what is here, and a thread not opened before says it waits for the network', async ({ preview, page }) => {
+	await preview.open('#room=general');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.locator('body').press('/');
+	const search = page.getByRole('dialog');
+	await expect(search).toBeVisible();
+	await page.keyboard.type('Welcome');
+	await expect(search.getByText(/Welcome to Apron!/).first()).toBeVisible();
+	await search.getByRole('button', { name: /close/i }).first().click();
+	await expect(search).toHaveCount(0);
+
+	await preview.openThread('thread_cert');
+	await expect(page.locator('.ap-empty-offline')).toContainText('Not available offline');
+	await goOnline(preview);
+	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
+});

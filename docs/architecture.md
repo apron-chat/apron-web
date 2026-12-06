@@ -216,12 +216,20 @@ room shows its held copy, and the open room's thread cards from the same view;
 through a quiet reconnect, `steady`, `capabilities` and `passkeySession` keep
 what the last ready session had, so controls don't blink out with a short drop,
 and `reconnectQuiet` and `stalled` count from the client's `retryingSince`, when
-it began trying where someone could see it, not from the drop), `MentionTracker`,
+it began trying where someone could see it, not from the drop, or from the
+network's return; `offline` while the browser has no network, from
+`network.ts`'s `watchNetwork`, and `away` while signed in but not connected),
+`Outbox` (`outbox.svelte.ts`: sends the messages `PaneDrafts` queued while not
+connected, in order, each as the request `id` it was queued with and the
+previews kept with it once it first goes, so a send the connection loses goes
+again as the same request; `client.send` rejects one lost so with
+`ConnectionLost`), `MentionTracker`,
 `IncomingMessageTracker` (new messages from others, for notifications),
 `AppearanceSettings` (light or dark, and the theme: the premade ones, and reading a custom one's tokens; `theme-colors.ts` mixes a palette from a theme's base colors, and `src/lib/design/fonts.css` carries Recursive and Nunito for the themes that name them),
 `UnreadTracker`, `ReadPositions` (how far you have read each room and thread,
 kept on this device: where the New divider goes and the pane opens), `MessageSelection`, `FeedbackState`, `SidebarLayout`,
-`PaneDrafts` (the composer's text and reply per room and thread),
+`PaneDrafts` (the composer's text and reply per room and thread, and the
+messages queued to send there, kept on this device with the draft),
 `PagePresence` (whether the tab is attended, and the mention alert),
 `ProgressiveReveal` (long timelines paint newest-first), `FloatingDay`, and
 `TimelineViewport`, which holds the open pane's two of those and where its list

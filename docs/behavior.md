@@ -193,8 +193,8 @@ no space either.
 
 Through a quiet reconnect the page stays as it was (a guest who only reads
 keeps reading): the rooms' and member list's + buttons, the Online and Offline headings, the Private section and the
-profile bar's note stay up, and the composer still takes typing, while Send
-waits for the connection. Only your own dot in the profile bar says it: a ring
+profile bar's note stay up, and the composer still takes typing; what is sent
+meanwhile waits above it for the connection, as offline (below). Only your own dot in the profile bar says it: a ring
 broken into dashes, its tooltip the connection's state, in place of your status
 until the connection is back. Screen readers hear it as the pill shows it: not
 for those first moments, nor while a hidden tab waits (the status says nothing
@@ -204,6 +204,53 @@ the drop stays listed: Other Rooms, Other Threads, and the room's thread cards,
 until the new connection's listings replace them, so the open room shows what
 came meanwhile without waiting on its thread listing again, and an open
 thread's reply count stays while it catches up.
+
+**Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
+and `online` events) and the connection has gone with it, the page doesn't
+call it a reconnect: past the way back's first quiet moments, a banner with a
+cloud says "You’re offline. Showing what’s saved on this device; messages you
+send go once you’re back." with no Try Again (nothing to retry), the stall
+never counts as needing you, and your own dot's tooltip says "Offline". The
+client waits for the network before connecting again; once it's back, the way
+back's quiet moments and its stall count from then, not from the drop.
+Meanwhile the page keeps everything it had:
+
+- **Rooms and threads** open as they were: one loaded on the connection that
+  went shows those messages; one this device kept (Keep history on this
+  device) shows what it kept; one with neither says "Not available offline".
+  The start screen, with no room open, says Apron connects once you're back.
+- **Writing.** The composer takes typing, replies and mentions. Sent, a
+  message goes on a list of messages waiting to send above the composer
+  ("2 messages waiting to send · they go in order once you’re connected
+  again"), each with **Edit**, which takes it off the list and back into the
+  message box (after anything typed there), and **Discard**. Files and
+  commands wait for the connection ("Files can be sent once you’re back
+  online"). The list is kept with the room's draft, on this device when
+  drafts are, so a reload keeps it, and a draft with messages waiting is never
+  dropped to make room for others. Back online, each room's go in the order
+  they were written, one at a time, the list saying "Sending N…"; the one
+  going can't be edited meanwhile. Each goes with the link previews it would
+  have had and as one request (`id`), so a send the connection loses goes
+  again as the same request, which the server answers without posting it twice
+  (§1.2): a message sent online whose connection goes before the answer joins
+  the list too. One the server refuses comes back to its room's message box,
+  with a notice; one rate limited goes once the wait is over; one for a room
+  that is no longer joined comes back to the message box.
+- **What asks the server** (react, edit, delete, start a thread, mark
+  unread) shows dimmed, its tooltip saying it's "available when you’re back
+  online"; Reply, Copy and Quote work.
+- **Search local history** searches what is here; "Load more" for a room's
+  older messages says they load once you're back online.
+- **The member list** heads its sections "Last seen online" and "Last seen
+  offline", says "As of 2:14 PM" (when the connection went), and dims the
+  statuses: they are the last known, not live.
+
+Once connected and the open room has caught up, after a drop the page had
+shown (offline, or a way back that needed you), a pill above the composer says
+"Back online", with how many messages came meanwhile in the open room and how
+many of those waiting went ("Back online · 3 new messages · 2 sent"), for three
+seconds after the last one goes. A quiet reconnect, which said nothing, says
+nothing coming back either.
 A request that takes more than 600ms says so in a toast above the composer
 ("Leaving…"), which goes when it's done; one that fails leaves its error there
 until the next request, or until its × closes it. An error of the connection

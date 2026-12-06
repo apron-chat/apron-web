@@ -4,6 +4,7 @@
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
 	import { memberSections } from '$lib/ui/members';
+	import { clockTime } from '$lib/ui/time';
 	import { messageThem, START_FAILED } from '$lib/ui/private-rooms';
 	import { failure, Task } from '$lib/ui/task.svelte';
 	import { byName } from '$lib/ui/people';
@@ -83,7 +84,14 @@
 	/** Messaging or removing someone, and what came of it: this room's, until the panel shows another. */
 	const task = new Task();
 	/** Each member as the list shows them, with their status in words: yours as you chose it, an offline one's with when they were last seen. */
-	let shown = $derived(sections.map((section): MemberListSection => ({ key: section.key, label: section.label, people: section.people.map(person) })));
+	/**
+	 * Offline, the statuses shown are the last ones known, from when the connection went: the headings say so ("Last seen
+	 * online"), a line says since when, and the rows dim (`ap-memberlist-stale`).
+	 */
+	let stale = $derived(session.offlineShown);
+	let lastKnown = (label: string) => (stale ? `Last seen ${label.toLowerCase()}` : label);
+	let shown = $derived(sections.map((section): MemberListSection => ({ key: section.key, label: section.key === 'members' ? section.label : lastKnown(section.label), people: section.people.map(person) })));
+	let staleRemark = $derived(!stale || !hasStatus ? undefined : session.disconnectedAt !== undefined ? `As of ${clockTime(session.disconnectedAt)}` : 'As of when you were last online');
 	/** What the list shows: none before the room's listing has come, nor before it draws its rows (`drawRows`). */
 	let listing = $derived(roomMembers === undefined || !drawRows ? undefined : shown);
 	/** The members by `user_id`, for their role badges. */
@@ -165,7 +173,8 @@
 	onadd={changing && canAdd ? openAdd : undefined}
 	busy={task.busy}
 	note={task.note}
-	remark={session.snapshot.memberChangesUnsupported && canChange ? 'This server doesn’t let members add or remove others.' : undefined}
+	remark={staleRemark ?? (session.snapshot.memberChangesUnsupported && canChange ? 'This server doesn’t let members add or remove others.' : undefined)}
+	class={stale && hasStatus ? 'ap-memberlist-stale' : undefined}
 >
 	{#snippet avatar(member)}<Avatar name={member.name ?? member.user_id} hue={hueOf(member.user_id)} src={member.avatar} size="sm" status={member.status} statusLabel={member.statusLabel} />{/snippet}
 	{#snippet roles(member)}<RoleBadges user={byId.get(member.user_id)} />{/snippet}

@@ -110,6 +110,53 @@ describe('DraftKeeper', () => {
 		expect(loadDraft(key('room200'))?.draft.text).toBe('draft 200');
 	});
 
+	it('keeps messages waiting to send through a reload, in order, never making room with them, and finds them unopened', () => {
+		const page = visit();
+		vi.setSystemTime(1_000_000);
+		page.drafts.queue(key('general'), { id: 'q1', text: 'first', at: 1 });
+		page.drafts.queue(key('general'), { id: 'q2', text: 'second', at: 2, reply: 'm1', mentions: ['ada'] });
+		page.keeper.flush();
+		expect(loadDraft(key('general'))?.draft.queued?.map((each) => each.id)).toEqual(['q1', 'q2']);
+		// Past the most it keeps, drafts make room, but not one with messages waiting.
+		for (let n = 0; n < 201; n++) {
+			vi.setSystemTime(2_000_000 + n);
+			page.drafts.open(key(`room${n}`));
+			type(page.drafts, `draft ${n}`);
+			page.keeper.flush();
+		}
+		expect(loadDraft(key('general'))?.draft.queued).toHaveLength(2);
+
+		// The next visit finds them without opening the room, and sends them in order.
+		const next = visit();
+		expect(next.drafts.queuedKeys).toEqual([]);
+		next.drafts.recallAll((each) => each === key('general'));
+		expect(next.drafts.queuedKeys).toEqual([key('general')]);
+		expect(next.drafts.queuedIn(key('general')).map((each) => [each.id, each.text, each.reply, each.mentions])).toEqual([
+			['q1', 'first', undefined, undefined],
+			['q2', 'second', 'm1', ['ada']]
+		]);
+		// One that went keeps the request it went as.
+		next.drafts.replaceQueued(key('general'), { ...next.drafts.queuedIn(key('general'))[0], sent: { embeds: [] } });
+		next.keeper.flush();
+		expect(loadDraft(key('general'))?.draft.queued?.[0].sent).toEqual({ embeds: [] });
+		expect(next.drafts.unqueue(key('general'), 'q1')?.text).toBe('first');
+		next.drafts.open(key('general'));
+		expect(next.drafts.queued.map((each) => each.id)).toEqual(['q2']);
+		expect(next.drafts.unsent).toBe(false);
+		next.drafts.unqueue(key('general'), 'q2');
+		next.keeper.flush();
+		expect(loadDraft(key('general'))).toBeUndefined();
+	});
+
+	it('drops messages waiting to send that aren’t the account’s', () => {
+		const ada = visit();
+		ada.drafts.queue(key('general'), { id: 'q1', text: 'Ada’s', at: 1 });
+		ada.keeper.flush();
+		const bob = visit(new Map([[server, account('bob')]]));
+		bob.drafts.recallAll(() => true);
+		expect(bob.drafts.queuedKeys).toEqual([]);
+	});
+
 	it('reads a draft back only for the account it was written by', () => {
 		const ada = visit();
 		ada.drafts.open(key('general'));

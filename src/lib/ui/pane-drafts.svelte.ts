@@ -1,6 +1,6 @@
 import type { UploadFile } from '$lib/protocol/client';
 import { writtenRoles } from '$lib/protocol/markdown';
-import type { SavedDraft } from './storage';
+import type { QueuedMessage, SavedDraft } from './storage';
 
 /**
  * A file attached to a draft but not sent yet (capability `embed:upload`,
@@ -32,6 +32,8 @@ export interface DraftStore {
 	 * holder of drafts (the composer's, a room's edit) attaches its own.
 	 */
 	attach?(keys: () => Iterable<string>, read: (key: string) => SavedDraft): void;
+	/** Every key with a draft kept here: what has messages waiting to send is looked for among them (`recallAll`). */
+	keys?(): Iterable<string>;
 }
 
 /**
@@ -95,6 +97,15 @@ export class PaneDrafts {
 	private readonly replies = new Map<string, string | undefined>();
 	private readonly staged = new Map<string, StagedFile[]>();
 	private readonly dismissals = new Map<string, string[]>();
+	/** Each pane's messages waiting for the connection, oldest first (`queue`): what a reload keeps of them, the store keeps. */
+	private readonly queues = new Map<string, QueuedMessage[]>();
+	#queued = $state.raw<readonly QueuedMessage[]>([]);
+	/** The open pane's messages waiting to send, oldest first. */
+	get queued(): readonly QueuedMessage[] {
+		return this.#queued;
+	}
+	/** The keys with messages waiting to send: what sends them once connected reads this, as do the rooms' marks. */
+	queuedKeys = $state.raw<readonly string[]>([]);
 	/** The keys looked up in the store for whose they are now: each is, once, as it is opened, given back or claimed. */
 	private readonly recalled = new Set<string>();
 
@@ -102,7 +113,7 @@ export class PaneDrafts {
 	private readonly read = (key: string): SavedDraft => this.draftOf(key);
 
 	constructor(private readonly store?: DraftStore) {
-		store?.attach?.(() => new Set([...this.texts.keys(), ...this.replies.keys(), ...(this.key === undefined ? [] : [this.key])]), this.read);
+		store?.attach?.(() => new Set([...this.texts.keys(), ...this.replies.keys(), ...this.queues.keys(), ...(this.key === undefined ? [] : [this.key])]), this.read);
 	}
 
 	/** The open pane's key, if a pane is open. */
@@ -119,6 +130,49 @@ export class PaneDrafts {
 		this.reply = key !== undefined ? this.replies.get(key) : undefined;
 		this.files = key !== undefined ? this.staged.get(key) ?? [] : [];
 		this.dismissed = key !== undefined ? this.dismissals.get(key) ?? [] : [];
+		this.#queued = key !== undefined ? this.queues.get(key) ?? [] : [];
+	}
+
+	/** `key`'s messages waiting to send, oldest first. */
+	queuedIn(key: string): readonly QueuedMessage[] {
+		this.recall(key);
+		return this.queues.get(key) ?? [];
+	}
+
+	/** Puts `message` at the end of `key`'s messages waiting to send. */
+	queue(key: string, message: QueuedMessage): void {
+		this.recall(key);
+		this.setQueue(key, [...(this.queues.get(key) ?? []), message]);
+	}
+
+	/** Puts `message` in place of the one with its `id` in `key`'s queue: it went, as it now says (`sent`). */
+	replaceQueued(key: string, message: QueuedMessage): void {
+		const queue = this.queues.get(key) ?? [];
+		if (queue.some((each) => each.id === message.id)) this.setQueue(key, queue.map((each) => (each.id === message.id ? message : each)));
+	}
+
+	/** Takes message `id` off `key`'s messages waiting to send: sent, given back to edit, or discarded. Returns it. */
+	unqueue(key: string, id: string): QueuedMessage | undefined {
+		const queue = this.queues.get(key) ?? [];
+		const message = queue.find((each) => each.id === id);
+		if (message) this.setQueue(key, queue.filter((each) => each !== message));
+		return message;
+	}
+
+	/**
+	 * Looks in the store for every draft whose key passes `test`, now whose they are is known: what was queued in a
+	 * pane not opened this visit (before a reload, or in another tab) is found, to send.
+	 */
+	recallAll(test: (key: string) => boolean): void {
+		for (const key of this.store?.keys?.() ?? []) if (test(key)) this.recall(key);
+	}
+
+	private setQueue(key: string, queue: QueuedMessage[]): void {
+		if (queue.length) this.queues.set(key, queue);
+		else this.queues.delete(key);
+		if (key === this.key) this.#queued = queue;
+		this.queuedKeys = [...this.queues.keys()];
+		this.persist(key);
 	}
 
 	/** Keeps the open pane's draft and reply. */
@@ -243,9 +297,11 @@ export class PaneDrafts {
 	 * out, or another account signed in. The store forgets its own (`DraftKeeper.forget`, `claim`).
 	 */
 	forgetWhere(goes: (key: string) => boolean): void {
-		for (const map of [this.texts, this.replies, this.staged, this.dismissals]) {
+		for (const map of [this.texts, this.replies, this.staged, this.dismissals, this.queues]) {
 			for (const key of [...map.keys()]) if (goes(key)) map.delete(key);
 		}
+		this.queuedKeys = [...this.queues.keys()];
+		if (this.key !== undefined && goes(this.key)) this.#queued = [];
 		if (this.key === undefined || !goes(this.key)) return;
 		this.text = '';
 		this.reply = undefined;
@@ -259,7 +315,7 @@ export class PaneDrafts {
 	 * looked up already are looked up for the new account, and every one is marked changed, to be kept as theirs.
 	 */
 	recallWhere(test: (key: string) => boolean, again: boolean): void {
-		const keys = new Set([...this.texts.keys(), ...this.replies.keys(), ...this.recalled, ...(this.key === undefined ? [] : [this.key])]);
+		const keys = new Set([...this.texts.keys(), ...this.replies.keys(), ...this.queues.keys(), ...this.recalled, ...(this.key === undefined ? [] : [this.key])]);
 		for (const key of keys) {
 			if (!test(key)) continue;
 			if (again) this.recalled.delete(key);
@@ -277,7 +333,7 @@ export class PaneDrafts {
 		if (this.files.length) return true;
 		for (const [key, files] of this.staged) if (key !== this.key && files.length) return true;
 		if (this.store?.keeps()) return false;
-		if (this.text.trim()) return true;
+		if (this.text.trim() || this.queues.size) return true;
 		for (const [key, text] of this.texts) if (key !== this.key && text.trim()) return true;
 		return false;
 	}
@@ -295,8 +351,10 @@ export class PaneDrafts {
 		if (!this.store || this.recalled.has(key) || !this.store.knows(key)) return;
 		this.recalled.add(key);
 		const open = key === this.key;
-		if (open ? this.text.trim() || this.reply : this.texts.get(key)?.trim() || this.replies.get(key)) return;
 		const kept = this.store.load(key);
+		// What was queued goes before anything queued since, which was sent after it.
+		if (kept?.queued?.length) this.setQueue(key, [...kept.queued, ...(this.queues.get(key) ?? []).filter((each) => !kept.queued!.some((queued) => queued.id === each.id))]);
+		if (open ? this.text.trim() || this.reply : this.texts.get(key)?.trim() || this.replies.get(key)) return;
 		if (!kept) return;
 		this.texts.set(key, kept.text);
 		this.replies.set(key, kept.reply);
@@ -314,8 +372,9 @@ export class PaneDrafts {
 
 	/** `key`'s draft as it now is: the open pane's as shown, which is ahead of what `save` last kept of it. */
 	private draftOf(key: string): SavedDraft {
-		if (key === this.key) return { text: this.text, reply: this.reply, dismissed: this.dismissed };
-		return { text: this.texts.get(key) ?? '', reply: this.replies.get(key), dismissed: this.dismissals.get(key) ?? [] };
+		const queued = this.queues.get(key);
+		if (key === this.key) return { text: this.text, reply: this.reply, dismissed: this.dismissed, ...(queued ? { queued } : {}) };
+		return { text: this.texts.get(key) ?? '', reply: this.replies.get(key), dismissed: this.dismissals.get(key) ?? [], ...(queued ? { queued } : {}) };
 	}
 }
 

@@ -1,6 +1,6 @@
 import { serverAddress, type ServerLook } from '$lib/protocol/client-views';
 import { compareLogIds } from '$lib/protocol/reducer';
-import { isJsonObject, isLogId, type JsonObject } from '$lib/protocol/types';
+import { isJsonObject, isLogId, type Embed, type JsonObject } from '$lib/protocol/types';
 import { base64url } from '$lib/protocol/webauthn';
 import type { AppearancePreferences, ThemeVars } from './appearance.svelte';
 
@@ -773,7 +773,31 @@ export function saveReadReceipts(on: boolean): void {
  * A room's or thread's edit (`RoomEdit`) is one too: its description as `text`, its `title`, and `base`, the fingerprint
  * (`descriptionFingerprint`) of the title and description it started from.
  */
-export type SavedDraft = { text: string; reply?: string; dismissed?: string[]; title?: string; base?: string };
+export type SavedDraft = { text: string; reply?: string; dismissed?: string[]; title?: string; base?: string; queued?: QueuedMessage[] };
+
+/**
+ * A message sent while the connection was down, waiting to go once it's back, in its room's draft (`PaneDrafts`).
+ * `id` is the request's own (§1.2), kept so that one sent once already, whose answer the connection took with it, goes
+ * again as the same request and the server doesn't post it twice. `editors`: it shares its text with whom it mentions.
+ */
+export type QueuedMessage = {
+	id: string; text: string; reply?: string; mentions?: string[]; dismissed?: string[]; editors?: boolean; at: number;
+	/** It went once as request `id`, with these link previews: it goes again exactly so, as the same request. */
+	sent?: { embeds: Embed[] };
+};
+
+/** What was kept of a queued message, if it reads as one. */
+function queuedMessage(value: unknown): QueuedMessage | undefined {
+	if (!isJsonObject(value) || typeof value.id !== 'string' || typeof value.text !== 'string' || typeof value.at !== 'number') return undefined;
+	const strings = (list: unknown) => (Array.isArray(list) ? list.filter((each): each is string => typeof each === 'string') : []);
+	const mentions = strings(value.mentions);
+	const dismissed = strings(value.dismissed);
+	return {
+		id: value.id, text: value.text, at: value.at, ...(typeof value.reply === 'string' ? { reply: value.reply } : {}),
+		...(mentions.length ? { mentions } : {}), ...(dismissed.length ? { dismissed } : {}), ...(value.editors === true ? { editors: true } : {}),
+		...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds) ? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[] } } : {})
+	};
+}
 
 /** The draft kept under `key` (the page's key for its room or thread), if any, and whose it is (`notifyAccount`). */
 export function loadDraft(key: string): { draft: SavedDraft; owner?: string } | undefined {
@@ -786,7 +810,8 @@ export function loadDraft(key: string): { draft: SavedDraft; owner?: string } | 
 			text: value.text, ...(reply ? { reply } : {}), ...(dismissed.length ? { dismissed } : {}),
 			...(typeof value.title === 'string' ? { title: value.title } : {}), ...(typeof value.base === 'string' ? { base: value.base } : {})
 		};
-		return { draft, ...(typeof value.owner === 'string' ? { owner: value.owner } : {}) };
+		const queued = Array.isArray(value.queued) ? value.queued.map(queuedMessage).filter((each) => each !== undefined) : [];
+		return { draft: { ...draft, ...(queued.length ? { queued } : {}) }, ...(typeof value.owner === 'string' ? { owner: value.owner } : {}) };
 	} catch {
 		return undefined;
 	}
@@ -811,15 +836,19 @@ export function saveDraft(key: string, draft: SavedDraft, owner: string): string
 	if (!added) return [];
 	const keys = draftKeys();
 	if (keys.length <= DRAFTS_MAX) return [];
-	const at = (each: string) => {
+	// When each was written, and whether it holds messages waiting to send, which never make room: they aren't a draft
+	// to come back to, but what you sent.
+	const at = (each: string): number | undefined => {
 		try {
 			const kept: unknown = JSON.parse(read(KEY.draftPrefix + each) ?? 'null');
+			if (isJsonObject(kept) && Array.isArray(kept.queued) && kept.queued.length) return undefined;
 			return isJsonObject(kept) && typeof kept.at === 'number' ? kept.at : 0;
 		} catch {
 			return 0;
 		}
 	};
-	const evicted = keys.map((each) => [each, at(each)] as const).sort((a, b) => a[1] - b[1]).slice(0, keys.length - DRAFTS_MAX).map(([each]) => each);
+	const evictable = keys.map((each) => [each, at(each)] as const).filter((entry): entry is readonly [string, number] => entry[1] !== undefined);
+	const evicted = evictable.sort((a, b) => a[1] - b[1]).slice(0, keys.length - DRAFTS_MAX).map(([each]) => each);
 	for (const each of evicted) remove(KEY.draftPrefix + each);
 	return evicted;
 }

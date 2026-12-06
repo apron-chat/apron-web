@@ -40,7 +40,7 @@
 	/** The dot: your status once connected; until then, a placeholder ring, never online's green. */
 	let shownStatus = $derived(ownStatus !== undefined && away ? 'unknown' : ownStatus);
 	/** Its tooltip: invisible says how others see you; while not connected, what's happening. */
-	let ownLabel = $derived(ownStatus !== undefined && away ? statusLabel(session.snapshot, session.stalled) : ownStatusLabel(ownStatus));
+	let ownLabel = $derived(ownStatus !== undefined && away ? (session.offline ? 'Offline' : statusLabel(session.snapshot, session.stalled)) : ownStatusLabel(ownStatus));
 	/** No way back into the account but this browser's (see Preferences' Profile): the bar says to add a sign-in. */
 	let wayBack = $derived(session.passkeySession ? wayBackNudge(session.server, session.signInMethods) : undefined);
 

@@ -12,12 +12,13 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `bell` | components/NotifyPrompt.svelte<br>design/components/RoomHeader.svelte |
 | `bell-off` | components/PauseNotifications.svelte<br>design/components/AddedBanner.svelte<br>design/components/ProfileBar.svelte<br>design/components/RoomHeader.svelte<br>design/components/RoomRow.svelte<br>design/components/SearchPanel.svelte |
 | `bold` | components/FormatToolbar.svelte |
-| `check` | design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/PeoplePicker.svelte |
+| `check` | /src/routes/+page.svelte<br>design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/PeoplePicker.svelte |
 | `chevron-down` | design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte<br>design/components/ThreadDescription.svelte |
 | `chevron-left` | design/components/MediaViewer.svelte<br>design/components/RoomHeader.svelte |
 | `chevron-right` | design/components/MediaViewer.svelte<br>design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte |
 | `chevron-up` | design/components/DescriptionSheet.svelte |
-| `clock` | design/components/RateLimitNotice.svelte |
+| `clock` | components/QueuedMessages.svelte<br>design/components/RateLimitNotice.svelte |
+| `cloud-off` | components/ConnectionNotice.svelte |
 | `code` | components/FormatToolbar.svelte |
 | `copy` | design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/ProfileCard.svelte |
 | `corner-down-right` | design/apron.css .ap-linkchip-thread<br>design/components/LinkCard.svelte<br>design/components/SearchPanel.svelte<br>design/components/ThreadLines.svelte |
@@ -55,7 +56,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `panel-right` | design/components/PanelToggle.svelte |
 | `paperclip` | design/components/Composer.svelte |
 | `pause` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
-| `pencil` | design/components/AttachmentTile.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
+| `pencil` | components/QueuedMessages.svelte<br>design/components/AttachmentTile.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
 | `play` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
 | `plus` | components/ProfilePreferences.svelte<br>design/components/MemberList.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomItem.svelte<br>design/components/SidebarSection.svelte |
 | `refresh-cw` | components/UpdateNotice.svelte |
@@ -82,4 +83,4 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `users` | design/components/MentionPicker.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RoomHeader.svelte |
 | `video` | design/apron.css .ap-media-ask-video |
 | `wrap-text` | design/components/DocViewer.svelte |
-| `x` | components/JobBar.svelte<br>components/MessageField.svelte<br>components/Toasts.svelte<br>design/components/AddedBanner.svelte<br>design/components/AttachmentTile.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |
+| `x` | components/JobBar.svelte<br>components/MessageField.svelte<br>components/QueuedMessages.svelte<br>components/Toasts.svelte<br>design/components/AddedBanner.svelte<br>design/components/AttachmentTile.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |
