@@ -944,14 +944,19 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* In the main pane: a StatusBanner under the header, and who is typing, in a row kept while nobody is so nothing moves. */
 .ap-shell-banner { padding: var(--space-2) var(--space-4) 0; }
 /*
- * Offline: a pill as wide as its words, centred on the header's bottom edge, over the header and what's under it (the
- * description), so it takes no room of its own and reads as a quiet status rather than a warning across the pane.
- * Over the header (--z-head), under the menus it opens.
+ * Offline, or a reconnect that needs you: a pill as wide as its words, centred on the header's bottom edge, over the
+ * header and what's under it (the description), so it takes no room of its own and reads as a quiet status rather
+ * than a warning across the pane. Over the header (--z-head), under the menus it opens. A phone's header has no room
+ * beside its title: there it's a row of its own above the header, the pane's first.
  */
-.ap-offline-banner { position: absolute; inset-inline: 0; top: var(--header-h); z-index: calc(var(--z-head) + 1); height: 0; padding: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
-.ap-offline-banner .ap-status { pointer-events: auto; box-shadow: var(--shadow-float); }
-.ap-offline-banner .ap-status { min-width: 0; }
-.ap-offline-banner .ap-status-text { flex: none; min-width: 0; }
+.ap-connection-pill { position: absolute; inset-inline: 0; top: var(--header-h); z-index: calc(var(--z-head) + 1); height: 0; padding: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+.ap-connection-pill .ap-status { pointer-events: auto; box-shadow: var(--shadow-float); }
+@container (max-width: 560px) {
+	.ap-connection-pill { position: static; order: -1; height: auto; }
+	.ap-connection-pill .ap-status { flex: 1; justify-content: center; padding-block: var(--space-1); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+}
+.ap-connection-pill .ap-status { min-width: 0; }
+.ap-connection-pill .ap-status-text { flex: none; min-width: 0; }
 /* An ask that holds back Send, such as to add who a message mentions: above the composer at any width, pointing at it. */
 .ap-shell-ask:not(:empty) { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
 .ap-mention-outside { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: var(--space-1_5) var(--space-2); padding-block: var(--space-1_5); padding-inline: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-200); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }

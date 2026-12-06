@@ -64,7 +64,7 @@
 	import { attachmentLimits, composerAction } from '$lib/ui/commands';
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
-	import { serverLabel, statusLabel } from '$lib/ui/connection';
+	import { serverLabel } from '$lib/ui/connection';
 	import { directory } from '$lib/ui/directory.svelte';
 	import { FeedbackState, refusedAs, type Feedback } from '$lib/ui/feedback.svelte';
 	import type { LiveComposer } from '$lib/ui/live-composer.svelte';
@@ -809,15 +809,14 @@
 	let paneCatchingUp = $derived(Boolean(paneRoom && (paneRoom.recovering || paneRoom.loading || historyWait || session.showingHeld || (activeThread ? shownThreadRoom !== threadRoom : session.activeRoomHeld || awaitingThreads))));
 	/** The open pane has what the server has: this connection's rooms are listed, and it isn't catching up. */
 	let paneCaughtUp = $derived(session.roomsListed && !paneCatchingUp);
-	/** `paneCatchingUp` or a quiet reconnect, as the floating pill shows it: only once it outlasts a moment, then for a moment at least. */
+	/** `paneCatchingUp`, as the floating pill shows it: only once it outlasts a moment, then for a moment at least. */
 	let checkingShown = $state(false);
 	const checking = new SettleFlag((on) => (checkingShown = on));
-	/** A short drop of the connection, kept quiet: everything stays on screen while the socket comes back. */
-	let quietReconnect = $derived(session.connection === 'reconnecting' && !session.reconnectNeedsAttention);
-	// One pill for the whole way back: "Reconnecting…", then checking for what came meanwhile. None while a hidden
-	// tab waits to reconnect, nor for the first moments once it tries, so a quick way back (as most are, coming back
-	// to the tab) shows nothing.
-	$effect(() => checking.set(!session.reconnectQuiet && !session.waitingToReconnect && !session.offlineShown && (paneCatchingUp || quietReconnect)));
+	// Checking for what came meanwhile, once there is a connection to check over: while reconnecting, nothing can be,
+	// and the account bar says "Reconnecting…" (the pill under the header too, once it stalls). None while a hidden
+	// tab waits to reconnect, nor for the way back's first moments, so a quick way back (as most are, coming back to
+	// the tab) shows nothing.
+	$effect(() => checking.set(session.connection !== 'reconnecting' && !session.reconnectQuiet && !session.waitingToReconnect && !session.offlineShown && paneCatchingUp));
 	$effect(() => () => checking.dispose());
 	/**
 	 * Other rooms are still catching up while this one is shown as it is: the room header's thin moving line
@@ -4464,6 +4463,8 @@
 			{/if}
 
 			<ConnectionNotice {session} onretry={signInAgain} />
+			<!-- Offline: what still works, on the header's edge (above it, on a phone), until put away. -->
+			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => (offlineDismissed = true)} />{/if}
 			{#if activeThread && !activeThreadEntry}
 				<div class="ap-shell-banner">
 					<StatusBanner tone="danger">
@@ -4490,8 +4491,6 @@
 				{/key}
 			{/if}
 
-			<!-- Offline, under the description: what still works, until put away. -->
-			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => (offlineDismissed = true)} />{/if}
 
 			<!-- Outside the log, so it's announced once as a status rather than as an entry each time older messages load. -->
 			{#if olderLoading}<TimelineLoading top label={activeThread ? 'Loading earlier replies…' : 'Loading earlier messages…'} />{/if}
@@ -4559,7 +4558,7 @@
 			</div>
 			<TypingIndicator names={typingNames} class="ap-shell-typing" />
 			<!-- Floats just above the composer, in the gap under the last message, rather than taking a line: nothing moves. -->
-			{#if (checkingShown || historyWait) && timeline.length > 0}<TimelineLoading float label={quietReconnect ? statusLabel(snapshot, session.stalled) : activeThread ? 'Checking for new replies…' : 'Checking for new messages…'} notice={historyWait ? historyNotice : undefined} />{/if}
+			{#if (checkingShown || historyWait) && timeline.length > 0}<TimelineLoading float label={activeThread ? 'Checking for new replies…' : 'Checking for new messages…'} notice={historyWait ? historyNotice : undefined} />{/if}
 			<!-- The way back over, after the page said it was down: for a moment, and only then. -->
 			{#if backOnline && !checkingShown && !historyWait}<div class="ap-tlstatus-float"><span class="ap-tlstatus-pill" role="status" data-testid="back-online"><Check size={14} class="ap-tlstatus-done" aria-hidden="true" />{backOnline}</span></div>{/if}
 			<!-- A wait the server asked for on sending or uploads, above the composer it holds back. -->

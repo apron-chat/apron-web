@@ -30,6 +30,8 @@
 		/** No network: the bar's ground dims, as the offline banner's, the avatar gives way to the offline symbol, and the
 		 * line under your name says "Offline", ahead of anything else it would say. */
 		offline?: boolean;
+		/** Not connected, in words ("Reconnecting…"): the line under your name says it, ahead of anything but `offline`. */
+		away?: string;
 		/** The button, to return focus to as what it opened closes; bindable. */
 		button?: HTMLButtonElement;
 		/** Rendered in the bar, such as the dialog the button opens. */
@@ -37,7 +39,7 @@
 		/** Classes for the bar, added to its own. */
 		class?: ClassValue;
 	}
-	let { you, placeholder, backend, note, status, statusLabel, avatar, onopen, open, paused, offline = false, button = $bindable(), children, class: className }: Props = $props();
+	let { you, placeholder, backend, note, status, statusLabel, avatar, onopen, open, paused, offline = false, away, button = $bindable(), children, class: className }: Props = $props();
 	const name = $derived(you?.name || uid(you) || placeholder || '');
 	/** The placeholder in a sentence: "Signing in…" says "signing in". */
 	const label = $derived(you?.name || uid(you) || (placeholder ?? '').replace(/…$/, '').toLowerCase());
@@ -47,8 +49,9 @@
 	 * notifications paused, else what to do (`note`), else your status, else your `@user_id`; the server only
 	 * before there is a you.
 	 */
-	const sub = $derived.by((): { kind: 'offline' | 'paused' | 'note' | 'status' | 'id' | 'backend'; text: string } | undefined => {
+	const sub = $derived.by((): { kind: 'offline' | 'away' | 'paused' | 'note' | 'status' | 'id' | 'backend'; text: string } | undefined => {
 		if (offline) return { kind: 'offline', text: 'Offline' };
+		if (away) return { kind: 'away', text: away };
 		if (paused) return { kind: 'paused', text: `Paused ${paused}` };
 		if (note) return { kind: 'note', text: note.charAt(0).toUpperCase() + note.slice(1) };
 		const words = status ? (statusLabel ?? presenceLabel(status)) : undefined;
@@ -62,7 +65,7 @@
 <div class={['ap-profile', offline && 'ap-profile-offline', className]}>
 	{@render children?.()}
 	<button type="button" class={['ap-profile-me', open && 'ap-profile-open']} bind:this={button} aria-haspopup="dialog"
-		aria-label="{paused ? `Open preferences. Notifications paused ${paused}.` : 'Open preferences.'} Your profile on {backend || 'this server'}: {label}{offline ? ', offline' : statusWords ? `, ${statusWords}` : ''}"
+		aria-label="{paused ? `Open preferences. Notifications paused ${paused}.` : 'Open preferences.'} Your profile on {backend || 'this server'}: {label}{offline ? ', offline' : away ? `, ${away.toLowerCase()}` : statusWords ? `, ${statusWords}` : ''}"
 		title={paused ? `Profile and preferences · notifications paused ${paused}` : 'Profile and preferences'} onclick={onopen}>
 		{#if offline}<span class="ap-avatar ap-avatar-md ap-profile-offline-icon" aria-hidden="true"><CloudOff size={18} strokeWidth={1.8} /></span>
 		{:else if avatar}{@render avatar()}{:else}<Avatar name={you?.name || uid(you) || '?'} src={you?.avatar} {status} {statusLabel} />{/if}

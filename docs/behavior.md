@@ -167,20 +167,22 @@ the gap under the last message, says so ("Checking for new messages…", or repl
 thread). It takes no space, so the timeline doesn't move as it comes and goes,
 and it shows only once a check has taken 400ms, then for at least 600ms and
 until 300ms after the check ends, so a quick check shows nothing and a slow one,
-also one that comes in steps, doesn't flicker. A short drop of the connection
-uses the same pill, saying "Reconnecting…" until the connection is back and then
-that it's checking, so the way back reads as one quiet line, with everything
-kept on screen; a longer drop, or one that needs you, gets the status banner
-instead. The way back shows no pill at all for its first 1.5 seconds, counted
+also one that comes in steps, doesn't flicker. It shows only once there is a
+connection to check over: while the connection is down, the line under your
+name in the account bar says "Reconnecting…" instead, with everything kept on
+screen, and once back the pill says it's checking. A drop that stalls, or one
+that needs you, adds a pill with the status and Try Again, centred on the room
+header's bottom edge as offline's is (on a phone, a row above the header); the
+account bar keeps to "Reconnecting…". The way back says nothing at all for its first 1.5 seconds, counted
 from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
 back to it. Most reconnects are done by then, so they show nothing. A tab
-waiting while hidden shows nothing either, and the banner's "Still trying to
+waiting while hidden shows nothing either, and the pill's "Still trying to
 reconnect…" also counts only from then, never the time the tab was away (hiding
 the tab mid-reconnect stops the count; a browser offline while the tab shows
 still counts). Its **Try Again** shows the new attempt at once. While the server
 has asked the client to wait (`retry_after`, or the connection status's
-`Retry-After`), the banner counts the wait down and Try Again waits with it.
+`Retry-After`), the pill counts the wait down and Try Again waits with it.
 
 The pill is only for the open room or thread, whose newest messages may not be
 shown yet. Once it's current, other rooms still catching up (as after a reload
@@ -194,9 +196,9 @@ no space either.
 Through a quiet reconnect the page stays as it was (a guest who only reads
 keeps reading): the rooms' and member list's + buttons, the Online and Offline headings, the Private section and the
 profile bar's note stay up, and the composer still takes typing; what is sent
-meanwhile waits above it for the connection, as offline (below). Only your own dot in the profile bar says it: a ring
+meanwhile waits above it for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, and your own dot a ring
 broken into dashes, its tooltip the connection's state, in place of your status
-until the connection is back. Screen readers hear it as the pill shows it: not
+until the connection is back. Screen readers hear it as the account bar shows it: not
 for those first moments, nor while a hidden tab waits (the status says nothing
 then, rather than "Connected"). A link opened meanwhile waits for the new
 connection's listings before deciding a room or thread isn't there. What was listed before
@@ -209,7 +211,7 @@ thread's reply count stays while it catches up.
 and `online` events) and the connection has gone with it, the page doesn't
 call it a reconnect: past the way back's first quiet moments, a pill with a
 cloud, centred on the header's bottom edge (over the top of the room's
-description), says "Offline – Showing local history" with
+description; on a phone, a full-width row above the header), says "Offline – Showing local history" with
 no Try Again (nothing to retry), and an × that puts it away until the network
 goes again, the stall never counts as needing you, the account bar at the foot
 of the rooms list dims as the banner does, shows the offline symbol in place of

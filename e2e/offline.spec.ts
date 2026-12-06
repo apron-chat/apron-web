@@ -239,3 +239,21 @@ test('offline, a reaction queued with the mouse on the messages leaves them wher
 		return Math.round(last.y + last.height) <= Math.round(queue.y);
 	}).toBe(true);
 });
+
+test.describe('on a phone', () => {
+	test.use({ ...DEVICES.phone, knobs: { capabilities: ['status'] } });
+
+	test('offline, the pill is a row of its own above the room header, and × puts it away', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await goOffline(preview);
+		await expect(banner(preview)).toBeVisible();
+		const head = (await page.locator('.ap-roomhead').boundingBox())!;
+		const pill = (await banner(preview).boundingBox())!;
+		expect(pill.y + pill.height).toBeLessThanOrEqual(head.y + 0.5);
+		expect(pill.width).toBe(page.viewportSize()!.width);
+		await page.getByTestId('offline-dismiss').click();
+		await expect(banner(preview)).toHaveCount(0);
+		// The header takes the top again.
+		await expect.poll(async () => (await page.locator('.ap-roomhead').boundingBox())!.y).toBeLessThan(pill.height);
+	});
+});
