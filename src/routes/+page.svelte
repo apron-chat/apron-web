@@ -2722,9 +2722,9 @@
 			commands.show();
 			return;
 		}
-		// `/reveal-token` (hidden, for debugging) shows this session's token in a notice only it sees, unless the server
+		// `/debug-reveal-token` (hidden, for debugging) shows this session's token in a notice only it sees, unless the server
 		// has a command of that name: the text goes, and a reply or files stay.
-		if (isRevealToken(drafts.text) && !(snapshot.capabilities.command && commands.serves('reveal-token'))) {
+		if (isRevealToken(drafts.text) && !(snapshot.capabilities.command && commands.serves('debug-reveal-token'))) {
 			drafts.text = '';
 			client.notify(paneRoom.id, revealTokenNotice(client.revealToken()), 'markdown');
 			return;
@@ -2764,7 +2764,7 @@
 			return;
 		}
 		// Shown above, before the draft could go.
-		if (action.kind === 'reveal-token') return;
+		if (action.kind === 'debug-reveal-token') return;
 		// A draft given back keeps the link previews that were removed from it.
 		const restore = () => {
 			if (drafts.restore(originKey, draft, reply, [], dismissed)) composer?.focus();

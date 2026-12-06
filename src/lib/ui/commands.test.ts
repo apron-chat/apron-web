@@ -94,21 +94,21 @@ describe('/live', () => {
 	});
 });
 
-describe('/reveal-token', () => {
+describe('/debug-reveal-token', () => {
 	it('is the client\'s own, whatever the capabilities', () => {
-		expect(composerAction('/reveal-token', { command: true, rooms: true })).toEqual({ kind: 'reveal-token' });
-		expect(composerAction('/reveal-token ', { command: false, rooms: false })).toEqual({ kind: 'reveal-token' });
+		expect(composerAction('/debug-reveal-token', { command: true, rooms: true })).toEqual({ kind: 'debug-reveal-token' });
+		expect(composerAction('/debug-reveal-token ', { command: false, rooms: false })).toEqual({ kind: 'debug-reveal-token' });
 	});
 
 	it('is the server\'s where it lists one, and goes as typed with an argument', () => {
-		expect(composerAction('/reveal-token', { command: true, rooms: true, serves: (name) => name === 'reveal-token' })).toEqual({ kind: 'command', text: '/reveal-token' });
-		expect(composerAction('/reveal-token now', { command: true, rooms: true })).toEqual({ kind: 'command', text: '/reveal-token now' });
-		expect(composerAction('/Reveal-token', { command: false, rooms: false })).toEqual({ kind: 'message', text: '/Reveal-token' });
+		expect(composerAction('/debug-reveal-token', { command: true, rooms: true, serves: (name) => name === 'debug-reveal-token' })).toEqual({ kind: 'command', text: '/debug-reveal-token' });
+		expect(composerAction('/debug-reveal-token now', { command: true, rooms: true })).toEqual({ kind: 'command', text: '/debug-reveal-token now' });
+		expect(composerAction('/Debug-reveal-token', { command: false, rooms: false })).toEqual({ kind: 'message', text: '/Debug-reveal-token' });
 	});
 
 	it('is offered nowhere', () => {
 		const names = ownCommands({ command: true, rooms: true, append: true }).map((command) => command.name);
-		expect(names).not.toContain('reveal-token');
+		expect(names).not.toContain('debug-reveal-token');
 	});
 
 	it('shows the token as code after a warning, or that there is none', () => {

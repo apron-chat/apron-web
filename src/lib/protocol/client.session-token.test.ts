@@ -246,7 +246,7 @@ describe('persisted session tokens', () => {
 		expect(storage.get(TOKEN_KEY)).toBe('rotated');
 	});
 
-	it('reveals the token it resumes with (`/reveal-token`), the latest once rotated, and none once signed out', async () => {
+	it('reveals the token it resumes with (`/debug-reveal-token`), the latest once rotated, and none once signed out', async () => {
 		storage.set(TOKEN_KEY, 'old');
 		const { client } = startClient({ storage });
 		expect(client.revealToken()).toBe('old');

@@ -1784,7 +1784,7 @@ export class ChatClient {
 	}
 
 	/**
-	 * The bearer token this session resumes with, if it has one: for `/reveal-token`, apron-web's own debugging
+	 * The bearer token this session resumes with, if it has one: for `/debug-reveal-token`, apron-web's own debugging
 	 * command, which shows it only to this session. Undefined signed out, or where the server gave none.
 	 */
 	revealToken(): string | undefined {

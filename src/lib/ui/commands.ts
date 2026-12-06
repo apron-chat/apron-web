@@ -10,7 +10,7 @@ import type { MediaTypes, ServerMedia } from '$lib/protocol/client';
  * `command`. `//` posts a message starting with `/`. Without capability `command`,
  * every text is a message. `/live` alone, with capability `embed:append`
  * (`caps.append`), is the client's own, with or without `command`: it puts the
- * composer in live typing mode. `/reveal-token` alone is the client's own too, whatever the capabilities, and hidden:
+ * composer in live typing mode. `/debug-reveal-token` alone is the client's own too, whatever the capabilities, and hidden:
  * no list or reference offers it. Names are case-sensitive. A command the server lists (`caps.serves`,
  * `ext:command_list`: a name all of whose words lead the draft, such as `topic clear`) is the server's: apron-web's own
  * by its first word goes to the server as a `command` instead.
@@ -29,8 +29,8 @@ export type ComposerAction =
 	| { kind: 'invite'; user: string }
 	/** `/live`, apron-web's own: the composer types its next message live, as an `append` embed (§4.8.5). */
 	| { kind: 'live' }
-	/** `/reveal-token`, apron-web's own and hidden, for debugging: shows this session's token in a notice only it sees. */
-	| { kind: 'reveal-token' };
+	/** `/debug-reveal-token`, apron-web's own and hidden, for debugging: shows this session's token in a notice only it sees. */
+	| { kind: 'debug-reveal-token' };
 
 /** Composer text that is a command: one leading `/`, not `//`. The design system's Composer reads it the same way. */
 export { isCommand };
@@ -50,7 +50,7 @@ export function composerAction(text: string, caps: { command: boolean; rooms: bo
 	// The server's: a name it lists whose words lead the draft, exactly (`topic clear`). None of apron-web's own runs.
 	const served = caps.command && match !== null && (caps.serves?.(text.slice(1)) ?? false);
 	if (caps.append && !served && /^\/live\s*$/.test(text)) return { kind: 'live' };
-	if (!served && isRevealToken(text)) return { kind: 'reveal-token' };
+	if (!served && isRevealToken(text)) return { kind: 'debug-reveal-token' };
 	if (!caps.command) return { kind: 'message', text };
 	if (text.startsWith('//')) return { kind: 'message', text: text.slice(1) };
 	if (!isCommand(text) || served) return isCommand(text) ? { kind: 'command', text } : { kind: 'message', text };
@@ -84,13 +84,13 @@ export function attachmentLimits(action: ComposerAction, media: Pick<ServerMedia
 	return media.upload;
 }
 
-/** Composer text that is `/reveal-token` alone, apron-web's own hidden debugging command. */
+/** Composer text that is `/debug-reveal-token` alone, apron-web's own hidden debugging command. */
 export function isRevealToken(text: string): boolean {
-	return /^\/reveal-token\s*$/.test(text);
+	return /^\/debug-reveal-token\s*$/.test(text);
 }
 
 /**
- * What `/reveal-token` shows, as markdown: the token as code (fenced past any backticks in it), after a warning, or
+ * What `/debug-reveal-token` shows, as markdown: the token as code (fenced past any backticks in it), after a warning, or
  * that there is none.
  */
 export function revealTokenNotice(token: string | undefined): string {
