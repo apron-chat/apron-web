@@ -30,7 +30,7 @@
 		/** No network: the bar's ground dims, as the offline banner's, the avatar gives way to the offline symbol, and the
 		 * line under your name says "Offline", ahead of anything else it would say. */
 		offline?: boolean;
-		/** Not connected, in words ("Reconnecting…"): the line under your name says it, ahead of anything but `offline`. */
+		/** Not connected, in words ("Reconnecting…"): the bar's ground dims as offline's, and the line under your name says it, ahead of anything but `offline`. */
 		away?: string;
 		/** The button, to return focus to as what it opened closes; bindable. */
 		button?: HTMLButtonElement;
@@ -62,7 +62,7 @@
 </script>
 
 <!-- Your identity, and the one way to your profile and the preferences: the gear says where it leads. -->
-<div class={['ap-profile', offline && 'ap-profile-offline', className]}>
+<div class={['ap-profile', offline && 'ap-profile-offline', !offline && away && 'ap-profile-away', className]}>
 	{@render children?.()}
 	<button type="button" class={['ap-profile-me', open && 'ap-profile-open']} bind:this={button} aria-haspopup="dialog"
 		aria-label="{paused ? `Open preferences. Notifications paused ${paused}.` : 'Open preferences.'} Your profile on {backend || 'this server'}: {label}{offline ? ', offline' : away ? `, ${away.toLowerCase()}` : statusWords ? `, ${statusWords}` : ''}"

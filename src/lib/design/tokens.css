@@ -12,7 +12,7 @@
 	--bg-100: #15151f;
 	--bg-200: #1d1d29;
 	--bg-300: #282835;
-	/* Offline's ground (the account bar, the pill, a reconnect's pill too): set well apart from the header and the rail, lighter here, darker in light. */
+	/* Offline's ground (the account bar and the pill, offline or reconnecting): set well apart from the header and the rail, lighter here, darker in light. */
 	--bg-offline: #393948;
 	--line: #2a2a38;
 	--line-strong: #6d6d80;

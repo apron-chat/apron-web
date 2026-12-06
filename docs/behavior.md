@@ -196,7 +196,7 @@ no space either.
 Through a quiet reconnect the page stays as it was (a guest who only reads
 keeps reading): the rooms' and member list's + buttons, the Online and Offline headings, the Private section and the
 profile bar's note stay up, and the composer still takes typing; what is sent
-meanwhile waits above it for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, and your own dot a ring
+meanwhile waits above it for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
 broken into dashes, its tooltip the connection's state, in place of your status
 until the connection is back. Screen readers hear it as the account bar shows it: not
 for those first moments, nor while a hidden tab waits (the status says nothing
