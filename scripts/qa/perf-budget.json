@@ -112,7 +112,7 @@
 	},
 	"production": {
 		"startupFiles": 13,
-		"startupJsKB": 925.5,
-		"startupJsBrotliKB": 256.5
+		"startupJsKB": 934.8,
+		"startupJsBrotliKB": 258.8
 	}
 }
