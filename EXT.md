@@ -42,7 +42,8 @@ the fallback of that capability:
 | `ext:archive`  | says whose archive it reads, and when it was written ([§10](#10-extarchive))                    | says only that you read            |
 | `ext:editors`  | asks whether those a message with a checklist mentions may edit its text, lets you edit a message that shares its text with you, and shows who edited it ([§11](#11-exteditors)) | edits only your own messages |
 | `ext:command_list` | offers the server's commands, with its own, as a command is typed ([§13](#13-extcommand_list)); with `command` | offers no commands as they are typed |
-| `ext:auth_external` | offers each way the server's external sign-in goes as its own choice, by the server's label, and starts its page at the one chosen ([§14](#14-extauth_external)) | offers external sign-in as one choice |
+| `ext:remote`   | shows another server's users as "Name (host)", and which servers a room is shared with, or the one it is hosted by ([§14](#14-extremote)) | shows them as local users |
+| `ext:auth_external` | offers each way the server's external sign-in goes as its own choice, by the server's label, and starts its page at the one chosen ([§15](#15-extauth_external)) | offers external sign-in as one choice |
 
 Some features have no capability:
 
@@ -491,14 +492,103 @@ use, as `/help` lists them.
   to 100 characters, and descriptions and hints cut to 500, without bidi
   controls, and with control characters as spaces.
 
-## 14. `ext:auth_external`
+---
+
+## 14. `ext:remote`
+
+Trusted federation: a server shows the users of another server, a remote
+server, as its own, and a link, an account bound to that server, writes for
+them. The remote server can be another Apron server, or a network that the
+server bridges, such as IRC. A room lives on one server, which hosts it;
+another shows it as a mirror room. A draft, defined in the recipe
+[Trusted federation](https://github.com/shazow/apron/blob/main/recipes/trusted_federation.md#draft-extension-extremote):
+`ext.remote` `{server?, via?, user_id?, room_id?, message_id?, at?, links?}`
+on user objects, messages, and room records. `server` is where a user, or an
+original, is from; `via` is the link that wrote it here.
+
+### 14.1 apron-web
+
+- apron-web reads where a user is from only from `ext.remote` on their user
+  object (the kept one, else the recorded one), never from the `user_id`. It
+  shows the host of `remote.server`, an Apron server's address or a network's
+  URI, with its port unless it is the scheme's own (`ircs://irc.libera.chat:6697`
+  shows as "irc.libera.chat"). It shows nothing of `via`: a user relayed
+  through another server shows as from their own.
+- A remote user (`remote` with `user_id`) shows as their name, which the
+  server keeps as the remote server has it, and the host in parentheses, "Sam
+  (chat.example)": beside the name on their messages and in the quote of a
+  reply to them, in the member list, on their profile card, in reactions, in
+  mentions and the mention chips of the composer, in who joined and left, in
+  who is typing, and in notifications.
+- apron-web compares names as they show, with the host, to decide where a
+  name needs its `@user_id` (§3.3): a remote Sam and this server's Sam need
+  none, and anyone here named "Sam (chat.example)" shows theirs, as the
+  remote Sam does then.
+- Servers never change `body.text`, so apron-web reads a remote user's text
+  relative to its origin, as the recipe's
+  [Reading text](https://github.com/shazow/apron/blob/main/recipes/trusted_federation.md#reading-text)
+  says. The origin is the `remote.server` of the author's user object, and
+  the origin host is that address's host and port as a `user_id` uses them:
+  the host lowercased and the port as written, even the scheme's own, which
+  the host shown beside a name leaves out. A local author's text reads as
+  without the extension. In a remote author's text:
+  - `@x`, where `x` has no `@`, refers to `x@<origin host>`;
+  - `@y@h` refers to this server's `y` when `mentions` lists `y` but not
+    `y@h`, and to `y@h` otherwise. apron-web reads this from `mentions`
+    alone: neither the `server` frame nor `remote` carries the server's own
+    address, and the address it connected to can differ from the one other
+    servers use;
+  - only a user `mentions` lists is a mention, a chip with their name; a
+    token that refers to no one there shows as written;
+  - `@&role` and `#room` are the origin's roles and rooms, and show as
+    written;
+  - an Apron link without `server` is to the origin: its chip is another
+    server's, and the link opens with the origin's address as `server`.
+
+  The same goes for a reply's quote of the message, in the timeline and in the
+  composer.
+- A remote user's avatar carries a globe in place of their status dot
+  ("From chat.example"), in the member list, on their profile card, in
+  reactions, and on a private room's face: their status isn't shared between
+  servers. Message headers and profile cards keep the host as text.
+- A room or thread shows how it is shared only from its own record's
+  `ext.remote`, never from its members:
+  - one hosted here that links share out (`links` without `server`):
+    "Shared host · with b.example, irc.libera.chat", the hosts of its `links`;
+  - a mirror room (`server`): "Shared remote · hosted by chat.example", the
+    host of its `server`;
+  - a mirror room shared on (both): "Shared remote · hosted by chat.example,
+    also with irc.libera.chat".
+
+  This shows where the room's description goes, before it, and in the rooms
+  list, Other Rooms and other threads included, as a globe after its name (and
+  lock), labelled with those words: outlined for a room hosted here, shaded
+  for one hosted elsewhere. A thread's header shows it after its
+  count of replies ("2 replies · Shared remote · hosted by chat.example"). A
+  thread whose record carries none, such as a private thread of a shared
+  room, shows none, whatever its room's does.
+- The member list lists remote users under Remote, after Online and Offline,
+  neither online nor offline: whoever this client saw write in the room last
+  first, with when ("5m ago"), then by name. It leaves out links (`remote`
+  with `server` and no `user_id`), and doesn't count them: the room's header
+  says which servers it is shared with.
+- Sending in a mirror room goes through the server that hosts it, and can
+  take a round trip: "Sending…" shows until its result, up to the client's
+  request timeout (20 seconds), and a refusal gives the draft back with the
+  server's words. A `retry_after` from the host is handled as any other
+  ([§2](#2-the-boundary)): the composer waits it out, counting down, and
+  keeps the draft.
+- apron-web doesn't yet show `at` (the original's time), nor offer links to
+  the original room or message (`room_id`, `message_id`).
+
+## 15. `ext:auth_external`
 
 Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_auth_external.md):
 `server.ext.auth_external.options`, the ways a server's `external` sign-in
 goes (such as a passkey, an Ethereum account or a Bluesky account), and
 `prefer`, which names one in a sign-in's begin.
 
-### 14.1 apron-web
+### 15.1 apron-web
 
 - apron-web reads the options only while the server advertises
   `ext:auth_external` and lists two or more, and keeps the first 16 it can

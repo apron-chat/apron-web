@@ -3,7 +3,7 @@
 	import { isSystemId, type Identity } from '$lib/protocol/types';
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
-	import { memberSections } from '$lib/ui/members';
+	import { byLastWrote, lastWrote, memberSections } from '$lib/ui/members';
 	import { messageThem, START_FAILED } from '$lib/ui/private-rooms';
 	import { failure, Task } from '$lib/ui/task.svelte';
 	import { byName } from '$lib/ui/people';
@@ -14,6 +14,7 @@
 	import type { MemberListPerson, MemberListSection } from '$lib/design/components/types';
 	import { byStatus, lastSeen, ownStatusLabel, withLastSeen } from '$lib/ui/user-status';
 	import { minuteNow } from '$lib/ui/clock.svelte';
+	import { idDateTime, idSince } from '$lib/ui/time';
 	import Avatar from '$lib/design/components/Avatar.svelte';
 	import { hueOf } from '$lib/ui/messages';
 	import { addMembersDialog } from './lazy';
@@ -45,6 +46,10 @@
 		 */
 		drawRows?: boolean;
 	}
+	/** No other servers' users or links in the room (`remote`), or no extension. */
+	const NO_REMOTE: { local: Identity[]; users: Identity[]; links: Identity[] } = { local: [], users: [], links: [] };
+	const NO_WRITES: ReadonlyMap<string, string> = new Map();
+
 	let { drawRows = true, client, session, room, open, canChange, canAdd, canMessage = false, onnamed, onopenroom }: Props = $props();
 
 	/**
@@ -64,8 +69,34 @@
 	let hasStatus = $derived(session.capabilities.status);
 	/** By status (online, idle, dnd, unknown, offline, then none), and by name within each. */
 	let members = $derived(byStatus([...(roomMembers ?? [])].sort(byName), statusOf));
-	/** Online, then offline, each in the order above; with no `status` capability (§4.5), one list. */
-	let sections = $derived(memberSections(members, statusOf, hasStatus));
+	/**
+	 * Other servers' users (`ext:remote`) apart from the rest, and the links they write through, which the list leaves
+	 * out (the room's header says which servers it's shared with): none without the extension, which reads nothing more.
+	 */
+	let remote = $derived.by(() => {
+		if (!directory.remoteUsers) return NO_REMOTE;
+		const local: Identity[] = [], users: Identity[] = [], links: Identity[] = [];
+		for (const member of members) (directory.linkHost(member) !== undefined ? links : directory.remoteHost(member) !== undefined ? users : local).push(member);
+		return users.length || links.length ? { local, users, links } : NO_REMOTE;
+	});
+	/**
+	 * When each member last wrote in the room, as far as this client has seen (`lastWrote`): read from its timeline
+	 * once for the list, and only while it has remote users, whom it orders and says when they were active.
+	 */
+	let wrote = $derived(remote.users.length ? lastWrote(room!.timeline) : NO_WRITES);
+	/**
+	 * Online, then offline, each in the order above; with no `status` capability (§4.5), one list. Then other servers'
+	 * users (`ext:remote`), under Remote, whoever wrote here last first: their presence isn't shared between servers, so
+	 * they are neither online nor offline. No links: no one to talk to.
+	 */
+	let sections = $derived.by(() => {
+		if (remote === NO_REMOTE) return memberSections(members, statusOf, hasStatus);
+		const { local, users } = remote;
+		return [
+			...memberSections(local, statusOf, hasStatus),
+			...(users.length ? [{ key: 'remote', label: 'Remote', people: byLastWrote([...users].sort(byName), wrote) }] : [])
+		];
+	});
 	/** Sections folded away, as the rooms list folds Other Threads: a long Offline needn't push the rest out of view. */
 	let shut = $state(new Set(loadShutMemberSections()));
 
@@ -75,8 +106,11 @@
 		shut = next;
 		saveShutMemberSections([...next]);
 	}
-	/** A large room's listing may hold only its most recently active members, with the total (§4.2.1). */
-	let total = $derived(room?.members === undefined ? undefined : Math.max(room.memberCount ?? 0, room.members.length));
+	/**
+	 * A large room's listing may hold only its most recently active members, with the total (§4.2.1). Without the links
+	 * it lists (`ext:remote`), which the list leaves out.
+	 */
+	let total = $derived(room?.members === undefined ? undefined : Math.max(room.memberCount ?? 0, room.members.length) - remote.links.length);
 	let changing = $derived(canChange && !session.snapshot.memberChangesUnsupported && Boolean(client) && Boolean(room?.joined));
 	/** The add form is open: it opens from the header's plus, since most visits are to see who is here. */
 	let addOpen = $state(false);
@@ -91,6 +125,20 @@
 
 	function person(member: Identity): MemberListPerson {
 		const me = directory.isMe(member.user_id);
+		const origin = directory.remoteOn ? directory.remoteHost(member) : undefined;
+		// Another server's user: no presence, which isn't shared between servers, but when they last wrote here.
+		if (origin !== undefined) {
+			const active = activeHint(wrote.get(member.user_id));
+			return {
+				user_id: member.user_id,
+				name: directory.name(member),
+				avatar: directory.avatar(member),
+				...(active ? { statusLabel: active.label, hint: active.text } : {}),
+				handle: directory.sharesName(member),
+				origin,
+				you: me
+			};
+		}
 		const status = statusOf(member);
 		// `seen` (§4.5.2) only while they show offline, never yours: in the row's tooltip, after "Offline". Redone each minute.
 		// Only as the row shows them: one still shown as before a resume (`statusOf`) isn't offline yet here.
@@ -106,6 +154,19 @@
 			you: me,
 			...(isSystemId(member.user_id) ? { system: true } : {})
 		};
+	}
+
+	/**
+	 * When a remote user last wrote here, as a short muted hint after their name ("5m ago", "Sep 14"), and in words
+	 * with the exact time for the row's tooltip; nothing when this client saw no message of theirs. It moves on with the
+	 * minute, as an offline member's last seen does.
+	 */
+	function activeHint(messageId: string | undefined): { text: string; label: string } | undefined {
+		if (messageId === undefined) return undefined;
+		const since = idSince(messageId, minuteNow());
+		if (!since) return undefined;
+		const text = since === 'now' ? 'just now' : /^\d+[mhd]$/.test(since) ? `${since} ago` : since;
+		return { text, label: `Last wrote here ${idDateTime(messageId)}` };
 	}
 
 	/** The room's id, which changes only with the room: its record changes (a member added) leave the add form open. */
@@ -167,7 +228,7 @@
 	note={task.note}
 	remark={session.snapshot.memberChangesUnsupported && canChange ? 'This server doesn’t let members add or remove others.' : undefined}
 >
-	{#snippet avatar(member)}<Avatar name={member.name ?? member.user_id} hue={hueOf(member.user_id)} src={member.avatar} size="sm" status={member.status} statusLabel={member.statusLabel} />{/snippet}
+	{#snippet avatar(member)}<Avatar name={member.name ?? member.user_id} hue={hueOf(member.user_id)} src={member.avatar} size="sm" status={member.status} statusLabel={member.statusLabel} remote={member.origin} />{/snippet}
 	{#snippet roles(member)}<RoleBadges user={byId.get(member.user_id)} />{/snippet}
 </MemberList>
 <!-- Gone as soon as adding is: the room left, or the server refusing member changes. -->
