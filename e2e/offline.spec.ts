@@ -51,9 +51,8 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(page.locator('.ap-profile-offline .ap-profile-sub')).toHaveText('Offline');
 	// The tab's icon greys too, for a tab in the background.
 	await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /favicon-offline/);
-	// The member list shows the last statuses known, as such.
-	await expect(page.locator('.ap-memberlist-sectionhead').first()).toContainText('Last seen online');
-	await expect(page.locator('.ap-memberlist-stale')).toBeVisible();
+	// The member list shows everyone offline: no one can be seen to be online.
+	await expect(page.locator('.ap-memberlist-sectionhead')).toHaveText([/^Offline/]);
 
 	// Reply and React work (what they do is queued); what else asks the server shows, waiting.
 	const last = page.getByTestId('message-list').locator('article[data-message-id]').last();
@@ -96,7 +95,6 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(page.getByTestId('back-online')).toContainText('Back online');
 	await expect(page.getByTestId('back-online')).toContainText('2 sent');
 	await expect(page.locator('.ap-profile-offline')).toHaveCount(0);
-	await expect(page.locator('.ap-memberlist-stale')).toHaveCount(0);
 	await expect(page.locator('.ap-memberlist-sectionhead').first()).toHaveText(/^Online/);
 });
 

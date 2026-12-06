@@ -4,7 +4,6 @@
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
 	import { memberSections } from '$lib/ui/members';
-	import { clockTime } from '$lib/ui/time';
 	import { messageThem, START_FAILED } from '$lib/ui/private-rooms';
 	import { failure, Task } from '$lib/ui/task.svelte';
 	import { byName } from '$lib/ui/people';
@@ -56,6 +55,9 @@
 	function statusOf(person: Identity): string | undefined {
 		return directory.statusBeforeResume(person) ?? directory.status(person);
 	}
+	/** No network: no one can be seen to be online, so everyone shows offline, with no last seen to tell. */
+	const everyoneOffline = (): string => 'offline';
+	let shownStatus = $derived(session.offlineShown ? everyoneOffline : statusOf);
 	/**
 	 * The room's members, and whether the server has statuses: each the same value across snapshots until it
 	 * changes (the client keeps the members' array), unlike `room` and the capabilities, which are new with every
@@ -64,9 +66,9 @@
 	let roomMembers = $derived(room?.members);
 	let hasStatus = $derived(session.capabilities.status);
 	/** By status (online, idle, dnd, unknown, offline, then none), and by name within each. */
-	let members = $derived(byStatus([...(roomMembers ?? [])].sort(byName), statusOf));
+	let members = $derived(byStatus([...(roomMembers ?? [])].sort(byName), shownStatus));
 	/** Online, then offline, each in the order above; with no `status` capability (§4.5), one list. */
-	let sections = $derived(memberSections(members, statusOf, hasStatus));
+	let sections = $derived(memberSections(members, shownStatus, hasStatus));
 	/** Sections folded away, as the rooms list folds Other Threads: a long Offline needn't push the rest out of view. */
 	let shut = $state(new Set(loadShutMemberSections()));
 
@@ -84,14 +86,7 @@
 	/** Messaging or removing someone, and what came of it: this room's, until the panel shows another. */
 	const task = new Task();
 	/** Each member as the list shows them, with their status in words: yours as you chose it, an offline one's with when they were last seen. */
-	/**
-	 * Offline, the statuses shown are the last ones known, from when the connection went: the headings say so ("Last seen
-	 * online"), a line says since when, and the rows dim (`ap-memberlist-stale`).
-	 */
-	let stale = $derived(session.offlineShown);
-	let lastKnown = (label: string) => (stale ? `Last seen ${label.toLowerCase()}` : label);
-	let shown = $derived(sections.map((section): MemberListSection => ({ key: section.key, label: section.key === 'members' ? section.label : lastKnown(section.label), people: section.people.map(person) })));
-	let staleRemark = $derived(!stale || !hasStatus ? undefined : session.disconnectedAt !== undefined ? `As of ${clockTime(session.disconnectedAt)}` : 'As of when you were last online');
+	let shown = $derived(sections.map((section): MemberListSection => ({ key: section.key, label: section.label, people: section.people.map(person) })));
 	/** What the list shows: none before the room's listing has come, nor before it draws its rows (`drawRows`). */
 	let listing = $derived(roomMembers === undefined || !drawRows ? undefined : shown);
 	/** The members by `user_id`, for their role badges. */
@@ -99,10 +94,10 @@
 
 	function person(member: Identity): MemberListPerson {
 		const me = directory.isMe(member.user_id);
-		const status = statusOf(member);
+		const status = shownStatus(member);
 		// `seen` (§4.5.2) only while they show offline, never yours: in the row's tooltip, after "Offline". Redone each minute.
 		// Only as the row shows them: one still shown as before a resume (`statusOf`) isn't offline yet here.
-		const seen = status === 'offline' ? directory.seen(member) : undefined;
+		const seen = status === 'offline' && shownStatus === statusOf ? directory.seen(member) : undefined;
 		const last = seen === undefined ? undefined : lastSeen(seen, minuteNow());
 		return {
 			user_id: member.user_id,
@@ -173,8 +168,7 @@
 	onadd={changing && canAdd ? openAdd : undefined}
 	busy={task.busy}
 	note={task.note}
-	remark={staleRemark ?? (session.snapshot.memberChangesUnsupported && canChange ? 'This server doesn’t let members add or remove others.' : undefined)}
-	class={stale && hasStatus ? 'ap-memberlist-stale' : undefined}
+	remark={session.snapshot.memberChangesUnsupported && canChange ? 'This server doesn’t let members add or remove others.' : undefined}
 >
 	{#snippet avatar(member)}<Avatar name={member.name ?? member.user_id} hue={hueOf(member.user_id)} src={member.avatar} size="sm" status={member.status} statusLabel={member.statusLabel} />{/snippet}
 	{#snippet roles(member)}<RoleBadges user={byId.get(member.user_id)} />{/snippet}

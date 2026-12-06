@@ -840,9 +840,6 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-sect-skel .ap-skel { height: 12px; }
 /* A line of text among the rows: a caption, an empty list, an error. */
 .ap-sect-note, .ap-memberlist-note { margin: 0; padding: var(--space-1) var(--space-3); color: var(--ap-tone, var(--ink-muted)); font-size: var(--text-ui); line-height: var(--leading-ui); }
-/* Offline: the statuses are the last ones known. The rows dim and the dots lose their colour, which said they were live. */
-.ap-memberlist-stale .ap-member { opacity: var(--opacity-dim); }
-.ap-memberlist-stale .ap-member .ap-presence { filter: grayscale(1); }
 
 /* A backend's tile: BackendRail's (rail.css, the design bundle's alone), and ConnectPage's recent backends'. */
 .ap-rail-tile { display: grid; place-items: center; width: var(--rail-tile); height: var(--rail-tile); border-radius: var(--radius-lg); background: var(--bg-200); color: var(--ink); font-size: var(--text-field); font-weight: 600; object-fit: cover; }
@@ -1237,7 +1234,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* ProfileBar — your identity on the active backend, pinned to the bottom of the sidebar */
 .ap-profile { position: relative; flex: none; display: flex; align-items: center; gap: var(--space-1); height: calc(var(--header-h) + var(--corner-clear)); box-sizing: border-box; padding: var(--space-1) var(--space-2) calc(var(--space-1) + var(--corner-clear)); box-shadow: inset 0 1px var(--line); background: var(--bg-000); }
 /* No network: the bar's ground dims as the offline banner's does, and the offline symbol takes the avatar's place. */
-.ap-profile-offline, .ap-status-offline { background: var(--bg-300); }
+.ap-profile-offline, .ap-status-offline { background: var(--bg-offline); }
 .ap-profile-offline-icon { display: grid; place-items: center; flex: none; background: var(--bg-200); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line); }
 .ap-profile-me { font: inherit; display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; height: 100%; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); text-align: start; cursor: pointer; }
 .ap-profile-me:hover { background: var(--hover); }

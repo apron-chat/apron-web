@@ -258,9 +258,8 @@ Meanwhile the page keeps everything it had:
   room is no longer here".
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
-- **The member list** heads its sections "Last seen online" and "Last seen
-  offline", says "As of 2:14 PM" (when the connection went), and dims the
-  statuses: they are the last known, not live.
+- **The member list** shows everyone offline, under the one Offline heading,
+  with no last seen: no one can be seen to be online.
 
 Once connected and the open room has caught up, after a drop the page had
 shown (offline, or a way back that needed you), a pill above the composer says

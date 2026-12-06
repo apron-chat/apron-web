@@ -159,10 +159,6 @@ export class SessionView {
 	get authBusy(): boolean {
 		return Boolean(this.live.authBusy);
 	}
-	/** When the connection went, while it's down (`ClientSnapshot.disconnectedAt`). */
-	get disconnectedAt(): number | undefined {
-		return this.live.disconnectedAt;
-	}
 	get showReconnectDivider(): boolean {
 		return this.live.showReconnectDivider;
 	}

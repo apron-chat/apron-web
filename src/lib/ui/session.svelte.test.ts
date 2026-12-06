@@ -280,7 +280,6 @@ describe('SessionView with no network', () => {
 		expect(session.offlineShown).toBe(true);
 		expect(session.stalled).toBe(true);
 		expect(session.reconnectNeedsAttention).toBe(false);
-		expect(session.disconnectedAt).toBe(Date.now() - 60_000);
 		session.dispose();
 	});
 
