@@ -92,7 +92,7 @@ test.describe('external sign-in', () => {
 		const choices = form.getByRole('radiogroup', { name: 'Sign in with' });
 		await expect(choices.getByRole('radio')).toHaveText(['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey']);
 		await choices.getByRole('radio', { name: 'Bluesky', exact: true }).click();
-		await expect(form).toContainText('with Bluesky to an account you have on the server’s own sign-in page');
+		await expect(form).toContainText('Continue on the server’s sign-in portal, then you’ll be redirected back here.');
 		const popup = page.waitForEvent('popup');
 		await page.getByTestId('external-start').click();
 		await (await popup).waitForEvent('close');
@@ -126,7 +126,7 @@ test.describe('external sign-in', () => {
 		popup = page.waitForEvent('popup');
 		await ways.filter({ hasText: 'Bluesky' }).click();
 		await (await popup).waitForEvent('close');
-		await expect(preferences.getByRole('status')).toHaveText('Added Bluesky · sign in with it anywhere');
+		await expect(preferences.getByRole('status')).toHaveText('Added Bluesky');
 		const added = options.sent!.slice(sent).filter((frame) => frame.method === 'auth').map((frame) => frame.params);
 		expect(added[0]).toEqual({ scheme: 'external', ext: { auth_external: { prefer: 'bluesky' } } });
 		expect(added[1]).toMatchObject({ scheme: 'external', code: 'code_1' });

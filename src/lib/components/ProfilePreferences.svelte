@@ -362,7 +362,7 @@
 				await client.addWithCode(form.code);
 				if (addEmail !== form) return;
 				addEmail = undefined;
-				wayNotice = `Added ${form.email} · sign in with it anywhere`;
+				wayNotice = `Added ${form.email}`;
 				return;
 			}
 		} catch (cause) {
@@ -391,7 +391,7 @@
 				throw cause;
 			}
 		});
-		if (added) wayNotice = `Added ${name} · sign in with it anywhere`;
+		if (added) wayNotice = `Added ${name}`;
 	}
 
 	/** Saves a passkey on the server's passkey page, in a window opened from this tap; whether it was saved. */
@@ -579,12 +579,11 @@
 				the sign-in screen's choices are, never inside a phrase of ours: a server's label (§3.2) may be long, a
 				verb phrase, or in another language. While an email is being added, only a passkey's stays.
 			-->
-			{#if you && addable.schemes.length}
+			{@const ways = addable.schemes.filter((way) => !addEmail || way === 'webauthn')}
+			{#if you && ways.length}
 				<span class="ap-profedit-buttons ap-profedit-ways" role="group" aria-label="Add a way to sign in">
-					{#each addable.schemes as way (way)}
-						{#if !addEmail || way === 'webauthn'}
-							<button class="ap-btn ap-btn-sm" type="button" data-way={way} disabled={!connected || status === 'saving'} onclick={() => add(way)}><Plus size={14} aria-hidden="true" />{addable.names[way]}</button>
-						{/if}
+					{#each ways as way (way)}
+						<button class="ap-btn ap-btn-sm" type="button" data-way={way} disabled={!connected || status === 'saving'} onclick={() => add(way)}><Plus size={14} aria-hidden="true" />{addable.names[way]}</button>
 					{/each}
 				</span>
 			{/if}

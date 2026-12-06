@@ -368,7 +368,7 @@ export function tryPasskeyOn(host: string, action: 'login' | 'register' = 'login
  * `guestName` the Guest choice as the panel shows it (`schemeName`), which may be the server's label, and
  * `way` the label of the way `external` goes, where the server lists them (`ext:auth_external`).
  */
-export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'registered' | 'passkey'> & { phase: SignInPhase; here: boolean; guest: boolean; guestReadOnly: boolean; host?: string; guestName?: string; way?: string }): string {
+export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'registered' | 'passkey'> & { phase: SignInPhase; here: boolean; guest: boolean; guestReadOnly: boolean; host?: string; guestName?: string }): string {
 	if (input.scheme === 'webauthn') {
 		// A label is text: a backtick in it mustn't start code.
 		if (input.here && input.registered) return `Signed in. Choose ${(input.guestName ?? 'Guest').replaceAll('`', '')} to sign out.`;
@@ -387,12 +387,8 @@ export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'register
 		if (input.use.signUp && !input.use.signIn) return 'Creates an account with a code sent to your email address.';
 		return 'We email you a code to sign in with; the link in the email signs you in too.';
 	}
-	if (input.scheme === 'external') {
-		// A label is text: a backtick in it mustn't start code.
-		const via = input.way ? ` with ${input.way.replaceAll('`', '')}` : '';
-		const does = input.use.signIn && !input.use.signUp ? `Signs in${via} to an account you have` : input.use.signUp && !input.use.signIn ? `Creates an account${via}` : `Signs in${via}`;
-		return `${does} on the server’s own sign-in page${via ? '' : ' (such as single sign-on)'}, which then brings you back here.`;
-	}
+	// The way chosen, and whether it signs in or makes an account, are the server's page's to say.
+	if (input.scheme === 'external') return 'Continue on the server’s sign-in portal, then you’ll be redirected back here.';
 	if (input.scheme === 'token') return 'Signs in with a token the server gave you. If it’s an invite, add your name for the account it creates.';
 	return input.guestReadOnly ? 'No token needed, but guests only read here: sign in with a passkey to post.' : 'No token needed; the server picks a guest identity.';
 }

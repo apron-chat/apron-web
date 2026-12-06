@@ -513,8 +513,7 @@ goes (such as a passkey, an Ethereum account or a Bluesky account), and
   of one name can't be told apart: a server's "Passkey" beside the form's
   own passkey sign-in. Where the browser can't use passkeys, the form has no
   passkey choice, so the server's shows.
-- Choosing one begins the sign-in with `prefer` set to its `id`, and the hint
-  names it. A sign-in remembered as `external` starts at the first option.
+- Choosing one begins the sign-in with `prefer` set to its `id`. A sign-in remembered as `external` starts at the first option.
 - Preferences → Profile → Sign-in offers the same choices to add to the
   signed-in account (§4.12.4), as one button each: choosing one begins the
   addition with `prefer` set to its `id`.

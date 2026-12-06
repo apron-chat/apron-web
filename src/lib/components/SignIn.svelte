@@ -220,7 +220,7 @@
 		if (step === 'choose') return greeting?.status === 'contacting' ? `Connecting to ${host ?? 'the server'}…` : '';
 		if (unusable) return '';
 		if (reader && chosen === 'guest') return 'Read-only: everyone reads here as the same guest, and nothing can be posted.';
-		return signInHint({ scheme: chosen, use, passkey: passkeyChosen, registered, phase: view.phase, here, guest: here && !registered, guestReadOnly, host, guestName: schemeName('guest', known?.labels), way: way === undefined ? undefined : shown.names[`${EXTERNAL_OPTION_PREFIX}${way}`] });
+		return signInHint({ scheme: chosen, use, passkey: passkeyChosen, registered, phase: view.phase, here, guest: here && !registered, guestReadOnly, host, guestName: schemeName('guest', known?.labels) });
 	});
 	$effect(() => {
 		busy = view.phase === 'busy' || view.phase === 'connecting';

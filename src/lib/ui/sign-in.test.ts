@@ -89,8 +89,8 @@ describe('the other schemes', () => {
 	it('opens the server’s sign-in page, and takes a code where the page shows one', () => {
 		expect(signInView({ ...guestHere, scheme: 'external', sameServer: false }).primary).toEqual({ action: 'external-start', label: 'Continue to sign-in page' });
 		const hint = (use: SignInInput['use']) => signInHint({ scheme: 'external', use, passkey: 'login', registered: false, phase: 'idle', here: false, guest: false, guestReadOnly: false });
-		expect(hint({ signIn: true, signUp: true })).toMatch(/^Signs in on the server’s own sign-in page/);
-		expect(hint({ signIn: false, signUp: true })).toMatch(/^Creates an account/);
+		expect(hint({ signIn: true, signUp: true })).toBe('Continue on the server’s sign-in portal, then you’ll be redirected back here.');
+		expect(hint({ signIn: false, signUp: true })).toBe('Continue on the server’s sign-in portal, then you’ll be redirected back here.');
 	});
 
 	it('signs in with a pasted token', () => {
@@ -254,12 +254,5 @@ describe('the ways external goes (ext:auth_external)', () => {
 		expect(expandExternal(['external', 'guest'], { external: 'chat.example', guest: 'Guest' }, options).schemes).toEqual(['external:passkey', 'external:ethereum', 'external:bluesky', 'guest']);
 		expect(expandExternal(['webauthn', 'guest'], names, options).schemes).toEqual(['webauthn', 'guest']);
 		expect(expandExternal(['webauthn', 'external'], names, undefined).schemes).toEqual(['webauthn', 'external']);
-	});
-
-	it('names the chosen way in the hint', () => {
-		const base = { scheme: 'external' as const, use: { signIn: true, signUp: true }, registered: false, passkey: 'login' as const, phase: 'ready' as const, here: false, guest: false, guestReadOnly: false };
-		expect(signInHint({ ...base, way: 'Eth`ereum' })).toBe('Signs in with Ethereum on the server’s own sign-in page, which then brings you back here.');
-		expect(signInHint(base)).toContain('single sign-on');
-		expect(signInHint({ ...base, use: { signIn: true, signUp: false }, way: 'Bluesky' })).toBe('Signs in with Bluesky to an account you have on the server’s own sign-in page, which then brings you back here.');
 	});
 });
