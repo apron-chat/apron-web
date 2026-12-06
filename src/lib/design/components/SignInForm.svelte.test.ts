@@ -55,6 +55,10 @@ describe('SignInForm', () => {
 		dom.unmount();
 		render({ schemes: ['webauthn', 'external'], scheme: 'webauthn', askName: false });
 		expect(document.querySelectorAll('.ap-seg-kind')).toHaveLength(0);
+		// Nor one whose own name says so already.
+		dom.unmount();
+		render({ schemes: ['webauthn', 'external:sso', 'external:x'], scheme: 'webauthn', askName: false, names: { 'external:sso': 'External login', 'external:x': 'Externally Hosted' } });
+		expect([...document.querySelectorAll('[role="radio"]')].map((tab) => tab.querySelector('.ap-seg-kind')?.textContent ?? '')).toEqual(['', '', 'External']);
 	});
 
 	it('says where a code went: an email keeps its address, with a way to start again', () => {

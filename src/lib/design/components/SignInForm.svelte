@@ -80,8 +80,8 @@
 		submitTestid, tokenTestid, emailTestid, codeTestid, nameTestid, passkeyChoiceTestid, onsubmit, label, phase, class: className
 	}: Props = $props();
 	const nameOf = (candidate: string) => names?.[candidate] ?? LABELS[candidate] ?? candidate;
-	/** An external way (`external`, or one of its options, `external:<id>`) by a name of its own, which the stacked picker marks External. */
-	const markedExternal = (candidate: string) => (candidate === 'external' || candidate.startsWith('external:')) && nameOf(candidate) !== LABELS.external;
+	/** An external way (`external`, or one of its options, `external:<id>`) by a name of its own, which the stacked picker marks External, unless that name already says so. */
+	const markedExternal = (candidate: string) => (candidate === 'external' || candidate.startsWith('external:')) && !/^external\b/i.test(nameOf(candidate));
 	/** The choices' names, as one string: the picker fits them again only when one changes. */
 	const shownNames = $derived(JSON.stringify(schemes.map(nameOf)));
 </script>
