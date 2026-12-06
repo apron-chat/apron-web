@@ -144,11 +144,13 @@ describe('peopleTitle', () => {
 });
 
 describe('yourPermissions (ext:permissions)', () => {
-	const DEFAULTS = { write: true, add_members: false, move_any: false };
+	const DEFAULTS = { write: true, add_members: false, move_any: false, move_rooms: false };
 
 	it('reads each permission from you, only while the server advertises the extension', () => {
-		const admin = { user_id: 'ada', roles: ['admin'], ext: { permissions: { add_members: true, move_any: true, delete_any: true } } };
-		expect(yourPermissions(server(['ext:permissions']), admin)).toEqual({ write: true, add_members: true, move_any: true });
+		const admin = { user_id: 'ada', roles: ['admin'], ext: { permissions: { add_members: true, move_any: true, move_rooms: true, delete_any: true } } };
+		expect(yourPermissions(server(['ext:permissions']), admin)).toEqual({ write: true, add_members: true, move_any: true, move_rooms: true });
+		// move_rooms is off unless granted (a thread move, §4.2.4): Move to… isn't offered.
+		expect(yourPermissions(server(['ext:permissions']), { user_id: 'mod', ext: { permissions: { move_any: true } } })).toEqual({ ...DEFAULTS, move_any: true });
 		expect(yourPermissions(server(['ext:permissions']), { user_id: 'guest_1', ext: { permissions: { write: false } } })).toEqual({ ...DEFAULTS, write: false });
 		// An absent key takes its default while the extension is advertised.
 		expect(yourPermissions(server(['ext:permissions']), undefined)).toEqual(DEFAULTS);
@@ -156,12 +158,12 @@ describe('yourPermissions (ext:permissions)', () => {
 		expect(yourPermissions(server(['ext:permissions']), { user_id: 'ada', ext: { permissions: {} } })).toEqual(DEFAULTS);
 	});
 
-	it('offers what PROTOCOL.md allows without the extension: writes, adding people anywhere, and moving only your own', () => {
-		const CORE = { write: true, add_members: true, move_any: false };
+	it('offers what PROTOCOL.md allows without the extension: writes, adding people anywhere, moving threads, and moving only your own messages', () => {
+		const CORE = { write: true, add_members: true, move_any: false, move_rooms: true };
 		expect(yourPermissions(server([]), { user_id: 'ada' })).toEqual(CORE);
 		expect(yourPermissions(undefined, undefined)).toEqual(CORE);
 		// you.ext.permissions means nothing then, whatever it says.
-		expect(yourPermissions(server([]), { user_id: 'ada', ext: { permissions: { write: false, move_any: true, add_members: false } } })).toEqual(CORE);
+		expect(yourPermissions(server([]), { user_id: 'ada', ext: { permissions: { write: false, move_any: true, add_members: false, move_rooms: false } } })).toEqual(CORE);
 	});
 
 	it('takes the default for a key of the wrong type, and for all of them when permissions is not an object', () => {
