@@ -6,16 +6,16 @@
 	"probes": {
 		"load": {
 			"requests": 22,
-			"startupJsKB": 998.5,
+			"startupJsKB": 1012.6,
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 179102,
+			"calls": 179842,
 			"heapMB": 8.4
 		},
 		"load-busy": {
 			"requests": 20,
-			"startupJsKB": 971.1,
+			"startupJsKB": 985.2,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
@@ -24,7 +24,7 @@
 		},
 		"load-phone": {
 			"requests": 22,
-			"startupJsKB": 998.5,
+			"startupJsKB": 1012.6,
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
@@ -33,7 +33,7 @@
 		},
 		"load-phone-busy": {
 			"requests": 20,
-			"startupJsKB": 971.1,
+			"startupJsKB": 985.2,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
@@ -68,7 +68,7 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 62536
+			"calls": 62944
 		},
 		"open-preferences": {
 			"layouts": 3,
@@ -108,7 +108,7 @@
 	},
 	"bundle": {
 		"jsGzipKB": 647.2,
-		"cssGzipKB": 33
+		"cssGzipKB": 33.6
 	},
 	"production": {
 		"startupFiles": 13,

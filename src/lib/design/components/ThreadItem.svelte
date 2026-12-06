@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ClassValue } from 'svelte/elements';
 	import RoomRow from './RoomRow.svelte';
+	import type { Federation } from './types';
 	import ThreadLines from './ThreadLines.svelte';
 	import UnreadCount from './UnreadCount.svelte';
 	import { roomName, roomNameTip } from './util';
@@ -17,6 +18,11 @@
 		name?: string;
 		/** `private: true` (§4.2.4): a lock beside the name */
 		private?: boolean;
+		/**
+		 * How it is shared with other servers (`ext:remote`): a globe after the name (and lock) saying so in its words,
+		 * "Shared host · with b.example": an outlined globe for a room hosted here, a shaded one for one hosted elsewhere (`remote`).
+		 */
+		federation?: Pick<Federation, 'text' | 'remote'>;
 		/** The open thread: a neutral fill and an accent bar at its left, so it never reads as unread or a mention. */
 		active?: boolean;
 		/**
@@ -62,7 +68,7 @@
 		class?: ClassValue;
 	}
 	let {
-		thread, name, private: isPrivate, active, unjoined = false, muted = false, unread, mentions, description, latest, ago, count, onselect, onleave, onjoin,
+		thread, name, private: isPrivate, federation, active, unjoined = false, muted = false, unread, mentions, description, latest, ago, count, onselect, onleave, onjoin,
 		linesTestid, agoTestid, unreadTestid, title, class: className
 	}: Props = $props();
 	const shown = $derived(roomName(name, thread, { thread: true }));
@@ -75,7 +81,7 @@
 {#snippet lines()}<ThreadLines {description} {latest} descriptionTestid={linesTestid && `${linesTestid}-description`} latestTestid={linesTestid && `${linesTestid}-latest`} />{/snippet}
 
 <RoomRow
-	room={thread} noun="thread" label={shown} {tip} private={isPrivate} {muted} {active} nested framed listed={unjoined} {title} {onselect} {onleave} {onjoin} {lines}
+	room={thread} noun="thread" label={shown} {tip} private={isPrivate} {federation} {muted} {active} nested framed listed={unjoined} {title} {onselect} {onleave} {onjoin} {lines}
 	class={[(mentions || (unread && !muted)) && 'ap-room-unread', unjoined && 'ap-room-unjoined', mention && 'ap-room-mention', quiet && 'ap-room-quiet', className]}
 >
 	<UnreadCount unread={unread ?? 0} mentions={mentions ?? 0} noun="reply" testid={unreadTestid} />

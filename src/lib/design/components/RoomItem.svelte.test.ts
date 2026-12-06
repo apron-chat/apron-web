@@ -92,4 +92,19 @@ describe('RoomItem', () => {
 		row = render({ listed: true, topic: '12 members · Join' });
 		expect([row.dataset.room, row.dataset.join]).toEqual([undefined, 'general']);
 	});
+
+	it('marks a room shared with other servers with a globe after its name and lock, naming them: shaded for one hosted elsewhere', () => {
+		let row = render({ private: true, federation: { text: 'Shared host · with a.example', remote: false } });
+		const marks = [...row.querySelectorAll('.ap-room-name [role="img"]')].map((mark) => [mark.getAttribute('aria-label'), mark.getAttribute('title')]);
+		expect(marks).toEqual([['Private', null], ['Shared host · with a.example', 'Shared host · with a.example']]);
+		const icon = () => [row.querySelector('.ap-shared svg') !== null, row.querySelector('.ap-shared')?.classList.contains('ap-shared-remote')];
+		expect(icon()).toEqual([true, false]);
+		dom.unmount();
+		row = render({ federation: { text: 'Shared remote · hosted by a.example', remote: true } });
+		expect(row.querySelector('.ap-shared')?.getAttribute('aria-label')).toBe('Shared remote · hosted by a.example');
+		expect(icon()).toEqual([true, true]);
+		dom.unmount();
+		expect(render({}).querySelector('.ap-shared')).toBeNull();
+	});
+
 });

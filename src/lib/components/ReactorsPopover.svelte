@@ -35,7 +35,8 @@
 		reactors.map((user): Reactor => {
 			const id = directory.person(user)?.user_id ?? user.user_id;
 			const name = directory.name(user);
-			return { user_id: id, name, avatar: directory.avatar(user), you: directory.isMe(id), handle: directory.sharesName(user) };
+			const origin = directory.remoteHost(user);
+			return { user_id: id, name, avatar: directory.avatar(user), you: directory.isMe(id), handle: directory.sharesName(user), ...(origin ? { origin } : {}) };
 		})
 	);
 
@@ -105,6 +106,6 @@
 		onkeydown={keydown}
 		onfocusout={focusout}
 	>
-		{#snippet avatar(reactor)}<Avatar name={reactor.name ?? reactor.user_id} hue={hueOf(reactor.user_id)} src={reactor.avatar} />{/snippet}
+		{#snippet avatar(reactor)}<Avatar name={reactor.name ?? reactor.user_id} hue={hueOf(reactor.user_id)} src={reactor.avatar} remote={reactor.origin} />{/snippet}
 	</ReactorsPopover>
 {/if}

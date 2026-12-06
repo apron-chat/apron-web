@@ -319,4 +319,21 @@ describe('ThreadList', () => {
 			expect(up()).toEqual(['A', 'B', 'C', 'D', 'E', 'Retro']);
 		});
 	});
+
+	it('marks each thread shared or hosted as its own record says (ext:remote), not as its room is', async () => {
+		const { directory } = await import('$lib/ui/directory.svelte');
+		const { blankSnapshot } = await import('$lib/ui/session.svelte');
+		directory.apply({ ...blankSnapshot(), authenticated: true, server: { apron: 11, auth: ['guest'], capabilities: ['ext:remote'] } }, undefined);
+		const shared = (id: string) => one(`button[data-thread="${id}"], button[data-other-thread="${id}"]`)?.querySelector('.ap-shared')?.getAttribute('aria-label');
+		// Joined threads: the Sidebar's words for each, by its own record; one it has none for (a private thread) has no globe.
+		const hosted = { text: 'Shared remote · hosted by a.example', title: 'This room lives on a.example', remote: true };
+		render({ federated: { general: hosted, deploy: hosted } });
+		expect(['deploy', 'cert', 'offsite'].map(shared)).toEqual(['Shared remote · hosted by a.example', undefined, undefined]);
+		dom.unmount();
+		// Other threads: their listings' records.
+		const own = { ...listed('offsite', 'Offsite'), record: { room_id: 'offsite', title: 'Offsite', parent_room_id: 'general', ext: { remote: { links: ['wss://b.example/ws'] } } } } as RoomListing;
+		render({ others: [own, listed('logo', 'Logo')] });
+		expect(['deploy', 'offsite', 'logo'].map(shared)).toEqual([undefined, 'Shared host · with b.example', undefined]);
+		directory.forget();
+	});
 });
