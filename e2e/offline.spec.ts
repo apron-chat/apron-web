@@ -24,7 +24,7 @@ function goOnline(preview: Preview): Promise<void> {
 
 /** The offline banner, once the way back's first quiet moments have passed. */
 function banner(preview: Preview) {
-	return preview.page.locator('.ap-shell-banner').filter({ hasText: 'You’re offline' });
+	return preview.page.locator('.ap-shell-banner').filter({ hasText: 'Offline – Showing local history' });
 }
 
 /** The messages the memory server has for a room, newest last, by their text. */
@@ -41,9 +41,10 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await preview.open('#room=general');
 	await goOffline(preview);
 	await expect(banner(preview)).toBeVisible();
-	await expect(banner(preview)).toContainText('messages you send go once you’re back');
 	// Nothing to retry: the network isn't there.
 	await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
+	// The tab's icon greys too, for a tab in the background.
+	await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /favicon-offline/);
 	// The member list shows the last statuses known, as such.
 	await expect(page.locator('.ap-memberlist-sectionhead').first()).toContainText('Last seen online');
 	await expect(page.locator('.ap-memberlist-stale')).toBeVisible();
@@ -62,7 +63,7 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await page.keyboard.press('Enter');
 	const queued = page.getByTestId('queued-message');
 	await expect(queued).toHaveText(['First while away', 'Second while away']);
-	await expect(page.getByTestId('queued-messages')).toContainText('2 messages waiting to send');
+	await expect(page.getByTestId('queued-messages')).toContainText('2 waiting to send');
 	await expect(preview.composer()).toHaveText('');
 
 	// Edit takes one back into the message box; sent again, it goes after the other.
@@ -77,6 +78,7 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await goOnline(preview);
 	await expect(banner(preview)).toHaveCount(0);
 	await expect(page.getByTestId('queued-messages')).toHaveCount(0);
+	await expect(page.locator('link[rel="icon"]')).not.toHaveAttribute('href', /favicon-offline/);
 	await expect(preview.message('Second while away')).toBeVisible();
 	await expect(preview.message('First while away, edited')).toBeVisible();
 	const texts = await page.getByTestId('message-list').locator('article[data-message-id]').allTextContents();

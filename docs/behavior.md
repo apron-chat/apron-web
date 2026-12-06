@@ -208,9 +208,9 @@ thread's reply count stays while it catches up.
 **Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
 and `online` events) and the connection has gone with it, the page doesn't
 call it a reconnect: past the way back's first quiet moments, a banner with a
-cloud says "You’re offline. Showing what’s saved on this device; messages you
-send go once you’re back." with no Try Again (nothing to retry), the stall
-never counts as needing you, and your own dot's tooltip says "Offline". The
+cloud says "Offline – Showing local history" with no Try Again (nothing to
+retry), the stall never counts as needing you, your own dot's tooltip says
+"Offline", and the tab's icon turns grey until the connection is back. The
 client waits for the network before connecting again; once it's back, the way
 back's quiet moments and its stall count from then, not from the drop.
 Meanwhile the page keeps everything it had:
@@ -218,14 +218,13 @@ Meanwhile the page keeps everything it had:
 - **Rooms and threads** open as they were: one loaded on the connection that
   went shows those messages; one this device kept (Keep history on this
   device) shows what it kept; one with neither says "Not available offline".
-  The start screen, with no room open, says Apron connects once you're back.
+  The start screen, with no room open, says "Offline – Connects once you’re
+  back online".
 - **Writing.** The composer takes typing, replies and mentions. Sent, a
   message goes on a list of messages waiting to send above the composer
-  ("2 messages waiting to send · they go in order once you’re connected
-  again"), each with **Edit**, which takes it off the list and back into the
+  ("2 waiting to send", then "Sending 2…" once connected), each with **Edit**, which takes it off the list and back into the
   message box (after anything typed there), and **Discard**. Files and
-  commands wait for the connection ("Files can be sent once you’re back
-  online"). The list is kept with the room's draft, on this device when
+  commands wait for the connection ("Files send once you’re back online"). The list is kept with the room's draft, on this device when
   drafts are, so a reload keeps it, and a draft with messages waiting is never
   dropped to make room for others. Back online, each room's go in the order
   they were written, one at a time, the list saying "Sending N…"; the one

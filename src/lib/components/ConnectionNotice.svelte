@@ -14,10 +14,8 @@
 		session: SessionView;
 		/** Try Again, or Sign in when the session was held. */
 		onretry: () => void;
-		/** What you send waits for the connection rather than failing (`OutboxView`): the offline banner says so. */
-		queues?: boolean;
 	}
-	let { session, onretry, queues = false }: Props = $props();
+	let { session, onretry }: Props = $props();
 	let snapshot = $derived(session.snapshot);
 	/** When the server's wait before reconnecting ends, from the snapshot that brought it: nothing emits while it runs. */
 	const until = $derived(retryUntil(snapshot));
@@ -35,7 +33,7 @@
 	<div class="ap-shell-banner">
 		<StatusBanner tone="none" textTestid="connection-status" live class="ap-status-offline">
 			{#snippet icon()}<CloudOff size={15} class="ap-status-icon" aria-hidden="true" />{/snippet}
-			You’re offline. Showing what’s saved on this device{queues ? '; messages you send go once you’re back.' : '.'}
+			Offline – Showing local history
 		</StatusBanner>
 	</div>
 {:else if session.connection === 'reconnecting' && !session.reconnectNeedsAttention}

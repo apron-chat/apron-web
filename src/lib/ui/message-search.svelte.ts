@@ -88,7 +88,7 @@ export class MessageSearch {
 				const kept = this.searched.some((room) => this.retained.has(room.id));
 				return { note: this.loadError || (kept ? `Everything in ${where} back to your history retention is loaded, and searched. Change it in Preferences → History to search further back.` : `Everything the server has in ${where} is loaded, and searched.`) };
 			}
-			if (host.offline && !this.loading) return { note: `Older messages in ${where} are on the server: load them once you’re back online.` };
+			if (host.offline && !this.loading) return { note: 'Older messages load once you’re back online.' };
 			return { note: this.loadError || `Older messages in ${where} are on the server.`, label: 'Load More from Server', busy: this.loading, onclick: () => void this.loadMore() };
 		});
 		$effect(() => {

@@ -41,6 +41,7 @@
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import ConnectionNotice from '$lib/components/ConnectionNotice.svelte';
 	import { watchNetwork } from '$lib/ui/network';
+	import { appIcon } from '$lib/ui/app-icon.svelte';
 	import { lostWithConnection, Outbox } from '$lib/ui/outbox.svelte';
 	import { makeRequestId } from '$lib/protocol/client-internals';
 	import QueuedMessages from '$lib/components/QueuedMessages.svelte';
@@ -770,6 +771,12 @@
 		backOnlineTimer = setTimeout(() => (backOnlineSince = undefined), BACK_ONLINE_MS);
 	});
 	$effect(() => () => clearTimeout(backOnlineTimer));
+	$effect(() => {
+		appIcon.offline = session.offlineShown;
+	});
+	$effect(() => () => {
+		appIcon.offline = false;
+	});
 	/** Older messages load above those shown, reading back: a pill at the top of the timeline says so. */
 	let olderShown = $state(false);
 	/** The room or thread whose older messages the pill is for: switched away from, it doesn't linger over the next. */
@@ -2794,19 +2801,19 @@
 		const room = paneRoom;
 		if (!room) return;
 		if (drafts.files.length) {
-			feedback.error('Files can be sent once you’re back online');
+			feedback.error('Files send once you’re back online');
 			return;
 		}
 		if (!drafts.text.trim()) return;
 		const mentions = [...new Set([...composerMentions, ...added])];
 		const action = composerAction(drafts.text, { command: session.capabilities.command, rooms: session.canManageRooms, members: true, append: session.capabilities['embed:append'], serves: commands.serves }, mentions);
 		if (action.kind !== 'message') {
-			feedback.error('Commands can be run once you’re back online');
+			feedback.error('Commands run once you’re back online');
 			return;
 		}
 		if (!action.text.trim()) return;
 		if (!room.joined && session.canManageRooms) {
-			feedback.error('Posting here joins it, once you’re back online');
+			feedback.error('Join once you’re back online');
 			return;
 		}
 		if (editors === undefined && askEditors(room, drafts.text, added)) return;
@@ -4322,7 +4329,7 @@
 				{/key}
 			{/if}
 
-			<ConnectionNotice {session} onretry={signInAgain} queues={canQueue} />
+			<ConnectionNotice {session} onretry={signInAgain} />
 			{#if activeThread && !activeThreadEntry}
 				<div class="ap-shell-banner">
 					<StatusBanner tone="danger">
@@ -4361,7 +4368,7 @@
 				<!-- No messages yet: placeholders, not thread cards on their own. -->
 				{#if messages.length === 0 && session.offline}
 					<!-- Offline, with nothing of it on this device: it can't load until the network is back, so it says so. -->
-					<EmptyState title="Not available offline" detail={activeThread ? 'This thread’s replies load once you’re back online.' : 'This room’s messages load once you’re back online.'} class="ap-empty-offline" />
+					<EmptyState title="Not available offline" detail="Loads once you’re back online." class="ap-empty-offline" />
 				{:else if (messages.length === 0 || paneHeldBack) && paneCatchingUp}
 					<TimelineLoading label={activeThread ? 'Loading replies…' : 'Loading messages…'} rows={activeThread ? 3 : 6} notice={historyWait ? historyNotice : undefined} />
 				{:else if timeline.length === 0 && !privateIntro}

@@ -17,7 +17,7 @@
 	}
 	let { session, onconnect, server, onchangeserver }: Props = $props();
 	let snapshot = $derived(session.snapshot);
-	const OFFLINE = 'You’re offline. Apron connects once you’re back online.';
+	const OFFLINE = 'Offline – Connects once you’re back online';
 </script>
 
 {#if session.starting}

@@ -18,8 +18,7 @@
 		ondiscard: (id: string) => void;
 	}
 	let { messages, sending, connected, onedit, ondiscard }: Props = $props();
-	const count = $derived(messages.length === 1 ? '1 message' : `${messages.length} messages`);
-	const head = $derived(connected ? `Sending ${count}…` : `${count} waiting to send · ${messages.length === 1 ? 'it goes' : 'they go in order'} once you’re connected again`);
+	const head = $derived(connected ? `Sending ${messages.length}…` : `${messages.length} waiting to send`);
 	/** One line of it: the list shows each in a row, its whole text in the row's tooltip. */
 	const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 </script>
