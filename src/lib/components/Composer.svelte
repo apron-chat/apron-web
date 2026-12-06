@@ -10,7 +10,7 @@
 	import { maskSpoilers } from '$lib/protocol/spoiler';
 	import { linkPreviews, samePreviews } from '$lib/ui/link-previews';
 	import type { Embed as LinkEmbed } from '$lib/protocol/types';
-	import { directory } from '$lib/ui/directory.svelte';
+	import { directory, type TextOrigin } from '$lib/ui/directory.svelte';
 	import { loadableOg } from './embeds/og';
 	import { pastedFiles } from '$lib/ui/file-transfer';
 	import { clockLabel } from '$lib/ui/time';
@@ -94,8 +94,11 @@
 		 * that lists them.
 		 */
 		commands?: CommandOffer;
-		/** The message being replied to, when there is one: its sender and first line, or why it can't be shown. */
-		reply?: { name?: string; text: string };
+		/**
+		 * The message being replied to, when there is one: its sender and first line, or why it can't be shown; and where
+		 * its text was written, for a remote user's (`Directory.textOrigin`).
+		 */
+		reply?: { name?: string; text: string; origin?: TextOrigin };
 		oninput: () => void;
 		onsend: () => void;
 		/** Picked or pasted files, or a finished voice clip, to attach to the draft. */
@@ -395,7 +398,7 @@
 <!-- The full panel's parts, loaded on demand as it first opens: until they come, it is a tall field with Send. -->
 {#snippet formatting()}{#if formatToolbar.component}{@const FormatToolbar = formatToolbar.component}<FormatToolbar apply={(change) => field?.apply(change) ?? false} {disabled} />{/if}{/snippet}
 {#snippet rendered()}{#if draftPreview.component}{@const DraftPreview = draftPreview.component}<DraftPreview text={value} links />{/if}{/snippet}
-{#snippet replyText()}<MentionText text={reply?.text ?? ''} />{/snippet}
+{#snippet replyText()}<MentionText text={reply?.text ?? ''} origin={reply?.origin} />{/snippet}
 {#snippet staged()}
 	{#each files as staged (staged.id)}
 		<StagedFile {staged} onrename={(title) => onrename(staged.id, title)} onremove={() => { onunstage(staged.id); focus(); }} />

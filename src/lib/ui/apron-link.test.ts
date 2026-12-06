@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { renderMarkdown, renderPlain } from '$lib/protocol/markdown';
-import { placeLinksIn, readApronLink, readPlaceLink, writeApronLink } from './apron-link';
+import { linksOn, placeLinksIn, readApronLink, readPlaceLink, withServer, writeApronLink } from './apron-link';
 
 describe('Apron links (Appendix A.4)', () => {
 	it('reads both forms, a relative link, and a user or a token', () => {
@@ -120,5 +120,28 @@ describe('Apron links (Appendix A.4)', () => {
 		// The lenient reader, which opens links, still takes some of them: drawing one as a place is what needs all of it right.
 		expect(readApronLink('apron:?room=ops&foo=1')).toEqual({ room: 'ops' });
 		expect(readApronLink('apron:?room=ops&room=other')).toEqual({ room: 'ops' });
+	});
+});
+
+describe('links in text from another server (ext:remote)', () => {
+	const A = 'wss://a.example/ws';
+
+	it('gives a link without server the origin’s, as its first key, in either form', () => {
+		expect(withServer('apron:?room=ops&message=12', A)).toBe('apron:?server=wss://a.example/ws&room=ops&message=12');
+		expect(withServer('https://link.apron.chat/#room=ops', A)).toBe('https://link.apron.chat/#server=wss://a.example/ws&room=ops');
+		expect(readApronLink(withServer('apron:?room=ops', A))).toEqual({ server: A, room: 'ops' });
+	});
+
+	it('leaves a link with a server, and any other URL, as it is', () => {
+		for (const href of ['apron:?server=wss://b.example/ws&room=ops', 'https://example.com/#room=ops', 'https://link.apron.chat/']) expect(withServer(href, A)).toBe(href);
+	});
+
+	it('moves the links of rendered markup to the origin, escaped, and leaves the rest', () => {
+		const html = renderMarkdown('[ops](apron:?room=ops&message=12) and [b](apron:?server=wss://b.example/ws&room=x) and <https://example.com/?a=1&b=2>');
+		const moved = linksOn(html, A);
+		expect(moved).toContain('href="apron:?server=wss://a.example/ws&amp;room=ops&amp;message=12"');
+		expect(moved).toContain('href="apron:?server=wss://b.example/ws&amp;room=x"');
+		expect(moved).toContain('href="https://example.com/?a=1&amp;b=2"');
+		expect(placeLinksIn(moved, 10)).toEqual([{ server: A, room: 'ops', message: '12' }, { server: 'wss://b.example/ws', room: 'x' }]);
 	});
 });

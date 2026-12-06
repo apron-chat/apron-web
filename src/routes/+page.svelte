@@ -58,7 +58,7 @@
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel, statusLabel } from '$lib/ui/connection';
-	import { directory } from '$lib/ui/directory.svelte';
+	import { directory, type TextOrigin } from '$lib/ui/directory.svelte';
 	import { FeedbackState, refusedAs, type Feedback } from '$lib/ui/feedback.svelte';
 	import type { LiveComposer } from '$lib/ui/live-composer.svelte';
 	import type { Attachment } from '$lib/ui/images';
@@ -68,7 +68,7 @@
 	import { ReadPositions } from '$lib/ui/read-positions';
 	import { RoomOrder } from '$lib/ui/room-order.svelte';
 	import { mayEditText, SHARED_TEXT } from '$lib/protocol/editors';
-	import { embedsOf, isOwn, mayMove, mentionsMe, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
+	import { embedsOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, type ReactionChip } from '$lib/ui/reactions';
@@ -853,7 +853,7 @@
 	});
 	let typingNames = $derived(session.typing
 		.filter((entry) => entry.room === paneRoom?.id && entry.from.user_id !== session.you?.user_id)
-		.map((entry) => directory.name(entry.from)));
+		.map((entry) => directory.label(entry.from)));
 	// `server.agent` names the implementation, for debugging, not the server: its host and path are the label.
 	/** What an archive's server says of it (`ext:archive`, ARCHIVE.md §4.1), while reading one. */
 	let archive = $derived(serverArchive(session.server));
@@ -3205,11 +3205,12 @@
 		return link.room ? linkedRoomIn(session.rooms, listedRooms, link.room) : undefined;
 	}
 
-	function replyPreview(id: string): { name?: string; text: string } {
+	function replyPreview(id: string): { name?: string; text: string; origin?: TextOrigin } {
 		const target = quotes.resolve(id);
 		if (!target) return { text: quotes.lookingUp(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
-		return { name: senderName(target), text: messageSnippet(target) };
+		const origin = directory.remoteOn ? directory.textOrigin(target.from, mentionsOf(target)) : undefined;
+		return { name: senderName(target), text: messageSnippet(target), ...(origin ? { origin } : {}) };
 	}
 
 	/**
@@ -3218,7 +3219,7 @@
 	 */
 	function reactionsFor(event: MessageRecord): ReactionChip[] {
 		const room = session.room(event.room_id);
-		return reactionChips(room?.timeline.reactions[event.message_id], session.you?.user_id, event.deleted === true, (user) => directory.name(user), directory.emojiImage);
+		return reactionChips(room?.timeline.reactions[event.message_id], session.you?.user_id, event.deleted === true, (user) => directory.label(user), directory.emojiImage);
 	}
 
 	/** The emoji you reacted with last, latest first: read the first time a row's toolbar asks for its quick reactions. */
