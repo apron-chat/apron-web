@@ -4,6 +4,8 @@ import { normalizePath, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { UPDATE_POLL_MS } from './src/lib/ui/update-poll';
 import { lucideInline } from './scripts/lucide-inline';
+import { packEmojiData } from './src/lib/ui/emoji-data-codec';
+import type { EmojiMartData } from '@emoji-mart/data';
 
 // Node's fs, without Node's types (the app has none): only to sort the test files below.
 const fsModule = 'node:fs';
@@ -36,20 +38,26 @@ const MOCKING_RUNES = MOCKING.filter((path) => path.endsWith('.svelte.test.ts'))
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
 /**
- * emoji-mart's data gives each skin twice: as its characters (`native`) and as their code points (`unified`), which
- * emoji-mart reads only to build image URLs for its image sets. The picker draws the system's emoji (`set: 'native'`),
- * so the data goes out without `unified`: 89 KB (12 KB gzipped) less to fetch, parse and hold when a picker or
- * `:shortcode` first loads it.
+ * emoji-mart's data, fetched when a picker or `:shortcode` first needs it, packed (`emoji-data-codec.ts`): what it can
+ * work out again left out, and unpacked on arrival into exactly what emoji-mart's file gives. Less one thing: each
+ * skin twice, as its characters (`native`) and as their code points (`unified`), which emoji-mart reads only to build
+ * image URLs for its image sets. The picker draws the system's emoji (`set: 'native'`), so `unified` stays out.
  */
-function emojiDataNativeOnly(): Plugin {
+function emojiDataPacked(): Plugin {
+	const PACKED = '\0apron:emoji-data';
 	return {
-		name: 'apron:emoji-data-native-only',
+		name: 'apron:emoji-data-packed',
 		enforce: 'pre',
-		transform(code, id) {
-			if (!id.split('?')[0].endsWith('/@emoji-mart/data/sets/15/native.json')) return;
-			const data = JSON.parse(code) as { emojis: Record<string, { skins: Array<{ unified?: string }> }> };
-			for (const emoji of Object.values(data.emojis)) for (const skin of emoji.skins) delete skin.unified;
-			return { code: JSON.stringify(data), map: null };
+		resolveId(id) {
+			if (id === '@emoji-mart/data') return PACKED;
+		},
+		load(id) {
+			if (id !== PACKED) return;
+			const data = JSON.parse(fs.readFileSync(createRequire(import.meta.url).resolve('@emoji-mart/data'), 'utf8')) as EmojiMartData;
+			for (const emoji of Object.values(data.emojis)) for (const skin of emoji.skins) delete (skin as { unified?: string }).unified;
+			const codec = JSON.stringify(normalizePath(fileURLToPath(new URL('lib/ui/emoji-data-codec.ts', src))));
+			// As a string for JSON.parse, which reads faster than the same as a literal.
+			return `import { unpackEmojiData } from ${codec};\nexport default unpackEmojiData(JSON.parse(${JSON.stringify(JSON.stringify(packEmojiData(data)))}));\n`;
 		}
 	};
 }
@@ -262,7 +270,7 @@ export default defineConfig(({ command }) => {
 			]
 		},
 		plugins: [
-			emojiDataNativeOnly(),
+			emojiDataPacked(),
 			highlightSharedGrammars(),
 			// Before markdownItUnusedRules, which changes the file this checks.
 			markdownItPlainFields(),
