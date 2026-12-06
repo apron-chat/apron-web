@@ -5,7 +5,7 @@ import { memoryStorage } from '$lib/test/storage';
 import metadataText from '../../../static/client-metadata.json?raw';
 import {
 	CALLBACK_PATH, CHANNEL, CLIENT_METADATA_PATH, OTHER_CLIENT_ID, PENDING_KEY, PRODUCTION_ORIGIN, RETURNED_KEY, PENDING_KEPT_MS, answerFrom, appClient, authorize, finishAuthorization, findAuthorization,
-	forgetAuthorization, openSignInWindow, passkeyOnPage, passkeyPageHints, rememberAuthorization, takeReturned, type AuthorizationFinisher, type PendingAuthorization
+	forgetAuthorization, inSignInWindow, openSignInWindow, passkeyOnPage, passkeyPageHints, rememberAuthorization, takeReturned, type AuthorizationFinisher, type PendingAuthorization
 } from './sign-in-page';
 import * as callback from './sign-in-callback';
 import { receiveCallback } from './sign-in-callback';
@@ -230,6 +230,116 @@ describe('answerFrom', () => {
 		const expired = answerFrom(popup, 's4', undefined, 250, () => false).catch((cause: unknown) => cause);
 		await vi.advanceTimersByTimeAsync(PENDING_KEPT_MS);
 		expect(await expired).toMatchObject({ reason: 'closed' });
+	});
+});
+
+describe('a window that reads as closed (onlost)', () => {
+	it('says so once, in place of giving up, and takes an answer that comes later', async () => {
+		vi.useFakeTimers();
+		const popup = { closed: true, close: vi.fn() };
+		const onlost = vi.fn();
+		const waiting = answerFrom(popup, 's5', undefined, 250, () => true, onlost);
+		let settled = false;
+		void waiting.then(() => { settled = true; }, () => { settled = true; });
+		await vi.advanceTimersByTimeAsync(1_250);
+		expect(onlost).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		expect(settled).toBe(false);
+		expect(onlost).toHaveBeenCalledOnce();
+		const sender = new BroadcastChannel(CHANNEL);
+		try {
+			sender.postMessage({ state: 's5', code: 'c5' });
+			vi.useRealTimers();
+			await expect(waiting).resolves.toMatchObject({ state: 's5', code: 'c5' });
+		} finally {
+			sender.close();
+		}
+	});
+
+	it('still gives up once the request expires', async () => {
+		vi.useFakeTimers();
+		const expired = answerFrom({ closed: true, close: vi.fn() }, 's6', undefined, 250, () => true, vi.fn()).catch((cause: unknown) => cause);
+		await vi.advanceTimersByTimeAsync(PENDING_KEPT_MS);
+		expect(await expired).toMatchObject({ reason: 'closed' });
+	});
+});
+
+describe('inSignInWindow', () => {
+	/** `run`s that each wait to be told to settle, or to lose their window. */
+	function runs() {
+		const calls: { popup: Window | null; signal: AbortSignal; onlost: () => void; settle: (ok: boolean) => void }[] = [];
+		const run = vi.fn((popup: Window | null, signal: AbortSignal, onlost: () => void) => new Promise<void>((resolve, reject) => {
+			calls.push({ popup, signal, onlost, settle: (ok) => (ok ? resolve() : reject(new Error('no'))) });
+			signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+		}));
+		return { calls, run };
+	}
+
+	it('offers to start again where the window is lost, in a window opened then, and takes that one’s answer', async () => {
+		const second = fakePopup();
+		vi.stubGlobal('window', { open: vi.fn(() => second) });
+		const first = fakePopup();
+		const { calls, run } = runs();
+		const lost = vi.fn();
+		const done = inSignInWindow(first, new AbortController().signal, run, lost);
+		await vi.waitFor(() => expect(calls).toHaveLength(1));
+		calls[0].onlost();
+		const again = lost.mock.calls.at(-1)?.[0] as () => void;
+		expect(again).toBeTypeOf('function');
+		again();
+		// The offer is taken back as it's used, and using it twice starts once.
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+		again();
+		await vi.waitFor(() => expect(calls).toHaveLength(2));
+		expect(calls[0].signal.aborted).toBe(true);
+		expect(first.close).toHaveBeenCalled();
+		expect(calls[1].popup).toBe(second);
+		calls[1].settle(true);
+		await expect(done).resolves.toBeUndefined();
+		expect(second.close).not.toHaveBeenCalled();
+	});
+
+	it('closes the new window where the first answer came as it opened', async () => {
+		const second = fakePopup();
+		vi.stubGlobal('window', { open: vi.fn(() => second) });
+		let finish = () => {};
+		let lostOnce = () => {};
+		const run = vi.fn((_popup: Window | null, _signal: AbortSignal, onlost: () => void) => {
+			lostOnce = onlost;
+			// Already redeeming its answer: giving up the wait doesn't stop it.
+			return new Promise<void>((resolve) => (finish = resolve));
+		});
+		let again: (() => void) | undefined;
+		const done = inSignInWindow(fakePopup(), new AbortController().signal, run, (offer) => (again = offer ?? again));
+		await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
+		lostOnce();
+		again!();
+		finish();
+		await expect(done).resolves.toBeUndefined();
+		expect(run).toHaveBeenCalledOnce();
+		expect(second.close).toHaveBeenCalled();
+	});
+
+	it('gives up on a cancel or a failure, closing its window and taking back any offer', async () => {
+		const cancel = new AbortController();
+		const { calls, run } = runs();
+		const lost = vi.fn();
+		const popup = fakePopup();
+		const cancelled = inSignInWindow(popup, cancel.signal, run, lost).catch((cause: unknown) => cause);
+		await vi.waitFor(() => expect(calls).toHaveLength(1));
+		calls[0].onlost();
+		cancel.abort();
+		expect(await cancelled).toMatchObject({ name: 'AbortError' });
+		expect(popup.close).toHaveBeenCalled();
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+
+		const failing = runs();
+		const other = fakePopup();
+		const failed = inSignInWindow(other, new AbortController().signal, failing.run, vi.fn()).catch((cause: unknown) => cause);
+		await vi.waitFor(() => expect(failing.calls).toHaveLength(1));
+		failing.calls[0].settle(false);
+		expect(await failed).toMatchObject({ message: 'no' });
+		expect(other.close).toHaveBeenCalled();
 	});
 });
 

@@ -98,6 +98,12 @@
 	let codeBusy = $state(false);
 	/** Gives up the sign-in page open in a window (`authorize`): Cancel closes it. */
 	let pageAbort = $state.raw<AbortController | undefined>();
+	/** Starts a sign-in on a server's page again, in a new window, where its window reads as closed (`inSignInWindow`): the panel's Try again. */
+	let pageAgain = $state.raw<(() => void) | undefined>();
+	const offerAgain = (again: (() => void) | undefined) => (pageAgain = again);
+	const WINDOW_OPEN = 'Finish signing in in the window that opened.';
+	/** A sign-in window that reads as closed may only be cut off from this page, and still open behind it: its answer is still taken. */
+	const WINDOW_LOST = 'Still waiting for the sign-in window. Closed it before you finished? Try again.';
 	// The server's sign-in page, offered after a sign-in here used no passkey: the submit continues there.
 	let pageOffer = $state.raw<{ needed: PasskeyPageNeeded; url: string } | undefined>();
 	/** The pasted token for the Token scheme; cleared once handed to the client. */
@@ -185,7 +191,7 @@
 	let continuesOnPage = $derived(pageOffer !== undefined && pageOffer.url === normalizedInput && sameServer && !choosing && view.primary.action === `passkey-${pageOffer.needed.action}`);
 	let pageHost = $derived(pageOffer ? new URL(pageOffer.needed.external.url).host : '');
 	/** What the hint says while the panel is ready: a notice, if there is one, in place of the usual hint. */
-	let shownNotice = $derived((view.phase === 'ready' || codeBusy) && notice ? notice : '');
+	let shownNotice = $derived(pageAgain ? WINDOW_LOST : (view.phase === 'ready' || codeBusy) && notice ? notice : '');
 	/**
 	 * Signing in with a passkey restores an account, name and all: the form
 	 * asks no display name for it, and none is applied to that account.
@@ -296,6 +302,10 @@
 
 	function submit(event: SubmitEvent): void {
 		event.preventDefault();
+		if (pageAgain) {
+			pageAgain();
+			return;
+		}
 		error = '';
 		if (continuesOnPage) {
 			void passkeyOnServerPage();
@@ -528,15 +538,17 @@
 		const abort = new AbortController();
 		pageAbort = abort;
 		codeBusy = true;
-		if (popup) notice = 'Finish signing in in the window that opened.';
+		if (popup) notice = WINDOW_OPEN;
 		const switching = url !== client.url;
 		// The account is named on the server's page: a guest's name, which the connection carries, isn't applied to it.
 		// An account signed in here keeps its own, untouched: clearing and restoring it would rename it.
 		const guestName = here && registered ? undefined : displayName;
 		if (guestName !== undefined) client.setDisplayName('');
 		try {
-			const { externalOnPage } = await import('$lib/ui/sign-in-page');
-			await externalOnPage(client, url, { scheme: 'external', kind: 'sign-in' }, { popup, signal: abort.signal, ...(prefer === undefined ? {} : { prefer }), beforeSwitch: () => (switching ? onconnect() : onsignout()()) });
+			const { externalOnPage, inSignInWindow } = await import('$lib/ui/sign-in-page');
+			await inSignInWindow(popup, abort.signal, (popup, signal, onlost) => externalOnPage(client, url, { scheme: 'external', kind: 'sign-in' }, {
+				popup, signal, onlost, ...(prefer === undefined ? {} : { prefer }), beforeSwitch: () => (switching ? onconnect() : onsignout()())
+			}), offerAgain);
 			// What the account is called from here on, for the form and the next visit.
 			const kept = client.snapshot().you?.name;
 			if (kept) {
@@ -545,7 +557,6 @@
 			}
 			finish();
 		} catch (cause) {
-			popup?.close();
 			// Still the guest it was: it keeps its name.
 			if (guestName?.trim()) client.setDisplayName(guestName);
 			error = abort.signal.aborted ? 'Cancelled.' : signInPageError(cause, 'Unable to start signing in');
@@ -697,8 +708,8 @@
 			// Opened before what runs the page loads, while a browser may still allow it (or already, from the tap).
 			const popup = opened === undefined ? openSignInWindow() : opened;
 			try {
-				const { passkeyOnPage } = await import('$lib/ui/sign-in-page');
-				await passkeyOnPage(client, needed, { popup, ...(name ? { name } : {}), signal: abort.signal });
+				const { inSignInWindow, passkeyOnPage } = await import('$lib/ui/sign-in-page');
+				await inSignInWindow(popup, abort.signal, (popup, signal, onlost) => passkeyOnPage(client, needed, { popup, ...(name ? { name } : {}), signal, onlost }), offerAgain);
 			} catch (cause) {
 				popup?.close();
 				throw cause;
@@ -749,8 +760,8 @@
 	passkeyChoice={chosen === 'webauthn' && passkeyChoice(use) && !(here && registered)} passkeyMode={passkeyChosen} onpasskeymode={(value) => { passkeyChosen = value; error = ''; notice = ''; pageOffer = undefined; }} passkeyNudge={error === CANCELLED_TRY_CREATE || (continuesOnPage && pageOffer?.needed.action === 'login') ? 'register' : undefined}
 	bind:token bind:email bind:code bind:name={() => (chosen === 'token' ? tokenName : displayName), (value) => (chosen === 'token' ? (tokenName = value) : (displayName = value))} askName={!passkeyLogin && !externalChosen && !reader}
 	sent={codeSentTo} onrestart={() => { codeSent = undefined; code = ''; error = ''; client.cancelSignInCode(); }}
-	hint={shownNotice || (quietPasskeyHint ? '' : hint)} hintTone={continuesOnPage && shownNotice ? 'warn' : undefined} error={errorText} {busy}
-	submit={continuesOnPage ? `Continue on ${pageHost} ↗` : view.primary.label} submitElsewhere={continuesOnPage ? `Continue on ${pageHost}, on the server’s sign-in page` : undefined} submitTestid={view.primary.action}
+	hint={shownNotice || (quietPasskeyHint ? '' : hint)} hintTone={continuesOnPage && shownNotice ? 'warn' : undefined} error={errorText} {busy} submitWhileBusy={Boolean(pageAgain)}
+	submit={pageAgain ? 'Try again' : continuesOnPage ? `Continue on ${pageHost} ↗` : view.primary.label} submitElsewhere={pageAgain ? undefined : continuesOnPage ? `Continue on ${pageHost}, on the server’s sign-in page` : undefined} submitTestid={pageAgain ? 'sign-in-again' : view.primary.action}
 	tokenTestid="connect-token-input" emailTestid="connect-email-input" codeTestid="connect-code-input" nameTestid="connect-name-input" passkeyChoiceTestid="passkey-choice"
 	secondary={continuesOnPage ? { label: 'Cancel', onclick: () => { pageOffer = undefined; notice = ''; } } : joinedAsGuest && view.phase === 'ready' ? { label: 'Stay a guest', onclick: finish } : canCancel ? { label: 'Cancel', onclick: () => { client.cancelPasskeyPrompt(); pageAbort?.abort(); greetings.cancel(); oncancel(); } } : codeBusy && pageAbort ? { label: 'Cancel', onclick: () => pageAbort?.abort() } : undefined}
 />

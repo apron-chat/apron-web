@@ -178,6 +178,39 @@ test.describe('external sign-in', () => {
 		expect(auths(options).some((params) => params.code)).toBe(false);
 	});
 
+	test('keeps waiting for a window that reads as closed, and offers to start again in a new one', async ({ preview, page }) => {
+		// The first request's page answers nothing: the viewer closes its window before finishing there.
+		const requests: URLSearchParams[] = [];
+		await signInPage(page.context(), requests);
+		// Routed after, so asked first.
+		await page.context().route('https://sso.test/**', (route) => {
+			if (requests.length) return route.fallback();
+			requests.push(new URL(route.request().url()).searchParams);
+			return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Sign in</title>' });
+		});
+		const options: MockOptions = {
+			server: { auth: ['guest', 'external', 'token'], labels: { external: 'Acme SSO' } }, external: { url: `${SSO}?scope=chat`, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: []
+		};
+		await preview.openRoot(options);
+		await connectAt(page, preview, 'Acme SSO');
+		let popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		const first = await popup;
+		await first.waitForURL(/sso\.test/);
+		await first.close();
+		await page.bringToFront();
+		// Not an error: such a window may only be cut off from this page (Bluesky's), and its answer is still taken.
+		const form = page.getByRole('form', { name: 'Sign in' });
+		await expect(form).toContainText('Still waiting for the sign-in window');
+		popup = page.waitForEvent('popup');
+		await form.getByTestId('sign-in-again').click();
+		await (await popup).waitForEvent('close');
+		await expect(form).toHaveCount(0);
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		expect(requests).toHaveLength(2);
+		expect(requests[1].get('state')).not.toBe(requests[0].get('state'));
+	});
+
 	test('goes to the page in this tab where the browser blocks the popup, and signs in on the way back', async ({ preview, page }) => {
 		await page.addInitScript(() => {
 			window.open = () => null;

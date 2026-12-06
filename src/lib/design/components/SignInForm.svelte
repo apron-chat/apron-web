@@ -57,6 +57,8 @@
 		error?: string;
 		/** Something is under way: the controls wait, and dots show by the submit. */
 		busy?: boolean;
+		/** The submit doesn't wait while `busy`: it offers another go at what's under way, such as Try again for a sign-in window that may be closed. */
+		submitWhileBusy?: boolean;
 		/** The submit's label, such as Connect or Email me a code. */
 		submit: string;
 		/** The submit goes somewhere else, such as the server's own sign-in page: drawn apart from the usual submit, and this is what it reads as. */
@@ -77,7 +79,7 @@
 	}
 	let {
 		header, schemes, names, fields = true, scheme, onscheme, passkeyChoice = false, passkeyMode = 'login', onpasskeymode, passkeyNudge, token = $bindable(''), email = $bindable(''), code = $bindable(''), name = $bindable(''),
-		askName = true, sent, onrestart, hint, hintTone, error, busy = false, submit, submitElsewhere, secondary,
+		askName = true, sent, onrestart, hint, hintTone, error, busy = false, submitWhileBusy = false, submit, submitElsewhere, secondary,
 		submitTestid, tokenTestid, emailTestid, codeTestid, nameTestid, passkeyChoiceTestid, onsubmit, label, phase, class: className
 	}: Props = $props();
 	const nameOf = (candidate: string) => names?.[candidate] ?? LABELS[candidate] ?? candidate;
@@ -143,7 +145,7 @@
 		{#if secondary}
 			<Button variant="ghost" label={secondary.label} onclick={secondary.onclick} />
 		{/if}
-		<Button type="submit" variant="primary" class={submitElsewhere ? 'ap-btn-elsewhere' : undefined} aria-label={submitElsewhere} data-testid={submitTestid} disabled={busy} label={submit} />
+		<Button type="submit" variant="primary" class={submitElsewhere ? 'ap-btn-elsewhere' : undefined} aria-label={submitElsewhere} data-testid={submitTestid} disabled={busy && !submitWhileBusy} label={submit} />
 	</div>
 </form>
 
