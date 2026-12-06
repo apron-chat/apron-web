@@ -111,6 +111,12 @@
 	let mutedWithRoom = $derived(thread && pane.mutedUntil === undefined && room.mutedUntil !== undefined);
 	let mutedUntil = $derived(mutedWithRoom ? room.mutedUntil : pane.mutedUntil);
 	let muted = $derived(mutedUntil === undefined ? undefined : mutedUntil === true ? 'until you unmute' : pausedUntilLabel(mutedUntil));
+	/**
+	 * How the room or thread is shared with other servers (`ext:remote`, `directory.federation`): "Shared host · with"
+	 * the hosts of its `links`, or "Shared remote · hosted by" the one it lives on; a thread by its own record. It says so
+	 * where the room's description goes, before it, and after a thread's count of replies.
+	 */
+	let federation = $derived(!directory.remoteUsers ? undefined : directory.federation(thread ? pane : room));
 	let line = $derived(people ? privateRoomLine(people.map((member) => directory.name(member)), people.length === 1 ? presenceLabel(directory.status(people[0])) : undefined) : '');
 </script>
 
@@ -118,12 +124,13 @@
 <DesignRoomHeader
 	room={room.id}
 	name={room.title}
-	topic={topic || line}
-	topicTitle={topic && room.description ? maskSpoilers(room.description) : undefined}
+	topic={[federation?.text, topic || line].filter(Boolean).join(' · ')}
+	topicTitle={topic && room.description ? maskSpoilers(room.description) : federation?.title}
 	private={pane.private}
 	{faces}
 	{typing}
 	replies={replyCount !== undefined ? { count: replyCount, more: moreReplies } : undefined}
+	federation={thread ? federation : undefined}
 	note={copied ? 'Link copied' : waiting ? 'Waiting' : pane.recoveryError ? 'History unavailable' : undefined}
 	{onback}
 	{unreadElsewhere}

@@ -6,44 +6,44 @@
 	"probes": {
 		"load": {
 			"requests": 22,
-			"startupJsKB": 1028,
+			"startupJsKB": 1012.6,
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 180494,
+			"calls": 179823,
 			"heapMB": 8.4
 		},
 		"load-busy": {
 			"requests": 20,
-			"startupJsKB": 1000,
+			"startupJsKB": 985.2,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
-			"calls": 1363293,
+			"calls": 1356450,
 			"heapMB": 10.9
 		},
 		"load-phone": {
 			"requests": 22,
-			"startupJsKB": 1028,
+			"startupJsKB": 1012.6,
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
-			"calls": 154788,
+			"calls": 153422,
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
 			"requests": 20,
-			"startupJsKB": 1000,
+			"startupJsKB": 985.2,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
-			"calls": 1020254,
+			"calls": 1015160,
 			"heapMB": 10.6
 		},
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 81770
+			"calls": 81267
 		},
 		"send-message-busy": {
 			"layouts": 38,
@@ -53,47 +53,47 @@
 		"sidebar-collapse": {
 			"layouts": 3,
 			"styleRecalcs": 5,
-			"calls": 3874
+			"calls": 3850
 		},
 		"member-list-hide": {
 			"layouts": 1,
 			"styleRecalcs": 5,
-			"calls": 1176
+			"calls": 1152
 		},
 		"member-list-overlay-open": {
 			"layouts": 0,
 			"styleRecalcs": 4,
-			"calls": 473
+			"calls": 448
 		},
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 62963
+			"calls": 62925
 		},
 		"open-preferences": {
 			"layouts": 3,
 			"styleRecalcs": 9,
-			"calls": 4700
+			"calls": 4674
 		},
 		"scroll-timeline": {
 			"layouts": 6,
 			"styleRecalcs": 6,
-			"calls": 6025
+			"calls": 5971
 		},
 		"type-composer-role": {
 			"layouts": 46,
 			"styleRecalcs": 1,
-			"calls": 28924
+			"calls": 28468
 		},
 		"type-composer": {
 			"layouts": 36,
 			"styleRecalcs": 6,
-			"calls": 28145
+			"calls": 27858
 		},
 		"hover-messages": {
 			"layouts": 6,
 			"styleRecalcs": 10,
-			"calls": 6584
+			"calls": 6523
 		},
 		"hover-toolbar": {
 			"layouts": 0,
@@ -103,16 +103,16 @@
 		"message-menu": {
 			"layouts": 4,
 			"styleRecalcs": 11,
-			"calls": 3053
+			"calls": 3017
 		}
 	},
 	"bundle": {
-		"jsGzipKB": 653.7,
-		"cssGzipKB": 33.7
+		"jsGzipKB": 647.2,
+		"cssGzipKB": 33.6
 	},
 	"production": {
 		"startupFiles": 13,
-		"startupJsKB": 934.8,
-		"startupJsBrotliKB": 258.8
+		"startupJsKB": 913.2,
+		"startupJsBrotliKB": 253.4
 	}
 }

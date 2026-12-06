@@ -32,7 +32,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `file` | design/components/AttachmentTile.svelte<br>design/components/EmbedUpload.svelte |
 | `file-down` | design/components/Composer.svelte |
 | `file-x` | design/components/EmbedUpload.svelte |
-| `globe` | design/apron.css a.ap-linkchip-elsewhere |
+| `globe` | design/apron.css a.ap-linkchip-elsewhere<br>design/components/Avatar.svelte<br>design/components/RoomRow.svelte |
 | `hash` | design/apron.css .ap-linkchip-room<br>design/components/LinkCard.svelte<br>design/components/SearchPanel.svelte |
 | `hourglass` | design/components/Composer.svelte |
 | `house-plus` | components/InstallPrompt.svelte |

@@ -486,6 +486,12 @@ describe('role mentions (@&role)', () => {
 	it('renders a role as a chip that only reads, showing @role', () => {
 		expect(renderPlain('hey @&mods.', resolve)).toBe('hey <span class="ap-chip ap-mention ap-mention-role" title="Everyone with the role mods">@mods</span>.');
 	});
+
+	it('leaves @&role as text for a resolver whose roles are another server’s (roles: false)', () => {
+		const elsewhere = Object.assign((id: string) => resolve(id), { roles: false as const });
+		expect(mentionSegments('ping @&mods and @alice', elsewhere)).toEqual(['ping @&mods and ', { target: { kind: 'user', id: 'alice', name: 'Alice Chen' }, hash: false }]);
+		expect(renderPlain('hey @&mods.', elsewhere)).toBe('hey @&amp;mods.');
+	});
 });
 
 describe('role mentions in Markdown', () => {

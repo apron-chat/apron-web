@@ -8,9 +8,9 @@ import type { EmbedProps, Face, MessageCaps, MessageEmbed, MessageUpload, LinkCa
 import type { ReactionChip } from './reactions';
 import { placeLinksIn, readPlaceLink, writeApronLink, type ApronLink } from './apron-link';
 import { serverLabel } from './connection';
-import { directory, samePieces } from './directory.svelte';
+import { directory, samePieces, type TextOrigin } from './directory.svelte';
 import type { MediaGate } from './media-gate';
-import { embedsOf, hueOf, isSystem, messageSnippet, textOf } from './messages';
+import { embedsOf, hueOf, isSystem, mentionsOf, messageSnippet, textOf } from './messages';
 import { sameOriginMedia } from '$lib/protocol/embeds';
 import { liveAppend } from './live-append.svelte';
 import { settleMarkdown } from './live-markdown';
@@ -80,13 +80,16 @@ export interface MessageContext {
 
 /**
  * A body's markup, rendered from its text with the directory's mentions (§3.5: an absent format is plain).
- * `text` in place of the body's own, such as with live text appended; `settle` for Markdown still arriving.
+ * `text` in place of the body's own, such as with live text appended; `settle` for Markdown still arriving; `origin`
+ * for a remote user's, written on their server (`ext:remote`, `Directory.textOrigin`).
  */
-function bodyOf(body: MessageBody | undefined, text = typeof body?.text === 'string' ? body.text : '', settle = false): NonNullable<MessageView['body']> {
+function bodyOf(body: MessageBody | undefined, text = typeof body?.text === 'string' ? body.text : '', settle = false, origin?: TextOrigin): NonNullable<MessageView['body']> {
 	const markdown = body?.format === 'markdown';
 	const html = markdown
-		? directory.markdown(settle ? settleMarkdown(text) : text, true)
-		: renderPlain(text, directory.resolve, directory.resolveRoom, directory.resolveLink, directory.resolveEmoji, directory.mediaGate);
+		? directory.markdown(settle ? settleMarkdown(text) : text, true, origin)
+		: origin
+			? directory.plain(text, origin)
+			: renderPlain(text, directory.resolve, directory.resolveRoom, directory.resolveLink, directory.resolveEmoji, directory.mediaGate);
 	return { html, markdown, code: html.includes('<pre'), ...(markdown && html.includes('class="ap-task"') ? { tasks: true } : {}) };
 }
 
@@ -110,7 +113,7 @@ function appendedBody(event: MessageRecord, streamed: string, live: boolean): No
 	const kept = appended.get(event);
 	if (kept && kept.streamed === streamed && kept.live === live && samePieces(kept.pieces, pieces)) return kept.body;
 	// While it is still arriving, Markdown cut off mid-construct is settled; once `GET url` ended, the text is whole.
-	const body = bodyOf(event.body, textOf(event) + streamed, live);
+	const body = bodyOf(event.body, textOf(event) + streamed, live, directory.remoteOn ? originOf(event) : undefined);
 	appended.set(event, { pieces, streamed, live, body });
 	return body;
 }
@@ -159,13 +162,16 @@ function draw(event: MessageRecord): Drawn {
 	const roles = Array.isArray(person?.roles) ? [...new Set(person.roles.filter((role) => typeof role === 'string' && role.trim()))] : [];
 	const avatar = directory.avatar(event.from);
 	const sender: MessageSender = { user_id: userId, name: directory.name(event.from) };
+	// A remote user's server after their name (`ext:remote`): "Sam (chat.example)".
+	const origin = directory.remoteOn ? directory.remoteHost(event.from) : undefined;
+	if (origin) sender.origin = origin;
 	// Name (@user_id) (§3.3): only where it tells people apart, when another user shows under the same name.
 	if (userId && directory.sharesName(event.from)) sender.handle = userId;
 	if (roles.length) sender.roles = roles;
 	if (avatar) sender.avatar = avatar;
 	const hue = hueOf(person?.user_id);
 	if (hue !== undefined) sender.hue = hue;
-	const body = event.deleted ? undefined : bodyOf(event.body);
+	const body = event.deleted ? undefined : bodyOf(event.body, undefined, false, directory.remoteOn ? originOf(event) : undefined);
 	const next: Drawn = {
 		pieces,
 		sender,
@@ -179,7 +185,7 @@ function draw(event: MessageRecord): Drawn {
 	// Most messages carry no `ext`: they read nothing more.
 	const by = event.ext && !event.deleted ? editedBy(event) : undefined;
 	// Name (@user_id) where another user shows under the same name (§3.3), so no editor passes as the sender.
-	if (by) next.editedBy = directory.sharesName({ user_id: by }) ? `${directory.name({ user_id: by })} (@${by})` : directory.name({ user_id: by });
+	if (by) next.editedBy = directory.sharesName({ user_id: by }) ? `${directory.label({ user_id: by })} (@${by})` : directory.label({ user_id: by });
 	// Edited: any snapshot later than the one that created the message (§2.2: `log_id == message_id` marks the
 	// creation), whatever changed it: a save, a file or output arriving, a move. History keeps only the latest, so what
 	// changed can't be told.
@@ -192,9 +198,19 @@ function draw(event: MessageRecord): Drawn {
 	return next;
 }
 
-/** A reply's snippet with its mentions of known users and rooms picked out, as Mentions that only read. */
-function snippetOf(text: string): (string | MessageMention)[] {
-	return mentionSegments(text, directory.resolve, directory.resolveRoom).map((segment) => {
+/**
+ * Where a message's text was written, for a remote user's (`Directory.textOrigin`); undefined for this server's users.
+ * Asked only where the server has `ext:remote` (`directory.remoteOn`), so a message drawn without it pays no call.
+ */
+function originOf(event: MessageRecord): TextOrigin | undefined {
+	return directory.textOrigin(event.from, mentionsOf(event));
+}
+
+/** A quote of a message's text with its mentions of known users and rooms picked out, as Mentions that only read. */
+function snippetOf(target: MessageRecord, lines?: number, max?: number): (string | MessageMention)[] {
+	const origin = directory.remoteOn ? originOf(target) : undefined;
+	const text = messageSnippet(target, lines, max);
+	return mentionSegments(text, origin?.resolve ?? directory.resolve, origin ? undefined : directory.resolveRoom).map((segment) => {
 		if (typeof segment === 'string') return segment;
 		const { target, hash } = segment;
 		if (target.kind === 'role') return { role: target.id };
@@ -213,8 +229,11 @@ function replyOf(event: MessageRecord, context: MessageContext): MessageReply | 
 		return state === 'loading' ? LOADING_REPLY : state === 'findable' ? { id, unloaded: true } : UNAVAILABLE_REPLY;
 	}
 	const reply: MessageReply = { id: target.message_id, name: directory.name(target.from), avatar: directory.avatar(target.from), hue: hueOf(directory.person(target.from)?.user_id) };
+	// Which Sam: a remote sender's server, as on their own message (`ext:remote`).
+	const origin = directory.remoteOn ? directory.remoteHost(target.from) : undefined;
+	if (origin) reply.origin = origin;
 	if (target.deleted) reply.deleted = true;
-	else reply.snippet = snippetOf(messageSnippet(target));
+	else reply.snippet = snippetOf(target);
 	return reply;
 }
 
@@ -250,7 +269,7 @@ function linkCardOf(link: ApronLink & { room: string }, server: string, context:
 		if (hue !== undefined) sender.hue = hue;
 		const card: MessageLinkCard = { ...base, kind: 'message', in: placeOf(target.room_id), sender, timestamp: idMillis(target.message_id), time: idWhen(target.message_id) };
 		if (target.deleted) card.deleted = true;
-		else card.snippet = snippetOf(messageSnippet(target, 3, 280));
+		else card.snippet = snippetOf(target, 3, 280);
 		return card;
 	}
 	const room = context.linkedRoom(link);

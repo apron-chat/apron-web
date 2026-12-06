@@ -188,6 +188,20 @@ test.describe('a command in the composer', () => {
 	});
 });
 
+test.describe('/debug-reveal-token', () => {
+	test.use({ ...DEVICES.desktop, knobs: { account: true } });
+
+	test('shows this session\'s token with a warning, and sends nothing', async ({ preview, page }) => {
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('/debug-reveal-token');
+		await page.keyboard.press('Enter');
+		await expect(page.getByText('it gives full access to your account')).toBeVisible();
+		await expect(page.locator('pre', { hasText: 'preview-account' }).locator('.ap-notice-copy')).toBeVisible();
+		expect([...await preview.sent('command'), ...await sentWithText(preview, '/debug-reveal-token')]).toEqual([]);
+	});
+});
+
 test.describe('role mentions in the composer', () => {
 	test.use({ ...DEVICES.desktop, knobs: { people: { grace: { roles: ['moderator'] } } } });
 

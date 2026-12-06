@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtocolStore, applyRecords, decodeHistoryRecords, timelineEvents, type MembershipRecord } from '$lib/protocol/reducer';
 import { markdownText } from '$lib/protocol/markdown';
 import type { MessageRecord } from '$lib/protocol/types';
+import type { RoomSnapshot } from '$lib/protocol/client-types';
 import { byActivity, escapeMarkdown, buildRoomTimeline, collapseGap, historyHead, localOnly, markServerEnd, serverHistoryStart, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
 import { isGrouped, dayLabel, GROUP_WINDOW_MS } from './time';
 import { messageSnippet, peopleIn, rangeBetween, spanOf } from './messages';
@@ -89,6 +90,20 @@ describe('thread grouping', () => {
 		const tied = [room('b', [], { parentRoomId: 'general', latestLogId: '7' }), room('a', [], { parentRoomId: 'general', latestLogId: '7' })];
 		expect(threadEntries(tied, 'general').map((entry) => entry.id)).toEqual(['a', 'b']);
 		expect([threadEntry(tied[0]), threadEntry(tied[1])].sort(byActivity).map((entry) => entry.id)).toEqual(['a', 'b']);
+	});
+
+	it('marks a thread shared with other servers by its own record (ext:remote), and none without the extension', async () => {
+		const { directory } = await import('./directory.svelte');
+		const { blankSnapshot } = await import('./session.svelte');
+		const shared = room('t1', [], { parentRoomId: 'general', record: { room_id: 't1', parent_room_id: 'general', title: 't1', ext: { remote: { server: 'wss://a.example/ws' } } } as RoomSnapshot['record'] });
+		expect(threadEntry(shared).federation).toBeUndefined();
+		directory.apply({ ...blankSnapshot(), authenticated: true, server: { apron: 11, auth: ['guest'], capabilities: ['ext:remote'] } }, undefined);
+		try {
+			expect(threadEntry(shared).federation?.text).toBe('Shared remote · hosted by a.example');
+			expect(threadEntry(room('t2', [], { parentRoomId: 'general' })).federation).toBeUndefined();
+		} finally {
+			directory.forget();
+		}
 	});
 
 	it('keeps a held order: new entries lead, gone ones drop out', () => {

@@ -5,7 +5,7 @@
 	import Faces from './Faces.svelte';
 	import FoldPill from './FoldPill.svelte';
 	import RoomRow from './RoomRow.svelte';
-	import type { Face } from './types';
+	import type { Face, Federation } from './types';
 	import UnreadCount from './UnreadCount.svelte';
 	import { roomName } from './util';
 
@@ -21,6 +21,11 @@
 		topic?: string;
 		/** `private: true` (§4.2.4): a lock beside the name */
 		private?: boolean;
+		/**
+		 * How it is shared with other servers (`ext:remote`): a globe after the name (and lock) saying so in its words,
+		 * "Shared host · with b.example": an outlined globe for a room hosted here, a shaded one for one hosted elsewhere (`remote`).
+		 */
+		federation?: Pick<Federation, 'text' | 'remote'>;
 		/** Who a private room is with, before its name: one person's face with their status, or two of a group's (Faces). */
 		faces?: Face[];
 		/**
@@ -58,7 +63,7 @@
 		/** Classes for the row's button, added to its own. */
 		class?: ClassValue;
 	}
-	let { room, name, topic, private: isPrivate, faces, muted = false, unread, mentions, queued, active, loading, onselect, onleave, onnewthread, onexpand, listed, title, keyshortcuts, unreadTestid, newThreadTestid, expandTestid, class: className }: Props = $props();
+	let { room, name, topic, private: isPrivate, federation, faces, muted = false, unread, mentions, queued, active, loading, onselect, onleave, onnewthread, onexpand, listed, title, keyshortcuts, unreadTestid, newThreadTestid, expandTestid, class: className }: Props = $props();
 	const shown = $derived(roomName(name, room));
 
 	/** The … goes once it has unfolded the threads: keyboard focus moves to the row's button rather than dropping to the page. */
@@ -78,7 +83,7 @@
 {/snippet}
 
 <RoomRow
-	{room} noun="room" label={shown} private={isPrivate} {muted} {active} {listed} {title} {onselect} {onleave} {keyshortcuts} lead={faces?.length ? lead : undefined} {lines} start={onnewthread || onexpand ? start : undefined}
+	{room} noun="room" label={shown} private={isPrivate} {federation} {muted} {active} {listed} {title} {onselect} {onleave} {keyshortcuts} lead={faces?.length ? lead : undefined} {lines} start={onnewthread || onexpand ? start : undefined}
 	class={[(mentions || (unread && !muted)) && 'ap-room-unread', faces?.length && 'ap-room-faced', className]}
 >
 	{#if queued}<span class="ap-room-queued" data-testid="room-queued" title="{queued} waiting to send" aria-label="{queued} waiting to send"><Clock size={12} aria-hidden="true" />{queued}</span>{/if}

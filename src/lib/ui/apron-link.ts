@@ -16,7 +16,7 @@
  * link cannot replace one before it, such as `server` (§5.4).
  */
 
-import { unescapeHtml } from '$lib/protocol/markdown';
+import { escapeHtml, unescapeHtml } from '$lib/protocol/markdown';
 import { serverAddress } from '$lib/protocol/client-views';
 
 export interface ApronLink {
@@ -156,6 +156,31 @@ function formDecode(value: string): string | undefined {
 export function writeApronLink(link: Pick<ApronLink, 'room' | 'message' | 'user'> & { server: string }): string {
 	const entries: [string, string | undefined][] = [['server', withoutCredentials(link.server)], ['room', link.room], ['message', link.room ? link.message : undefined], ['user', link.user]];
 	return `${WEB_ORIGIN}/#${formKeys(entries.filter((entry): entry is [string, string] => entry[1] !== undefined))}`;
+}
+
+/**
+ * An Apron link without `server` given `server`, as its first key (Appendix A.4): for a link in text written on another
+ * server (`ext:remote`), which refers to that server, not this one. Any other URL, or a link with a `server`, as it is.
+ */
+export function withServer(href: string, server: string): string {
+	const link = href.trim();
+	const keys = keysOf(link);
+	if (!keys || keys.has('server')) return href;
+	const at = link.toLowerCase().startsWith(URI_PREFIX) ? URI_PREFIX.length : link.indexOf('#') + 1;
+	const rest = link.slice(at);
+	return `${link.slice(0, at)}${formKeys([['server', server]])}${rest ? `&${rest}` : ''}`;
+}
+
+/** An anchor's `href`, as `ANCHOR_HREF` reads it, with what comes before it. */
+const ANCHOR_HREF_AT = /(<a\s[^>]*?\bhref=")([^"]*)"/gi;
+
+/** Rendered markup with each Apron link in it that has no `server` given `server` (`withServer`). */
+export function linksOn(html: string, server: string): string {
+	return html.replace(ANCHOR_HREF_AT, (whole, start: string, href: string) => {
+		const written = unescapeHtml(href);
+		const moved = withServer(written, server);
+		return moved === written ? whole : `${start}${escapeHtml(moved)}"`;
+	});
 }
 
 /** The key list of a link in either of its forms. */

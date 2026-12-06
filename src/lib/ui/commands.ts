@@ -79,3 +79,23 @@ export function attachmentLimits(action: ComposerAction, media: Pick<ServerMedia
 	if (action.kind === 'command' && media.emoji && /^\/emoji\s+add(\s|$)/.test(action.text)) return media.emoji;
 	return media.upload;
 }
+
+/**
+ * Composer text that is `/debug-reveal-token` alone: apron-web's own, whatever the capabilities, unless the server
+ * lists a command of that name. Hidden (no list or reference offers it), for debugging: the page shows this session's
+ * token in a notice only it sees (`revealTokenNotice`), before `composerAction` reads the draft.
+ */
+export function isDebugRevealToken(text: string): boolean {
+	return /^\/debug-reveal-token\s*$/.test(text);
+}
+
+/**
+ * What `/debug-reveal-token` shows, as markdown: a warning, then the token as a code block (fenced past any backticks
+ * in it), which a notice gives a Copy button; or that there is none.
+ */
+export function revealTokenNotice(token: string | undefined): string {
+	if (!token) return 'This session has no token to show.';
+	const longest = Math.max(0, ...(token.match(/`+/g) ?? []).map((run) => run.length));
+	const fence = '`'.repeat(Math.max(3, longest + 1));
+	return `**Keep this token safe:** it gives full access to your account. The server may rotate it, after which this one stops working.\n\n${fence}\n${token}\n${fence}`;
+}

@@ -61,11 +61,11 @@
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
-	import { attachmentLimits, composerAction } from '$lib/ui/commands';
+	import { attachmentLimits, composerAction, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel } from '$lib/ui/connection';
-	import { directory } from '$lib/ui/directory.svelte';
+	import { directory, type TextOrigin } from '$lib/ui/directory.svelte';
 	import { FeedbackState, refusedAs, type Feedback } from '$lib/ui/feedback.svelte';
 	import type { LiveComposer } from '$lib/ui/live-composer.svelte';
 	import type { Attachment } from '$lib/ui/images';
@@ -75,7 +75,7 @@
 	import { ReadPositions } from '$lib/ui/read-positions';
 	import { RoomOrder } from '$lib/ui/room-order.svelte';
 	import { mayEditText, SHARED_TEXT } from '$lib/protocol/editors';
-	import { embedsOf, isOwn, mayMove, mentionsMe, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
+	import { embedsOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
@@ -1082,7 +1082,7 @@
 	});
 	let typingNames = $derived(session.typing
 		.filter((entry) => entry.room === paneRoom?.id && entry.from.user_id !== session.you?.user_id)
-		.map((entry) => directory.name(entry.from)));
+		.map((entry) => directory.label(entry.from)));
 	// `server.agent` names the implementation, for debugging, not the server: its host and path are the label.
 	/** What an archive's server says of it (`ext:archive`, ARCHIVE.md §4.1), while reading one. */
 	let archive = $derived(serverArchive(session.server));
@@ -3031,6 +3031,13 @@
 			commands.show();
 			return;
 		}
+		// `/debug-reveal-token` (hidden, for debugging) shows this session's token in a notice only it sees, unless the server
+		// has a command of that name: the text goes, and a reply or files stay.
+		if (isDebugRevealToken(drafts.text) && !(snapshot.capabilities.command && commands.serves('debug-reveal-token'))) {
+			drafts.text = '';
+			client.notify(paneRoom.id, revealTokenNotice(client.revealToken()), 'markdown');
+			return;
+		}
 		// Sending waits as the server asked, files or not (the client holds back any message meanwhile): Send
 		// counts down, the draft and its files stay, and nothing goes by itself. A notice put away shows again.
 		if (sendWait && sendWait.until > Date.now()) {
@@ -3395,13 +3402,21 @@
 		else if (room) chooseRoom(room);
 	}
 
+	/**
+	 * What the question to leave a thread adds: that it stays listed to join again, unless you're the last one in it,
+	 * since some servers drop empty threads. Shared by its header's Leave and its row's.
+	 */
+	function threadRejoinHint(thread: Parameters<typeof aloneIn>[0]): string {
+		return aloneIn(thread, session.you?.user_id) ? '' : 'You can join it again from Other Threads under its room.';
+	}
+
 	/** Leaves the open room or thread (capability `rooms`); the server removes it from the list. */
 	function leavePane(): void {
 		if (!client || !paneRoom) return;
 		const leaving = paneRoom;
 		// A private room isn't listed to join again: only a member can add you back, and the last to leave ends it.
 		// A thread you're the last one in may not be there to join again: some servers drop empty ones.
-		const again = leaving.parentRoomId !== undefined ? (aloneIn(leaving, session.you?.user_id) ? '' : 'You can join it again from Other Threads under its room.')
+		const again = leaving.parentRoomId !== undefined ? threadRejoinHint(leaving)
 			: !leaving.private ? 'You can join it again from Other Rooms.'
 			: othersIn(leaving, session.you?.user_id).length ? 'It’s private: only someone in it can add you back.'
 			: 'No one else is in it, so it ends when you leave.';
@@ -3410,19 +3425,17 @@
 		feedback.track(client.leaveRoom(leaving.id), 'Leaving…');
 	}
 
-	/** Asks before leaving a thread you're the last one in (some servers drop empty threads); true to go ahead. */
-	function confirmLeavingLast(roomId: string): boolean {
-		const room = session.room(roomId);
-		if (room?.parentRoomId === undefined || !aloneIn(room, session.you?.user_id)) return true;
-		return confirm(`Leave ${room.title}?`);
-	}
-
 	/**
-	 * Leaves a thread from its row in the sidebar, without asking unless you're the last one in it: it only moves
-	 * down to Other Threads, where Join brings it back. Its card stays in the room.
+	 * Leaves a thread from its row in the sidebar, once you say so: the row's door sits where a click on the row, or a
+	 * row that moved under the pointer as the list changed, lands by mistake. It only moves down to Other Threads,
+	 * where Join brings it back, and the question says so unless you're the last one in it. Its card stays in the room.
 	 */
 	function leaveThread(thread: string): void {
-		if (!client || !confirmLeavingLast(thread)) return;
+		if (!client) return;
+		const room = session.room(thread);
+		const title = room?.title ?? 'this thread';
+		const again = room?.parentRoomId !== undefined ? threadRejoinHint(room) : '';
+		if (!confirm(again ? `Leave ${title}? ${again}` : `Leave ${title}?`)) return;
 		if (activeThread === thread && activeRoom) backToRoom();
 		feedback.track(client.leaveRoom(thread), 'Leaving…');
 	}
@@ -3512,11 +3525,12 @@
 		return link.room ? linkedRoomIn(session.rooms, listedRooms, link.room) : undefined;
 	}
 
-	function replyPreview(id: string): { name?: string; text: string } {
+	function replyPreview(id: string): { name?: string; text: string; origin?: TextOrigin } {
 		const target = quotes.resolve(id);
 		if (!target) return { text: quotes.lookingUp(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
-		return { name: senderName(target), text: messageSnippet(target) };
+		const origin = directory.remoteOn ? directory.textOrigin(target.from, mentionsOf(target)) : undefined;
+		return { name: senderName(target), text: messageSnippet(target), ...(origin ? { origin } : {}) };
 	}
 
 	/**
@@ -3525,7 +3539,7 @@
 	 */
 	function reactionsFor(event: MessageRecord): ReactionChip[] {
 		const room = session.room(event.room_id);
-		return reactionChips(room?.timeline.reactions[event.message_id], session.you?.user_id, event.deleted === true, (user) => directory.name(user), directory.emojiImage);
+		return reactionChips(room?.timeline.reactions[event.message_id], session.you?.user_id, event.deleted === true, (user) => directory.label(user), directory.emojiImage);
 	}
 
 	/** The emoji you reacted with last, latest first: read the first time a row's toolbar asks for its quick reactions. */

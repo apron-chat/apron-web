@@ -9,7 +9,7 @@
 	import type { PausedUntil } from '$lib/ui/pause';
 	import { sidebarSections, threadsWithNews, type ThreadEntry } from '$lib/ui/timeline';
 	import { roomFaces } from '$lib/ui/faces';
-	import type { Face } from '$lib/design/components/types';
+	import type { Face, Federation } from '$lib/design/components/types';
 	import { listInBackground } from '$lib/ui/background-listing';
 	import { loadSidebarFolds, loadThreadFolds, saveSidebarFolds, saveThreadFolds } from '$lib/ui/storage';
 	import { NARROW_MAX } from '$lib/ui/breakpoints';
@@ -253,6 +253,22 @@
 	let canCreateRoom = $derived(session.canManageRooms && session.steady && !session.readOnly);
 	/** Visible rooms this user hasn't joined (or has left), from the latest `room_list`. */
 	let unjoined = $derived((session.snapshot.directory ?? []).filter((listing) => !listing.joined));
+	const NO_FEDERATION: Record<string, Federation> = {};
+	/**
+	 * How each room is shared with other servers (`ext:remote`, `directory.federation`), by `room_id`: a globe on its
+	 * row. Worked out with the lists, not each row, and nothing without the extension. A thread's is on its entry
+	 * (`ThreadEntry.federation`).
+	 */
+	let federated = $derived.by((): Record<string, Federation> => {
+		if (!directory.remoteUsers) return NO_FEDERATION;
+		const shared: Record<string, Federation> = {};
+		for (const room of [...session.rooms, ...unjoined]) {
+			if (room.parentRoomId !== undefined) continue;
+			const federation = directory.federation(room);
+			if (federation) shared[room.id] = federation;
+		}
+		return shared;
+	});
 	/** Threads of the active room this user hasn't joined, once `room_list` has listed them. */
 	// From the same source as the room's thread cards: a held view's listing while it shows, so they change over together.
 	let otherThreads = $derived(canBrowse ? (session.threadSource(session.activeRoomId).directory ?? []).filter((listing) => !listing.joined) : []);
@@ -319,7 +335,7 @@
 	{@const isFolded = threadsFolded.includes(room.id)}
 	<!-- What's new in the room itself (its threads show their own): none while you're reading it. The Private list says it's private: no lock there. -->
 	<RoomItem
-		room={room.id} name={room.title} title={room.untitled ? room.id : undefined} private={faces ? false : room.private} {faces} muted={room.mutedUntil !== undefined} active={current}
+		room={room.id} name={room.title} title={room.untitled ? room.id : undefined} private={faces ? false : room.private} federation={federated[room.id]} {faces} muted={room.mutedUntil !== undefined} active={current}
 		unread={current ? 0 : (unread[room.id] ?? 0)} mentions={current ? 0 : (mentions[room.id] ?? 0)} unreadTestid="room-unread" queued={queued[room.id]} loading={room.recovering && !session.reconnectQuiet} keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
 		onselect={() => pickRoom(room, current)} onnewthread={active && canCreateRoom ? () => onnewthread(room) : undefined} newThreadTestid="create-thread"
 		onexpand={active && isFolded ? () => foldThreads(room.id, false) : undefined} expandTestid="expand-threads"
@@ -378,7 +394,7 @@
 						{@const members = listing.memberCount ?? listing.members.length}
 						{@const count = members > 0 ? `${members} ${members === 1 ? 'member' : 'members'}` : ''}
 						<!-- Picking one opens it to read without joining (joining shows everyone in it), and it shows as open as a joined room does; the header's Join, or posting there, joins it. -->
-						<RoomItem room={listing.id} name={listing.title} topic={count || undefined} listed active={listing.id === session.activeRoomId && !activeThread} onselect={() => onopenroom(listing.id)} />
+						<RoomItem room={listing.id} name={listing.title} topic={count || undefined} federation={federated[listing.id]} listed active={listing.id === session.activeRoomId && !activeThread} onselect={() => onopenroom(listing.id)} />
 						<!-- The one open to read without joining lists its threads under it, to explore them without joining either. -->
 						{#if listing.id === session.activeRoomId}
 							<ThreadList
