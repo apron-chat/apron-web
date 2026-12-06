@@ -7,7 +7,12 @@ import { lucideInline } from './scripts/lucide-inline';
 
 // Node's fs, without Node's types (the app has none): only to sort the test files below.
 const fsModule = 'node:fs';
-const fs = (await import(/* @vite-ignore */ fsModule)) as { readdirSync(path: URL, options: { recursive: true }): string[]; readFileSync(path: URL | string, encoding: 'utf8'): string };
+const fs = (await import(/* @vite-ignore */ fsModule)) as {
+	readdirSync(path: URL, options: { recursive: true }): string[];
+	readFileSync(path: URL | string, encoding: 'utf8'): string;
+	mkdirSync(path: URL, options: { recursive: true }): void;
+	writeFileSync(path: URL, data: string): void;
+};
 const src = new URL('./src/', import.meta.url);
 const urlModule = 'node:url';
 const { fileURLToPath, pathToFileURL } = (await import(/* @vite-ignore */ urlModule)) as { fileURLToPath(url: URL): string; pathToFileURL(path: string): URL };
@@ -165,6 +170,31 @@ function markdownItPlainFields(): Plugin {
 }
 
 /**
+ * Which of the app's chunks hold any of its own code, for `qa startup-budget` to tell the files a returning visitor
+ * fetches again after a deploy from those they keep (`scripts/qa/lib/startup-bundle.js`): a chunk of only
+ * dependencies (Svelte's runtime, markdown-it, emoji-mart's data) keeps its name, and so its cached copy, until a
+ * dependency changes. Written beside the build's output, `.svelte-kit/output/chunk-sources.json`, not into it, so
+ * it is neither deployed nor cached by the service worker: `{ "_app/immutable/chunks/X.js": true }` for one that
+ * holds the app's code, `false` for one that holds only dependencies.
+ */
+function chunkSources(): Plugin {
+	// Build helpers the bundler adds, which change only with it.
+	const HELPERS = /^(\0vite\/preload-helper|\0commonjsHelpers|\0rolldown\/runtime|rolldown:runtime)/;
+	return {
+		name: 'apron:chunk-sources',
+		apply: 'build',
+		generateBundle(_, bundle) {
+			const chunks = Object.values(bundle).filter((file) => file.type === 'chunk' && file.fileName.startsWith('_app/immutable/'));
+			if (!chunks.length) return;
+			const own = Object.fromEntries(chunks.map((chunk) => [chunk.fileName, (chunk as { moduleIds: string[] }).moduleIds.some((id) => !id.includes('/node_modules/') && !HELPERS.test(id))]));
+			const out = new URL('./.svelte-kit/output/', import.meta.url);
+			fs.mkdirSync(out, { recursive: true });
+			fs.writeFileSync(new URL('chunk-sources.json', out), `${JSON.stringify(own, null, '\t')}\n`);
+		}
+	};
+}
+
+/**
  * Each lucide icon (`@lucide/svelte/icons/<name>`) is a component of its own that passes its shape and its props on
  * to lucide's `Icon`, compiled once per icon. Here each is its shape handed to one shared component that does the
  * same, written once: its props, with its shape as `icon`, spread onto `Icon` as Svelte compiles each icon's
@@ -232,6 +262,7 @@ export default defineConfig(({ command }) => {
 			// Before sveltekit, which compiles what this hands on: each lucide icon a component draws, as static markup.
 			lucideInline(),
 			lucideSharedIcon(),
+			chunkSources(),
 			sveltekit({
 				compilerOptions: {
 					runes: ({ filename }) =>

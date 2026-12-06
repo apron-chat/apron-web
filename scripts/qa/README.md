@@ -87,6 +87,19 @@ npm run qa -- budget --out .qa/counts.json                     # also write ever
 npm run qa -- budget-diff .qa/counts.json ci-counts.json       # which counts match in every run on both
 ```
 
+`startup-budget` weighs a first visit and a return after a deploy separately. Chunk names carry a hash of
+their contents, and the service worker keeps every file of the deploys a visitor has had, so a returning
+visitor fetches only the files whose names changed. A file keeps its name across deploys when it holds only
+dependencies (the build writes which chunks hold the app's own code to `.svelte-kit/output/chunk-sources.json`),
+doesn't carry the deploy's version (SvelteKit's runtime does), and names no file that changes. Its counts:
+
+| count | what it is |
+| --- | --- |
+| `startupFiles`, `startupJsKB`, `startupJsBrotliKB` | the JS a first visit loads to start: files, raw, brotli |
+| `startupAppJsBrotliKB` | the part of that a returning visitor fetches again on the first load after a deploy |
+| `jsBrotliKB` | all of the build's JS, which the service worker downloads in the background on a first visit |
+| `appJsBrotliKB` | the part of that it downloads again after each deploy |
+
 When it fails, the table names the probe and count. Find the cause with `qa perf` and `qa prof` against
 `main`, or `qa ab --base main --perf`. If the cost is the price of a feature, `--update` and commit the
 baseline with the change, so the review sees it. After making something cheaper, `--update` too: the

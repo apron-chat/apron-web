@@ -46,8 +46,11 @@ const HELP = `npm run qa -- <command> [options]
                          [--out file.json]: every run's counts, to diff between machines.
   startup-budget --build <dir>
                          Check a production build (npm run build) for the JS it loads to start: the files the
-                         page preloads, their count and size, raw and brotli, against perf-budget.json's
-                         production row. No browser: CI runs it after its build. --update rewrites that row.
+                         page preloads, their count and size, raw and brotli, and the part of it a returning
+                         visitor fetches again after a deploy (the rest stays in the service worker's cache);
+                         and all of the build's JS, and its part that changes with a deploy. Against
+                         perf-budget.json's production row. No browser: CI runs it after its build. --update
+                         rewrites that row.
   budget-diff <a.json> <b.json>
                          Two files written by budget --out, side by side: which counts match in every run.
   prof --url A --url B   CPU-profile page load; biggest per-function changes. [--runs 6] [--cpu 4]
@@ -229,8 +232,13 @@ async function main() {
 		case 'startup-budget': {
 			const dir = o.build?.[0] ?? 'build';
 			const path = join(repo, 'scripts/qa/perf-budget.json');
-			const { files, counts } = productionStartup(dir);
-			console.log(`${files.length} files at startup:\n${files.map((f) => `  ${f}`).join('\n')}\n`);
+			const { files, split, counts } = productionStartup(dir);
+			const size = new Map(split.files.map((f) => [f.file, f]));
+			const kb = (n) => `${(n / 1024).toFixed(1)} KB`.padStart(9);
+			const row = (f) => `  ${kb(size.get(f)?.brotli ?? 0)}  ${size.get(f)?.kept ? 'kept   ' : 'fetched'}  ${f}`;
+			console.log(`${files.length} files at startup (brotli; after a deploy, kept from the service worker's cache or fetched again):\n${files.map(row).join('\n')}\n`);
+			const later = split.files.filter((f) => !files.includes(f.file));
+			console.log(`${later.length} more files, loaded on demand (the service worker installs them all): ${later.filter((f) => !f.kept).length} fetched again after a deploy, ${later.filter((f) => f.kept).length} kept\n`);
 			if (o.update) {
 				writeProduction(path, counts);
 				console.log(`wrote the production row of ${relative(process.cwd(), path)}`);
