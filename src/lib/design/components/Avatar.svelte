@@ -37,10 +37,9 @@
 	{/if}
 {/snippet}
 
-{#if remote && size !== 'xs'}
-	<span class="ap-avatar-status ap-avatar-status-{size} ap-avatar-remote">{@render face()}<span class="ap-remote-badge" role="img" aria-label="From {remote}" title="From {remote}"><Globe aria-hidden="true" /></span></span>
-{:else if size !== 'xs' && presence(status) !== undefined}
-	<span class="ap-avatar-status ap-avatar-status-{size}">{@render face()}<StatusDot {status} {size} label={statusLabel} decorative /></span>
+<!-- One block for the badge, whichever it is: most avatars have neither, and nearly all that have one a status. -->
+{#if size !== 'xs' && (presence(status) !== undefined || remote)}
+	<span class="ap-avatar-status ap-avatar-status-{size}{remote ? ' ap-avatar-remote' : ''}">{@render face()}{#if remote}<span class="ap-remote-badge" role="img" aria-label="From {remote}" title="From {remote}"><Globe aria-hidden="true" /></span>{:else}<StatusDot {status} {size} label={statusLabel} decorative />{/if}</span>
 {:else}
 	{@render face()}
 {/if}
