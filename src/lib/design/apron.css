@@ -1647,12 +1647,11 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 .ap-seg-stacked :is(.ap-seg-on, .ap-seg-on + .ap-seg-item, .ap-seg-item:hover:not(:disabled), .ap-seg-item:hover:not(:disabled) + .ap-seg-item)::before { content: none; }
 /* Stacked, a row under the pointer takes a faint fill, as a list's does. */
 .ap-seg-stacked .ap-seg-item:hover:not(:disabled, .ap-seg-on) { background: var(--bg-300); }
-/* A mark before a choice's name, such as the external-link icon before a server's Bluesky, which signs in on another page: in
-   --ink-muted, quieter than the name. segFit counts its width and margin, from here. Out of the accessible name, as an icon. */
-.ap-seg-kind { flex: none; width: 14px; height: 14px; margin-inline-end: var(--space-1_5); color: var(--ink-muted); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* Centred with its name, which wraps under itself, clear of the mark, where the choices stack. */
-.ap-seg-item:has(.ap-seg-kind) { display: flex; align-items: center; justify-content: center; }
-.ap-seg-stacked .ap-seg-item:has(.ap-seg-kind) { justify-content: flex-start; }
+/* A mark before a choice's name, such as the external-link icon (an .ap-icon) before a server's Bluesky, which signs in on
+   another page: in --ink-muted, quieter than the name, and out of its accessible name. It sits in the name's padding, beside
+   its first line, so a name that wraps where the choices stack wraps under itself, clear of it; segFit counts that padding. */
+.ap-seg-marked { --ap-icon-size: 14px; position: relative; display: inline-block; padding-inline-start: calc(var(--ap-icon-size) + var(--space-1_5)); }
+.ap-seg-kind { position: absolute; inset-inline-start: 0; top: calc((1lh - var(--ap-icon-size)) / 2); color: var(--ink-muted); }
 .ap-seg-on, .ap-seg-on:hover { background: var(--chosen); color: var(--ink); box-shadow: var(--shadow-chosen); }
 /* The sign-in schemes: the chosen one in the accent, as the passkey choice under it, so it reads at a glance. */
 .ap-seg-names .ap-seg-on, .ap-seg-names .ap-seg-on:hover { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }

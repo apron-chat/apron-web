@@ -11,12 +11,12 @@ export function fitsOneLine(widths: readonly number[], gap: number, available: n
 
 let context: CanvasRenderingContext2D | null | undefined;
 
-/** The width of what a choice shows beside its name (`.ap-seg-kind`, such as the external sign-in icon) and its margins, from its CSS. */
+/** The room a mark beside a choice's name takes (such as the external sign-in icon): its name's `.ap-seg-marked` padding, from its CSS. */
 function markWidth(item: HTMLElement | undefined): number {
-	const mark = item?.querySelector('.ap-seg-kind');
-	if (!mark) return 0;
-	const s = getComputedStyle(mark);
-	return (parseFloat(s.width) || 0) + (parseFloat(s.marginLeft) || 0) + (parseFloat(s.marginRight) || 0);
+	const marked = item?.querySelector('.ap-seg-marked');
+	if (!marked) return 0;
+	const s = getComputedStyle(marked);
+	return (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.paddingRight) || 0);
 }
 
 /** Each name's width in px in `item`'s font, by canvas: its text alone, unwrapped and apart from any layout. */

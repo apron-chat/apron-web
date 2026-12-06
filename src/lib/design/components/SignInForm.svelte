@@ -92,7 +92,7 @@
 	{#if fields && schemes.length > 1}
 		<div class="ap-seg ap-seg-names" role="radiogroup" aria-label="Sign in with" {@attach segFit(JSON.parse(shownNames))}>
 			{#each schemes as candidate (candidate)}
-				<button class="ap-seg-item" class:ap-seg-on={scheme === candidate} type="button" role="radio" aria-checked={scheme === candidate} disabled={busy} onclick={() => onscheme?.(candidate)}>{#if isExternal(candidate)}<ExternalLink class="ap-seg-kind" aria-hidden="true" />{/if}{nameOf(candidate)}</button>
+				<button class="ap-seg-item" class:ap-seg-on={scheme === candidate} type="button" role="radio" aria-checked={scheme === candidate} disabled={busy} onclick={() => onscheme?.(candidate)}>{#if isExternal(candidate)}<span class="ap-seg-marked"><ExternalLink class="ap-icon ap-seg-kind" aria-hidden="true" />{nameOf(candidate)}</span>{:else}{nameOf(candidate)}{/if}</button>
 			{/each}
 		</div>
 	{/if}
