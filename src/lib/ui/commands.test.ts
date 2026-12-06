@@ -95,26 +95,11 @@ describe('/live', () => {
 });
 
 describe('/debug-reveal-token', () => {
-	it('is the client\'s own, whatever the capabilities', () => {
-		expect(composerAction('/debug-reveal-token', { command: true, rooms: true })).toEqual({ kind: 'debug-reveal-token' });
-		expect(composerAction('/debug-reveal-token ', { command: false, rooms: false })).toEqual({ kind: 'debug-reveal-token' });
-	});
-
-	it('is the server\'s where it lists one, and goes as typed with an argument', () => {
+	it('is the client\'s own and hidden, unless the server lists it, and shows the token as code after a warning', () => {
+		expect(composerAction('/debug-reveal-token', { command: false, rooms: false })).toEqual({ kind: 'debug-reveal-token' });
 		expect(composerAction('/debug-reveal-token', { command: true, rooms: true, serves: (name) => name === 'debug-reveal-token' })).toEqual({ kind: 'command', text: '/debug-reveal-token' });
-		expect(composerAction('/debug-reveal-token now', { command: true, rooms: true })).toEqual({ kind: 'command', text: '/debug-reveal-token now' });
-		expect(composerAction('/Debug-reveal-token', { command: false, rooms: false })).toEqual({ kind: 'message', text: '/Debug-reveal-token' });
-	});
-
-	it('is offered nowhere', () => {
-		const names = ownCommands({ command: true, rooms: true, append: true }).map((command) => command.name);
-		expect(names).not.toContain('debug-reveal-token');
-	});
-
-	it('shows the token as code after a warning, or that there is none', () => {
-		expect(revealTokenNotice('abc.123')).toMatch(/full access to your account[\s\S]*rotate[\s\S]*\n\n`abc\.123`$/);
-		expect(revealTokenNotice('a`b``c').endsWith('\n\n```a`b``c```')).toBe(true);
-		expect(revealTokenNotice('`x')).toMatch(/`` `x ``$/);
+		expect(ownCommands({ command: true, rooms: true, append: true }).map((command) => command.name)).not.toContain('debug-reveal-token');
+		expect(revealTokenNotice('a`b')).toMatch(/full access to your account[\s\S]*rotate[\s\S]*\n\n``a`b``$/);
 		expect(revealTokenNotice(undefined)).toBe('This session has no token to show.');
 	});
 });

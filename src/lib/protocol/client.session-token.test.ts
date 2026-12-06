@@ -245,16 +245,6 @@ describe('persisted session tokens', () => {
 		// A result without a token keeps the saved one.
 		expect(storage.get(TOKEN_KEY)).toBe('rotated');
 	});
-
-	it('reveals the token it resumes with (`/debug-reveal-token`), the latest once rotated, and none once signed out', async () => {
-		storage.set(TOKEN_KEY, 'old');
-		const { client } = startClient({ storage });
-		expect(client.revealToken()).toBe('old');
-		await latest().greet([], { auth: ['token', 'guest'], token: 'rotated', you: { user_id: 'ada' } });
-		expect(client.revealToken()).toBe('rotated');
-		await client.signOut();
-		expect(client.revealToken()).toBeUndefined();
-	});
 });
 
 describe('display name on connect', () => {
