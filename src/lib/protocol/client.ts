@@ -1016,7 +1016,8 @@ export class ChatClient {
 	ownReactions(messageId: string): string[] {
 		const intent = this.reactionIntents.get(messageId);
 		if (intent) return [...intent.emojis];
-		const you = this.you?.user_id;
+		// Through a drop too, as the identity resuming: the held timeline still shows them as yours.
+		const you = this.you?.user_id ?? this.resumingUserId;
 		return you === undefined ? [] : [...(this.store.reactionSet(messageId, you)?.emojis ?? [])];
 	}
 

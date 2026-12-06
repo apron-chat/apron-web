@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionLost } from '$lib/protocol/client';
+import { RequestTimeout } from '$lib/protocol/client-internals';
 import { RateLimitError } from '$lib/protocol/client-types';
 import type { Embed } from '$lib/protocol/types';
-import { Outbox, QueueRefusal, lostWithConnection, type OutboxHost } from './outbox.svelte';
+import { Outbox, QueueRefusal, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
 import { PaneDrafts } from './pane-drafts.svelte';
 import type { QueuedAction, QueuedMessage } from './storage';
 
@@ -74,6 +75,32 @@ describe('Outbox', () => {
 		sends[1].resolve();
 		await settle();
 		expect(outbox.sentCount).toBe(1);
+	});
+
+	it('sends one the server didn’t answer in time again in a moment, as the same request, while still connected', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(new RequestTimeout('message'));
+		await settle();
+		expect(sends).toHaveLength(1);
+		expect(drafts.queuedIn('lobby')[0].failed).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(TIMED_OUT_AGAIN_MS);
+		expect(sends).toHaveLength(2);
+		expect(sends[1].message).toEqual(sends[0].message);
+	});
+
+	it('keeps one whose request failed as the connection went (Disconnect), to go again as the same request', async () => {
+		const { drafts, outbox, sends, state } = host();
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		state.ready = false;
+		sends[0].reject(new Error('Connection stopped'));
+		await settle();
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'q1', sent: { embeds: [] } });
+		expect(drafts.queuedIn('lobby')[0].failed).toBeUndefined();
 	});
 
 	it('keeps one the server refuses, saying why, and goes on to the next; Retry sends it again as a new request', async () => {

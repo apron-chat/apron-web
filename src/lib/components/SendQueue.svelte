@@ -6,19 +6,21 @@
 	import X from '@lucide/svelte/icons/x';
 	import EmojiKey from '$lib/design/components/EmojiKey.svelte';
 	import type { KeyImage } from '$lib/ui/reactions';
+	import { canTakeBack } from '$lib/ui/send-queue';
 	import type { QueuedAction } from '$lib/ui/storage';
 
 	/**
 	 * What the open room has queued (`PaneDrafts.queue`), above the composer, oldest first: messages, reactions, edits,
 	 * deletes and people to add, done while not connected (or while what was queued before still goes), each to go in
 	 * turn once connected (`Outbox`). The timeline shows none of it until it has gone. Edit puts a message back in the
-	 * message box to change; Discard drops any of them; one the server refused says why, with Retry.
+	 * message box to change; Discard drops any of them, but one that has gone once (`sent`), whose answer the connection
+	 * took, which goes again as it was so as not to be done twice; one the server refused says why, with Retry.
 	 *
 	 * Long, it shows only the latest two, and any refused, with the rest behind "Show N more"; shown, the list scrolls.
 	 */
 	interface Props {
 		actions: readonly QueuedAction[];
-		/** The one going now: it can't be taken back meanwhile. */
+		/** The one going now: it can't be taken back meanwhile (nor one that has gone once, its answer lost). */
 		sending?: string;
 		/** Connected: they're going now, not waiting. */
 		connected: boolean;
@@ -68,6 +70,8 @@
 	<ul class={['ap-queue-list', expanded && 'ap-queue-list-open']}>
 		{#each shown as action (action.id)}
 			{@const busy = action.id === sending}
+			<!-- Gone once already, its answer lost: the server may have it, so it goes again as it was, to be sure. -->
+			{@const locked = busy || !canTakeBack(action)}
 			<li class={['ap-queue-row', action.failed !== undefined && 'ap-queue-row-failed']} data-testid="queued-action" data-kind={action.kind} aria-busy={busy || undefined}>
 				{#if busy}<span class="ap-queue-spin" aria-hidden="true"></span>{:else if action.failed !== undefined}<CircleAlert size={14} class="ap-queue-icon ap-queue-alert" aria-hidden="true" />{:else}<Clock size={14} class="ap-queue-icon" aria-hidden="true" />{/if}
 				<span class="ap-queue-body">
@@ -92,9 +96,9 @@
 				{#if action.failed !== undefined}
 					<button class="ap-iconbtn" type="button" aria-label="Retry" title="Retry: send it again" onclick={() => onretry(action.id)}><RotateCw size={14} aria-hidden="true" /></button>
 				{:else if action.kind === 'message'}
-					<button class="ap-iconbtn" type="button" aria-label="Edit" title="Edit: back into the message box" disabled={busy} onclick={() => onedit(action.id)}><Pencil size={14} aria-hidden="true" /></button>
+					<button class="ap-iconbtn" type="button" aria-label="Edit" title={locked && !busy ? 'Sent once already: it goes again as it was' : 'Edit: back into the message box'} disabled={locked} onclick={() => onedit(action.id)}><Pencil size={14} aria-hidden="true" /></button>
 				{/if}
-				<button class="ap-iconbtn" type="button" aria-label="Discard" title="Discard: don’t send it" disabled={busy} onclick={() => ondiscard(action.id)}><X size={14} aria-hidden="true" /></button>
+				<button class="ap-iconbtn" type="button" aria-label="Discard" title={locked && !busy ? 'Sent once already: it goes again as it was' : 'Discard: don’t send it'} disabled={locked} onclick={() => ondiscard(action.id)}><X size={14} aria-hidden="true" /></button>
 			</li>
 		{/each}
 	</ul>

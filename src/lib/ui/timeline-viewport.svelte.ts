@@ -116,12 +116,12 @@ export async function until(ready: () => boolean, ms: number): Promise<void> {
 	while (!ready() && performance.now() - started < ms) await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
-/** The timeline's last row, looked for from its end: each row is one of its children, or (a thread card) inside one. */
 /** Focus is in a field outside the timeline, such as the composer: what grows below comes of typing there. */
 function typingOutside(scroll: HTMLElement, active: Element | null): boolean {
 	return active instanceof HTMLElement && !scroll.contains(active) && (active.isContentEditable || active.matches('textarea, input'));
 }
 
+/** The timeline's last row, looked for from its end: each row is one of its children, or (a thread card) inside one. */
 function lastRow(scroll: HTMLElement): HTMLElement | undefined {
 	for (let child = scroll.lastElementChild; child; child = child.previousElementSibling) {
 		const row = child.hasAttribute('data-timeline-item') ? child : child.querySelector('[data-timeline-item]');

@@ -187,7 +187,7 @@
 			aria-label={said?.label ?? it.label}
 			aria-keyshortcuts={it.key?.toLowerCase()}
 			data-key={touch ? undefined : it.key}
-			title={menu ? undefined : tip(it)}
+			title={menu ? (it.disabled ? it.title : undefined) : tip(it)}
 			aria-haspopup={it.popup ? 'dialog' : undefined}
 			aria-expanded={it.popup ? Boolean(it.expanded) : undefined}
 			aria-disabled={it.disabled || undefined}

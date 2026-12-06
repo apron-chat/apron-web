@@ -86,7 +86,7 @@
 	{room} noun="room" label={shown} private={isPrivate} {federation} {muted} {active} {listed} {title} {onselect} {onleave} {keyshortcuts} lead={faces?.length ? lead : undefined} {lines} start={onnewthread || onexpand ? start : undefined}
 	class={[(mentions || (unread && !muted)) && 'ap-room-unread', faces?.length && 'ap-room-faced', className]}
 >
-	{#if queued}<span class="ap-room-queued" data-testid="room-queued" title="{queued} waiting to send" aria-label="{queued} waiting to send"><Clock size={12} aria-hidden="true" />{queued}</span>{/if}
+	{#if queued}<span class="ap-room-queued" data-testid="room-queued" role="img" title="{queued} waiting to send" aria-label="{queued} waiting to send"><Clock size={12} aria-hidden="true" />{queued}</span>{/if}
 	<UnreadCount unread={unread ?? 0} mentions={mentions ?? 0} noun="message" testid={unreadTestid} />
 	{#if loading}<span class="ap-room-loading" aria-label="Loading history">…</span>{/if}
 </RoomRow>

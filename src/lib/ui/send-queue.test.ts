@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinQueue, queuedReactions } from './send-queue';
+import { canTakeBack, joinQueue, queuedEdit, queuedReactions } from './send-queue';
 import type { QueuedAction, QueuedEdit, QueuedReactions } from './storage';
 
 const about = { text: 'Hello', who: 'Ada' };
@@ -46,5 +46,24 @@ describe('joinQueue', () => {
 	it('puts messages and adds of people on the end', () => {
 		const queue = joinQueue([message('q1')], { kind: 'members', id: 'a1', at: 0, userIds: ['bo'], names: ['Bo'] });
 		expect(ids(joinQueue(queue, message('q2')))).toEqual(['q1', 'a1', 'q2']);
+	});
+});
+
+describe('canTakeBack', () => {
+	it('lets Edit or Discard take back one that waits, or was refused, but not one that has gone once', () => {
+		expect(canTakeBack(message('q1'))).toBe(true);
+		expect(canTakeBack({ kind: 'message', id: 'q2', at: 0, text: 'q2', sent: { embeds: [] } })).toBe(false);
+		expect(canTakeBack(reactions('r1', ['👍'], [], { sent: true }))).toBe(false);
+		expect(canTakeBack(reactions('r2', ['👍'], [], { sent: true, failed: 'No' }))).toBe(true);
+		expect(canTakeBack(edit('e1', 'Hi'))).toBe(true);
+	});
+});
+
+describe('queuedEdit', () => {
+	it('finds the edit queued last for a message, gone once or not, for editing it again to start from', () => {
+		expect(queuedEdit([message('q1')], 'm1')).toBeUndefined();
+		const queue = joinQueue([edit('e1', 'hello wrld', { sent: true })], edit('e2', 'hello world'));
+		expect(queuedEdit(queue, 'm1')?.text).toBe('hello world');
+		expect(queuedEdit([edit('e1', 'hello wrld', { sent: true })], 'm1')?.text).toBe('hello wrld');
 	});
 });

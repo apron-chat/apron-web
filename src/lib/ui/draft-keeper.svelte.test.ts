@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { memoryStorage } from '$lib/test/storage';
 import { notifyAccount } from './notify-scopes';
-import { DraftKeeper, draftServer, forgetDrafts } from './draft-keeper.svelte';
+import { DraftKeeper, draftServer, forgetDrafts, isPaneDraftKey } from './draft-keeper.svelte';
 import { PaneDrafts } from './pane-drafts.svelte';
 import { draftKeys, loadDraft } from './storage';
 
@@ -393,5 +393,13 @@ describe('DraftKeeper', () => {
 	it('names the server of a draft key', () => {
 		expect(draftServer(key('general'))).toBe(server);
 		expect(draftServer('not a key')).toBeUndefined();
+	});
+});
+
+describe('isPaneDraftKey', () => {
+	it('tells a room’s own draft from the edit of its title and description kept beside it', () => {
+		expect(isPaneDraftKey(JSON.stringify(['wss://a', 'lobby']))).toBe(true);
+		expect(isPaneDraftKey(JSON.stringify(['wss://a', 'lobby', 'edit']))).toBe(false);
+		expect(isPaneDraftKey('not json')).toBe(false);
 	});
 });

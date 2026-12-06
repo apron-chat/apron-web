@@ -10,7 +10,20 @@ import type { QueuedAction, QueuedEdit, QueuedReactions } from './storage';
 
 /** Still only waiting: not gone once, nor refused, so it may be merged or dropped. */
 function waiting(action: QueuedAction): boolean {
-	return !('sent' in action && action.sent) && action.failed === undefined;
+	return !goneOnce(action) && action.failed === undefined;
+}
+
+/** Gone once as its request, its answer lost: the server may have done it already. */
+function goneOnce(action: QueuedAction): boolean {
+	return 'sent' in action && action.sent !== undefined;
+}
+
+/**
+ * Whether Edit or Discard may take it back from the queue: not one that has gone once and not been refused, which the
+ * server may have done already, so it goes again as it was (the same request, not done twice).
+ */
+export function canTakeBack(action: QueuedAction): boolean {
+	return action.failed !== undefined || !goneOnce(action);
 }
 
 /** The same emoji, in any order. */
@@ -25,6 +38,11 @@ export function queuedReactions(queue: readonly QueuedAction[], target: string):
 		if (action.kind === 'reactions' && action.target === target) return action.emojis;
 	}
 	return undefined;
+}
+
+/** The edit queued last for `target`, if any: what editing it again starts from, since the timeline shows none yet. */
+export function queuedEdit(queue: readonly QueuedAction[], target: string): QueuedEdit | undefined {
+	return queue.findLast((each): each is QueuedEdit => each.kind === 'edit' && each.target === target);
 }
 
 /** `queue` with `action` in it, merged with what it replaces. */

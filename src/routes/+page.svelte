@@ -79,7 +79,7 @@
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
-	import { queuedReactions } from '$lib/ui/send-queue';
+	import { canTakeBack, queuedEdit, queuedReactions } from '$lib/ui/send-queue';
 	import { MessageSelection, type MoveAuthors } from '$lib/ui/selection.svelte';
 	import { SessionView } from '$lib/ui/session.svelte';
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
@@ -122,7 +122,7 @@
 	import { linkPreviews, PREVIEW_WAIT_MS } from '$lib/ui/link-previews';
 	import { carriesFiles, fileDrop, pastedFiles } from '$lib/ui/file-transfer';
 	import { PaneDrafts, pageDrafts, type StagedFile } from '$lib/ui/pane-drafts.svelte';
-	import { DraftKeeper, draftServer } from '$lib/ui/draft-keeper.svelte';
+	import { DraftKeeper, draftServer, isPaneDraftKey } from '$lib/ui/draft-keeper.svelte';
 	import { RoomEdit, type EditedRoom } from '$lib/ui/room-edit.svelte';
 	import { backCloses } from '$lib/ui/viewer.svelte';
 	import { loadKeptSessionUser } from '$lib/protocol/client-internals';
@@ -343,7 +343,8 @@
 		const server = client.url;
 		if (recalledFrom !== server) {
 			recalledFrom = server;
-			untrack(() => drafts.recallAll((key) => draftServer(key) === server));
+			// The panes' own: a room's edit (its title and description) is kept beside them, for the room's settings.
+			untrack(() => drafts.recallAll((key) => isPaneDraftKey(key) && draftServer(key) === server));
 		}
 		if (drafts.queuedKeys.length) untrack(() => outbox.flush());
 	});
@@ -2950,7 +2951,8 @@
 	function editQueued(id: string): void {
 		if (!paneRoom) return;
 		const key = draftKey(paneRoom.id);
-		if (drafts.queuedIn(key).find((each) => each.id === id)?.kind !== 'message') return;
+		const action = drafts.queuedIn(key).find((each) => each.id === id);
+		if (action?.kind !== 'message' || id === outbox.sending || !canTakeBack(action)) return;
 		const message = drafts.unqueue(key, id) as QueuedMessage;
 		drafts.add(key, message.text, message.reply);
 		if (message.mentions?.length) composerMentions = [...new Set([...composerMentions, ...message.mentions])];
@@ -2958,7 +2960,10 @@
 	}
 
 	function discardQueued(id: string): void {
-		if (paneRoom) drafts.unqueue(draftKey(paneRoom.id), id);
+		if (!paneRoom) return;
+		const key = draftKey(paneRoom.id);
+		const action = drafts.queuedIn(key).find((each) => each.id === id);
+		if (action && id !== outbox.sending && canTakeBack(action)) drafts.unqueue(key, id);
 	}
 
 	/** One the server refused goes again, as a new request, in its place in the queue. */
@@ -4389,8 +4394,10 @@
 {#snippet editMessage(view: MessageView)}
 	{@const MessageEditor = messageEditor.component}
 	{@const event = rowEvent(view)}
+	<!-- From an edit still queued for it, if any: the row shows the server's text until that goes. -->
+	{@const queued = event && queuedEdit(drafts.queuedIn(draftKey(event.room_id)), event.message_id)}
 	<!-- Someone else's message that shares its text with you (`ext:editors`): only the text is yours to change. -->
-	{#if MessageEditor && event}<MessageEditor text={textOf(event)} embeds={view.caps?.textOnly ? NO_EMBEDS : embedsOf(event)} uploads={session.uploads} mentions={event.body?.mentions} {people} rooms={roomSuggestions} onsave={(text, edits, mentions) => saveEdit(event, text, edits, view.caps?.textOnly ? undefined : mentions)} oncancel={endEdit} onmention={refreshMembers} />{/if}
+	{#if MessageEditor && event}<MessageEditor text={queued?.text ?? textOf(event)} embeds={view.caps?.textOnly ? NO_EMBEDS : embedsOf(event)} uploads={session.uploads} mentions={queued?.mentions ?? event.body?.mentions} {people} rooms={roomSuggestions} onsave={(text, edits, mentions) => saveEdit(event, text, edits, view.caps?.textOnly ? undefined : mentions)} oncancel={endEdit} onmention={refreshMembers} />{/if}
 {/snippet}
 <!-- The pane's history waiting as the server asked, where its messages will appear: it loads by itself at zero. -->
 {#snippet historyNotice()}{#if historyWait}<RateLimitNotice scope="history" until={historyWait.until} />{/if}{/snippet}

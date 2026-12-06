@@ -408,8 +408,9 @@ export interface MessageCaps {
 	 */
 	check?: boolean;
 	/**
-	 * Not connected: what asks the server (reacting, starting a thread, editing, deleting) shows as it would, disabled,
-	 * saying it's for when you're back online, rather than going away. What stays here (Reply, Copy) works.
+	 * Not connected: what asks the server and can't wait in the queue (starting a thread, removing a reply reference)
+	 * shows as it would, disabled, saying it's for when you're back online, rather than going away. Reacting, editing
+	 * and deleting are queued, and what stays here (Reply, Copy) works.
 	 */
 	waiting?: boolean;
 }

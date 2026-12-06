@@ -235,7 +235,8 @@ Meanwhile the page keeps everything it had:
   text; "Delete" and the message; "Add Ada, Bo" for whom a message mentions
   who isn't in the room, queued before it when the line over the composer is
   ticked. Each has **Discard**, and a message **Edit**, which takes it off the
-  queue and back into the message box (after anything typed there). Past
+  queue and back into the message box (after anything typed there). Editing a
+  message again while its edit waits starts from the queued text. Past
   two, only the latest two show, with "Show N more" (and "Show less") at
   the head; shown, the list scrolls past about five rows. The room's row in
   the sidebar counts what's queued in it and its threads (a clock and the
@@ -249,15 +250,18 @@ Meanwhile the page keeps everything it had:
   device when drafts are, so a reload keeps it, and a draft with something
   queued is never dropped to make room for others. Back online, each room's
   go in the order they were done, one at a time; the one going can't be taken
-  back meanwhile, and what's done there while some are still to go goes after
-  them. Each goes as one request (`id`), a message with the link previews it
+  back meanwhile, nor one that went once and lost its answer (its Edit and
+  Discard dim, saying it goes again as it was), and what's done there while
+  some are still to go goes after them. Each goes as one request (`id`), a message with the link previews it
   would have had, so one the connection loses goes again as the same request,
   which the server answers without doing it twice (§1.2): a message, reaction,
   edit or delete done online whose connection goes before the answer joins the
   queue too. One the server refuses stays, marked "Couldn’t send:" and the
   server's words, with **Retry** (as a new request) and **Discard**, and the
   rest go on; an add refused for some keeps only those; one rate limited goes
-  once the wait is over; one for a room that is no longer joined says "That
+  once the wait is over; one the server doesn't answer in time goes again as
+  the same request a few seconds later; one cut off by Disconnect waits for
+  the next connection; one for a room that is no longer joined says "That
   room is no longer here".
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.

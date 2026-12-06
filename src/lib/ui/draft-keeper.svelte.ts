@@ -18,6 +18,16 @@ export function draftServer(key: string): string | undefined {
 	}
 }
 
+/** A room's or thread's own draft, `[server, room_id]`: not the edit of its title and description kept beside it. */
+export function isPaneDraftKey(key: string): boolean {
+	try {
+		const parsed: unknown = JSON.parse(key);
+		return Array.isArray(parsed) && parsed.length === 2;
+	} catch {
+		return false;
+	}
+}
+
 /**
  * The draft as kept: without what says nothing (an empty reply or list), and none at all without text, a reply or
  * messages waiting to send. A room's edit (a `title`) is kept whatever its text, which may be a description being cleared.

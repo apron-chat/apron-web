@@ -17,6 +17,9 @@ export function lostWithConnection(cause: unknown): boolean {
 	return cause instanceof ConnectionLost || cause instanceof RequestTimeout;
 }
 
+/** How long a queued action the server didn't answer in time waits before it goes again, connected still. */
+export const TIMED_OUT_AGAIN_MS = 5_000;
+
 /** The server refused part of a queued action: `left` is what's still to do, for Retry. */
 export class QueueRefusal extends Error {
 	constructor(message: string, readonly left: QueuedAction) {
@@ -92,6 +95,15 @@ export class Outbox {
 		this.flush();
 	}
 
+	/** Holds the queue until `at`, then goes on: returns false, to stop for now. */
+	#waitUntil(at: number): false {
+		this.#waitTimer = setTimeout(() => {
+			this.#waitTimer = undefined;
+			this.flush();
+		}, Math.max(0, at - Date.now()));
+		return false;
+	}
+
 	dispose(): void {
 		clearTimeout(this.#waitTimer);
 		this.#waitTimer = undefined;
@@ -131,14 +143,11 @@ export class Outbox {
 		try {
 			await this.host.send(roomId, sending);
 		} catch (cause) {
-			if (lostWithConnection(cause)) return false;
-			if (cause instanceof RateLimitError) {
-				this.#waitTimer = setTimeout(() => {
-					this.#waitTimer = undefined;
-					this.flush();
-				}, Math.max(0, cause.retryAt - Date.now()));
-				return false;
-			}
+			// Unanswered on a connection still up: it goes again as the same request in a moment, as it would once back.
+			if (cause instanceof RequestTimeout && this.host.ready()) return this.#waitUntil(Date.now() + TIMED_OUT_AGAIN_MS);
+			// Gone with the connection (Disconnect's too): it goes again as the same request once connected.
+			if (lostWithConnection(cause) || !this.host.ready()) return false;
+			if (cause instanceof RateLimitError) return this.#waitUntil(cause.retryAt);
 			this.host.replaceQueued(key, { ...(cause instanceof QueueRefusal ? cause.left : sending), failed: refusal(cause) }, action.id);
 			return true;
 		}
