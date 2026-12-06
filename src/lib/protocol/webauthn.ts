@@ -7,7 +7,7 @@ export function passkeySupportError(): string | undefined {
 	if (typeof PublicKeyCredential === 'undefined' ||
 		!PublicKeyCredential.parseCreationOptionsFromJSON ||
 		!PublicKeyCredential.parseRequestOptionsFromJSON) {
-		return 'This browser does not support passkeys. Try an up-to-date browser.';
+		return 'This browser doesn’t support passkeys. Try an up-to-date browser.';
 	}
 	return undefined;
 }
@@ -36,7 +36,7 @@ export function passkeyRpIdError(action: 'register' | 'login', publicKey: JsonOb
 		return 'Passkeys need a server address with a host name.';
 	}
 	if (rpId && (host === rpId || host.endsWith(`.${rpId}`))) return undefined;
-	return `This server (${host}) asked for a passkey for ${rpId || 'no domain'}, which is not its own.`;
+	return `This server (${host}) asked for a passkey for ${rpId || 'no domain'}, which isn’t its own.`;
 }
 
 /**

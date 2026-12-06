@@ -120,7 +120,7 @@
 
 	/** Deletes what is kept, asked first: the signed-in account's, or every account's on this device. */
 	async function clearKept(which: 'current' | 'all'): Promise<void> {
-		if (!keptHistory || !confirm(`Delete the history this device keeps for ${which === 'current' ? 'this account' : 'every account'}? This cannot be undone.`)) return;
+		if (!keptHistory || !confirm(`Delete the history this device keeps for ${which === 'current' ? 'this account' : 'every account'}? This can’t be undone.`)) return;
 		if (which === 'all') await keptHistory.forget();
 		else if (keptAccount) await keptHistory.forget(keptAccount.server, keptAccount.userId);
 		keptRead++;

@@ -110,7 +110,7 @@
 			{:else if fontState === 'denied'}
 				<p class="ap-font-status">Font access denied. Allow it in browser site settings, or type a name.</p>
 			{:else if fontState === 'error'}
-				<p class="ap-font-status">Couldn’t load fonts. You can still type a name.</p>
+				<p class="ap-font-status">Unable to load fonts. You can still type a name.</p>
 				<button class="ap-font-load" type="button" onmousedown={(event) => event.preventDefault()} onclick={onloadfonts}>Try again</button>
 			{:else if fontState === 'empty'}
 				<p class="ap-font-status">No installed font names are available.</p>

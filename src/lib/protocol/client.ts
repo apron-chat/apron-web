@@ -1030,7 +1030,7 @@ export class ChatClient {
 	 */
 	async usePasskey(action: 'register' | 'login', name?: string, choices: { offerPage?: boolean; preferPage?: boolean } = {}): Promise<OperationHandle | undefined> {
 		// Registering creates an account or adds to one (`signup`, §3.1); logging in signs in (`auth`).
-		if (action === 'login' ? !this.server?.auth.includes('webauthn') : !this.offers('webauthn')) throw new Error('This server does not support passkeys');
+		if (action === 'login' ? !this.server?.auth.includes('webauthn') : !this.offers('webauthn')) throw new Error('This server doesn’t support passkeys');
 		if (this.passkeyAbort || this.passkeyStarting) throw new Error('Already signing in; finish or cancel that first');
 		const requested = name?.trim() || undefined;
 		const controller = new AbortController();
@@ -1071,7 +1071,7 @@ export class ChatClient {
 				throw new Error(passkeysOnlyFirstParty(this.serverTitle()), { cause });
 			}
 			stage = 'finish';
-			if (controller.signal.aborted || connection !== this.connectionId) throw new Error('Connection changed; try again');
+			if (controller.signal.aborted || connection !== this.connectionId) throw new Error('The connection changed; try again');
 			return await this.passkeyFinish(action, begun, credential, controller, connection, requested);
 		} catch (cause) {
 			// Not a failure: the caller carries on at the server's passkey page.
@@ -1382,7 +1382,7 @@ export class ChatClient {
 				scheme = 'token';
 				method = offered.length ? linkMethod(offered) : 'token';
 			} else {
-				throw new Error('This server does not support sign-in links');
+				throw new Error('This server doesn’t support sign-in links');
 			}
 		} catch (cause) {
 			connection.close();
@@ -1473,7 +1473,7 @@ export class ChatClient {
 			}
 			if (!isIdentity(result.you)) {
 				this.closeSignInConnection(connection);
-				throw new Error('Server authentication response did not include an identity');
+				throw new Error('The server didn’t say who you signed in as');
 			}
 			// Disconnected at the viewer's asking, signing in connects again, on this connection.
 			if (!this.running && this.disconnected) this.run();
@@ -1572,7 +1572,7 @@ export class ChatClient {
 
 	/** Throws unless the signed-in account can add `scheme` here: a way to sign in (`auth`), not only to join. */
 	private checkAddition(scheme: ProposalScheme | 'external'): void {
-		if (!this.server?.auth.includes(scheme)) throw new Error(scheme === 'email' ? 'This server does not sign in with email, so an address can’t be added' : 'This server does not sign in with an external page, so none can be added');
+		if (!this.server?.auth.includes(scheme)) throw new Error(scheme === 'email' ? 'This server doesn’t support email sign-in, so an address can’t be added' : 'This server doesn’t support external sign-in, so none can be added');
 		if (!this.authenticated || !this.you) throw new Error('Sign in first');
 	}
 
@@ -1591,7 +1591,7 @@ export class ChatClient {
 			throw cause;
 		}
 		// Proposed by another account than this connection is now: it isn't this one's to approve.
-		if (connection !== this.connectionId || this.you?.user_id !== account) throw new Error('The connection or account changed meanwhile; try again');
+		if (connection !== this.connectionId || this.you?.user_id !== account) throw new Error('The connection or account changed; try again');
 		this.addition = { scheme, state, account, url: this.serverUrl, connection };
 	}
 
@@ -1647,7 +1647,7 @@ export class ChatClient {
 	 */
 	async addWithConfirmedLink(token: string): Promise<ProposalScheme | 'link'> {
 		const offered = PROPOSAL_SCHEMES.filter((scheme) => this.server?.auth.includes(scheme));
-		if (!offered.length) throw new Error('This server does not sign in with email, so no link can add to this account');
+		if (!offered.length) throw new Error('This server doesn’t support email sign-in, so no link can add to this account');
 		this.checkAddition(offered[0]);
 		if (!token.trim()) throw new Error('The link has no token');
 		const method = linkMethod(offered);
@@ -1683,7 +1683,7 @@ export class ChatClient {
 				this.restart();
 				throw new Error('The link signed in to another account instead of adding to this one, so nothing was added. Connecting again.');
 			}
-			if (controller.signal.aborted || connection !== this.connectionId || this.you?.user_id !== account) throw new Error('Connection changed; try again');
+			if (controller.signal.aborted || connection !== this.connectionId || this.you?.user_id !== account) throw new Error('The connection changed; try again');
 			if (state) forgetProposal(state, this.now());
 			if (state && this.addition?.state === state) this.addition = undefined;
 			this.cancelPasskey();
@@ -1726,7 +1726,7 @@ export class ChatClient {
 	private passkeyFinished(
 		action: 'register' | 'login', result: JsonObject, controller: AbortController, connection: number, name: string | undefined
 	): OperationHandle | undefined {
-		if (controller.signal.aborted || connection !== this.connectionId) throw new Error('Connection changed; try again');
+		if (controller.signal.aborted || connection !== this.connectionId) throw new Error('The connection changed; try again');
 		this.cancelPasskey();
 		// Signing in again on this connection: an address proposed for the account it was is not approved for this one.
 		if (action === 'login') this.addition = undefined;
@@ -1735,7 +1735,7 @@ export class ChatClient {
 		// account (§4.10): not a sign-in (§3.2), so its mutes stand (§4.5). For a registered session it
 		// is another way back in, not a new way it signed in; a guest's account becomes registered.
 		const adding = action === 'register' && this.authenticated;
-		if (!this.handleAuth(result, 'webauthn', adding)) throw new Error('Server authentication response did not include an identity');
+		if (!this.handleAuth(result, 'webauthn', adding)) throw new Error('The server didn’t say who you signed in as');
 		return this.authNameRequest;
 	}
 
@@ -1839,7 +1839,7 @@ export class ChatClient {
 	}
 
 	private cancelPasskey(): void {
-		this.endCeremony(new DOMException('Connection changed; try again', 'AbortError'));
+		this.endCeremony(new DOMException('The connection changed; try again', 'AbortError'));
 	}
 
 	/** Ends the sign-in ceremony, and the wait for one to start, aborting either with `cause`. */
@@ -1919,7 +1919,7 @@ export class ChatClient {
 	 * came: the caller, loaded on demand, reads it (`parseCommandList`) and keeps it (`$lib/ui/command-list`).
 	 */
 	listCommands(): Promise<JsonObject> {
-		if (!this.hasCap('ext:command_list')) return Promise.reject(new Error('This server lists no commands'));
+		if (!this.hasCap('ext:command_list')) return Promise.reject(new Error('This server doesn’t list its commands'));
 		return this.enqueueRequest('ext:command_list', {}, { visible: false, allowBeforeAuth: false }).promise;
 	}
 
@@ -2331,7 +2331,7 @@ export class ChatClient {
 	 * is the one in effect. Needs capability `status`.
 	 */
 	setStatus(status: string): Promise<Identity> {
-		if (!this.hasCap('status')) return Promise.reject(new Error('This server has no status'));
+		if (!this.hasCap('status')) return Promise.reject(new Error('This server doesn’t support status'));
 		return this.updateProfile({ status });
 	}
 
@@ -2537,7 +2537,7 @@ export class ChatClient {
 		const connection = this.connectionId;
 		const send = (): Promise<JsonObject> => connection === this.connectionId && this.pushReady() && still()
 			? this.enqueueRequest(method, params, { visible: false, allowBeforeAuth: false }).promise
-			: Promise.reject(new Error('Connection changed; not sent'));
+			: Promise.reject(new Error('The connection changed; not sent'));
 		// One on an earlier connection was answered or lost with it: nothing to wait for.
 		const before = this.pushChains.get(url);
 		const promise = before?.connection === connection ? before.settled.then(send) : send();
@@ -2926,7 +2926,7 @@ export class ChatClient {
 		const sendsExt = ext !== undefined && (this.hasCap('ext') || (this.hasCap('ext:bio') && Object.keys(ext).every((key) => key === 'bio')));
 		const params: JsonObject = { ...fields, ...(sendsExt ? { ext } : {}) };
 		return this.enqueueRequest('me', params, { visible: true, allowBeforeAuth: false }).promise.then((result) => {
-			if (!isIdentity(result.you)) throw new Error('The server did not return your profile');
+			if (!isIdentity(result.you)) throw new Error('The server didn’t return your profile');
 			this.setYou(cloneJson(result.you), true);
 			if (patch.name !== undefined) this.adoptName(result.you, patch.name.trim());
 			this.emit();
@@ -2970,7 +2970,7 @@ export class ChatClient {
 	private async writeUploads(result: JsonObject, files: UploadFile[]): Promise<void> {
 		const written = (Array.isArray(result.embeds) ? result.embeds : [])
 			.filter((embed): embed is JsonObject => isJsonObject(embed) && embed.kind === 'upload' && typeof embed.write_url === 'string' && typeof embed.embed_id === 'string');
-		if (written.length < files.length) throw new Error('The server did not accept the attachment');
+		if (written.length < files.length) throw new Error('The server didn’t accept the attachment');
 		const failures: string[] = [];
 		await Promise.all(files.map(async ({ file, title, width, height }, index) => {
 			const embedId = written[index].embed_id as string;
@@ -3176,7 +3176,7 @@ export class ChatClient {
 	 * it waits out a limit and goes on (`retry`); `~private` messages are left out, as they always are.
 	 */
 	async fetchOlder(roomId: string, before: string, limit: number): Promise<FetchedPage> {
-		if (!this.hasCap('history')) throw new Error('This server has no history');
+		if (!this.hasCap('history')) throw new Error('This server doesn’t support history');
 		const result = await this.requestOlder(roomId, before, limit);
 		if (!validHistoryMetadata(result)) throw new Error('Invalid history response');
 		const records = decodeHistoryRecords(result);
@@ -3561,7 +3561,7 @@ export class ChatClient {
 	private handleAuth(result: JsonObject, signedIn?: SignInMethod, added = false): boolean {
 		const identity = result.you;
 		if (!isIdentity(identity)) {
-			this.error = 'Server authentication response did not include an identity';
+			this.error = 'The server didn’t say who you signed in as';
 			this.emit();
 			return false;
 		}
@@ -5342,7 +5342,7 @@ export class ChatClient {
 		this.typing.clear();
 	}
 
-	/** The next socket couldn't be made, for `message` (`Transport.connectNow`); a reconnect follows while running. */
+	/** The next socket couldn’t be made, for `message` (`Transport.connectNow`); a reconnect follows while running. */
 	private handleConnectionFailure(message: string): void {
 		this.error = message;
 		if (this.running) {
@@ -5528,9 +5528,9 @@ const NOT_APRON = 'This address answered, but not as an Apron server. Check the 
 
 /** The error for a proposal to a server that doesn’t offer its scheme. */
 const NOT_OFFERED: Record<ProposalScheme, string> = {
-	email: 'This server does not support email sign-in'
+	email: 'This server doesn’t support email sign-in'
 };
-const EXTERNAL_NOT_OFFERED = 'This server does not support external sign-in';
+const EXTERNAL_NOT_OFFERED = 'This server doesn’t support external sign-in';
 const EXTERNAL_TOO_OLD = 'This server uses an older external sign-in that this app doesn’t support. Sign in another way, or ask the server’s admin to update it.';
 
 /**

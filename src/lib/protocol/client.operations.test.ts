@@ -79,7 +79,7 @@ describe('posts and commands', () => {
 		// The next server frame doesn't list it: nothing is asked.
 		socket.receive({ method: 'server', params: { apron: 11, agent: 'fake', auth: ['guest'], capabilities: ['command', 'rooms'] } });
 		const before = socket.sent.length;
-		await expect(client.listCommands()).rejects.toThrow('This server lists no commands');
+		await expect(client.listCommands()).rejects.toThrow('This server doesn’t list its commands');
 		expect(socket.sent).toHaveLength(before);
 	});
 
@@ -514,7 +514,7 @@ describe('uploads', () => {
 		// A file renamed before sending goes out under its new name.
 		expect((socket.request('message').params.body as { embeds: unknown }).embeds).toEqual([{ kind: 'upload', title: 'standup notes' }]);
 		await socket.reply('message', { message_id: '53', embeds: [{ embed_id: 'embed_4', kind: 'upload', write_url: 'http://fake.test/write/z' }] });
-		await expect(voice.uploaded).rejects.toThrow(/does not accept this type/);
+		await expect(voice.uploaded).rejects.toThrow(/doesn’t take this type/);
 	});
 
 	it('uploads an avatar with a /avatar command carrying one upload embed', async () => {

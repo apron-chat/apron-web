@@ -46,7 +46,7 @@ describe('CopyButton', () => {
 		oncopy.mockResolvedValue(false);
 		button('Copied').click();
 		await vi.advanceTimersByTimeAsync(0);
-		expect(button("Couldn't copy").title).toBe("Couldn't copy");
+		expect(button("Unable to copy").title).toBe("Unable to copy");
 		await vi.advanceTimersByTimeAsync(1500);
 		expect(queryByRole('button', 'Copy the address')).not.toBeNull();
 	});
@@ -65,7 +65,7 @@ describe('CopyButton', () => {
 		oncopy.mockReturnValue(false);
 		button('Copy terminal text').click();
 		await vi.advanceTimersByTimeAsync(0);
-		expect(status.textContent).toBe("Couldn't copy");
+		expect(status.textContent).toBe("Unable to copy");
 	});
 
 	it('sets nothing, and leaves no timer, when a copy resolves after it is gone', async () => {

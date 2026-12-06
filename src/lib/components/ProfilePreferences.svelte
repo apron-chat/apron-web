@@ -250,7 +250,7 @@
 			const { file: avatar } = await prepareAvatar(file, { limits: serverMedia(session.server).avatar });
 			await client.uploadAvatar(avatar);
 		} catch (cause) {
-			avatarError = cause instanceof Error ? cause.message : 'The avatar could not be uploaded';
+			avatarError = cause instanceof Error ? cause.message : 'The avatar couldn’t be uploaded';
 		} finally {
 			avatarStatus = 'idle';
 		}
@@ -263,7 +263,7 @@
 			const kept = await client.updateProfile({ avatar: '' });
 			if (kept.avatar) avatarError = 'The server kept your previous avatar.';
 		} catch (cause) {
-			avatarError = cause instanceof Error ? cause.message : 'The avatar could not be removed';
+			avatarError = cause instanceof Error ? cause.message : 'The avatar couldn’t be removed';
 		} finally {
 			avatarStatus = 'idle';
 		}

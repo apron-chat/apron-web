@@ -225,7 +225,7 @@ describe('sign-in', () => {
 		side.drop();
 		const signIn = client.signInWithCode('418092');
 		const fresh = await linkConnection(['token', 'guest']);
-		await expect(signIn).rejects.toThrow('does not support email');
+		await expect(signIn).rejects.toThrow('doesn’t support email');
 		expect(fresh.sent).toEqual([]);
 		expect(fresh.readyState).toBe(FakeSocket.CLOSED);
 		expect(snapshot.signInCode).toBeDefined();
@@ -234,7 +234,7 @@ describe('sign-in', () => {
 
 	it('refuses email sign-in on a server that does not advertise it', async () => {
 		await latest().greet([], { auth: ['token', 'guest'] });
-		await expect(client.requestEmailCode('ada@example.com')).rejects.toThrow('does not support email');
+		await expect(client.requestEmailCode('ada@example.com')).rejects.toThrow('doesn’t support email');
 		expect(FakeSocket.instances).toHaveLength(1);
 		expect(auths()).toHaveLength(1);
 	});
@@ -471,8 +471,8 @@ describe('sign-in', () => {
 		expect(snapshot.authenticated).toBe(true);
 		expect(snapshot.signedInWith).toBe('email');
 		// Email only signs up here: adding it as a way back in is refused, and a passkey is what signs in.
-		await expect(client.requestEmailCodeToAdd('new@example.com')).rejects.toThrow('does not sign in with email');
-		await expect(client.addWithCode('1')).rejects.toThrow('does not sign in with email');
+		await expect(client.requestEmailCodeToAdd('new@example.com')).rejects.toThrow('doesn’t support email sign-in');
+		await expect(client.addWithCode('1')).rejects.toThrow('doesn’t support email sign-in');
 	});
 
 	it('signs in with a confirmed link on a fresh connection to its server, and switches only once it worked', async () => {
@@ -561,7 +561,7 @@ describe('sign-in', () => {
 
 		const refused = client.signInWithLink('Hk41x9', 'ws://third.test/');
 		const none = await linkConnection(['guest'], 'ws://third.test/');
-		await expect(refused).rejects.toThrow('does not support sign-in links');
+		await expect(refused).rejects.toThrow('doesn’t support sign-in links');
 		expect(none.sent).toEqual([]);
 		expect(none.readyState).toBe(FakeSocket.CLOSED);
 	});
@@ -587,7 +587,7 @@ describe('sign-in', () => {
 		expect(storage.get('apron.session:ws://third.test/')).toBe('st_erin');
 		const own = client.signInWithLink('Hk41x9', 'ws://fourth.test/', { scheme: 'email', state: 's' });
 		const fourth = await linkConnection(['token'], 'ws://fourth.test/');
-		await expect(own).rejects.toThrow('does not support sign-in links');
+		await expect(own).rejects.toThrow('doesn’t support sign-in links');
 		expect(fourth.sent).toEqual([]);
 	});
 
@@ -630,7 +630,7 @@ describe('sign-in', () => {
 		await expect(loopback).resolves.toEqual({ url: 'http://127.0.0.1:8080/oauth/authorize' });
 		const unsupported = client.beginExternal('ws://other.test/');
 		const other = await linkConnection(['email', 'token'], 'ws://other.test/');
-		await expect(unsupported).rejects.toThrow('does not support external sign-in');
+		await expect(unsupported).rejects.toThrow('doesn’t support external sign-in');
 		expect(other.sent).toEqual([]);
 	});
 
@@ -1008,7 +1008,7 @@ describe('accounts and their ways back in', () => {
 		expect(side.url).toBe('ws://other.test/');
 		side.open();
 		side.receive({ method: 'server', params: { apron: 11, auth: ['guest'], capabilities: [] } });
-		await expect(requested).rejects.toThrow('does not support email');
+		await expect(requested).rejects.toThrow('doesn’t support email');
 		expect(side.sent).toEqual([]);
 		expect(side.readyState).toBe(FakeSocket.CLOSED);
 	});

@@ -214,7 +214,7 @@ describe('prepareUpload with the server\'s limits (ext:media)', () => {
 		expect(await prepareUpload(voice, { codec, limits })).toEqual({ file: voice });
 		await expect(prepareUpload(voice, { codec, limits: { 'audio/*': { max_bytes: 2 } } })).rejects.toThrow('this server takes audio up to 2 B');
 		const notes = file(bytes('hello'), 'notes.txt', 'text/plain');
-		await expect(prepareUpload(notes, { codec, limits })).rejects.toThrow("This server doesn't take this type of file (notes.txt)");
+		await expect(prepareUpload(notes, { codec, limits })).rejects.toThrow("This server doesn’t take this type of file (notes.txt)");
 		// A file without a type is `application/octet-stream`.
 		const blob = file(bytes('?'), 'blob', '');
 		expect(await prepareUpload(blob, { codec, limits: { 'application/octet-stream': {} } })).toEqual({ file: blob });

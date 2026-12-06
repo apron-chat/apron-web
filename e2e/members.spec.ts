@@ -21,7 +21,7 @@ test('Add member adds everyone picked, and keeps who the server refused picked, 
 	await dialog.getByRole('button', { name: 'Add 2 people', exact: true }).click();
 
 	// Grace's add changes the room's record, which leaves the dialog open for the rest.
-	await expect(dialog.getByRole('alert')).toHaveText('Couldn’t add newcomer: Unknown user.');
+	await expect(dialog.getByRole('alert')).toHaveText('Unable to add newcomer: Unknown user.');
 	await expect(dialog.locator('.ap-pick-chip-name')).toHaveText(['newcomer']);
 	await expect(page.getByRole('complementary', { name: 'Room member list' }).locator('li.ap-member[data-user="grace"]')).toBeVisible();
 	// Who was added is said in the timeline, at their join, not in the member list.

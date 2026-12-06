@@ -7,7 +7,7 @@
 	/**
 	 * A Copy icon button: `oncopy` copies (the caller writes to the clipboard), and once it resolves true the button
 	 * shows a check and says `copiedLabel` for a moment (`COPIED_MS`), then goes back to Copy. One that resolves false
-	 * (the clipboard refused, as it can) shows an ✕ and says Couldn't copy for that moment instead. Either is also said
+	 * (the clipboard refused, as it can) shows an ✕ and says Unable to copy for that moment instead. Either is also said
 	 * aloud, by a status beside the button: a button's own name changing while it has focus isn't announced reliably.
 	 */
 	interface Props {
@@ -28,7 +28,7 @@
 
 	/** How long it says it copied, in ms. */
 	const COPIED_MS = 1500;
-	const FAILED = "Couldn't copy";
+	const FAILED = "Unable to copy";
 
 	/** What the last copy came to, while it's said. */
 	let said = $state<'copied' | 'failed'>();

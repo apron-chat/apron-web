@@ -52,7 +52,7 @@ export interface TransportHooks {
 	errored: (current: boolean) => void;
 	/** The current socket closed, or was dropped as if it had: its connection ends. A reconnect and `emit` follow. */
 	closed: () => void;
-	/** The next socket couldn't be made, for `message`. A reconnect and `emit` follow. */
+	/** The next socket couldn’t be made, for `message`. A reconnect and `emit` follow. */
 	failed: (message: string) => void;
 	/** The server said why a handshake failed (EXT.md §5): `message`, and how long to wait, `until`. */
 	refused: (message: string, until: number | undefined) => void;
