@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentLimits, composerAction, isCommand, revealTokenNotice } from './commands';
+import { attachmentLimits, composerAction, isCommand, isDebugRevealToken, revealTokenNotice } from './commands';
 import { ownCommands } from './command-autocomplete';
 
 const both = { command: true, rooms: true };
@@ -95,11 +95,10 @@ describe('/live', () => {
 });
 
 describe('/debug-reveal-token', () => {
-	it('is the client\'s own and hidden, unless the server lists it, and shows the token as code after a warning', () => {
-		expect(composerAction('/debug-reveal-token', { command: false, rooms: false })).toEqual({ kind: 'debug-reveal-token' });
-		expect(composerAction('/debug-reveal-token', { command: true, rooms: true, serves: (name) => name === 'debug-reveal-token' })).toEqual({ kind: 'command', text: '/debug-reveal-token' });
+	it('is the command alone and hidden, and shows the token as a code block after a warning', () => {
+		expect([isDebugRevealToken('/debug-reveal-token '), isDebugRevealToken('/debug-reveal-token now')]).toEqual([true, false]);
 		expect(ownCommands({ command: true, rooms: true, append: true }).map((command) => command.name)).not.toContain('debug-reveal-token');
-		expect(revealTokenNotice('a`b')).toMatch(/full access to your account[\s\S]*rotate[\s\S]*\n\n``a`b``$/);
+		expect(revealTokenNotice('a```b')).toMatch(/full access to your account[\s\S]*rotate[\s\S]*\n\n````\na```b\n````$/);
 		expect(revealTokenNotice(undefined)).toBe('This session has no token to show.');
 	});
 });

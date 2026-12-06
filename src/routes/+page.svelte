@@ -54,7 +54,7 @@
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
-	import { attachmentLimits, composerAction, isRevealToken, revealTokenNotice } from '$lib/ui/commands';
+	import { attachmentLimits, composerAction, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel, statusLabel } from '$lib/ui/connection';
@@ -2724,7 +2724,7 @@
 		}
 		// `/debug-reveal-token` (hidden, for debugging) shows this session's token in a notice only it sees, unless the server
 		// has a command of that name: the text goes, and a reply or files stay.
-		if (isRevealToken(drafts.text) && !(snapshot.capabilities.command && commands.serves('debug-reveal-token'))) {
+		if (isDebugRevealToken(drafts.text) && !(snapshot.capabilities.command && commands.serves('debug-reveal-token'))) {
 			drafts.text = '';
 			client.notify(paneRoom.id, revealTokenNotice(client.revealToken()), 'markdown');
 			return;
@@ -2763,8 +2763,6 @@
 			startLive(chat, paneRoom, reply);
 			return;
 		}
-		// Shown above, before the draft could go.
-		if (action.kind === 'debug-reveal-token') return;
 		// A draft given back keeps the link previews that were removed from it.
 		const restore = () => {
 			if (drafts.restore(originKey, draft, reply, [], dismissed)) composer?.focus();

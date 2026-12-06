@@ -197,8 +197,8 @@ test.describe('/debug-reveal-token', () => {
 		await page.keyboard.type('/debug-reveal-token');
 		await page.keyboard.press('Enter');
 		await expect(page.getByText('it gives full access to your account')).toBeVisible();
-		await expect(page.locator('code', { hasText: 'preview-account' })).toBeVisible();
-		expect(await preview.sent('command')).toEqual([]);
+		await expect(page.locator('pre', { hasText: 'preview-account' }).locator('.ap-notice-copy')).toBeVisible();
+		expect([...await preview.sent('command'), ...await sentWithText(preview, '/debug-reveal-token')]).toEqual([]);
 	});
 });
 
