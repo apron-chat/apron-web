@@ -473,8 +473,8 @@ export class MemoryProtocolServer {
 	 */
 	reply(frame: { method: string; params?: JsonObject }): WireFrame | undefined {
 		let answer: WireFrame | undefined;
-		const socket = { deliver: (sent: WireFrame) => { if (sent.id === 'reply') answer = sent; } } as unknown as MemorySocket;
-		this.receive(socket, { ...frame, id: 'reply' } as WireFrame);
+		const socket: MemorySocket = { open: true, deliver: (sent) => { if (sent.id === 'reply') answer = sent; }, close: () => undefined };
+		this.receive(socket, { ...frame, id: 'reply' });
 		return answer;
 	}
 
@@ -978,7 +978,7 @@ export class MemoryProtocolServer {
 		return found;
 	}
 
-	private setRoom(socket: MemorySocket, p: JsonObject, reply: (result?: JsonObject) => void, fail: (message: string) => void): void {
+	private setRoom(socket: MemorySocket, p: JsonObject, reply: (result?: JsonObject) => void, fail: (message: string, code?: number) => void): void {
 		let room = typeof p.room_id === 'string' ? this.rooms.get(p.room_id) : undefined;
 		if (!room) {
 			const parent = typeof p.parent_room_id === 'string' ? p.parent_room_id : undefined;
