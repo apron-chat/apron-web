@@ -3076,13 +3076,21 @@
 		else if (room) chooseRoom(room);
 	}
 
+	/**
+	 * What the question to leave a thread adds: that it stays listed to join again, unless you're the last one in it,
+	 * since some servers drop empty threads. Shared by its header's Leave and its row's.
+	 */
+	function threadRejoinHint(thread: Parameters<typeof aloneIn>[0]): string {
+		return aloneIn(thread, session.you?.user_id) ? '' : 'You can join it again from Other Threads under its room.';
+	}
+
 	/** Leaves the open room or thread (capability `rooms`); the server removes it from the list. */
 	function leavePane(): void {
 		if (!client || !paneRoom) return;
 		const leaving = paneRoom;
 		// A private room isn't listed to join again: only a member can add you back, and the last to leave ends it.
 		// A thread you're the last one in may not be there to join again: some servers drop empty ones.
-		const again = leaving.parentRoomId !== undefined ? (aloneIn(leaving, session.you?.user_id) ? '' : 'You can join it again from Other Threads under its room.')
+		const again = leaving.parentRoomId !== undefined ? threadRejoinHint(leaving)
 			: !leaving.private ? 'You can join it again from Other Rooms.'
 			: othersIn(leaving, session.you?.user_id).length ? 'It’s private: only someone in it can add you back.'
 			: 'No one else is in it, so it ends when you leave.';
@@ -3100,8 +3108,8 @@
 		if (!client) return;
 		const room = session.room(thread);
 		const title = room?.title ?? 'this thread';
-		const again = room?.parentRoomId !== undefined && !aloneIn(room, session.you?.user_id) ? ' You can join it again from Other Threads under its room.' : '';
-		if (!confirm(`Leave ${title}?${again}`)) return;
+		const again = room?.parentRoomId !== undefined ? threadRejoinHint(room) : '';
+		if (!confirm(again ? `Leave ${title}? ${again}` : `Leave ${title}?`)) return;
 		if (activeThread === thread && activeRoom) backToRoom();
 		feedback.track(client.leaveRoom(thread), 'Leaving…');
 	}

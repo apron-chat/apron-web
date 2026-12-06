@@ -198,6 +198,8 @@ test.describe('Back and Forward', () => {
 		await row.hover();
 		await page.getByRole('button', { name: 'Leave Deploy checklist', exact: true }).click();
 		await preview.waitForSent('room_leave', (p) => p.room_id === 'thread_deploy');
+		// Only the accepted click left: the dismissed one sent nothing, however late.
+		expect(await preview.sent('room_leave')).toHaveLength(1);
 		await expect(page.locator('[data-testid="thread-list"] button[data-thread="thread_deploy"]')).toHaveCount(0);
 
 		await page.goBack();
@@ -235,6 +237,8 @@ test.describe('leaving a thread you are the last one in', () => {
 		await page.getByTestId('leave-room').click();
 		await expect.poll(() => asked).toBe('Leave Just me?');
 		await preview.waitForSent('room_leave', (p) => typeof p.room_id === 'string' && p.room_id.startsWith('thread_preview_'));
+		// Only the header's: the row's dismissed one sent nothing, however late.
+		expect(await preview.sent('room_leave')).toHaveLength(1);
 	});
 });
 
