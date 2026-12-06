@@ -5,6 +5,7 @@
 	import type { SearchMode, SearchResult } from '$lib/design/components/types';
 	import { times } from '$lib/design/components/util';
 	import type { HistoryKeeper } from '$lib/history/history-keeper';
+	import type { Backfill } from '$lib/ui/backfill.svelte';
 	import type { ChatClient, RoomListing, RoomSnapshot } from '$lib/protocol/client';
 	import { isSystemId, type MessageRecord } from '$lib/protocol/types';
 	import { directory } from '$lib/ui/directory.svelte';
@@ -12,6 +13,7 @@
 	import { plainTextOf, senderName } from '$lib/ui/messages';
 	import { searchRooms, type RoomSuggestion } from '$lib/ui/room-autocomplete';
 	import { RoomFinder } from '$lib/ui/room-finder.svelte';
+	import { searchKey } from '$lib/ui/search-keys';
 	import { filterAtCaret, parseQuery, searchPeople, snippet, withFilterValue } from '$lib/ui/search';
 	import { dayLabelOf } from '$lib/ui/time';
 
@@ -26,6 +28,8 @@
 		mode: 'rooms' | 'messages';
 		/** What keeps history on this device, while it keeps this session's; none against an in-memory server. */
 		keeper?: HistoryKeeper;
+		/** Loads older history from the server for Load More from Server, with its progress and Cancel. */
+		backfill: Backfill;
 		/** The rooms shown: joined, or open without joining. */
 		rooms: RoomSnapshot[];
 		/** The rooms listed to join (`room_list` `not_joined`, §4.2.1), and each room's threads listed to join. */
@@ -42,7 +46,7 @@
 		note?: string;
 		/** What the field starts with for messages, the caret after it: such as the open room's filter, `room:#general `. */
 		initial?: string;
-		/** Each mode's shortcut, as the platform writes it ("⌘K", "Ctrl F"); none on a touch screen. */
+		/** Each mode's shortcut, as the platform writes it ("⌘K", "Ctrl Alt /"); none on a touch screen. */
 		keys?: { rooms: string; messages: string };
 		onopen: (message: MessageRecord) => void;
 		/** A room or thread picked, by its `room_id`: it opens, joined or to read. */
@@ -52,7 +56,7 @@
 		onhistory?: () => void;
 		onclose: () => void;
 	}
-	let { client, mode: opening, keeper, rooms, listed = [], threadsListed = {}, unread = {}, mentions = {}, canList = false, roomSuggestions, note, initial = '', keys, onopen, onopenroom, kept, onhistory, onclose }: Props = $props();
+	let { client, mode: opening, keeper, backfill, rooms, listed = [], threadsListed = {}, unread = {}, mentions = {}, canList = false, roomSuggestions, note, initial = '', keys, onopen, onopenroom, kept, onhistory, onclose }: Props = $props();
 
 	let open = $state(true);
 	let mode = $state(untrack(() => opening));
@@ -72,6 +76,7 @@
 	const messages = new MessageSearch({
 		get client() { return client; },
 		get keeper() { return keeper; },
+		get backfill() { return backfill; },
 		get rooms() { return rooms; },
 		get query() { return parsed; },
 		get active() { return mode === 'messages'; }
@@ -93,19 +98,19 @@
 	const modifier = $derived(keys?.rooms.startsWith('⌘') ? 'Meta' : 'Control');
 	const modes = $derived<SearchMode[]>([
 		{ id: 'rooms', label: 'Rooms and threads', ...(keys ? { keys: keys.rooms, shortcut: `${modifier}+K` } : {}) },
-		{ id: 'messages', label: 'Messages', ...(keys ? { keys: keys.messages, shortcut: `${modifier}+F` } : {}) }
+		{ id: 'messages', label: 'Messages', ...(keys ? { keys: keys.messages, shortcut: `${modifier}+Alt+/` } : {}) }
 	]);
 
 	/**
-	 * Ctrl/⌘K and Ctrl/⌘F switch to rooms and to messages, wherever the keyboard is in the dialog: the page's own
-	 * shortcuts stand aside while a dialog is open, and the browser's would open its find bar or search box.
+	 * Ctrl/⌘K and Ctrl+Alt+/ (⌘⌥/) switch to rooms and to messages, wherever the keyboard is in the dialog: the page's
+	 * own shortcuts stand aside while a dialog is open. `/` alone is typed, and Ctrl/⌘F is the browser's find.
 	 */
 	function switchKey(event: KeyboardEvent): void {
-		if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-		const key = event.key.toLowerCase();
-		if (key !== 'k' && key !== 'f') return;
+		if (event.defaultPrevented) return;
+		const to = searchKey(event, false);
+		if (!to) return;
 		event.preventDefault();
-		mode = key === 'k' ? 'rooms' : 'messages';
+		mode = to;
 	}
 
 	// --- Suggesting a filter's value, as the composer suggests a mention ---

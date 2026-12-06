@@ -411,7 +411,7 @@
 		onpointercancel={cancelPress}
 		oncontextmenu={contextmenu}
 	>
-		{#if quoted}<div class="ap-msg-reply"><ReplyPreview reply={view.reply!} onjump={on.jump} data-testid={testids?.reply} /></div>{/if}
+		{#if quoted}<div class="ap-msg-reply"><ReplyPreview reply={view.reply!} onjump={on.jump && ((id) => on.jump!(id, view))} data-testid={testids?.reply} /></div>{/if}
 		{#if checkable}<span class="ap-msg-check" role="checkbox" aria-checked={Boolean(view.selected)} aria-label="Select message" tabindex="0" onkeydown={checkKey}>{view.selected ? '✓' : ''}</span>{/if}
 		<div class="ap-msg-gutter">
 			{#if grouped}<time class="ap-msg-hovertime" datetime={t.iso} title={t.exact}>{t.compact}</time>

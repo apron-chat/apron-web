@@ -421,8 +421,8 @@ export class ProtocolStore {
 	 * history repeats the ones it still has, and live ones that arrived during
 	 * it are not buffered for a replay.
 	 */
-	clearRoom(roomId: string): void {
-		this.changed({ kind: 'clearRoom', room: roomId });
+	clearRoom(roomId: string, floor?: string): void {
+		this.changed({ kind: 'clearRoom', room: roomId, ...(floor !== undefined ? { floor } : {}) });
 		for (const id of [...(this.homes.get(roomId) ?? [])]) {
 			this.messageRecords.delete(id);
 			this.reactionSets.delete(id);
@@ -563,7 +563,8 @@ export type StoreChange =
 	| { kind: 'reaction'; set: ReactionSet }
 	| { kind: 'membership'; entry: MembershipEntry }
 	| { kind: 'evict'; room: string; floor: string }
-	| { kind: 'clearRoom'; room: string }
+	/** `floor`: the room's floor as it is rebuilt from; what lies below it is history the server no longer has. */
+	| { kind: 'clearRoom'; room: string; floor?: string }
 	| { kind: 'removeUser'; user: string }
 	| { kind: 'clear' };
 

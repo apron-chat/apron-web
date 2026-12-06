@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNSUPPORTED, type ChatClient, type ClientSnapshot } from './client';
 import { FakeSocket, settle, startClient, afterBackoff } from '$lib/test/client';
 import { bounds } from '$lib/test/client-history';
+import type { JsonObject } from './types';
 
 /**
  * History and recovery (§4.3): per room, a checkpoint and a fixed head, live
@@ -100,18 +101,66 @@ describe('history per room', () => {
 		void client.loadOlder('20');
 		expect(socket.sent.filter((frame) => frame.method === 'history' && (frame.params as { room_id: string }).room_id === '20')).toHaveLength(2);
 		expect(bounds(socket.request('history').params)).toEqual({ room_id: '20', before: '37' });
+		expect(socket.request('history').params).toMatchObject({ limit: 50 });
 		await socket.reply('history', { messages: [message('25', { room_id: '20' }), message('30', { room_id: '20' })], first_log_id: '25', last_log_id: '30', more: true, latest_log_id: '40', history_log_id: '20' });
 		await older;
 		expect(room('20').timeline.order).toEqual(['25', '30', '38', '40']);
-		expect(room('20')).toMatchObject({ olderAvailable: true });
+		// Where the oldest page starts: older records are before it.
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '25' });
 		expect(room('20').loadingOlder).toBeUndefined();
 
-		const oldest = client.loadOlder('20');
+		// As large a page as asked for: one looking for a message far back.
+		const oldest = client.loadOlder('20', 200);
 		expect(bounds(socket.request('history').params)).toEqual({ room_id: '20', before: '24' });
+		expect(socket.request('history').params).toMatchObject({ limit: 200 });
 		await socket.reply('history', { rooms: [{ room_id: '20', log_id: '20', parent_room_id: 'general', title: 'Side' }], messages: [message('21', { room_id: '20' })], first_log_id: '20', last_log_id: '21', more: false, latest_log_id: '40', history_log_id: '20' });
 		await oldest;
 		expect(room('20').timeline.order).toEqual(['21', '25', '30', '38', '40']);
 		expect(room('20').olderAvailable).toBeUndefined();
+		expect(room('20').olderBefore).toBeUndefined();
+	});
+
+	it('pages on from the device below the floor, once the server’s is loaded, as it is', async () => {
+		await socket.reply('history', { messages: [], more: false, latest_log_id: '12', history_log_id: '10' });
+		socket.receive({ method: 'room_update', params: { joined: [{ room_id: '20', log_id: '20', parent_room_id: 'general', title: 'Side', latest_log_id: '40', history_log_id: '30' }] } });
+		const loaded = client.loadRoom('20');
+		await socket.reply('history', { messages: [message('35', { room_id: '20' }), message('40', { room_id: '20' })], first_log_id: '30', last_log_id: '40', more: false, latest_log_id: '40', history_log_id: '30' });
+		await loaded;
+		expect(room('20').olderAvailable).toBeUndefined();
+		// This device keeps it from 21, below the server's floor of 30.
+		const asked: string[] = [];
+		client.olderPagesFrom(async (_room, before) => {
+			asked.push(before);
+			const id = before === '29' ? '25' : '21';
+			return { messages: [message(id, { room_id: '20' }) as JsonObject], first_log_id: id, last_log_id: id, more: id === '25', latest_log_id: '40', history_log_id: '21' };
+		});
+		client.keptBelow('20', '21');
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '30' });
+		expect(room('20').localLoaded).toBeUndefined();
+		const sent = socket.sent.length;
+		await client.loadOlder('20');
+		// Installed below the floor, from the device alone.
+		expect(room('20').timeline.order).toEqual(['25', '35', '40']);
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '25', localLoaded: true });
+		await client.loadOlder('20');
+		expect(room('20').timeline.order).toEqual(['21', '25', '35', '40']);
+		expect(room('20').olderAvailable).toBeUndefined();
+		expect(asked).toEqual(['29', '24']);
+		expect(socket.sent.length).toBe(sent);
+		// The floor rises: what was loaded below it goes, and pages from the device again.
+		socket.receive({ method: 'room_update', params: { joined: [{ room_id: '20', log_id: '20', parent_room_id: 'general', title: 'Side', latest_log_id: '40', history_log_id: '38' }] } });
+		expect(room('20').timeline.order).toEqual(['40']);
+		expect(room('20')).toMatchObject({ olderAvailable: true, olderBefore: '38' });
+		expect(room('20').localLoaded).toBeUndefined();
+		// Told it keeps from further down than it has (a start rounded down, or pruned since): once the device has nothing
+		// more, what is loaded is where its history ends, and stays what only it has.
+		client.olderPagesFrom(async (_room, before) => (before === '37' ? { messages: [message('36', { room_id: '20' }) as JsonObject], first_log_id: '36', last_log_id: '36', more: true, latest_log_id: '40', history_log_id: '21' } : undefined));
+		await client.loadOlder('20');
+		expect(room('20')).toMatchObject({ olderAvailable: true, localLoaded: true });
+		await client.loadOlder('20');
+		expect(room('20').olderAvailable).toBeUndefined();
+		expect(room('20').localLoaded).toBe(true);
+		expect(room('20').timeline.order).toEqual(['36', '40']);
 	});
 
 	it('has nothing older once retention passes the oldest loaded page, or when the newest page reaches the start', async () => {

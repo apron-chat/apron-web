@@ -1,7 +1,6 @@
 import type { ChatClient } from '$lib/protocol/client';
 import type { ClientSnapshot, RoomSnapshot } from '$lib/protocol/client-types';
 import { UNSUPPORTED } from '$lib/protocol/client-internals';
-import { compareLogIds } from '$lib/protocol/reducer';
 import type { Identity } from '$lib/protocol/types';
 import { notPrivate } from './created';
 import { addMembers, couldNotAdd, type Refusal } from './members';
@@ -66,18 +65,6 @@ export function privateRoomLine(others: readonly string[], status?: string): str
 	if (others.length === 0) return 'Only you can see this room';
 	if (others.length > 1) return 'Only members can see this room';
 	return status ? `${status} · only you and ${others[0]} can see this room` : `Only you and ${others[0]} can see this room`;
-}
-
-/**
- * Whether a top-level room's loaded history reaches back to its creation, where its PrivateIntro goes: all of it is
- * loaded, and the least position still retrievable (`history_log_id`, §4.3.3) is at or before the room's first record
- * seen, or nothing is retrievable at all (a room with nothing in it yet). Retention past it hides the intro.
- */
-export function reachesStart(room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 'olderAvailable' | 'historyLogId' | 'firstRecordLogId' | 'record'>): boolean {
-	if (!room.loaded || room.recovering || room.olderAvailable) return false;
-	if (room.historyLogId === null) return true;
-	const start = room.firstRecordLogId ?? room.record?.log_id;
-	return room.historyLogId !== undefined && start !== undefined && compareLogIds(room.historyLogId, start) <= 0;
 }
 
 /** Resolves with the room once the client lists it as joined; rejects after `waitMs` without it. */

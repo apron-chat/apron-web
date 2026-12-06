@@ -266,16 +266,18 @@ test('the shortcuts keep out of what else is under way: a selection, an edit, an
 	});
 });
 
-test('? over the connect screen doesn\'t open the shortcuts, then or once it is cancelled', async ({ preview, page }) => {
+test('? and / over the connect screen open neither the shortcuts nor search, then or once it is cancelled', async ({ preview, page }) => {
 	await preview.openRoot();
 	await preview.openConnect();
 	const form = page.getByRole('form', { name: 'Sign in' });
 	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 	await page.keyboard.press('Shift+?');
+	await page.keyboard.press('/');
 	await form.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await expect(form).toHaveCount(0);
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+	await expect(page.getByRole('dialog', { name: 'Search Local History' })).toHaveCount(0);
 });
 
 test.describe('Alt+↑/↓ onto a room listed to join', () => {

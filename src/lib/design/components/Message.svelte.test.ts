@@ -107,16 +107,23 @@ describe('a message row', () => {
 		expect(byText('Message unavailable')).not.toBeNull();
 	});
 
-	it('quotes the message it replies to, and jumps there', () => {
+	it('quotes the message it replies to, and jumps there, or to look for it when it isn’t loaded', () => {
 		const jump = vi.fn();
 		render({ reply: { id: '7', name: 'Bob', snippet: ['ping ', { user_id: 'ada', name: 'Ada', me: true }, ' and ', { roomId: 'ops', name: 'Ops', hash: true }] } }, { jump });
 		const quote = dom.button('Replying to Bob. Jump to their message');
 		expect(quote.textContent).toContain('ping @Ada and #Ops');
 		quote.click();
-		expect(jump).toHaveBeenCalledWith('7');
+		expect(jump).toHaveBeenCalledWith('7', expect.objectContaining({ reply: expect.objectContaining({ id: '7' }) }));
 		dom.unmount();
 		render({ reply: { id: '7', name: 'Bob', deleted: true } });
 		expect(dom.button('Replying to Bob. Jump to their message').textContent).toContain('Message deleted');
+		dom.unmount();
+		// Not loaded: the quote says so, and looks for it.
+		render({ reply: { id: '8', unloaded: true } }, { jump });
+		const unloaded = dom.button('Replying to a message that isn’t loaded. Find it');
+		expect(unloaded.textContent).toContain('Message not loaded');
+		unloaded.click();
+		expect(jump).toHaveBeenLastCalledWith('8', expect.objectContaining({ reply: { id: '8', unloaded: true } }));
 	});
 
 	it('shows a card for each link to a message, room or thread under its text, each the link, and leaves a click on one to the link', () => {

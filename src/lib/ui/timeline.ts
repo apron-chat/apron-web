@@ -9,6 +9,7 @@ import { maskSpoilers } from '$lib/protocol/spoiler';
 import { isBaseline, MembershipRun } from './membership';
 import { isOwn, senderName, textOf } from './messages';
 import { dayKey, dayKeyOf, dayLabel, dayLabelOf, isGrouped } from './time';
+import { timeLikeLog } from '$lib/history/history-db';
 
 /** Longest title a thread started from a message gets, in characters. */
 const THREAD_TITLE_MAX = 60;
@@ -61,12 +62,17 @@ export interface ThreadEntry {
 
 export type TimelineItem =
 	| { kind: 'date'; key: string; label: string }
-	| { kind: 'message'; key: string; event: MessageRecord; grouped: boolean }
+	/** `local`: only this device has it, older than the server keeps (`markServerEnd`). */
+	| { kind: 'message'; key: string; event: MessageRecord; grouped: boolean; local?: true }
 	| { kind: 'thread'; key: string; entry: ThreadEntry }
 	| { kind: 'renamed'; key: string; logId: string; title: string }
 	| { kind: 'notice'; key: string; notice: Notice }
 	/** Consecutive memberships netted out (see `MembershipRun`); `logId` is the last one's. */
-	| { kind: 'members'; key: string; logId: string; joined: Identity[]; left: Identity[] };
+	| { kind: 'members'; key: string; logId: string; joined: Identity[]; left: Identity[] }
+	/** Messages loaded and not drawn, between a far jump's message and what was shown before it (`collapseGap`). */
+	| { kind: 'gap'; key: string; count: number }
+	/** Where the server's history ends, above which only this device's is (`markServerEnd`). */
+	| { kind: 'server-end'; key: string };
 
 /**
  * The rooms the sidebar lists at the top level: joined rooms without a
@@ -516,4 +522,115 @@ export function newDividerBefore(items: readonly TimelineItem[], after: string, 
 		return isOwn(item.event, you) ? undefined : item.event.message_id;
 	}
 	return undefined;
+}
+
+/**
+ * What heads a room's timeline once all of its history is loaded (undefined until then): its start (`'start'`), where
+ * the least position still retrievable (`history_log_id`, §4.3.3) is at or before the room's first record seen, or
+ * nothing is retrievable at all (a room with nothing in it yet), where a private room's intro goes. Else the line where
+ * its history ends, retention having cut it short, named for what ends there:
+ * - this device's history, where it shows history only it has (`localLoaded`): the server's ends further down
+ *   (`markServerEnd`);
+ * - both, where this device keeps the session's back to that point (`kept`: the retention's cutoff, undefined for
+ *   everything loaded, null when nothing is kept here) and has nothing older: plain history;
+ * - else the server's, the only source of anything older.
+ */
+export function historyHead(
+	room: Pick<RoomSnapshot, 'loaded' | 'recovering' | 'olderAvailable' | 'historyLogId' | 'firstRecordLogId' | 'record' | 'localLoaded'>,
+	kept: number | undefined | null
+): 'start' | 'History ends here' | 'Local history ends here' | 'Server history ends here' | undefined {
+	if (!room.loaded || room.recovering || room.olderAvailable) return undefined;
+	if (room.historyLogId === null) return 'start';
+	if (room.historyLogId === undefined) return undefined;
+	// What only this device keeps is loaded, all of it: its history ends here.
+	if (room.localLoaded) return 'Local history ends here';
+	const start = room.firstRecordLogId ?? room.record?.log_id;
+	if (start === undefined) return undefined;
+	if (compareLogIds(room.historyLogId, start) <= 0) return 'start';
+	const local = kept !== null && (kept === undefined || !timeLikeLog(room.historyLogId) || Number(room.historyLogId) >= kept);
+	return local ? 'History ends here' : 'Server history ends here';
+}
+
+/**
+ * A message older than the server keeps (logged below its room's `history_log_id`, `floor`), which only this device has
+ * (`RoomSnapshot.localLoaded`): the server can take no reply, reaction or edit to it, and a link to it leads nowhere.
+ */
+export function localOnly(event: MessageRecord, floor: string | null | undefined): boolean {
+	return typeof floor === 'string' && compareLogIds(event.log_id, floor) < 0;
+}
+
+/**
+ * Where the server's history ends in a pane that shows older history only this device keeps (`localLoaded`): the index
+ * of the item to draw the line above, the first of the server's (a message created at or after the room's
+ * `history_log_id`, with the date line that heads it), once a message older than that is shown above it.
+ */
+export function serverHistoryStart(items: readonly TimelineItem[], room: Pick<RoomSnapshot, 'historyLogId' | 'localLoaded'>): number | undefined {
+	const floor = room.historyLogId;
+	if (!room.localLoaded || typeof floor !== 'string') return undefined;
+	let local = false;
+	for (let index = 0; index < items.length; index++) {
+		const item = items[index];
+		if (item.kind !== 'message') continue;
+		// Logged below the floor: a message moved in since keeps its older `message_id`, and the server has it.
+		if (localOnly(item.event, floor)) {
+			local = true;
+			continue;
+		}
+		if (!local) return undefined;
+		// Above the date line heading it, where there is one.
+		let at = index;
+		while (at > 0 && items[at - 1].kind === 'date') at--;
+		return at;
+	}
+	return undefined;
+}
+
+/**
+ * The pane's items with the line where the server's history ends among them (`serverHistoryStart`), and the messages
+ * above it that only this device has marked `local` (`localOnly`), where there are any. As they are otherwise.
+ */
+export function markServerEnd(items: TimelineItem[], room: Pick<RoomSnapshot, 'historyLogId' | 'localLoaded'> | undefined): TimelineItem[] {
+	const at = room ? serverHistoryStart(items, room) : undefined;
+	if (at === undefined) return items;
+	const floor = room!.historyLogId;
+	const marked = items.map((item) => (item.kind === 'message' && localOnly(item.event, floor) ? { ...item, local: true as const } : item));
+	return [...marked.slice(0, at), { kind: 'server-end', key: 'server-history-end' }, ...marked.slice(at)];
+}
+
+/**
+ * Loaded messages left undrawn: those after `below` (a jump's message and a little after it; from the start when
+ * undefined) and before `above` (the oldest shown before the jump). Loading back a long way to a message draws only
+ * around it, not all that lies between, until asked.
+ */
+export interface HistoryGap {
+	below?: string;
+	above: string;
+}
+
+/**
+ * The pane's items with `gap`'s messages, and what lies among them, folded into one `gap` item counting them. The date
+ * line heading the first message after the gap stays with it. As they are, with no gap or nothing in it.
+ */
+export function collapseGap(items: TimelineItem[], gap: HistoryGap | undefined): TimelineItem[] {
+	if (!gap) return items;
+	let start = 0;
+	let end = -1;
+	let count = 0;
+	for (let index = 0; index < items.length; index++) {
+		const item = items[index];
+		if (item.kind !== 'message') continue;
+		const id = item.event.message_id;
+		if (gap.below !== undefined && compareLogIds(id, gap.below) <= 0) {
+			start = index + 1;
+			continue;
+		}
+		if (compareLogIds(id, gap.above) >= 0) {
+			end = index;
+			break;
+		}
+		count++;
+	}
+	if (end < 0 || !count) return items;
+	while (end > start && items[end - 1].kind === 'date') end--;
+	return [...items.slice(0, start), { kind: 'gap', key: 'history-gap', count }, ...items.slice(end)];
 }

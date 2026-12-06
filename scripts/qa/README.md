@@ -162,8 +162,8 @@ on touch. `t` carries `viewport`, `theme`, `touch` and `narrow`. Check a new sui
 
 `e2e/` holds Playwright tests (`@playwright/test`, in the same Chromium as the QA scripts) for what only a
 real browser shows: contenteditable keys, layout geometry, history, focus and accessibility. They run
-against the built `/__preview`, so they need no backend either. Like the rest of `scripts/qa`, they run
-locally, not in CI.
+against the built `/__preview`, so they need no backend either. CI runs the short run (`npm run e2e:short`)
+on each pull request; the full run is for before merging.
 
 ```sh
 npm run e2e                                    # build, serve build/, run everything (before merging)

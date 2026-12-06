@@ -432,6 +432,17 @@ export class MemoryProtocolServer {
 		return id;
 	}
 
+	/**
+	 * Lets the oldest `count` messages of a room go, as a server's retention does: its history starts after them now
+	 * (`history_log_id`), which its members hear in a `room_update`.
+	 */
+	forget(roomId: string, count: number): void {
+		const room = this.rooms.get(roomId);
+		if (!room) return;
+		room.messages.splice(0, count);
+		this.broadcast({ method: 'room_update', params: { updated: [this.roomRecord(room)] } }, room);
+	}
+
 	/** Its sender saves a message again with a new body (§4.4), as if they did it now: a new snapshot, delivered live. */
 	edit(messageId: string, body: string | JsonObject): void {
 		const found = this.findMessage(messageId);

@@ -58,6 +58,11 @@ export interface RoomState {
 	olderBefore?: string;
 	hasOlder?: boolean;
 	loadingOlder?: boolean;
+	/**
+	 * This device keeps the room's history from here (`keptBelow`), below its floor: older than the server keeps it,
+	 * which `loadOlder` goes on paging from the device (`olderSource`) past the floor. Undefined: nothing below.
+	 */
+	localFrom?: string;
 	loadGeneration: number;
 	loading: boolean;
 	/**

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtocolStore, applyRecords, decodeHistoryRecords, timelineEvents, type MembershipRecord } from '$lib/protocol/reducer';
 import { markdownText } from '$lib/protocol/markdown';
 import type { MessageRecord } from '$lib/protocol/types';
-import { byActivity, escapeMarkdown, buildRoomTimeline, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
+import { byActivity, escapeMarkdown, buildRoomTimeline, collapseGap, historyHead, localOnly, markServerEnd, serverHistoryStart, inHeldOrder, newDividerBefore, sidebarRooms, sidebarSections, steady, threadEntries, threadEntry, threadDescriptionFor, threadDescriptionText, threadLatest, threadsWithNews, threadLostPrivacy, threadStartedFrom, threadTitleFor, type TimelineItem } from './timeline';
 import { isGrouped, dayLabel, GROUP_WINDOW_MS } from './time';
 import { messageSnippet, peopleIn, rangeBetween, spanOf } from './messages';
 import { roomSnapshot as room } from '$lib/test/builders';
@@ -489,5 +489,83 @@ describe('the New divider', () => {
 		expect(newDividerBefore(ids([1, 2, 5, 6, 7]), at(1), undefined, true)).toBe(at(2));
 		// The start of what is retained: everything loaded is unread.
 		expect(newDividerBefore(ids([5, 6, 7]), at(1), undefined, false)).toBe(at(5));
+	});
+});
+
+describe('historyHead', () => {
+	const DAY = 86_400_000;
+	const now = Date.UTC(2026, 11, 4);
+	const record = { room_id: 'r', log_id: String(now - 30 * DAY) };
+	const cut = { historyLogId: String(now - 2 * DAY), record };
+	it('marks where retention cut history short of the room’s start, named for what ends there', () => {
+		// Kept here back that far, or kept whatever its age, with nothing older here: both end there.
+		expect(historyHead(room('r', [], cut), now - 7 * DAY)).toBe('History ends here');
+		expect(historyHead(room('r', [], cut), undefined)).toBe('History ends here');
+		// Kept for less long than the server keeps it, or not kept here: the server's.
+		expect(historyHead(room('r', [], cut), now - DAY)).toBe('Server history ends here');
+		expect(historyHead(room('r', [], cut), null)).toBe('Server history ends here');
+		// Counted positions, not times: kept here as far as can be told.
+		expect(historyHead(room('r', [], { historyLogId: '50', record: { room_id: 'r', log_id: '10' } }), now - DAY)).toBe('History ends here');
+	});
+
+	it('ends at this device’s history once what only it keeps is all loaded, whatever the room’s start', () => {
+		expect(historyHead(room('r', [], { historyLogId: '50', localLoaded: true }), null)).toBe('Local history ends here');
+		expect(historyHead(room('r', [], { historyLogId: '50', localLoaded: true, olderAvailable: true }), undefined)).toBeUndefined();
+	});
+
+	it('marks where the server’s history ends among what only this device keeps, above the date line that heads it', () => {
+		const at = (n: number) => message(n, 'ada', { message_id: String(n), log_id: String(n), room_id: 'r' });
+		const shows = (ns: number[]) => room('r', ns.map(at), { historyLogId: '50', ...(ns[0] < 50 ? { localLoaded: true as const } : {}) });
+		const items: TimelineItem[] = [
+			{ kind: 'message', key: '10', event: at(10), grouped: false },
+			{ kind: 'date', key: 'date:x', label: 'Today' },
+			{ kind: 'message', key: '50', event: at(50), grouped: false },
+			{ kind: 'message', key: '60', event: at(60), grouped: true }
+		];
+		expect(serverHistoryStart(items, shows([10, 50, 60]))).toBe(1);
+		expect(markServerEnd(items, shows([10, 50, 60])).map((item) => item.key)).toEqual(['10', 'server-history-end', 'date:x', '50', '60']);
+		expect(markServerEnd(items, shows([50, 60]))).toBe(items);
+		// Above the line, what only this device has is marked so: it can't be replied to, edited or reacted to.
+		expect(markServerEnd(items, shows([10, 50, 60])).filter((item) => item.kind === 'message' && item.local).map((item) => item.key)).toEqual(['10']);
+		// Nothing older loaded, or none of it only this device's: no line.
+		expect(serverHistoryStart(items.slice(1), shows([50, 60]))).toBeUndefined();
+		expect(serverHistoryStart(items, shows([50, 60]))).toBeUndefined();
+		// A message moved in since keeps its older `message_id`, but the server has it: logged at or after the floor.
+		const moved = { kind: 'message' as const, key: '20', event: message(20, 'ada', { message_id: '20', log_id: '55', room_id: 'r' }), grouped: false };
+		expect(markServerEnd([items[0], moved, ...items.slice(1)], shows([10, 20, 50, 60])).map((item) => item.key)).toEqual(['10', 'server-history-end', '20', 'date:x', '50', '60']);
+		expect(localOnly(at(10), '50')).toBe(true);
+		expect(localOnly(at(50), '50')).toBe(false);
+		expect(localOnly(at(10), null)).toBe(false);
+	});
+
+	it('is the room’s start once all of it is loaded back to its first record, or nothing is retrievable', () => {
+		expect(historyHead(room('r', [], { historyLogId: '100', record: { room_id: 'r', log_id: '100' } }), null)).toBe('start');
+		expect(historyHead(room('r', [], { historyLogId: '90', firstRecordLogId: '100', record: { room_id: 'r', log_id: '100' } }), null)).toBe('start');
+		expect(historyHead(room('r', [], { historyLogId: null }), null)).toBe('start');
+		expect(historyHead(room('r', [], { ...cut, historyLogId: record.log_id }), undefined)).toBe('start');
+	});
+
+	it('is nothing until all of it is loaded, or where nothing says where the room starts', () => {
+		for (const fields of [{ olderAvailable: true }, { recovering: true }, { loaded: false }, { record: undefined }]) {
+			expect(historyHead(room('r', [], { ...cut, ...fields }), undefined), JSON.stringify(fields)).toBeUndefined();
+		}
+		expect(historyHead(room('r', []), undefined)).toBeUndefined();
+	});
+});
+
+describe('collapseGap', () => {
+	const at = (n: number) => message(n, 'ada', { message_id: String(n), log_id: String(n) });
+	const row = (n: number): TimelineItem => ({ kind: 'message', key: String(n), event: at(n), grouped: false });
+	const items: TimelineItem[] = [row(10), row(20), row(30), { kind: 'date', key: 'date:a', label: 'Monday' }, row(40), { kind: 'date', key: 'date:b', label: 'Today' }, row(50), row(60)];
+	it('folds what lies between a jump’s message and what was shown into one gap, the date heading what follows kept', () => {
+		expect(collapseGap(items, { below: '10', above: '50' }).map((item) => item.key)).toEqual(['10', 'history-gap', 'date:b', '50', '60']);
+		expect(collapseGap(items, { below: '10', above: '50' })[1]).toEqual({ kind: 'gap', key: 'history-gap', count: 3 });
+		// Before the message is found: all that is older than what was shown.
+		expect(collapseGap(items, { above: '50' }).map((item) => item.key)).toEqual(['history-gap', 'date:b', '50', '60']);
+	});
+
+	it('leaves the items as they are with no gap, or nothing in it', () => {
+		expect(collapseGap(items, undefined)).toBe(items);
+		expect(collapseGap(items, { below: '40', above: '50' })).toBe(items);
 	});
 });

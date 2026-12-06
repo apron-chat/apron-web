@@ -14,11 +14,11 @@
  * the signed-in account's. It goes only when asked (`forget`), or with
  * keeping turned off.
  */
-import type { ClientSnapshot, KeptState, RestoredState, RoomSync } from '$lib/protocol/client-types';
+import type { ClientSnapshot, FetchedPage, KeptState, RestoredState, RoomSync } from '$lib/protocol/client-types';
 import { compareLogIds, type StoreChange, type StoredRecords } from '$lib/protocol/reducer';
 import type { JsonObject, MessageRecord, RoomRecord } from '$lib/protocol/types';
 import { decrement, loadKeptSessionUser } from '$lib/protocol/client-internals';
-import { deleteHistory, HistoryGone, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
+import { beforeCutoff, deleteHistory, findMessages, HistoryGone, historyName, listHistories, openHistory, pageHistory, pruneHistory, readHistory, readMeta, readRoomRows, scanMessages, timeLike, timeLikeLog, writeHistory, type Databases, type HistoryWrite, type KeptHistory, type MetaRow, type RoomRow } from './history-db';
 import { clearView, clearViewOf } from '$lib/ui/session-cache';
 import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
 import { notifyAccount } from '$lib/ui/notify-scopes';
@@ -41,6 +41,8 @@ export interface HistoryClient {
 	restore(state: RestoredState): boolean;
 	beforeFreshSession(hook: (() => Promise<void>) | undefined): void;
 	olderPagesFrom(source: ((roomId: string, before: string, limit: number) => Promise<JsonObject | undefined>) | undefined): void;
+	/** Where this device keeps a room's history from below its floor, or none (`ChatClient.keptBelow`). */
+	keptBelow(roomId: string, from: string | undefined): void;
 }
 
 /** The longest a batch of changes waits to be written. */
@@ -212,8 +214,15 @@ export class HistoryKeeper {
 	private known: Known | undefined;
 	/** What is read for the next restore, begun as the page started (`prepare`). */
 	private prepared: Prepared | undefined;
-	/** How far down each room's kept log reaches below what the client holds, for the server `known` names. */
+	/**
+	 * How far down each room's kept log reaches below what the client holds, for the server `known` names: past the
+	 * room's floor, where this device keeps history the server no longer does, to its own retention (`tellBelow`).
+	 */
 	private coverage = new Map<string, Coverage>();
+	/** Rooms the client was told this device keeps history of below their floor (`tellBelow`). */
+	private below = new Set<string>();
+	/** Pages from before what is kept (`addOlder`), for the next write, and what each says once written. */
+	private olderPages: Array<{ room: string; page: FetchedPage; cover: Coverage; done: (cover: Coverage | undefined) => void }> = [];
 	/** The ranges of each room's log served from here (`olderPage`): their records are kept already, so their changes aren't written again. */
 	private served = new Map<string, Array<[string, string]>>();
 	/** The writer: who for, and whether this tab holds the lock. */
@@ -373,6 +382,9 @@ export class HistoryKeeper {
 			this.known = { server: client.url, userId: state.userId, version: kept.meta.version, synced: new Set(state.rooms.map((room) => room.id)) };
 			this.coverage = coverage;
 			this.served.clear();
+			this.below.clear();
+			// History only this device keeps, below each room's floor: the client pages it from here.
+			for (const room of state.rooms) if (room.floor !== undefined && (coverage.has(room.id) || room.olderBefore !== undefined)) this.tellBelow(room.id, room.floor, room);
 		} catch (cause) {
 			console.warn('[apron] kept history could not be read', cause);
 		}
@@ -420,10 +432,13 @@ export class HistoryKeeper {
 	 */
 	async olderPage(server: string, roomId: string, before: string, limit: number): Promise<JsonObject | undefined> {
 		const kept = this.coverage.get(roomId);
-		const cover = kept && this.reach(kept, before);
-		if (cover && cover !== kept) this.coverage.set(roomId, cover);
+		const reached = kept && this.reach(kept, before);
+		if (reached && reached !== kept) this.coverage.set(roomId, reached);
 		const known = this.known;
-		if (!cover || known?.server !== server || (cover.from !== undefined && compareLogIds(before, cover.from) < 0)) return undefined;
+		if (known?.server !== server) return undefined;
+		// What is kept, the server's history and below the floor what only this device has, as one stretch.
+		const cover = reached && (reached.from === undefined || compareLogIds(before, reached.from) >= 0) ? reached : undefined;
+		if (!cover) return undefined;
 		try {
 			const { page, more, version } = await pageHistory(await this.openExisting(server, known.userId), roomId, { before, limit }, cover.from === undefined ? undefined : Number(cover.from));
 			// Another tab wrote meanwhile: what is kept may no longer be what this one restored from.
@@ -447,8 +462,8 @@ export class HistoryKeeper {
 	 * later cutoff than this one did), so it comes from the server, and the server may have older.
 	 */
 	private reach(cover: Coverage, before: string): Coverage {
-		if (this.retentionMs === undefined || this.retentionMs === null || !timeLikeLog(before)) return cover;
-		const cutoff = this.now() - this.retentionMs;
+		const cutoff = this.retentionCutoff();
+		if (cutoff === undefined || !timeLikeLog(before)) return cover;
 		return cover.from !== undefined && Number(cover.from) >= cutoff ? cover : { from: String(cutoff), older: true };
 	}
 
@@ -470,6 +485,115 @@ export class HistoryKeeper {
 			// Nothing kept to search.
 		}
 		return found;
+	}
+
+	/**
+	 * The messages of `ids` kept here of `userId`'s history on `server`, by `message_id`, whatever the page holds
+	 * of them: such as the quoted message of a reply, from before what a room has loaded. Not one older than the
+	 * retention, which the next prune drops and older pages don't come from (`reach`). Empty where nothing is kept for
+	 * that account, or there is no IndexedDB.
+	 */
+	async keptMessages(server: string, userId: string, ids: readonly string[]): Promise<Map<string, MessageRecord>> {
+		if (!ids.length) return new Map();
+		try {
+			// Only a database there is: opening one that isn't would make it.
+			const found = await findMessages(await this.openExisting(server, userId), ids);
+			const cutoff = this.retentionCutoff();
+			for (const [id, message] of found) if (beforeCutoff(message.log_id, cutoff)) found.delete(id);
+			return found;
+		} catch {
+			return new Map();
+		}
+	}
+
+	/**
+	 * The earliest time history is kept from (epoch milliseconds), by the retention: older is dropped at the next
+	 * prune, so a backfill stops there. Undefined when everything loaded is kept.
+	 */
+	retentionCutoff(): number | undefined {
+		return this.retentionMs === undefined || this.retentionMs === null ? undefined : this.now() - this.retentionMs;
+	}
+
+	/**
+	 * How far down what is kept of `roomId` reaches, for adding older pages below it (`addOlder`): the `log_id` its
+	 * oldest kept page starts at (`from`; none when it reaches the room's start) and whether the server has older.
+	 * Undefined where this tab can't add to what is kept: it isn't the writer, or the room isn't kept (yet). A
+	 * backfill then loads into the client instead.
+	 */
+	keptFloor(roomId: string): Coverage | undefined {
+		const writer = this.writer;
+		const client = this.client;
+		if (!writer?.granted || writer.reset || !client || client.url !== writer.server || !writer.synced.has(roomId)) return undefined;
+		const row = writer.rows.get(roomId);
+		if (!row) return undefined;
+		return { ...(row.sync.olderBefore !== undefined ? { from: row.sync.olderBefore } : {}), older: row.sync.hasOlder ?? false };
+	}
+
+	/**
+	 * Adds a page of `roomId`'s log from just before what is kept of it (`keptFloor`), fetched from the server
+	 * without the client installing it, and moves what is kept down to where it starts: nothing on screen changes, and
+	 * older pages, quotes and search find it here from then on. Written with this tab's next write (`older`), as any
+	 * change is. Undefined when it couldn't be added (keeping stopped, another tab took over): what is kept is as it was.
+	 */
+	addOlder(roomId: string, page: FetchedPage): Promise<Coverage | undefined> {
+		const floor = this.keptFloor(roomId);
+		if (!floor) return Promise.resolve(undefined);
+		// Asked from just before the floor: the page reaches up to it, so what is kept stays one stretch.
+		const cover: Coverage = { ...(page.first !== undefined ? { from: page.first } : floor.from !== undefined ? { from: floor.from } : {}), older: page.more };
+		return new Promise((done) => {
+			this.olderPages.push({ room: roomId, page, cover, done });
+			this.schedule(0);
+		});
+	}
+
+	/**
+	 * The room's floor rose to `floor` (or it is rebuilt from there): what is kept below it stays, as history only this
+	 * device has, from where what is kept starts (`coverage`, written with the room's row). Told to the client, which
+	 * pages it from here once the server's is in.
+	 */
+	private keepBelow(roomId: string, floor: string): void {
+		const bottom = this.keptBottom(roomId);
+		if (bottom === undefined || compareLogIds(bottom, floor) >= 0) {
+			this.coverage.delete(roomId);
+			return;
+		}
+		this.coverage.set(roomId, { from: bottom, older: false });
+		this.writer?.rows.delete(roomId);
+		this.schedule();
+		// Not while the client is changing its store: once it is done.
+		queueMicrotask(() => this.tellBelow(roomId, floor));
+	}
+
+	/**
+	 * Tells the client where this device keeps `roomId`'s history from below its `floor`, no lower than the retention
+	 * (`ChatClient.keptBelow`), or that it keeps none there. `sync` is the room's as the client holds it, where known.
+	 */
+	private tellBelow(roomId: string, floor: string | undefined, sync?: RoomSync): void {
+		// Where what is kept starts, as a position: one kept from the room's start (none) is below a floor only once the
+		// floor rose past it, when `keepBelow` puts it down as one ('0').
+		const cover = this.coverage.get(roomId);
+		const bottom = floor === undefined ? undefined : cover ? cover.from : sync?.olderBefore;
+		const cutoff = this.retentionCutoff();
+		const from = bottom !== undefined && beforeCutoff(bottom, cutoff) ? String(cutoff) : bottom;
+		const local = from !== undefined && compareLogIds(from, floor!) < 0 ? from : undefined;
+		// Told none, and none to tell: as most rooms are.
+		if (local === undefined && !this.below.delete(roomId)) return;
+		if (local !== undefined) this.below.add(roomId);
+		this.client?.keptBelow(roomId, local);
+	}
+
+	/**
+	 * Where what is kept of a room starts, as far as this page knows: deeper than the client holds (`coverage`), else
+	 * where the client's oldest page starts, or (holding it from its start) the start. Undefined where nothing is
+	 * known kept: a room not written here yet, nor restored.
+	 */
+	private keptBottom(roomId: string): string | undefined {
+		const cover = this.coverage.get(roomId);
+		if (cover) return cover.from ?? '0';
+		if (!this.writer?.rows.has(roomId) && !this.known?.synced.has(roomId)) return undefined;
+		const sync = this.client?.keptState(false)?.rooms.find((room) => room.id === roomId)?.sync;
+		if (!sync) return undefined;
+		return sync.olderBefore ?? (sync.hasOlder ? undefined : '0');
 	}
 
 	/**
@@ -579,6 +703,11 @@ export class HistoryKeeper {
 			if (!timeLike(syncs.get(room))) continue;
 			if (cover.from === undefined || Number(cover.from) < cutoff) this.coverage.set(room, { from: String(cutoff), older: true });
 		}
+		// History only this device keeps starts no lower than the cutoff either, and none is left once that is the floor.
+		for (const room of this.below) {
+			const sync = syncs.get(room);
+			if (timeLike(sync)) this.tellBelow(room, sync?.floor, sync);
+		}
 		try {
 			const entries = await listHistories(this.factory);
 			// After a restore under way: signing in waits on it (`FRESH_HOOK_MS` at most), and a prune's write, begun
@@ -607,6 +736,7 @@ export class HistoryKeeper {
 			this.endWriter();
 			this.known = undefined;
 			this.coverage.clear();
+			this.below.clear();
 			this.served.clear();
 			this.queue = [];
 			return;
@@ -619,18 +749,15 @@ export class HistoryKeeper {
 		}
 		// What a page from here brings into the client is here already.
 		if (this.kept(change)) return;
-		// A rebuild drops the room's sync with its records: written again once the room settles, whatever it says.
+		// A rebuild drops the room's sync with its records from its floor up: written again once the room settles.
+		// What is kept below a room's floor stays: history the server no longer keeps, from where what is kept starts.
+		if (change.kind === 'evict' || (change.kind === 'clearRoom' && change.floor !== undefined)) this.keepBelow(change.room, change.floor!);
+		else if (change.kind === 'clearRoom') this.coverage.delete(change.room);
 		if (change.kind === 'clearRoom') {
 			this.writer?.rows.delete(change.room);
 			this.writer?.withSync.delete(change.room);
 			this.writer?.cleared.add(change.room);
-			this.coverage.delete(change.room);
 			this.served.delete(change.room);
-		}
-		// What is kept below a room's bound goes with it.
-		if (change.kind === 'evict') {
-			const cover = this.coverage.get(change.room);
-			if (cover && (cover.from === undefined || compareLogIds(cover.from, change.floor) < 0)) this.coverage.set(change.room, { ...cover, from: change.floor });
 		}
 		// Changes matter only on top of what is kept: with nothing known of it, whatever is written goes in whole.
 		if (!this.writer?.granted && !this.known) return;
@@ -733,6 +860,7 @@ export class HistoryKeeper {
 	private endWriter(): void {
 		this.writer?.release?.();
 		this.writer = undefined;
+		for (const each of this.olderPages.splice(0)) each.done(undefined);
 		if (this.backoff) clearTimeout(this.backoff);
 		this.backoff = undefined;
 		this.retries = 0;
@@ -781,7 +909,16 @@ export class HistoryKeeper {
 		const revision = client.usersRevision();
 		const withUsers = writer.reset || revision !== writer.usersRevision;
 		const state = client.keptState(withUsers);
-		if (!state || state.userId !== writer.userId || client.url !== writer.server) return;
+		// Pages from before what is kept (`addOlder`), of rooms kept as they are: each moves what is kept down to it.
+		const adding = this.olderPages.splice(0);
+		if (!state || state.userId !== writer.userId || client.url !== writer.server || writer.reset) {
+			for (const each of adding.splice(0)) each.done(undefined);
+			if (!state || state.userId !== writer.userId || client.url !== writer.server) return;
+		}
+		for (const each of adding.filter((page) => !writer.synced.has(page.room))) each.done(undefined);
+		const older = adding.filter((page) => writer.synced.has(page.room));
+		const covers = new Map(older.map((page) => [page.room, this.coverage.get(page.room)]));
+		for (const page of older) this.coverage.set(page.room, page.cover);
 		const removing = this.removals.filter((removal) => removal.server === writer.server && removal.userId === writer.userId);
 		const changes: StoreChange[] = [...removing.map((removal) => ({ kind: 'removeUser' as const, user: removal.user })), ...this.queue.splice(0)];
 		this.progressed = true;
@@ -813,9 +950,12 @@ export class HistoryKeeper {
 			if (merge.cover) {
 				this.coverage.set(room.id, merge.cover);
 				covered.push(room.id);
+				// What another tab kept may reach below the floor: the client pages it from here.
+				const sync = room.sync;
+				queueMicrotask(() => this.tellBelow(room.id, sync.floor, sync));
 			}
 			const { messages, reactions, memberships } = client.storedRecords(room.id);
-			whole.push({ room: room.id, ...(merge.from !== undefined ? { from: merge.from } : {}), messages, reactions, memberships });
+			whole.push({ room: room.id, ...(merge.from !== undefined ? { from: merge.from } : {}), ...(room.sync.floor !== undefined ? { floor: Number(room.sync.floor) } : {}), messages, reactions, memberships });
 			budget -= messages.length + reactions.length + memberships.length;
 		}
 		const rows: RoomRow[] = [];
@@ -844,15 +984,17 @@ export class HistoryKeeper {
 		const complete = state.complete && state.rooms.every((room) => withSync.has(room.id));
 		const current = state.rooms.every((room) => room.sync !== undefined);
 		const flags = `${complete} ${current}`;
-		if (!changes.length && !whole.length && !rows.length && !dropped.length && !sweep && !withUsers && flags === writer.flags) return;
+		if (!changes.length && !whole.length && !older.length && !rows.length && !dropped.length && !sweep && !withUsers && flags === writer.flags) return;
 		try {
 			// Only a write that starts afresh makes the database; one going on from what is kept needs it there.
 			const db = writer.reset ? await this.open(writer.server, writer.userId) : await this.openExisting(writer.server, writer.userId);
 			const version = await writeHistory(db, {
 				changes, whole, rooms: rows, dropped, ...(sweep ? { keepOnly: sweep } : {}), reset: writer.reset, continues: !writer.reset,
+				...(older.length ? { older: older.map(({ room, page }) => ({ room, messages: page.messages, reactions: page.reactions, memberships: page.memberships })) } : {}),
 				meta: { server: writer.server, userId: writer.userId, complete, current, ...(withUsers ? { users: state.users, ...(state.aliases ? { aliases: state.aliases } : {}) } : {}) }
 			}, kept);
 			this.removals = this.removals.filter((removal) => !removing.includes(removal));
+			for (const page of older) page.done(this.writer === writer ? page.cover : undefined);
 			if (this.writer !== writer) return;
 			this.retries = 0;
 			writer.reset = false;
@@ -866,7 +1008,14 @@ export class HistoryKeeper {
 			this.known = { server: writer.server, userId: writer.userId, version, synced: new Set(synced) };
 		} catch (cause) {
 			// Deleted by another tab as this one began to write: its connection closed (`openHistory`), and is gone too.
+			const restore = () => {
+				for (const [room, cover] of covers) {
+					if (cover) this.coverage.set(room, cover);
+					else this.coverage.delete(room);
+				}
+			};
 			if (cause instanceof HistoryGone || !this.dbs.has(historyName(writer.server, writer.userId))) {
+				for (const page of older) page.done(undefined);
 				// Another tab signed out or stopped keeping: nothing goes back until a session here starts a writer again.
 				this.endWriter();
 				this.known = undefined;
@@ -879,10 +1028,15 @@ export class HistoryKeeper {
 			const delay = name === 'AbortError' || name === 'UnknownError' ? this.retryMs[this.retries] : undefined;
 			if (delay !== undefined) {
 				// Its writer ended meanwhile (signed out, another account): there is nothing to try again for.
-				if (this.writer !== writer) return;
+				if (this.writer !== writer) {
+					for (const page of older) page.done(undefined);
+					return;
+				}
 				// Nothing of it was written: what it took waits again, ahead of what came since, to go in the next.
 				this.retries++;
 				this.queue.unshift(...changes.filter((change) => change.kind !== 'removeUser'));
+				this.olderPages.unshift(...older);
+				restore();
 				for (const [room, sync] of taken) writer.disk?.set(room, sync);
 				for (const room of covered) this.coverage.delete(room);
 				this.leftover = false;
@@ -892,6 +1046,7 @@ export class HistoryKeeper {
 				return;
 			}
 			// A full disk, IndexedDB gone, or failing still: what is kept stays as it was, and this page keeps nothing more.
+			for (const page of older) page.done(undefined);
 			this.failure = name === 'QuotaExceededError' ? 'There isn’t enough space on this device to keep more history.' : 'History couldn’t be saved on this device.';
 			console.warn('[apron] keeping history stopped', cause);
 			this.endWriter();

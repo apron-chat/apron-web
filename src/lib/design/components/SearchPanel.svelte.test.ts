@@ -129,7 +129,7 @@ describe('SearchPanel', () => {
 
 	it('switches between its modes, and after its results says more, with a button that keeps the keyboard in the field', () => {
 		const onclick = vi.fn();
-		const { state, field } = render({ modes: [{ id: 'rooms', label: 'Rooms and threads', keys: 'Ctrl K', shortcut: 'Control+K' }, { id: 'messages', label: 'Messages', keys: 'Ctrl F', shortcut: 'Control+F' }], mode: 'messages', foot: { note: 'Older messages are on the server.', label: 'Load More from Server', onclick } });
+		const { state, field } = render({ modes: [{ id: 'rooms', label: 'Rooms and threads', keys: 'Ctrl K', shortcut: 'Control+K' }, { id: 'messages', label: 'Messages', keys: 'Ctrl Alt /', shortcut: 'Control+Alt+/' }], mode: 'messages', foot: { note: 'Older messages are on the server.', label: 'Load More from Server', onclick } });
 		const toggle = (name: RegExp) => [...document.querySelectorAll<HTMLButtonElement>('[aria-pressed]')].find((button) => name.test(button.textContent ?? ''))!;
 		expect(toggle(/Messages/).getAttribute('aria-pressed')).toBe('true');
 		expect(toggle(/Rooms/).getAttribute('aria-pressed')).toBe('false');

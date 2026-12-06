@@ -354,10 +354,11 @@ test.describe('a task list', () => {
 			const checks = preview.message('Odd one:').getByRole('checkbox');
 			await expect(checks).toHaveCount(3);
 			expect(Math.abs(await offset(checks.first()))).toBeLessThan(1);
-			// An item that is only a mention: the check level with its chip.
+			// An item that is only a mention: the check level with its chip, to the pixel (where each lands on the pixel grid
+			// differs by machine: a CI runner's Chromium rounds the chip a pixel the other way).
 			const chipItem = preview.message('Odd one:').locator('li').nth(1);
 			const [check, mention] = await Promise.all([chipItem.getByRole('checkbox').boundingBox(), chipItem.locator('.ap-mention').boundingBox()]);
-			expect(Math.abs(centre(check) - centre(mention))).toBeLessThan(0.5);
+			expect(Math.abs(centre(check) - centre(mention))).toBeLessThanOrEqual(1);
 			// An item whose text runs the other way from the page's (each item takes its own direction): its check stays in
 			// the gutter, clear of the text.
 			const overlap = await checks.nth(2).evaluate((box) => {
