@@ -3,12 +3,12 @@
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import { secondNow } from '$lib/design/components/clock.svelte';
-	import CloudOff from '@lucide/svelte/icons/cloud-off';
 
 	/**
 	 * The connection's state under an open room's header: a banner while it's
 	 * down for long enough to matter, with Try Again (or Sign in) once it needs
-	 * you; offline (no network) a calm one saying what still works; and otherwise only a live region for screen readers.
+	 * you; offline (no network) only a live region too, as `OfflineBanner` says it under the room's description; and
+	 * otherwise only a live region for screen readers.
 	 */
 	interface Props {
 		session: SessionView;
@@ -30,12 +30,7 @@
 
 {#if session.offlineShown}
 	<!-- No network: nothing to retry, and nothing wrong here. What's kept stays to read, and what you send waits. -->
-	<div class="ap-shell-banner">
-		<StatusBanner tone="none" textTestid="connection-status" live class="ap-status-offline">
-			{#snippet icon()}<CloudOff size={15} class="ap-status-icon" aria-hidden="true" />{/snippet}
-			Offline – Showing local history
-		</StatusBanner>
-	</div>
+	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">Offline – Showing local history</span>
 {:else if session.connection === 'reconnecting' && !session.reconnectNeedsAttention}
 	<!--
 		A short blip stays quiet: the room, history, and identity are kept in place, and the pill above the composer says

@@ -14,7 +14,7 @@
 	 * turn once connected (`Outbox`). The timeline shows none of it until it has gone. Edit puts a message back in the
 	 * message box to change; Discard drops any of them; one the server refused says why, with Retry.
 	 *
-	 * Long, it shows only the latest few, and any refused, with the rest behind "Show N more"; shown, the list scrolls.
+	 * Long, it shows only the latest two, and any refused, with the rest behind "Show N more"; shown, the list scrolls.
 	 */
 	interface Props {
 		actions: readonly QueuedAction[];
@@ -31,7 +31,7 @@
 	let { actions, sending, connected, emojiImage, onedit, ondiscard, onretry }: Props = $props();
 
 	/** How many show before the rest are put behind "Show N more". */
-	const LATEST = 3;
+	const LATEST = 2;
 	let expanded = $state(false);
 
 	const failed = $derived(actions.filter((action) => action.failed !== undefined).length);

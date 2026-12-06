@@ -208,8 +208,9 @@ thread's reply count stays while it catches up.
 **Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
 and `online` events) and the connection has gone with it, the page doesn't
 call it a reconnect: past the way back's first quiet moments, a banner with a
-cloud says "Offline – Showing local history" with no Try Again (nothing to
-retry), the stall never counts as needing you, your own dot's tooltip says
+cloud under the room's description says "Offline – Showing local history" with
+no Try Again (nothing to retry), and an × that puts it away until the network
+goes again, the stall never counts as needing you, your own dot's tooltip says
 "Offline", and the tab's icon turns grey until the connection is back. The
 client waits for the network before connecting again; once it's back, the way
 back's quiet moments and its stall count from then, not from the drop.
@@ -230,7 +231,7 @@ Meanwhile the page keeps everything it had:
   who isn't in the room, queued before it when the line over the composer is
   ticked. Each has **Discard**, and a message **Edit**, which takes it off the
   queue and back into the message box (after anything typed there). Past
-  three, only the latest three show, with "Show N more" (and "Show less") at
+  two, only the latest two show, with "Show N more" (and "Show less") at
   the head; shown, the list scrolls past about five rows. The room's row in
   the sidebar counts what's queued in it and its threads (a clock and the
   number). What changes the same message merges: reacting again changes the

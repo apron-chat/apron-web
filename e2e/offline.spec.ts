@@ -43,6 +43,10 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(banner(preview)).toBeVisible();
 	// Nothing to retry: the network isn't there.
 	await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
+	// Under the room's description, and screen readers hear it too.
+	const description = await page.locator('.ap-description').boundingBox();
+	expect((await banner(preview).boundingBox())!.y).toBeGreaterThan(description!.y);
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
 	// The tab's icon greys too, for a tab in the background.
 	await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', /favicon-offline/);
 	// The member list shows the last statuses known, as such.
@@ -93,19 +97,23 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(page.locator('.ap-memberlist-sectionhead').first()).toHaveText(/^Online/);
 });
 
-test('Discard drops a queued message', async ({ preview, page }) => {
+test('Discard drops a queued message; the banner, put away, stays away until the network goes again', async ({ preview, page }) => {
 	await preview.open('#room=general');
 	await goOffline(preview);
 	await expect(banner(preview)).toBeVisible();
+	await page.getByTestId('offline-dismiss').click();
+	await expect(banner(preview)).toHaveCount(0);
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
 	await preview.composer().click();
 	await page.keyboard.type('Never mind');
 	await page.keyboard.press('Enter');
 	await page.getByTestId('queued-action').getByRole('button', { name: 'Discard' }).click();
 	await expect(page.getByTestId('send-queue')).toHaveCount(0);
 	await goOnline(preview);
-	await expect(banner(preview)).toHaveCount(0);
 	await expect(page.getByTestId('back-online')).toBeVisible();
 	await expect(preview.message('Never mind')).toHaveCount(0);
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
 });
 
 test('offline, reactions, edits and deletes are queued too, the timeline unchanged, and go once it is back', async ({ preview, page }) => {
@@ -158,7 +166,7 @@ test('offline, reactions, edits and deletes are queued too, the timeline unchang
 	await expect(page.getByTestId('back-online')).toContainText('3 sent');
 });
 
-test('a long queue shows its latest three, the rest behind a toggle', async ({ preview, page }) => {
+test('a long queue shows its latest two, the rest behind a toggle', async ({ preview, page }) => {
 	await preview.open('#room=general');
 	await goOffline(preview);
 	await expect(banner(preview)).toBeVisible();
@@ -168,17 +176,16 @@ test('a long queue shows its latest three, the rest behind a toggle', async ({ p
 		await page.keyboard.press('Enter');
 	}
 	const queued = page.getByTestId('queued-action');
-	await expect(queued).toHaveText(['Queued 3', 'Queued 4', 'Queued 5']);
+	await expect(queued).toHaveText(['Queued 4', 'Queued 5']);
 	const toggle = page.getByTestId('send-queue-toggle');
-	await expect(toggle).toHaveText('Show 2 more');
+	await expect(toggle).toHaveText('Show 3 more');
 	await toggle.click();
 	await expect(queued).toHaveCount(5);
 	await expect(toggle).toHaveText('Show less');
 	await expect(page.getByTestId('room-queued')).toHaveText('5');
-	// Down to three, it puts itself away.
-	await queued.first().getByRole('button', { name: 'Discard' }).click();
-	await queued.first().getByRole('button', { name: 'Discard' }).click();
-	await expect(queued).toHaveText(['Queued 3', 'Queued 4', 'Queued 5']);
+	// Down to two, it puts itself away.
+	for (let n = 0; n < 3; n++) await queued.first().getByRole('button', { name: 'Discard' }).click();
+	await expect(queued).toHaveText(['Queued 4', 'Queued 5']);
 	await expect(toggle).toHaveCount(0);
 });
 

@@ -40,6 +40,7 @@
 	import { INSTALL_OFFER_AFTER_MS, installWay, installedAlready } from '$lib/ui/install';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import ConnectionNotice from '$lib/components/ConnectionNotice.svelte';
+	import OfflineBanner from '$lib/components/OfflineBanner.svelte';
 	import { watchNetwork } from '$lib/ui/network';
 	import { appIcon } from '$lib/ui/app-icon.svelte';
 	import { lostWithConnection, Outbox, QueueRefusal } from '$lib/ui/outbox.svelte';
@@ -875,8 +876,11 @@
 		backOnlineTimer = setTimeout(() => (backOnlineSince = undefined), BACK_ONLINE_MS);
 	});
 	$effect(() => () => clearTimeout(backOnlineTimer));
+	/** The offline banner was put away: until the network goes again. */
+	let offlineDismissed = $state(false);
 	$effect(() => {
 		appIcon.offline = session.offlineShown;
+		if (!session.offlineShown) offlineDismissed = false;
 	});
 	$effect(() => () => {
 		appIcon.offline = false;
@@ -4485,6 +4489,9 @@
 						onexpand={openDescription} onedit={canEditPane ? editDescription : undefined} editDisabled={!paneReady} onclip={(cut) => clipDescription(pinned.id, cut)} draft={descriptionDrafted && canEditPane} ondraft={editDescription} />
 				{/key}
 			{/if}
+
+			<!-- Offline, under the description: what still works, until put away. -->
+			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => (offlineDismissed = true)} />{/if}
 
 			<!-- Outside the log, so it's announced once as a status rather than as an entry each time older messages load. -->
 			{#if olderLoading}<TimelineLoading top label={activeThread ? 'Loading earlier replies…' : 'Loading earlier messages…'} />{/if}
