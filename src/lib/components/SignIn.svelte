@@ -189,6 +189,12 @@
 	 * asks no display name for it, and none is applied to that account.
 	 */
 	let passkeyLogin = $derived(chosen === 'webauthn' && mode === 'login' && !(here && registered));
+	/**
+	 * External sign-in names the account on the server's page (§4.12), which
+	 * may suggest a name of its own, such as an ENS name or a Bluesky handle:
+	 * the form asks for none, and none is applied to the account.
+	 */
+	let externalChosen = $derived(chosen === 'external' && !(here && registered));
 	/** The server in the form by its host, as the hint names it. */
 	let host = $derived.by(() => {
 		try {
@@ -298,7 +304,7 @@
 		}
 		const normalized = serverUrl();
 		if (!normalized) return;
-		if (action !== 'token') {
+		if (action !== 'token' && action !== 'external-start') {
 			displayName = displayName.trim();
 			saveDisplayName(displayName);
 		}
@@ -510,15 +516,24 @@
 		const abort = new AbortController();
 		pageAbort = abort;
 		codeBusy = true;
-		const name = displayName.trim() || undefined;
 		if (popup) notice = 'Finish signing in in the window that opened.';
 		const switching = url !== client.url;
+		// The account is named on the server's page: the guest's name, which the connection carries, isn't applied to it.
+		client.setDisplayName('');
 		try {
 			const { externalOnPage } = await import('$lib/ui/sign-in-page');
-			await externalOnPage(client, url, { scheme: 'external', kind: 'sign-in' }, { popup, ...(name ? { name } : {}), signal: abort.signal, beforeSwitch: () => (switching ? onconnect() : onsignout()()) });
+			await externalOnPage(client, url, { scheme: 'external', kind: 'sign-in' }, { popup, signal: abort.signal, beforeSwitch: () => (switching ? onconnect() : onsignout()()) });
+			// What the account is called from here on, for the form and the next visit.
+			const kept = client.snapshot().you?.name;
+			if (kept) {
+				displayName = kept;
+				saveDisplayName(kept);
+			}
 			finish();
 		} catch (cause) {
 			popup?.close();
+			// Still the guest it was: it keeps its name.
+			if (displayName.trim()) client.setDisplayName(displayName);
 			error = abort.signal.aborted ? 'Cancelled.' : signInPageError(cause, 'Unable to start signing in');
 		} finally {
 			notice = '';
@@ -707,7 +722,7 @@
 	label="Sign in" phase={view.phase} onsubmit={submit}
 	header={top} {schemes} {names} fields={step === 'sign-in' && !unusable} scheme={chosen} onscheme={(candidate) => { scheme = candidate as Scheme; schemeFor = normalizedInput; }}
 	passkeyChoice={chosen === 'webauthn' && passkeyChoice(use) && !(here && registered)} passkeyMode={passkeyChosen} onpasskeymode={(value) => { passkeyChosen = value; error = ''; notice = ''; pageOffer = undefined; }} passkeyNudge={error === CANCELLED_TRY_CREATE || (continuesOnPage && pageOffer?.needed.action === 'login') ? 'register' : undefined}
-	bind:token bind:email bind:code bind:name={() => (chosen === 'token' ? tokenName : displayName), (value) => (chosen === 'token' ? (tokenName = value) : (displayName = value))} askName={!passkeyLogin && !reader}
+	bind:token bind:email bind:code bind:name={() => (chosen === 'token' ? tokenName : displayName), (value) => (chosen === 'token' ? (tokenName = value) : (displayName = value))} askName={!passkeyLogin && !externalChosen && !reader}
 	sent={codeSentTo} onrestart={() => { codeSent = undefined; code = ''; error = ''; client.cancelSignInCode(); }}
 	hint={shownNotice || (quietPasskeyHint ? '' : hint)} hintTone={continuesOnPage && shownNotice ? 'warn' : undefined} error={errorText} {busy}
 	submit={continuesOnPage ? `Continue on ${pageHost} ↗` : view.primary.label} submitElsewhere={continuesOnPage ? `Continue on ${pageHost}, on the server’s sign-in page` : undefined} submitTestid={view.primary.action}

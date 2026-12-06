@@ -207,12 +207,13 @@ export function takeReturned(now = Date.now()): { pending: PendingAuthorization;
  * before then.
  */
 export async function externalOnPage(
-	chat: AuthorizationFinisher & { beginExternal(url: string): Promise<External> }, server: string, purpose: Extract<AuthorizationPurpose, { scheme: 'external' }>,
+	chat: AuthorizationFinisher & { beginExternal(url: string): Promise<External>; beginExternalAddition(): Promise<External> }, server: string, purpose: Extract<AuthorizationPurpose, { scheme: 'external' }>,
 	options: { popup: Window | null; name?: string; signal?: AbortSignal; beforeSwitch?: () => void }
 ): Promise<void> {
 	let external: External;
 	try {
-		external = await chat.beginExternal(server);
+		// An addition begins on the signed-in connection, so the page adds to its account; a sign-in on a fresh one.
+		external = purpose.kind === 'addition' ? await chat.beginExternalAddition() : await chat.beginExternal(server);
 		options.signal?.throwIfAborted();
 	} catch (cause) {
 		options.popup?.close();

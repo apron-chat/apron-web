@@ -1438,6 +1438,8 @@ export class ChatClient {
 			connection.close();
 			throw cause;
 		}
+		// Named on the server's page (§4.12) unless a name is asked for here: the name kept for a guest isn't applied to the account.
+		if (!options.name?.trim()) this.displayName = '';
 		return this.approveSignIn(connection, { scheme: 'external', ...redeem }, { ...options, retryable: false, method: 'external' });
 	}
 
@@ -1555,6 +1557,24 @@ export class ChatClient {
 		this.checkAddition('email');
 		if (!address) throw new Error('Enter your email address');
 		await this.proposeAddition('email', { email: address });
+	}
+
+	/**
+	 * Begins adding an external identity to the signed-in account (§4.12.4):
+	 * an `external` begin on this connection, which is signed in, so that the
+	 * server's page knows which account it adds to (a server may send a page
+	 * for that account only). The page's code then goes to
+	 * `addExternalWithCode`.
+	 */
+	async beginExternalAddition(): Promise<External> {
+		this.checkAddition('external');
+		const account = this.you!.user_id;
+		const result = await this.enqueueRequest('auth', { scheme: 'external' }, { visible: false, allowBeforeAuth: false }).promise as JsonObject;
+		if (this.you?.user_id !== account) throw new Error('The connection or account changed meanwhile; try again');
+		const external = parseExternal(result.external);
+		if (external) return external;
+		if (isJsonObject(result.external)) throw new Error('The server’s sign-in page isn’t a secure web address, so it wasn’t opened');
+		throw new Error('The server gave no sign-in page to open');
 	}
 
 	/**

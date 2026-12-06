@@ -20,6 +20,8 @@ import { Task } from './task.svelte';
 export interface LinkClient extends SignInLinkClient, AuthorizationFinisher {
 	addWithConfirmedLink(token: string): Promise<unknown>;
 	addWithLink(token: string, state: string): Promise<unknown>;
+	/** Who the client is signed in as now, for the name an external sign-in's page chose. */
+	snapshot?(): Pick<ClientSnapshot, 'you'>;
 }
 
 /** What the controller says while it works, as the page's toasts do. */
@@ -38,8 +40,12 @@ export interface LinkHost {
 	findProposal(state: string | undefined): Proposal | undefined;
 	/** Just before a link signs in as another account: the view held for the current one goes (`switched`: on the link's server). */
 	beforeSwitch(switched: boolean): void;
-	/** Signed in with the link on `server`: only now is a switch to it (`switched`) remembered. */
-	signedIn(server: string, switched: boolean): void;
+	/**
+	 * Signed in with the link on `server`: only now is a switch to it
+	 * (`switched`) remembered. `named`: the account's name, which the server's
+	 * page chose (an external sign-in), to keep as the display name.
+	 */
+	signedIn(server: string, switched: boolean, named?: string): void;
 	/** The link didn't sign in: the connect screen opens on its server, with `error`, and `scheme` (a proposal's own) to start again. */
 	failed(failure: { error: string; server: string; scheme?: ProposalScheme | 'external' | 'webauthn' }): void;
 }
@@ -157,7 +163,7 @@ export class SignInLinks {
 			}
 			this.host.feedback.clear();
 			this.failure = undefined;
-			this.host.signedIn(pending.server, switched);
+			this.host.signedIn(pending.server, switched, chat.snapshot?.().you?.name || undefined);
 		});
 	}
 
