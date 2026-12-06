@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentLimits, composerAction, isCommand } from './commands';
+import { attachmentLimits, composerAction, isCommand, revealTokenNotice } from './commands';
 import { ownCommands } from './command-autocomplete';
 
 const both = { command: true, rooms: true };
@@ -91,6 +91,31 @@ describe('/live', () => {
 		expect(composerAction('/live', { command: true, rooms: true })).toEqual({ kind: 'command', text: '/live' });
 		expect(composerAction('/live', { command: false, rooms: false })).toEqual({ kind: 'message', text: '/live' });
 		expect(composerAction('/live now', { command: true, rooms: true, append: true })).toEqual({ kind: 'command', text: '/live now' });
+	});
+});
+
+describe('/reveal-token', () => {
+	it('is the client\'s own, whatever the capabilities', () => {
+		expect(composerAction('/reveal-token', { command: true, rooms: true })).toEqual({ kind: 'reveal-token' });
+		expect(composerAction('/reveal-token ', { command: false, rooms: false })).toEqual({ kind: 'reveal-token' });
+	});
+
+	it('is the server\'s where it lists one, and goes as typed with an argument', () => {
+		expect(composerAction('/reveal-token', { command: true, rooms: true, serves: (name) => name === 'reveal-token' })).toEqual({ kind: 'command', text: '/reveal-token' });
+		expect(composerAction('/reveal-token now', { command: true, rooms: true })).toEqual({ kind: 'command', text: '/reveal-token now' });
+		expect(composerAction('/Reveal-token', { command: false, rooms: false })).toEqual({ kind: 'message', text: '/Reveal-token' });
+	});
+
+	it('is offered nowhere', () => {
+		const names = ownCommands({ command: true, rooms: true, append: true }).map((command) => command.name);
+		expect(names).not.toContain('reveal-token');
+	});
+
+	it('shows the token as code after a warning, or that there is none', () => {
+		expect(revealTokenNotice('abc.123')).toMatch(/full access to your account[\s\S]*rotate[\s\S]*\n\n`abc\.123`$/);
+		expect(revealTokenNotice('a`b``c').endsWith('\n\n```a`b``c```')).toBe(true);
+		expect(revealTokenNotice('`x')).toMatch(/`` `x ``$/);
+		expect(revealTokenNotice(undefined)).toBe('This session has no token to show.');
 	});
 });
 

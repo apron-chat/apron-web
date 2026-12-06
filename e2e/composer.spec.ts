@@ -188,6 +188,23 @@ test.describe('a command in the composer', () => {
 	});
 });
 
+test.describe('/reveal-token', () => {
+	test.use({ ...DEVICES.desktop, knobs: { account: true } });
+
+	test('shows this session\'s token with a warning, only here: nothing goes to the server, and the command is offered nowhere', async ({ preview, page }) => {
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('/reveal');
+		await expect(page.getByText('reveal-token')).toHaveCount(0);
+		await page.keyboard.type('-token');
+		await page.keyboard.press('Enter');
+		await expect(page.getByText('it gives full access to your account')).toBeVisible();
+		await expect(page.locator('code', { hasText: 'preview-account' })).toBeVisible();
+		await expect(preview.composer()).toHaveText('');
+		expect([...await preview.sent('message'), ...await preview.sent('command')].filter((params) => params.body?.text?.includes('reveal-token'))).toEqual([]);
+	});
+});
+
 test.describe('role mentions in the composer', () => {
 	test.use({ ...DEVICES.desktop, knobs: { people: { grace: { roles: ['moderator'] } } } });
 

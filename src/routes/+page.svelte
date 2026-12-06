@@ -54,7 +54,7 @@
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
-	import { attachmentLimits, composerAction } from '$lib/ui/commands';
+	import { attachmentLimits, composerAction, isRevealToken, revealTokenNotice } from '$lib/ui/commands';
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel, statusLabel } from '$lib/ui/connection';
@@ -2722,6 +2722,13 @@
 			commands.show();
 			return;
 		}
+		// `/reveal-token` (hidden, for debugging) shows this session's token in a notice only it sees, unless the server
+		// has a command of that name: the text goes, and a reply or files stay.
+		if (isRevealToken(drafts.text) && !(snapshot.capabilities.command && commands.serves('reveal-token'))) {
+			drafts.text = '';
+			client.notify(paneRoom.id, revealTokenNotice(client.revealToken()), 'markdown');
+			return;
+		}
 		// Sending waits as the server asked, files or not (the client holds back any message meanwhile): Send
 		// counts down, the draft and its files stay, and nothing goes by itself. A notice put away shows again.
 		if (sendWait && sendWait.until > Date.now()) {
@@ -2756,6 +2763,8 @@
 			startLive(chat, paneRoom, reply);
 			return;
 		}
+		// Shown above, before the draft could go.
+		if (action.kind === 'reveal-token') return;
 		// A draft given back keeps the link previews that were removed from it.
 		const restore = () => {
 			if (drafts.restore(originKey, draft, reply, [], dismissed)) composer?.focus();

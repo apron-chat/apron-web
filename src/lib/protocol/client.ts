@@ -1783,6 +1783,14 @@ export class ChatClient {
 		this.restart();
 	}
 
+	/**
+	 * The bearer token this session resumes with, if it has one: for `/reveal-token`, apron-web's own debugging
+	 * command, which shows it only to this session. Undefined signed out, or where the server gave none.
+	 */
+	revealToken(): string | undefined {
+		return this.sessionToken;
+	}
+
 	async signOut(): Promise<void> {
 		// Push requests run in the background and never hold up signing out.
 		const pending = [...this.requests.values()].some((request) => request.method !== 'push_register' && request.method !== 'push_unregister');
