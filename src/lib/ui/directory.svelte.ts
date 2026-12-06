@@ -68,13 +68,20 @@ class Directory {
 	 */
 	account = $state<string | undefined>();
 	private users = $state.raw<Users>({ users: {}, recordedUsers: {}, userAliases: {} });
-	/** The server shows other servers' users as its own (`ext:remote`): their names say which server (`remoteHost`). */
-	private remote = $state(false);
+	/**
+	 * Whether the server shows other servers' users and rooms as its own (`ext:remote`), tracked: for what decides from
+	 * it alone whether to read more, such as a list of rooms, so it reads them once the extension shows up. Set only by
+	 * `apply` and `forget`. Everything `ext:remote` draws asks this, or `remoteOn`, before anything else, so a server
+	 * without the extension pays a read of a flag for it and nothing more.
+	 */
+	remoteUsers = $state(false);
 	/**
 	 * The same, as a plain field: for what draws each message, name or mention, which runs again when `users` (one of
 	 * the `pieces`) changes, as it does when this does, so it needn't track it on its own, nor pay a read of state for each.
 	 */
 	remoteOn = false;
+	/** The server frame `remoteOn` was read from: a snapshot of the same frame needn't read its capabilities again. */
+	private remoteFrame: ServerParams | undefined;
 	/** `federation`'s results by their words, so the same words are the same object. */
 	private readonly federations = new Map<string, Federation>();
 	/** When this client saw each user go offline (`ClientSnapshot.sawOffline`): a floor under their `seen`. */
@@ -129,10 +136,14 @@ class Directory {
 		// Its custom emoji (`ext:emoji`), kept through a reconnect until the next server frame says otherwise.
 		if (frame) customEmoji.apply(frame, server, (url) => this.mediaGate.src(url) !== undefined);
 		// Kept through a reconnect, as the media origins are, until the next server frame says otherwise.
-		if (frame && hasRemote(frame) !== this.remoteOn) {
-			this.remote = this.remoteOn = hasRemote(frame);
-			// How names show changed: what is drawn from the users draws again.
-			this.users = { ...this.users };
+		if (frame && frame !== this.remoteFrame) {
+			this.remoteFrame = frame;
+			const remote = hasRemote(frame);
+			if (remote !== this.remoteOn) {
+				this.remoteUsers = this.remoteOn = remote;
+				// How names show changed: what is drawn from the users draws again.
+				this.users = { ...this.users };
+			}
 		}
 		if (!snapshot.authenticated) return;
 		this.you = snapshot.you;
@@ -186,7 +197,8 @@ class Directory {
 		this.you = undefined;
 		this.account = undefined;
 		this.users = { users: {}, recordedUsers: {}, userAliases: {} };
-		this.remote = this.remoteOn = false;
+		this.remoteUsers = this.remoteOn = false;
+		this.remoteFrame = undefined;
 		this.federations.clear();
 		this.sawOffline = {};
 		this.beforeResume = {};
@@ -222,16 +234,9 @@ class Directory {
 
 	/** A display name with the server of a remote user after it (`remoteHost`), as a line of text shows them: "Sam (chat.example)". */
 	label(from: Identity | undefined): string {
-		const origin = this.remoteHost(from);
+		if (!this.remoteOn) return this.name(from);
+		const origin = remoteUser(this.person(from));
 		return origin ? withHost(this.name(from), origin) : this.name(from);
-	}
-
-	/**
-	 * Whether the server shows other servers' users and rooms (`ext:remote`), tracked: for what decides from it alone
-	 * whether to read more, such as a list of rooms, so it reads them once the extension shows up.
-	 */
-	get remoteUsers(): boolean {
-		return this.remote;
 	}
 
 	/**
@@ -244,7 +249,7 @@ class Directory {
 	 * don't draw again. Tracked.
 	 */
 	federation(room: { record?: { ext?: unknown } } | undefined): Federation | undefined {
-		if (!room || !this.remote) return undefined;
+		if (!room || !this.remoteUsers) return undefined;
 		const remote = roomRemoteOf(room.record);
 		if (!remote) return undefined;
 		const { hostedBy, sharedWith } = remote;
