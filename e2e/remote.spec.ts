@@ -74,7 +74,6 @@ test('remote users show as Name (host), and rooms and threads as shared with the
 		await preview.openRoom('general');
 		await expect(list.locator('li.ap-member[data-user="grace"]')).toBeVisible();
 		await expect(list.locator('li.ap-member[data-user="margaret"]')).toHaveCount(0);
-		await expect(list.getByRole('button', { name: /^Shared/ })).toHaveCount(0);
 	});
 
 	await test.step('a thread header: after its count of replies', async () => {

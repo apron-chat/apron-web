@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { directory, type Federation } from '$lib/ui/directory.svelte';
+	import { directory } from '$lib/ui/directory.svelte';
 	import { newRoomDialog } from './lazy';
 	import { tick, untrack } from 'svelte';
 	import type { ChatClient, RoomSnapshot, ServerLook } from '$lib/protocol/client';
@@ -9,7 +9,7 @@
 	import type { PausedUntil } from '$lib/ui/pause';
 	import { sidebarSections, threadsWithNews, type ThreadEntry } from '$lib/ui/timeline';
 	import { roomFaces } from '$lib/ui/faces';
-	import type { Face } from '$lib/design/components/types';
+	import type { Face, Federation } from '$lib/design/components/types';
 	import { listInBackground } from '$lib/ui/background-listing';
 	import { loadSidebarFolds, loadThreadFolds, saveSidebarFolds, saveThreadFolds } from '$lib/ui/storage';
 	import { NARROW_MAX } from '$lib/ui/breakpoints';

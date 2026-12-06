@@ -3,7 +3,8 @@
 	import ThreadItem from '$lib/design/components/ThreadItem.svelte';
 	import DesignThreadList from '$lib/design/components/ThreadList.svelte';
 	import type { RoomListing } from '$lib/protocol/client';
-	import { directory, type Federation } from '$lib/ui/directory.svelte';
+	import { directory } from '$lib/ui/directory.svelte';
+	import type { Federation } from '$lib/design/components/types';
 	import { designTitle, inHeldOrder, threadLatest, threadDescriptionText, type ThreadEntry } from '$lib/ui/timeline';
 	import { loadInactiveThreadsOpen, loadOtherThreadsOpen, saveInactiveThreadsOpen, saveOtherThreadsOpen } from '$lib/ui/storage';
 	import { minuteNow } from '$lib/ui/clock.svelte';

@@ -464,9 +464,6 @@ export interface TextOrigin {
 	resolveLink: LinkResolver;
 }
 
-/** How a room is shared with other servers (`Directory.federation`): the design system's, for its rows and header. */
-export type { Federation };
-
 /** The host of a remote user's server (`ext:remote`); undefined for a link, or a user of this server. */
 function remoteUser(user: Identity | undefined): string | undefined {
 	const remote = remoteOf(user);

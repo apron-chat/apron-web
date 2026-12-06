@@ -106,5 +106,4 @@ describe('RoomItem', () => {
 		dom.unmount();
 		expect(render({}).querySelector('.ap-shared')).toBeNull();
 	});
-
 });
