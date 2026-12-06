@@ -144,16 +144,26 @@ export async function authorize(
  * The answer for `state`, from the callback page in `popup`
  * (`sign-in-callback.ts`). Answers for other requests (another tab's) are left
  * alone. A window closed without one rejects, after a moment for an answer
- * sent as it closed.
+ * sent as it closed, and only while this page has the focus: a page that
+ * sends `Cross-Origin-Opener-Policy`, as Bluesky's sign-in server does, cuts
+ * the window off from this one, which then reads as closed while it is still
+ * open, with the focus; one really closed hands the focus back here. Past
+ * `PENDING_KEPT_MS` it rejects whatever the window reads as.
  */
-export function answerFrom(popup: Pick<Window, 'closed' | 'close'>, state: string, signal?: AbortSignal, poll = 250): Promise<AuthorizationResponse> {
+export function answerFrom(
+	popup: Pick<Window, 'closed' | 'close'>, state: string, signal?: AbortSignal, poll = 250,
+	hasFocus: () => boolean = () => document.hasFocus()
+): Promise<AuthorizationResponse> {
 	return new Promise((resolve, reject) => {
 		const channel = new BroadcastChannel(CHANNEL);
 		let closedFor = 0;
+		// By the clock: a hidden tab's timers slow down or stop, so counting them would stretch this.
+		const until = Date.now() + PENDING_KEPT_MS;
+		const closed = () => new AuthorizationError('The sign-in window was closed before signing in finished.', 'closed');
 		const timer = setInterval(() => {
-			if (!popup.closed) return;
-			closedFor += poll;
-			if (closedFor > 1_000) end(() => reject(new AuthorizationError('The sign-in window was closed before signing in finished.', 'closed')));
+			if (Date.now() >= until) return end(() => reject(closed()));
+			closedFor = popup.closed && hasFocus() ? closedFor + poll : 0;
+			if (closedFor > 1_000) end(() => reject(closed()));
 		}, poll);
 		const abort = () => {
 			popup.close();
