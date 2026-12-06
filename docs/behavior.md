@@ -210,8 +210,10 @@ and `online` events) and the connection has gone with it, the page doesn't
 call it a reconnect: past the way back's first quiet moments, a banner with a
 cloud under the room's description says "Offline – Showing local history" with
 no Try Again (nothing to retry), and an × that puts it away until the network
-goes again, the stall never counts as needing you, your own dot's tooltip says
-"Offline", and the tab's icon turns grey until the connection is back. The
+goes again, the stall never counts as needing you, the account bar at the foot
+of the rooms list dims as the banner does, shows the offline symbol in place of
+your avatar and says "Offline" under your name (still, with the banner put
+away), and the tab's icon turns grey until the connection is back. The
 client waits for the network before connecting again; once it's back, the way
 back's quiet moments and its stall count from then, not from the drop.
 Meanwhile the page keeps everything it had:

@@ -120,6 +120,7 @@
 	status={ownStatus}
 	statusLabel={ownLabel}
 	avatar={barAvatar}
+	offline={session.offlineShown}
 	open={preferencesOpen}
 	onopen={openProfile}
 	{paused}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import BellOff from '@lucide/svelte/icons/bell-off';
+	import CloudOff from '@lucide/svelte/icons/cloud-off';
 	import Settings from '@lucide/svelte/icons/settings';
 	import type { Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
@@ -26,6 +27,9 @@
 		open?: boolean;
 		/** Notifications are paused (§4.5 `mute`), and until when, in words ("until 14:30"): the line under your name says so, and a small bell-off marks the gear. */
 		paused?: string;
+		/** No network: the bar's ground dims, as the offline banner's, the avatar gives way to the offline symbol, and the
+		 * line under your name says "Offline", ahead of anything else it would say. */
+		offline?: boolean;
 		/** The button, to return focus to as what it opened closes; bindable. */
 		button?: HTMLButtonElement;
 		/** Rendered in the bar, such as the dialog the button opens. */
@@ -33,7 +37,7 @@
 		/** Classes for the bar, added to its own. */
 		class?: ClassValue;
 	}
-	let { you, placeholder, backend, note, status, statusLabel, avatar, onopen, open, paused, button = $bindable(), children, class: className }: Props = $props();
+	let { you, placeholder, backend, note, status, statusLabel, avatar, onopen, open, paused, offline = false, button = $bindable(), children, class: className }: Props = $props();
 	const name = $derived(you?.name || uid(you) || placeholder || '');
 	/** The placeholder in a sentence: "Signing in…" says "signing in". */
 	const label = $derived(you?.name || uid(you) || (placeholder ?? '').replace(/…$/, '').toLowerCase());
@@ -43,7 +47,8 @@
 	 * notifications paused, else what to do (`note`), else your status, else your `@user_id`; the server only
 	 * before there is a you.
 	 */
-	const sub = $derived.by((): { kind: 'paused' | 'note' | 'status' | 'id' | 'backend'; text: string } | undefined => {
+	const sub = $derived.by((): { kind: 'offline' | 'paused' | 'note' | 'status' | 'id' | 'backend'; text: string } | undefined => {
+		if (offline) return { kind: 'offline', text: 'Offline' };
 		if (paused) return { kind: 'paused', text: `Paused ${paused}` };
 		if (note) return { kind: 'note', text: note.charAt(0).toUpperCase() + note.slice(1) };
 		const words = status ? (statusLabel ?? presenceLabel(status)) : undefined;
@@ -54,12 +59,13 @@
 </script>
 
 <!-- Your identity, and the one way to your profile and the preferences: the gear says where it leads. -->
-<div class={['ap-profile', className]}>
+<div class={['ap-profile', offline && 'ap-profile-offline', className]}>
 	{@render children?.()}
 	<button type="button" class={['ap-profile-me', open && 'ap-profile-open']} bind:this={button} aria-haspopup="dialog"
-		aria-label="{paused ? `Open preferences. Notifications paused ${paused}.` : 'Open preferences.'} Your profile on {backend || 'this server'}: {label}{statusWords ? `, ${statusWords}` : ''}"
+		aria-label="{paused ? `Open preferences. Notifications paused ${paused}.` : 'Open preferences.'} Your profile on {backend || 'this server'}: {label}{offline ? ', offline' : statusWords ? `, ${statusWords}` : ''}"
 		title={paused ? `Profile and preferences · notifications paused ${paused}` : 'Profile and preferences'} onclick={onopen}>
-		{#if avatar}{@render avatar()}{:else}<Avatar name={you?.name || uid(you) || '?'} src={you?.avatar} {status} {statusLabel} />{/if}
+		{#if offline}<span class="ap-avatar ap-avatar-md ap-profile-offline-icon" aria-hidden="true"><CloudOff size={18} strokeWidth={1.8} /></span>
+		{:else if avatar}{@render avatar()}{:else}<Avatar name={you?.name || uid(you) || '?'} src={you?.avatar} {status} {statusLabel} />{/if}
 		<span class="ap-profile-text">
 			<span class="ap-profile-name">{name}</span>
 			{#if sub}<span class={['ap-profile-sub', `ap-profile-sub-${sub.kind}`]}>{#if sub.kind === 'paused'}<BellOff size={12} strokeWidth={2} aria-hidden="true" />{/if}<bdi>{sub.text}</bdi></span>{/if}

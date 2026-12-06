@@ -19,7 +19,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `chevron-up` | design/components/DescriptionSheet.svelte |
 | `circle-alert` | components/SendQueue.svelte |
 | `clock` | components/SendQueue.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomItem.svelte |
-| `cloud-off` | components/OfflineBanner.svelte |
+| `cloud-off` | components/OfflineBanner.svelte<br>design/components/ProfileBar.svelte |
 | `code` | components/FormatToolbar.svelte |
 | `copy` | design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/ProfileCard.svelte |
 | `corner-down-right` | design/apron.css .ap-linkchip-thread<br>design/components/LinkCard.svelte<br>design/components/SearchPanel.svelte<br>design/components/ThreadLines.svelte |
