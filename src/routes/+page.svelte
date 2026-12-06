@@ -54,7 +54,7 @@
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
-	import { attachmentLimits, composerAction } from '$lib/ui/commands';
+	import { attachmentLimits, composerAction, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel, statusLabel } from '$lib/ui/connection';
@@ -2720,6 +2720,13 @@
 			drafts.text = '';
 			commands.refresh();
 			commands.show();
+			return;
+		}
+		// `/debug-reveal-token` (hidden, for debugging) shows this session's token in a notice only it sees, unless the server
+		// has a command of that name: the text goes, and a reply or files stay.
+		if (isDebugRevealToken(drafts.text) && !(snapshot.capabilities.command && commands.serves('debug-reveal-token'))) {
+			drafts.text = '';
+			client.notify(paneRoom.id, revealTokenNotice(client.revealToken()), 'markdown');
 			return;
 		}
 		// Sending waits as the server asked, files or not (the client holds back any message meanwhile): Send
