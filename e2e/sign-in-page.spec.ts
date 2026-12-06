@@ -76,6 +76,92 @@ test.describe('external sign-in', () => {
 		expect(redeemed!.code_verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
 	});
 
+	test('offers each way the server lists (ext:auth_external) as its own choice, and names the one chosen', async ({ preview, page }) => {
+		const requests: URLSearchParams[] = [];
+		await signInPage(page.context(), requests);
+		const options: MockOptions = {
+			server: {
+				auth: ['guest', 'external', 'token'], capabilities: ['history', 'rooms', 'status', 'ext:auth_external'],
+				ext: { auth_external: { options: [{ id: 'ethereum', label: 'Ethereum' }, { id: 'bluesky', label: 'Bluesky' }] } }
+			},
+			external: { url: SSO, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: []
+		};
+		await preview.openRoot(options);
+		await preview.openConnect({ signIn: true });
+		const form = page.getByRole('form', { name: 'Sign in' });
+		const choices = form.getByRole('radiogroup', { name: 'Sign in with' });
+		await expect(choices.getByRole('radio')).toHaveText(['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey']);
+		await choices.getByRole('radio', { name: 'Bluesky', exact: true }).click();
+		await expect(form).toContainText('Continue on the server’s sign-in page, then you’ll be redirected back here.');
+		const popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		// The begin names the way chosen, for the server's page to start at.
+		expect(auths(options).find((params) => params.scheme === 'external' && !params.code)).toMatchObject({ ext: { auth_external: { prefer: 'bluesky' } } });
+	});
+
+	test('Preferences offers each way to add, and starts the server’s page at the one chosen', async ({ preview, page }) => {
+		const requests: URLSearchParams[] = [];
+		await signInPage(page.context(), requests);
+		const options: MockOptions = {
+			server: {
+				auth: ['webauthn', 'email', 'external', 'guest', 'token'], capabilities: ['history', 'rooms', 'status', 'ext:auth_external'],
+				ext: { auth_external: { options: [{ id: 'passkey', label: 'Passkey' }, { id: 'ethereum', label: 'Ethereum' }, { id: 'bluesky', label: 'Bluesky' }] } }
+			},
+			external: { url: SSO, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: []
+		};
+		await preview.openRoot(options);
+		await preview.openConnect({ signIn: true });
+		await page.getByRole('form', { name: 'Sign in' }).getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio', { name: 'Ethereum', exact: true }).click();
+		let popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await page.getByRole('button', { name: /^Open preferences/ }).click();
+		const preferences = page.getByRole('dialog', { name: 'Preferences' });
+		const ways = preferences.getByRole('group', { name: 'Add a way to sign in' }).getByRole('button');
+		// The server's order, with its "Passkey" left out beside this client's own.
+		await expect(ways).toHaveText(['Passkey', 'Email', 'Ethereum', 'Bluesky']);
+		const sent = options.sent!.length;
+		popup = page.waitForEvent('popup');
+		await ways.filter({ hasText: 'Bluesky' }).click();
+		await (await popup).waitForEvent('close');
+		await expect(preferences.getByRole('status')).toHaveText('Added Bluesky');
+		const added = options.sent!.slice(sent).filter((frame) => frame.method === 'auth').map((frame) => frame.params);
+		expect(added[0]).toEqual({ scheme: 'external', ext: { auth_external: { prefer: 'bluesky' } } });
+		expect(added[1]).toMatchObject({ scheme: 'external', code: 'code_1' });
+	});
+
+	test('signed in already, choosing it asks no name, and a cancelled one leaves the account’s name alone', async ({ preview, page }) => {
+		let decline = false;
+		await page.context().route('https://sso.test/**', (route) => {
+			const query = new URL(route.request().url()).searchParams;
+			const back = new URL(query.get('redirect_uri')!);
+			if (decline) back.searchParams.set('error', 'access_denied');
+			else back.searchParams.set('code', 'code_1');
+			back.searchParams.set('state', query.get('state')!);
+			back.searchParams.set('iss', 'https://sso.test');
+			return route.fulfill({ status: 302, headers: { location: back.toString() } });
+		});
+		const options: MockOptions = { server: { auth: ['guest', 'external', 'token'] }, external: { url: SSO, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: [] };
+		await preview.openRoot(options);
+		await connectAt(page, preview);
+		let popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		decline = true;
+		await connectAt(page, preview);
+		const form = page.getByRole('form', { name: 'Sign in' });
+		await expect(form.getByLabel('Display name')).toHaveCount(0);
+		const sent = options.sent!.length;
+		popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await expect(form.getByRole('alert')).toHaveText('Sign-in was cancelled.');
+		expect(options.sent!.slice(sent).filter((frame) => frame.method === 'me')).toEqual([]);
+	});
+
 	test('says so when the viewer cancels on the server’s page', async ({ preview, page }) => {
 		const requests: URLSearchParams[] = [];
 		await signInPage(page.context(), requests, true);

@@ -59,13 +59,13 @@
 	import { bioOf, cleanBio, keepsBio, MAX_BIO_CHARS, serverMedia, serverSettings, type OperationHandle } from '$lib/protocol/client';
 	import { receiptSettings } from '$lib/ui/receipt-settings.svelte';
 	import { impliedOrigins } from '$lib/ui/media-settings.svelte';
-	import { addError, passkeyMessage, wayBackNudge, wayBackWords } from '$lib/ui/connection';
+	import { addError, passkeyMessage, wayBackNudge } from '$lib/ui/connection';
 	import { isWebAuthnError, PasskeyPageNeeded, PasskeyPageOffered } from '$lib/protocol/passkey-route';
 	import { openSignInWindow, signInPageError } from '$lib/ui/sign-in-window';
 	import { directory } from '$lib/ui/directory.svelte';
 	import { saveDisplayName } from '$lib/ui/storage';
 	import { composing } from '$lib/design/components/compose';
-	import { schemeName, signOutThen } from '$lib/ui/sign-in';
+	import { EXTERNAL_OPTION_PREFIX, expandExternal, externalOptions, schemeNames, signOutThen, usableSchemes } from '$lib/ui/sign-in';
 	import Avatar from '$lib/design/components/Avatar.svelte';
 	import { hueOf } from '$lib/ui/messages';
 	import TypingDots from '$lib/design/components/TypingDots.svelte';
@@ -76,6 +76,8 @@
 
 	/** Asked before Sign out deletes this account's history, with Keep local history unchecked. */
 	const SIGN_OUT_DELETES_HISTORY = 'Signing out deletes local history. Continue?';
+	/** The ways to sign in an account can add here (§4.10, §4.11, §4.12.4). */
+	const ADDABLE: readonly string[] = ['webauthn', 'email', 'external'];
 
 	type Status = 'idle' | 'saving' | 'saved' | 'altered' | 'declined';
 
@@ -95,8 +97,8 @@
 	let declinedReason = $state('');
 	/** The handle the editor opened with; a different draft is one the user chose. */
 	let openedWith = $state('');
-	let passkeyError = $state('');
-	let passkeyNotice = $state('');
+	let wayError = $state('');
+	let wayNotice = $state('');
 	/** The server's passkey page, offered after a passkey couldn't be saved here: the next tap continues there. */
 	let passkeyPageOffer = $state.raw<PasskeyPageNeeded | undefined>();
 	/** Sign out's Keep local history: checked each time, so deleting is always chosen. */
@@ -168,10 +170,16 @@
 	/** External sign-in on the server's page (§4.12), where the server offers it. */
 	let canUseExternal = $derived(!!session.server?.auth.includes('external'));
 	/**
-	 * A way to sign in that can be added, by name: the server's label (§3.2), else this client's. Not by the host,
-	 * as the sign-in screen calls external: signed in here, "+ chat.example" would read as adding the server.
+	 * The ways to sign in that this account can add, in the server's order (`auth`, §3.1): a passkey where this
+	 * browser makes one, an email, and external sign-in as one entry per way the server lists (`ext:auth_external`,
+	 * `external:<id>`), as the sign-in screen offers them. Each is named by the server's label (§3.2) or the way's,
+	 * else this client's name; not external's by the host, as the sign-in screen calls it: signed in here,
+	 * "+ chat.example" would read as adding the server.
 	 */
-	const wayName = (scheme: 'webauthn' | 'email' | 'external') => schemeName(scheme, session.server?.labels);
+	let addable = $derived.by(() => {
+		const schemes = usableSchemes((session.server?.auth ?? []).filter((scheme) => ADDABLE.includes(scheme)), passkeyUnavailable);
+		return expandExternal(schemes, schemeNames(schemes, session.server?.labels), externalOptions(session.server));
+	});
 	/** Why the server declined the handle, and what happens to it now: a guest who can sign in gets it applied once signed in. */
 	let declinedNote = $derived(`The server declined this name${declinedReason ? ` (${declinedReason})` : ''}. ${(canUsePasskey || canUseEmail || canUseExternal) && !snapshot.passkeySession ? 'Sign in and it’s applied once you’re signed in.' : 'Your old one is still in use.'}`);
 	/**
@@ -193,7 +201,7 @@
 	 * external sign-in, or a passkey this page can't create for the server's
 	 * RP ID (its passkey page). Cancel closes the window.
 	 */
-	let onPage = $state.raw<{ abort: AbortController; what: 'external' | 'passkey' } | undefined>();
+	let onPage = $state.raw<{ abort: AbortController; what: 'external' | 'passkey'; name: string } | undefined>();
 	/** The name or bio differs from what the server keeps: Save and Revert show. */
 	let dirty = $derived(draft.trim() !== openedWith.trim() || (canSetBio && bioDraft.trim() !== bioOpenedWith.trim()));
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -234,8 +242,8 @@
 			declinedReason = '';
 		}
 		bioError = '';
-		passkeyError = '';
-		passkeyNotice = '';
+		wayError = '';
+		wayNotice = '';
 		passkeyPageOffer = undefined;
 		avatarError = '';
 		addEmail = undefined;
@@ -285,10 +293,17 @@
 		onsignin?.(chosen, scheme);
 	}
 
-	/** Account actions for a passkey session: another passkey for this identity, or signing out. */
+	/** Adds `way`, one of `addable`'s, from its own tap: a window it opens is opened now, while the tap allows one. */
+	function add(way: string): void {
+		if (way === 'webauthn') void passkey('register');
+		else if (way === 'email') addEmail = { step: 'address', email: '', code: '', busy: false, error: '' };
+		else void addExternal(addable.names[way] ?? way, way.startsWith(EXTERNAL_OPTION_PREFIX) ? way.slice(EXTERNAL_OPTION_PREFIX.length) : undefined);
+	}
+
+	/** Account actions for a signed-in session: a passkey for this identity, or signing out. */
 	async function passkey(action: 'register' | 'logout'): Promise<void> {
-		passkeyError = '';
-		passkeyNotice = '';
+		wayError = '';
+		wayNotice = '';
 		passkeyPageOffer = undefined;
 		try {
 			if (action === 'logout') {
@@ -298,7 +313,7 @@
 				// Deleting is its own step, once signing out worked, and only of this account's.
 				if (forget) await keptHistory?.forget(forget.server, forget.userId);
 				keepHistory = true;
-				passkeyNotice = forget ? 'Signed out, and this account’s local history deleted.' : 'Signed out.';
+				wayNotice = forget ? 'Signed out, and this account’s local history deleted.' : 'Signed out.';
 			} else {
 				// Labelled with the account's name, so the passkey manager shows whose it is.
 				try {
@@ -315,7 +330,7 @@
 					if (!(cause instanceof PasskeyPageNeeded)) throw cause;
 					if (!await passkeyOnServerPage(cause)) return;
 				}
-				passkeyNotice = 'Passkey saved. This server will ask your device next time.';
+				wayNotice = 'Passkey saved. This server will ask your device next time.';
 			}
 			resetDraft();
 			if (action === 'logout') {
@@ -324,7 +339,7 @@
 				signInButton?.focus();
 			}
 		} catch (cause) {
-			passkeyError = passkeyMessage(cause);
+			wayError = passkeyMessage(cause);
 		}
 	}
 
@@ -347,7 +362,7 @@
 				await client.addWithCode(form.code);
 				if (addEmail !== form) return;
 				addEmail = undefined;
-				passkeyNotice = `Added ${form.email} · sign in with it anywhere`;
+				wayNotice = `Added ${form.email}`;
 				return;
 			}
 		} catch (cause) {
@@ -360,28 +375,29 @@
 	 * Add external sign-in (§4.12.4): the server's sign-in page opens in a
 	 * window, now, while the tap allows one (or in this tab, where the browser
 	 * blocks it, and the page's link controller adds on the way back), and the
-	 * code it sends back adds that sign-in on this signed-in connection.
+	 * code it sends back adds that sign-in on this signed-in connection. The
+	 * page starts at `prefer`, the way chosen (`ext:auth_external`), named `name`.
 	 */
-	async function addExternal(): Promise<void> {
+	async function addExternal(name: string, prefer?: string): Promise<void> {
 		const account = you?.user_id;
 		if (!account) return;
 		const popup = openSignInWindow();
-		const added = await onServerPage('external', async (signal) => {
+		const added = await onServerPage('external', name, async (signal) => {
 			try {
 				const { externalOnPage } = await import('$lib/ui/sign-in-page');
-				await externalOnPage(client, client.url, { scheme: 'external', kind: 'addition', account }, { popup, signal });
+				await externalOnPage(client, client.url, { scheme: 'external', kind: 'addition', account }, { popup, signal, ...(prefer === undefined ? {} : { prefer }) });
 			} catch (cause) {
 				popup?.close();
 				throw cause;
 			}
 		});
-		if (added) passkeyNotice = 'Added · sign in with it anywhere';
+		if (added) wayNotice = `Added ${name}`;
 	}
 
 	/** Saves a passkey on the server's passkey page, in a window opened from this tap; whether it was saved. */
 	function passkeyOnServerPage(needed: PasskeyPageNeeded): Promise<boolean> {
 		const popup = openSignInWindow();
-		return onServerPage('passkey', async (signal) => {
+		return onServerPage('passkey', 'Passkey', async (signal) => {
 			try {
 				const { passkeyOnPage } = await import('$lib/ui/sign-in-page');
 				await passkeyOnPage(client, needed, { popup, ...(you?.name ? { name: you.name } : {}), signal });
@@ -396,25 +412,25 @@
 	async function continueOnPasskeyPage(): Promise<void> {
 		const needed = passkeyPageOffer;
 		passkeyPageOffer = undefined;
-		if (needed && await passkeyOnServerPage(needed)) passkeyNotice = 'Passkey saved. This server will ask your device next time.';
+		if (needed && await passkeyOnServerPage(needed)) wayNotice = 'Passkey saved. This server will ask your device next time.';
 	}
 
 	/**
 	 * Runs `work` with a server's page open in a window (`onPage`), saying so
 	 * meanwhile. False when it was cancelled or failed, the error said.
 	 */
-	async function onServerPage(what: 'external' | 'passkey', work: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
-		passkeyError = '';
-		passkeyNotice = '';
+	async function onServerPage(what: 'external' | 'passkey', name: string, work: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
+		wayError = '';
+		wayNotice = '';
 		passkeyPageOffer = undefined;
 		onPage?.abort.abort();
-		const job = { abort: new AbortController(), what };
+		const job = { abort: new AbortController(), what, name };
 		onPage = job;
 		try {
 			await work(job.abort.signal);
 			return onPage === job;
 		} catch (cause) {
-			if (onPage === job && !job.abort.signal.aborted) passkeyError = what === 'external' ? addError(cause, 'external') : signInPageError(cause, 'Unable to save the passkey');
+			if (onPage === job && !job.abort.signal.aborted) wayError = what === 'external' ? addError(cause, 'external') : signInPageError(cause, 'Unable to save the passkey');
 			return false;
 		} finally {
 			if (onPage === job) onPage = undefined;
@@ -527,27 +543,27 @@
 	<Avatar name={draft || you?.user_id || '?'} hue={hueOf(you?.user_id)} src={avatar} size="lg" />
 {/snippet}
 {#snippet signinHint()}
-	{#if passkeyError}
-		<span class="ap-form-hint ap-tone-danger" role="alert">{passkeyError}</span>
+	{#if wayError}
+		<span class="ap-form-hint ap-tone-danger" role="alert">{wayError}</span>
 	{:else if passkeyPageOffer}
 		<!-- Not an error: the sheet may only have been closed. The server's page may save it where this page couldn't. -->
 		{@const host = new URL(passkeyPageOffer.external.url).host}
 		<span class="ap-form-hint" role="status">Passkey not saved here. <button class="ap-link" type="button" aria-label={`Continue on ${host}, on the server’s sign-in page`} onclick={continueOnPasskeyPage}>Continue on {host} ↗</button></span>
-	{:else if passkeyNotice}
-		<span class="ap-form-hint ap-tone-ok" role="status">{passkeyNotice}</span>
-	{:else if passkeyUnavailable && canUsePasskey && !canUseEmail && !canUseExternal}
+	{:else if wayNotice}
+		<span class="ap-form-hint ap-tone-ok" role="status">{wayNotice}</span>
+	{:else if passkeyUnavailable && canUsePasskey && !addable.schemes.length}
 		<span class="ap-form-hint">{passkeyUnavailable}</span>
 	{:else if wayBack}
-		<span class="ap-form-hint">{session.signedInWith === 'token' ? 'Only this browser’s saved session gets you back into this account.' : 'This server doesn’t sign in the way you joined.'} Add {wayBackWords(wayBack)} to sign in anywhere.</span>
+		<span class="ap-form-hint">{session.signedInWith === 'token' ? 'Only this browser’s saved session gets you back into this account.' : 'This server doesn’t sign in the way you joined.'} Add a way below to sign in anywhere.</span>
 	{:else if session.passkeySession}
-		<span class="ap-form-hint">{canUseEmail || canUseExternal ? 'You can sign in to this account anywhere.' : 'You sign in to this account with a passkey.'}</span>
+		<span class="ap-form-hint">{addable.schemes.length ? 'Add another way to sign in to this account.' : 'You can sign in to this account anywhere.'}</span>
 	{:else}
 		<span class="ap-form-hint">You’re a guest here. Sign in to keep your name and rooms.</span>
 	{/if}
 {/snippet}
 {#snippet signin()}
 	{#if onPage}
-		<span class="ap-profedit-add" role="group" aria-label={onPage.what === 'external' ? 'Add external sign-in' : 'Add passkey'}>
+		<span class="ap-profedit-add" role="group" aria-label={`Add ${onPage.name}`}>
 			<span class="ap-form-hint" role="status"><TypingDots /> {snapshot.authBusy ? 'Adding…' : 'Finish in the window that opened.'}</span>
 			<button class="ap-link" type="button" onclick={() => onPage?.abort.abort()}>Cancel</button>
 		</span>
@@ -558,21 +574,19 @@
 		{#if session.passkeySession}
 			{@render signinHint()}
 			<!--
-				A registered account: a passkey registered or an email code presented here adds to it (§4.10, §4.11).
-				Each way is named on its own, as the sign-in screen's choices are (`schemeName`), never inside a phrase
-				of ours: a server's label (§3.2) may be long, a verb phrase, or in another language.
+				A registered account: a passkey registered, an email code presented or an external sign-in made here adds
+				to it (§4.10, §4.11, §4.12.4), each way the server offers as its own button. Each is named on its own, as
+				the sign-in screen's choices are, never inside a phrase of ours: a server's label (§3.2) may be long, a
+				verb phrase, or in another language. While an email is being added, only a passkey's stays.
 			-->
-			<span class="ap-profedit-buttons ap-profedit-ways" role="group" aria-label="Add a way to sign in">
-				{#if canUsePasskey && you}
-					<button class="ap-btn ap-btn-sm" type="button" disabled={!!passkeyUnavailable || !connected || status === 'saving'} onclick={() => passkey('register')}><Plus size={14} aria-hidden="true" />{wayName('webauthn')}</button>
-				{/if}
-				{#if canUseEmail && you && !addEmail}
-					<button class="ap-btn ap-btn-sm" type="button" disabled={!connected || status === 'saving'} onclick={() => (addEmail = { step: 'address', email: '', code: '', busy: false, error: '' })}><Plus size={14} aria-hidden="true" />{wayName('email')}</button>
-				{/if}
-				{#if canUseExternal && you && !addEmail}
-					<button class="ap-btn ap-btn-sm" type="button" disabled={!connected || status === 'saving'} onclick={addExternal}><Plus size={14} aria-hidden="true" />{wayName('external')}</button>
-				{/if}
-			</span>
+			{@const ways = addable.schemes.filter((way) => !addEmail || way === 'webauthn')}
+			{#if you && ways.length}
+				<span class="ap-profedit-buttons ap-profedit-ways" role="group" aria-label="Add a way to sign in">
+					{#each ways as way (way)}
+						<button class="ap-btn ap-btn-sm" type="button" data-way={way} disabled={!connected || status === 'saving'} onclick={() => add(way)}><Plus size={14} aria-hidden="true" />{addable.names[way]}</button>
+					{/each}
+				</span>
+			{/if}
 		{:else}
 			<!-- A guest: signing in, as the composer offers it where guests can't post, at the row's end; the connect screen picks the way. -->
 			<span class="ap-profedit-inline">

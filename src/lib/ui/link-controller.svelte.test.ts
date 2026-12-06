@@ -32,7 +32,8 @@ function page() {
 		addWithLink: vi.fn(() => answer.add.promise),
 		signInWithExternalCode: vi.fn((_redeem: unknown, _url: string, options: { beforeSwitch?: () => void }) => answer.signIn.promise.then(() => options.beforeSwitch?.())),
 		addExternalWithCode: vi.fn(async () => answer.add.promise.then(() => undefined)),
-		finishPasskeyWithCode: vi.fn(() => answer.add.promise)
+		finishPasskeyWithCode: vi.fn(() => answer.add.promise),
+		snapshot: vi.fn(() => ({ you: { user_id: 'ada', name: 'ada.eth' } }) as Pick<ClientSnapshot, 'you'>)
 	} satisfies LinkClient;
 	const said: string[] = [];
 	const host = {
@@ -196,7 +197,7 @@ describe('a sign-in page’s answer brought back to this tab', () => {
 	});
 	const redeem = { code: 'Hk41x9', code_verifier: 'v', redirect_uri: 'https://web.example/signed-in/', client_id: 'apron-web' };
 
-	it('signs in with an external code at once, on its server, and only then remembers the switch', async () => {
+	it('signs in with an external code at once, on its server, and only then remembers the switch and the account’s name', async () => {
 		const { links, chat, host, said, answer } = page();
 		links.followReturn({ pending: { ...request({ scheme: 'external', kind: 'sign-in' }), name: 'Ada' }, response: { code: 'Hk41x9', state: 'q8Rz' } }, signInPage);
 		expect(chat.signInWithExternalCode).toHaveBeenCalledWith(redeem, THERE, { name: 'Ada', beforeSwitch: expect.any(Function) });
@@ -204,7 +205,7 @@ describe('a sign-in page’s answer brought back to this tab', () => {
 		answer.signIn.resolve();
 		await settled();
 		expect(host.beforeSwitch).toHaveBeenCalledWith(true);
-		expect(host.signedIn).toHaveBeenCalledWith(THERE, true);
+		expect(host.signedIn).toHaveBeenCalledWith(THERE, true, 'ada.eth');
 	});
 
 	it('opens the connect screen on its scheme and server for a declined or refused sign-in', async () => {

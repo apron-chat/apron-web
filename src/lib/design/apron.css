@@ -1569,7 +1569,13 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 /* Ways to add, each by a name the server may give (§3.2): up to 64 characters, so a long one wraps within its button. */
 .ap-profedit-ways .ap-btn { white-space: normal; height: auto; min-height: var(--control-md); padding-block: var(--space-0_5); max-width: 100%; text-align: start; overflow-wrap: break-word; }
 .ap-profedit-ways .ap-btn svg { flex: none; }
-.ap-profedit-add { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.ap-profedit-add { display: flex; align-items: center; gap: var(--space-2); }
+/*
+ * As a setting row's: the title and its hint close together (the group's --space-1), and the controls a step
+ * further off (--space-3), from the hint and from each other, as a row of buttons and the email field it opens.
+ * A message about a control (its error, "a code is on its way") stays close under it.
+ */
+.ap-profedit-signin > :not(.ap-fieldlabel) + :is(.ap-profedit-buttons, .ap-profedit-add) { margin-top: var(--space-2); }
 .ap-profedit-add .ap-field { flex: 1; min-width: 0; height: var(--control-md); font-size: var(--text-ui); }
 .ap-profedit-signin .ap-typing-dots { vertical-align: middle; margin-inline-end: var(--space-1); }
 .ap-field-multi { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; font: inherit; font-size: var(--text-field); line-height: var(--leading-field); font-weight: 400; }

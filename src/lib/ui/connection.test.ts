@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capabilitiesOf, type ClientSnapshot } from '$lib/protocol/client';
-import { addError, connectionStateOf, offeredSchemes, retryUntil, schemeUse, serverLabel, statusLabel, wayBackNudge, wayBackWords } from './connection';
+import { addError, connectionStateOf, offeredSchemes, retryUntil, schemeUse, serverLabel, statusLabel, wayBackNudge } from './connection';
 import { retryAfterLabel } from '$lib/words';
 
 const snapshot = (fields: Partial<ClientSnapshot>): ClientSnapshot => ({
@@ -75,7 +75,7 @@ describe('sign-in and sign-up schemes (server.signup)', () => {
 });
 
 describe('ways back into an account', () => {
-	it('nudges a token-only account, and one made with a scheme that only signs up, naming the ways back in words', () => {
+	it('nudges a token-only account, and one made with a scheme that only signs up', () => {
 		expect(wayBackNudge({ auth: ['webauthn', 'email', 'token'] }, ['token'])).toEqual(['webauthn', 'email']);
 		expect(wayBackNudge({ auth: ['webauthn'] }, ['email'])).toEqual(['webauthn']);
 		expect(wayBackNudge({ auth: ['webauthn', 'token'] }, ['token', 'webauthn'])).toBeUndefined();
@@ -89,10 +89,6 @@ describe('ways back into an account', () => {
 		// Nothing to suggest, or nothing known.
 		expect(wayBackNudge({ auth: ['token'] }, ['token'])).toBeUndefined();
 		expect(wayBackNudge({ auth: ['webauthn'] }, undefined)).toBeUndefined();
-		// In words.
-		expect(wayBackWords(['webauthn', 'email'])).toBe('a passkey or an email');
-		expect(wayBackWords(['webauthn', 'email', 'external'])).toBe('a passkey, an email or an external sign-in');
-		expect(wayBackWords(['external'])).toBe('an external sign-in');
 	});
 
 	it('words a refused addition', () => {
