@@ -15,6 +15,9 @@ const fields = () => [
 	...[...document.querySelectorAll('[role="radiogroup"][aria-label="Passkey"] [role="radio"]')].map((choice) => choice.querySelector('.ap-choice-title')?.textContent)
 ];
 
+/** A choice's name: its text but its kind (External), which only the stacked picker shows. */
+const choiceName = (tab: Element) => [...tab.childNodes].filter((node) => !(node instanceof Element && node.classList.contains('ap-seg-kind'))).map((node) => node.textContent).join('');
+
 describe('SignInForm', () => {
 	it('labels the schemes it knows, and an unknown one by its name, and shows the fields each takes, the display name only where asked', () => {
 		render({ schemes: ['webauthn', 'external', 'ext:sso'], scheme: 'external' });
@@ -38,9 +41,24 @@ describe('SignInForm', () => {
 
 	it('calls each scheme by the name given (a server’s label, §3.2), as text, and the Token field by the token’s', () => {
 		render({ schemes: ['guest', 'external', 'token'], scheme: 'token', askName: false, names: { external: '<b>Acme</b> SSO', token: 'Invite code' } });
-		expect([...document.querySelectorAll('[role="radio"]')].map((tab) => tab.textContent)).toEqual(['Guest', '<b>Acme</b> SSO', 'Invite code']);
+		expect([...document.querySelectorAll('[role="radio"]')].map(choiceName)).toEqual(['Guest', '<b>Acme</b> SSO', 'Invite code']);
 		expect(document.querySelector('b')).toBeNull();
 		expect(fields()).toEqual(['Invite code']);
+	});
+
+	it('marks an external way by a name of its own External, for the stacked picker alone (its CSS), and not in its accessible name', () => {
+		render({ schemes: ['webauthn', 'external:ethereum', 'external:bluesky', 'guest'], scheme: 'webauthn', askName: false, names: { 'external:ethereum': 'Ethereum', 'external:bluesky': 'Bluesky' } });
+		const kinds = [...document.querySelectorAll('[role="radio"]')].map((tab) => tab.querySelector('.ap-seg-kind')?.textContent ?? '');
+		expect(kinds).toEqual(['', 'External', 'External', '']);
+		expect([...document.querySelectorAll('.ap-seg-kind')].every((kind) => kind.getAttribute('aria-hidden') === 'true')).toBe(true);
+		// The one external choice, by this form's own name, needs no mark.
+		dom.unmount();
+		render({ schemes: ['webauthn', 'external'], scheme: 'webauthn', askName: false });
+		expect(document.querySelectorAll('.ap-seg-kind')).toHaveLength(0);
+		// Nor one whose own name says so already.
+		dom.unmount();
+		render({ schemes: ['webauthn', 'external:sso', 'external:x'], scheme: 'webauthn', askName: false, names: { 'external:sso': 'External login', 'external:x': 'Externally Hosted' } });
+		expect([...document.querySelectorAll('[role="radio"]')].map((tab) => tab.querySelector('.ap-seg-kind')?.textContent ?? '')).toEqual(['', '', 'External']);
 	});
 
 	it('says where a code went: an email keeps its address, with a way to start again', () => {
