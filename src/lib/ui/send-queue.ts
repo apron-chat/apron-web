@@ -1,0 +1,70 @@
+/**
+ * How an action joins a room's queue (`PaneDrafts.updateQueue`): each kind of action that replaces what it changes
+ * merges with the one still waiting for the same message, so the queue holds what will be done, not every step to it.
+ * A reaction set back to what it was leaves nothing; a second edit takes the place of the first; a delete drops what
+ * waited to change the message. One that has gone once (`sent`, whose answer may be lost) or was refused (`failed`)
+ * stands as it is: what follows it goes after it. Messages and adding members only ever go on the end.
+ */
+import type { EmbedEdits } from '$lib/protocol/client-types';
+import type { QueuedAction, QueuedEdit, QueuedReactions } from './storage';
+
+/** Still only waiting: not gone once, nor refused, so it may be merged or dropped. */
+function waiting(action: QueuedAction): boolean {
+	return !('sent' in action && action.sent) && action.failed === undefined;
+}
+
+/** The same emoji, in any order. */
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((emoji) => b.includes(emoji));
+}
+
+/** The reaction set queued last for `target`, if any: what a change made now builds on. */
+export function queuedReactions(queue: readonly QueuedAction[], target: string): readonly string[] | undefined {
+	for (let at = queue.length - 1; at >= 0; at--) {
+		const action = queue[at];
+		if (action.kind === 'reactions' && action.target === target) return action.emojis;
+	}
+	return undefined;
+}
+
+/** `queue` with `action` in it, merged with what it replaces. */
+export function joinQueue(queue: readonly QueuedAction[], action: QueuedAction): QueuedAction[] {
+	switch (action.kind) {
+		case 'reactions':
+			return joinReactions(queue, action);
+		case 'edit':
+			return joinEdit(queue, action);
+		case 'delete':
+			// Nothing waits to change what's gone: only what went already stands.
+			return [...queue.filter((each) => !(waiting(each) && (each.kind === 'reactions' || each.kind === 'edit') && each.target === action.target)), action];
+		default:
+			return [...queue, action];
+	}
+}
+
+function joinReactions(queue: readonly QueuedAction[], action: QueuedReactions): QueuedAction[] {
+	const earlier = queue.findLast((each): each is QueuedReactions => each.kind === 'reactions' && each.target === action.target && waiting(each));
+	// The change counts from before the first that still waits: set back to that, there's nothing to do.
+	const was = earlier?.was ?? action.was;
+	const rest = earlier ? queue.filter((each) => each !== earlier) : [...queue];
+	return sameSet(action.emojis, was) ? rest : [...rest, { ...action, was }];
+}
+
+function joinEdit(queue: readonly QueuedAction[], action: QueuedEdit): QueuedAction[] {
+	const at = queue.findLastIndex((each) => each.kind === 'edit' && each.target === action.target && waiting(each));
+	if (at === -1) return [...queue, action];
+	const earlier = queue[at] as QueuedEdit;
+	const edits = mergeEdits(earlier.edits, action.edits);
+	const merged: QueuedEdit = { ...action, ...(edits ? { edits } : {}), ...(action.mentions === undefined && earlier.mentions !== undefined ? { mentions: earlier.mentions } : {}) };
+	// In the first one's place: what was queued after it went after it.
+	return queue.map((each, index) => (index === at ? merged : each));
+}
+
+/** Both edits' changes to the embeds: those removed by either, and each one's latest title. */
+function mergeEdits(a: EmbedEdits | undefined, b: EmbedEdits | undefined): EmbedEdits | undefined {
+	if (!a) return b;
+	if (!b) return a;
+	const removed = [...(a.removed ?? []), ...(b.removed ?? [])];
+	const renamed = [...(a.renamed ?? []).filter((each) => !(b.renamed ?? []).some((later) => JSON.stringify(later.embed) === JSON.stringify(each.embed))), ...(b.renamed ?? [])];
+	return { ...(removed.length ? { removed } : {}), ...(renamed.length ? { renamed } : {}) };
+}

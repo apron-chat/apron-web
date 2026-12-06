@@ -151,6 +151,8 @@ export interface MessageAction {
 	testid?: string;
 	danger?: boolean;
 	hidden?: boolean;
+	/** Shown, and not for now: pressing it does nothing, and its tooltip (`title`) says why. */
+	disabled?: boolean;
 }
 
 /** A backend the viewer connected. `label` defaults to the `server` frame's `name` or the host; `icon` is a viewer setting. */
@@ -399,6 +401,11 @@ export interface MessageCaps {
 	 * Saving it is an edit, which the server may refuse; the box goes back if it does.
 	 */
 	check?: boolean;
+	/**
+	 * Not connected: what asks the server (reacting, starting a thread, editing, deleting) shows as it would, disabled,
+	 * saying it's for when you're back online, rather than going away. What stays here (Reply, Copy) works.
+	 */
+	waiting?: boolean;
 }
 
 /** Who sent a message, as its row shows them (§3.3): the kept user object, else the one it was posted under. */

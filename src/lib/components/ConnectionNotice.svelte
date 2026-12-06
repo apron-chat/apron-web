@@ -3,11 +3,12 @@
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import { secondNow } from '$lib/design/components/clock.svelte';
+	import CloudOff from '@lucide/svelte/icons/cloud-off';
 
 	/**
 	 * The connection's state under an open room's header: a banner while it's
 	 * down for long enough to matter, with Try Again (or Sign in) once it needs
-	 * you, and otherwise only a live region for screen readers.
+	 * you; offline (no network) a calm one saying what still works; and otherwise only a live region for screen readers.
 	 */
 	interface Props {
 		session: SessionView;
@@ -27,7 +28,15 @@
 
 {#snippet counted()}{#if retryLeft > 0}<span aria-hidden="true">{label}</span><span class="ap-sr">{spoken}</span>{:else}{label}{/if}{/snippet}
 
-{#if session.connection === 'reconnecting' && !session.reconnectNeedsAttention}
+{#if session.offlineShown}
+	<!-- No network: nothing to retry, and nothing wrong here. What's kept stays to read, and what you send waits. -->
+	<div class="ap-shell-banner">
+		<StatusBanner tone="none" textTestid="connection-status" live class="ap-status-offline">
+			{#snippet icon()}<CloudOff size={15} class="ap-status-icon" aria-hidden="true" />{/snippet}
+			Offline – Showing local history
+		</StatusBanner>
+	</div>
+{:else if session.connection === 'reconnecting' && !session.reconnectNeedsAttention}
 	<!--
 		A short blip stays quiet: the room, history, and identity are kept in place, and the pill above the composer says
 		it. Its first moments, and a hidden tab's wait, say nothing here either, as the pill doesn't: a quick way back

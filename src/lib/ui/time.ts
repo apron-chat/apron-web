@@ -36,6 +36,11 @@ export function eventTime(event: MessageRecord): string {
 	return idTime(event.message_id);
 }
 
+/** The local time of day of `millis` (epoch milliseconds), as messages show theirs. */
+export function clockTime(millis: number): string {
+	return timeFormat.format(millis);
+}
+
 /** The local time of day a log ID falls at, or empty when it carries no time. */
 export function idTime(id: string): string {
 	const millis = idMillis(id);

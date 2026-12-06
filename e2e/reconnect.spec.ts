@@ -136,9 +136,9 @@ test('a short drop while the tab shows keeps the page as it was, and what is typ
 	await drop(preview);
 	await expect(ownDot(preview, 'unknown')).toBeVisible();
 	await expectUndisturbed(preview);
-	// Typing goes on through it; sending waits for the connection.
+	// Typing goes on through it; what is sent meanwhile waits above the composer for the connection (offline.spec.ts).
 	await page.keyboard.type(' a bit');
-	await expect(page.getByTestId('send-button')).toBeDisabled();
+	await expect(page.getByTestId('send-button')).toBeEnabled();
 	await page.clock.runFor(QUIET_MS - 1);
 	await expectUndisturbed(preview);
 	await page.clock.resume();
@@ -183,12 +183,12 @@ test('a way back that stalls keeps the composer, the keyboard in it, and what is
 	// Well past the quiet moments and the stall, which each try meanwhile counts afresh: the way back says so.
 	await page.clock.runFor(STALL_MS * 1.5);
 	await expect(page.getByTestId('connection-status')).toHaveText('Still trying to reconnect…');
-	// The field takes typing all the while, the keyboard never leaving it; sending waits for the connection.
+	// The field takes typing all the while, the keyboard never leaving it; what is sent waits for the connection.
 	await expect(preview.composer()).not.toHaveAttribute('contenteditable', 'false');
 	await expect(preview.composer()).toBeFocused();
 	await page.keyboard.type(' length');
 	await expect(preview.composer()).toHaveText('Writing at length');
-	await expect(page.getByTestId('send-button')).toBeDisabled();
+	await expect(page.getByTestId('send-button')).toBeEnabled();
 	await page.clock.resume();
 	await release(preview);
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected');

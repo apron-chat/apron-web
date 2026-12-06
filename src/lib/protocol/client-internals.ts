@@ -197,6 +197,16 @@ export class RequestTimeout extends Error {
 		this.name = 'RequestTimeout';
 	}
 }
+/**
+ * A request the connection went without answering: never sent (`sent` false), or sent and its answer lost, so whether
+ * it was done is unknown. Either may go again as the same request (§1.2) once connected.
+ */
+export class ConnectionLost extends Error {
+	constructor(message: string, readonly sent: boolean) {
+		super(message);
+		this.name = 'ConnectionLost';
+	}
+}
 /** The protocol version this client speaks (PROTOCOL.md front matter): a server whose `apron` differs gets a warning, never a refusal (§3.1). */
 export const PROTOCOL_VERSION = 11;
 /** The oldest protocol version this client still speaks in full: version 10, whose push it falls back to (§4.9). */

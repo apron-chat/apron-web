@@ -19,14 +19,15 @@ export function draftServer(key: string): string | undefined {
 }
 
 /**
- * The draft as kept: without what says nothing (an empty reply or list), and none at all without text or a reply. A
- * room's edit (a `title`) is kept whatever its text, which may be a description being cleared.
+ * The draft as kept: without what says nothing (an empty reply or list), and none at all without text, a reply or
+ * messages waiting to send. A room's edit (a `title`) is kept whatever its text, which may be a description being cleared.
  */
 function keepable(draft: SavedDraft): SavedDraft | undefined {
-	if (!draft.text.trim() && !draft.reply && draft.title === undefined) return undefined;
+	if (!draft.text.trim() && !draft.reply && draft.title === undefined && !draft.queued?.length) return undefined;
 	return {
 		text: draft.text, ...(draft.reply ? { reply: draft.reply } : {}), ...(draft.dismissed?.length ? { dismissed: draft.dismissed } : {}),
-		...(draft.title !== undefined ? { title: draft.title } : {}), ...(draft.base !== undefined ? { base: draft.base } : {})
+		...(draft.title !== undefined ? { title: draft.title } : {}), ...(draft.base !== undefined ? { base: draft.base } : {}),
+		...(draft.queued?.length ? { queued: draft.queued } : {})
 	};
 }
 
@@ -109,6 +110,10 @@ export class DraftKeeper implements DraftStore {
 
 	keeps(): boolean {
 		return !this.#atRisk && this.#keeps();
+	}
+
+	keys(): string[] {
+		return this.#keeps() ? draftKeys() : [];
 	}
 
 	knows(key: string): boolean {

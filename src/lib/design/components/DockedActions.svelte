@@ -9,7 +9,7 @@
 	 */
 	const FIELDS: { [K in keyof Required<MessageAction>]: 'look' | 'press' } = {
 		id: 'look', label: 'look', glyph: 'look', icon: 'look', key: 'look', title: 'look', done: 'look', pressed: 'look',
-		popup: 'look', expanded: 'look', attach: 'look', testid: 'look', danger: 'look', hidden: 'look', onclick: 'press'
+		popup: 'look', expanded: 'look', attach: 'look', testid: 'look', danger: 'look', hidden: 'look', disabled: 'look', onclick: 'press'
 	};
 	const LOOK = (Object.keys(FIELDS) as (keyof MessageAction)[]).filter((field) => FIELDS[field] === 'look' && field !== 'done');
 

@@ -132,3 +132,9 @@ export function quickReactions(recent: readonly string[]): string[] {
 	}
 	return quick;
 }
+
+/** Your reaction set with `emoji` toggled: taken away where it is yours already (❤ and ❤️ are one), else added. */
+export function toggledReaction(current: readonly string[], emoji: string): string[] {
+	const key = reactionKey(emoji);
+	return current.some((entry) => reactionKey(entry) === key) ? current.filter((entry) => reactionKey(entry) !== key) : [...current, emoji];
+}

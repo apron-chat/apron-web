@@ -15,7 +15,8 @@ import {
 	type DecodedRecords,
 	type ReactionSummary,
 	type StoreChange,
-	type StoredRecords
+	type StoredRecords,
+	type TimelineState
 } from './reducer';
 import {
 	isJsonObject,
@@ -89,6 +90,7 @@ import {
 	PASSKEY_IDLE_WAIT_MS,
 	REQUEST_TIMEOUT_MS,
 	RequestTimeout,
+	ConnectionLost,
 	RETRY_AFTER_MAX_MS,
 	ROOM_LIST_REUSE_MS,
 	THREAD_PAGE_SIZE,
@@ -149,7 +151,7 @@ import { Transport } from './transport';
 
 export * from './client-types';
 export type { ReactionSummary, RoomRename, StoreChange, StoredRecords, TimelineState } from './reducer';
-export { editableTitle, IDLE_RETRY_MS, recoveryBufferFits, reconnectDelay, UNSUPPORTED } from './client-internals';
+export { ConnectionLost, editableTitle, IDLE_RETRY_MS, recoveryBufferFits, reconnectDelay, UNSUPPORTED } from './client-internals';
 export type { MediaLimit, MediaTypes, Permissions, ServerLook, ServerMedia } from './client-views';
 export {
 	bioOf,
@@ -882,6 +884,16 @@ export class ChatClient {
 	 */
 	storedRecords(roomId?: string): StoredRecords {
 		return this.store.records(roomId);
+	}
+
+	/**
+	 * What this client holds of a room's messages, as a timeline, whether or not the room is listed now: kept from a
+	 * connection that went, or restored from this device (`restore`). Undefined when it holds none. For showing only,
+	 * where nothing else can (a thread not opened before the connection went): the live room's own replaces it.
+	 */
+	keptTimeline(roomId: string): TimelineState | undefined {
+		const timeline = this.store.timeline(roomId, this.you?.user_id ?? this.resumingUserId);
+		return timeline.order.length ? timeline : undefined;
 	}
 
 	/**
@@ -1865,7 +1877,7 @@ export class ChatClient {
 		// The message ends this user's typing indicator for everyone (§4.6), so no
 		// `typing: 0` needs to follow it. It doesn't end `idle` (§4.5): only `idle: false` does.
 		this.sentTypingAt.delete(room);
-		const handle = this.enqueueRequest<MessageResult>('message', this.messageParams(room, text, format, options), { visible: true, allowBeforeAuth: false });
+		const handle = this.enqueueRequest<MessageResult>('message', this.messageParams(room, text, format, options), { visible: true, allowBeforeAuth: false }, options.requestId);
 		if (room === DEFAULT_ROOM_ID) {
 			handle.promise.then((result) => {
 				if (isLogId(result.message_id)) this.defaultPosts.add(result.message_id);
@@ -1942,8 +1954,10 @@ export class ChatClient {
 	 * unless the patch changes it. `ext` is not: a save merges it (§4.12), so
 	 * only the patch's keys go, and an empty value clears one, and only to a
 	 * server with capability `ext`. `deleted: true` omits `body` and `ext`.
+	 * `requestId`: the request's `id`, as `send`'s, for an action queued while offline that may go again as the same
+	 * request (§1.2).
 	 */
-	saveMessage(messageId: string, patch: MessagePatch = {}): OperationHandle<MessageResult> {
+	saveMessage(messageId: string, patch: MessagePatch = {}, requestId?: string): OperationHandle<MessageResult> {
 		const current = this.messageBase(messageId);
 		if (!current) return rejectedHandle('message', new Error('Message has not been loaded'));
 		const params: JsonObject = { message_id: messageId, room_id: patch.room_id ?? current.room_id };
@@ -1961,7 +1975,7 @@ export class ChatClient {
 			params.reply_to = { message_id: patch.reply_to };
 		}
 		if (patch.ext !== undefined && !params.deleted && this.hasCap('ext')) params.ext = patch.ext;
-		const handle = this.enqueueRequest<MessageResult>('message', params, { visible: true, allowBeforeAuth: false });
+		const handle = this.enqueueRequest<MessageResult>('message', params, { visible: true, allowBeforeAuth: false }, requestId);
 		const { message_id: _id, ...state } = params;
 		this.trackSave(this.pendingMessageSaves, messageId, handle, state, () => this.store.message(messageId)?.log_id);
 		return handle;
@@ -2024,7 +2038,7 @@ export class ChatClient {
 	 * gone already are skipped. With `mentions`, they replace the body's
 	 * (§3.5): who the new text mentions, none leaving the key out.
 	 */
-	editMessage(messageId: string, text: string, format?: MessageFormat, edits?: EmbedEdits, mentions?: string[]): OperationHandle<MessageResult> {
+	editMessage(messageId: string, text: string, format?: MessageFormat, edits?: EmbedEdits, mentions?: string[], requestId?: string): OperationHandle<MessageResult> {
 		const current = this.messageBase(messageId);
 		const { embeds, ...rest }: MessageBody = { ...(isJsonObject(current?.body) ? current.body : {}), text, ...(format ? { format } : {}) };
 		if (mentions) {
@@ -2032,7 +2046,7 @@ export class ChatClient {
 			if (named.length > 0) rest.mentions = named;
 			else delete rest.mentions;
 		}
-		if (!edits || !Array.isArray(embeds)) return this.saveMessage(messageId, { body: { ...rest, ...(embeds !== undefined ? { embeds } : {}) } });
+		if (!edits || !Array.isArray(embeds)) return this.saveMessage(messageId, { body: { ...rest, ...(embeds !== undefined ? { embeds } : {}) } }, requestId);
 		const removed = new Set((edits.removed ?? []).map(embedKey));
 		const titles = new Map((edits.renamed ?? []).map(({ embed, title }) => [embedKey(embed), title]));
 		const kept = embeds.flatMap((entry): JsonValue[] => {
@@ -2042,7 +2056,7 @@ export class ChatClient {
 			const title = titles.get(key);
 			return [title === undefined ? entry : renamedEmbed(entry, title)];
 		});
-		return this.saveMessage(messageId, { body: kept.length ? { ...rest, embeds: kept } : rest });
+		return this.saveMessage(messageId, { body: kept.length ? { ...rest, embeds: kept } : rest }, requestId);
 	}
 
 	/**
@@ -2079,9 +2093,9 @@ export class ChatClient {
 		return this.saveMessage(messageId, { room_id: roomId });
 	}
 
-	/** Replaces the message with a tombstone. */
-	deleteMessage(messageId: string): OperationHandle<MessageResult> {
-		return this.saveMessage(messageId, { deleted: true });
+	/** Replaces the message with a tombstone. `requestId`: as `send`'s, to go again as the same request. */
+	deleteMessage(messageId: string, requestId?: string): OperationHandle<MessageResult> {
+		return this.saveMessage(messageId, { deleted: true }, requestId);
 	}
 
 	/** Sets or (with `null`) removes the message's `reply_to`. */
@@ -2093,10 +2107,10 @@ export class ChatClient {
 	 * Sets your complete emoji set on a message (capability `reactions`,
 	 * §4.7); `[]` clears it. The result is `{}`; the broadcast carries the state.
 	 */
-	react(messageId: string, emojis: string[]): OperationHandle {
+	react(messageId: string, emojis: string[], requestId?: string): OperationHandle {
 		const request = this.enqueueRequest('reactions', { message_id: messageId, emojis: [...emojis] }, {
 			visible: true, allowBeforeAuth: false
-		});
+		}, requestId);
 		const intent = { requestId: request.id, emojis: [...new Set(emojis)] };
 		this.reactionIntents.set(messageId, intent);
 		// The intent stays until a broadcast of the same set, or until the result
@@ -5180,9 +5194,11 @@ export class ChatClient {
 	private enqueueRequest<T extends JsonObject = JsonObject>(
 		method: string,
 		params: JsonObject,
-		options: { visible: boolean; allowBeforeAuth: boolean }
+		options: { visible: boolean; allowBeforeAuth: boolean },
+		requestId?: string
 	): OperationHandle<T> {
-		const id = makeRequestId(method);
+		// The same request again (§1.2), unless it is still waiting for its answer here.
+		const id = requestId !== undefined && !this.requests.has(requestId) ? requestId : makeRequestId(method);
 		const held = this.heldBack(method, params);
 		if (held) return rejectedHandle<T>(method, held, id);
 		let resolvePromise!: (result: T) => void;
@@ -5238,7 +5254,7 @@ export class ChatClient {
 			this.requests.delete(id);
 			// One that never went out (no connection ready for it) is not out at all, nor can it have been applied.
 			request.reject(request.sentConnection === undefined
-				? new Error(`Not connected in time; ${request.method} request not sent. Please retry`)
+				? new ConnectionLost(`Not connected in time; ${request.method} request not sent. Please retry`, false)
 				: new RequestTimeout(request.method));
 			this.emit();
 		}, REQUEST_TIMEOUT_MS);
@@ -5293,8 +5309,8 @@ export class ChatClient {
 		this.cancelPasskey();
 		for (const request of this.requests.values()) {
 			clearTimeout(request.timer);
-			request.reject(new Error(requests ?? (request.sentConnection === undefined
-				? 'Connection closed; not sent. Please retry' : 'Connection closed; delivery is uncertain. Please retry')));
+			request.reject(requests !== undefined ? new Error(requests) : request.sentConnection === undefined
+				? new ConnectionLost('Connection closed; not sent. Please retry', false) : new ConnectionLost('Connection closed; delivery is uncertain. Please retry', true));
 		}
 		this.requests.clear();
 		this.historyQueue.dropHeld(reason);
