@@ -4,8 +4,6 @@ import { normalizePath, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { UPDATE_POLL_MS } from './src/lib/ui/update-poll';
 import { lucideInline } from './scripts/lucide-inline';
-import { packEmojiData } from './src/lib/ui/emoji-data-codec';
-import type { EmojiMartData } from '@emoji-mart/data';
 
 // Node's fs, without Node's types (the app has none): only to sort the test files below.
 const fsModule = 'node:fs';
@@ -38,64 +36,20 @@ const MOCKING_RUNES = MOCKING.filter((path) => path.endsWith('.svelte.test.ts'))
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
 /**
- * emoji-mart's data, fetched when a picker or `:shortcode` first needs it, packed (`emoji-data-codec.ts`): what it can
- * work out again left out, and unpacked on arrival into exactly what emoji-mart's file gives. Less one thing: each
- * skin twice, as its characters (`native`) and as their code points (`unified`), which emoji-mart reads only to build
- * image URLs for its image sets. The picker draws the system's emoji (`set: 'native'`), so `unified` stays out.
+ * emoji-mart's data gives each skin twice: as its characters (`native`) and as their code points (`unified`), which
+ * emoji-mart reads only to build image URLs for its image sets. The picker draws the system's emoji (`set: 'native'`),
+ * so the data goes out without `unified`: 89 KB (12 KB gzipped) less to fetch, parse and hold when a picker or
+ * `:shortcode` first loads it.
  */
-function emojiDataPacked(): Plugin {
-	const PACKED = '\0apron:emoji-data';
+function emojiDataNativeOnly(): Plugin {
 	return {
-		name: 'apron:emoji-data-packed',
-		enforce: 'pre',
-		resolveId(id) {
-			if (id === '@emoji-mart/data') return PACKED;
-		},
-		load(id) {
-			if (id !== PACKED) return;
-			const data = JSON.parse(fs.readFileSync(createRequire(import.meta.url).resolve('@emoji-mart/data'), 'utf8')) as EmojiMartData;
-			for (const emoji of Object.values(data.emojis)) for (const skin of emoji.skins) delete (skin as { unified?: string }).unified;
-			const codec = JSON.stringify(normalizePath(fileURLToPath(new URL('lib/ui/emoji-data-codec.ts', src))));
-			// As a string for JSON.parse, which reads faster than the same as a literal.
-			return `import { unpackEmojiData } from ${codec};\nexport default unpackEmojiData(JSON.parse(${JSON.stringify(JSON.stringify(packEmojiData(data)))}));\n`;
-		}
-	};
-}
-
-/**
- * highlight.js's TypeScript grammar starts with a copy of all of JavaScript's (its lists and its `javascript`
- * function), and SCSS's with CSS's lists: each a chunk of its own here (`highlight.ts`), so the bundle carried both
- * copies, ~5.5 KB brotli. Here JavaScript and CSS export what they define before their own grammar, and TypeScript
- * and SCSS import it in place of their copy: loading TypeScript loads JavaScript's chunk with it. Neither changes what
- * it imports (TypeScript changes only the language `javascript(hljs)` hands it, made afresh each call). The copies
- * must read exactly as they did when checked (`sha`, of highlight.js 11.12's), so the build fails after an upgrade
- * that changed them: check the above still holds, then record the new `sha`.
- */
-function highlightSharedGrammars(): Plugin {
-	const pairs = [
-		{ base: 'javascript', baseEnd: '\nexport { javascript as default };', copy: 'typescript', copyEnd: '\n/*\nLanguage: TypeScript', sha: 'fb12acf29796f334' },
-		{ base: 'css', baseEnd: '\n/*\nLanguage: CSS', copy: 'scss', copyEnd: '\n/*\nLanguage: SCSS', sha: '7178e45c6f414214' }
-	];
-	const shared = (code: string, end: string, sha: string, file: string) => {
-		const text = code.slice(0, code.indexOf(end));
-		if (!text || createHash('sha256').update(text).digest('hex').slice(0, 16) !== sha) {
-			throw new Error(`apron:highlight-shared-grammars: highlight.js's ${file}.js isn't as checked; see vite.config.ts, then record its sha`);
-		}
-		// What it defines at the top level, for the other to import.
-		return { text, names: [...text.matchAll(/^(?:const|function) ([\w$]+)/gm)].map((m) => m[1]).join(', ') };
-	};
-	return {
-		name: 'apron:highlight-shared-grammars',
+		name: 'apron:emoji-data-native-only',
 		enforce: 'pre',
 		transform(code, id) {
-			const file = /\/highlight\.js\/es\/languages\/([a-z]+)\.js$/.exec(id.split('?')[0])?.[1];
-			for (const pair of pairs) {
-				if (file === pair.base) return { code: `${code}\nexport { ${shared(code, pair.baseEnd, pair.sha, file).names} };\n`, map: null };
-				if (file === pair.copy) {
-					const { text, names } = shared(code, pair.copyEnd, pair.sha, file);
-					return { code: `import { ${names} } from './${pair.base}.js';\n${code.slice(text.length)}`, map: null };
-				}
-			}
+			if (!id.split('?')[0].endsWith('/@emoji-mart/data/sets/15/native.json')) return;
+			const data = JSON.parse(code) as { emojis: Record<string, { skins: Array<{ unified?: string }> }> };
+			for (const emoji of Object.values(data.emojis)) for (const skin of emoji.skins) delete skin.unified;
+			return { code: JSON.stringify(data), map: null };
 		}
 	};
 }
@@ -270,8 +224,7 @@ export default defineConfig(({ command }) => {
 			]
 		},
 		plugins: [
-			emojiDataPacked(),
-			highlightSharedGrammars(),
+			emojiDataNativeOnly(),
 			// Before markdownItUnusedRules, which changes the file this checks.
 			markdownItPlainFields(),
 			markdownItUnusedRules(),
