@@ -65,10 +65,12 @@
 	--chosen: var(--bg-100);        /* a chosen segment or choice, lifted off its track with --shadow-chosen */
 
 	/* Focus: one ring, in --focus. Outside a standalone control; inside one that fills its row, list or track, where an
-	   outer ring would be clipped or cross its neighbours. */
+	   outer ring would be clipped or cross its neighbours; further inside one that draws a ring of its own, such as a
+	   chosen sign-in choice, so both show. */
 	--focus-ring: 2px solid var(--focus);
 	--focus-offset: 2px;
 	--focus-offset-inset: -2px;
+	--focus-offset-ringed: -3.5px;
 
 	/* Fades. */
 	--opacity-disabled: 0.5; /* a control that can't be used now, whatever it is */
