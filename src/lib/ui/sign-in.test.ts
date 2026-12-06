@@ -89,8 +89,8 @@ describe('the other schemes', () => {
 	it('opens the server’s sign-in page, and takes a code where the page shows one', () => {
 		expect(signInView({ ...guestHere, scheme: 'external', sameServer: false }).primary).toEqual({ action: 'external-start', label: 'Continue to sign-in page' });
 		const hint = (use: SignInInput['use']) => signInHint({ scheme: 'external', use, passkey: 'login', registered: false, phase: 'idle', here: false, guest: false, guestReadOnly: false });
-		expect(hint({ signIn: true, signUp: true })).toBe('Continue on the server’s sign-in portal, then you’ll be redirected back here.');
-		expect(hint({ signIn: false, signUp: true })).toBe('Continue on the server’s sign-in portal, then you’ll be redirected back here.');
+		expect(hint({ signIn: true, signUp: true })).toBe('Continue on the server’s sign-in page, then you’ll be redirected back here.');
+		expect(hint({ signIn: false, signUp: true })).toBe('Continue on the server’s sign-in page, then you’ll be redirected back here.');
 	});
 
 	it('signs in with a pasted token', () => {

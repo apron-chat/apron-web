@@ -10,7 +10,7 @@
 		guest: 'No token needed; the server picks a guest identity.',
 		token: 'Paste the token this server gave you.',
 		email: 'We email you a code to sign in with; the link in the email signs you in too.',
-		external: 'Continue on the server’s sign-in portal, then you’ll be redirected back here.'
+		external: 'Continue on the server’s sign-in page, then you’ll be redirected back here.'
 	};
 
 	/**

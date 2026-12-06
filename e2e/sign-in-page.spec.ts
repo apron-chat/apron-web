@@ -92,7 +92,7 @@ test.describe('external sign-in', () => {
 		const choices = form.getByRole('radiogroup', { name: 'Sign in with' });
 		await expect(choices.getByRole('radio')).toHaveText(['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey']);
 		await choices.getByRole('radio', { name: 'Bluesky', exact: true }).click();
-		await expect(form).toContainText('Continue on the server’s sign-in portal, then you’ll be redirected back here.');
+		await expect(form).toContainText('Continue on the server’s sign-in page, then you’ll be redirected back here.');
 		const popup = page.waitForEvent('popup');
 		await page.getByTestId('external-start').click();
 		await (await popup).waitForEvent('close');
