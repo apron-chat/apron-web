@@ -122,9 +122,9 @@ describe('in-memory preview protocol', () => {
 
 		// The complete you carries your permissions too (ext:permissions), which a `me` doesn't change.
 		const you = await client.updateProfile({ ext: { theme: 'dark', lang: 'en' } });
-		expect(you.ext).toEqual({ theme: 'dark', lang: 'en', permissions: { add_members: true } });
+		expect(you.ext).toEqual({ theme: 'dark', lang: 'en', permissions: { add_members: true, move_rooms: true } });
 		const after = await client.updateProfile({ ext: { lang: '' } });
-		expect(after).toEqual({ user_id: 'preview_guest', name: 'Preview User', ext: { theme: 'dark', permissions: { add_members: true } } });
+		expect(after).toEqual({ user_id: 'preview_guest', name: 'Preview User', ext: { theme: 'dark', permissions: { add_members: true, move_rooms: true } } });
 	});
 
 	it('moves messages with their author and resolves reactions in the latest room', async () => {
@@ -483,5 +483,89 @@ describe('in-memory live text (§4.8.3, §4.8.5, §4.8.6)', () => {
 		const server = new MemoryProtocolServer({});
 		expect((await server.fetchLive('http://apron-preview.invalid/live/nope', {})).status).toBe(404);
 		expect((await server.fetchLive('https://elsewhere.example/live/1', {})).status).toBe(404);
+	});
+});
+
+describe('in-memory thread moves (§4.2.4)', () => {
+	async function connect(server: MemoryProtocolServer): Promise<ChatClient> {
+		const client = new ChatClient('ws://apron-preview.invalid', 'Preview User', server.factory);
+		clients.push(client);
+		client.start();
+		await waitFor(() => client.snapshot().authenticated && client.snapshot().rooms.some((room) => room.id === 'general' && room.loaded));
+		return client;
+	}
+	const room = (client: ChatClient, id: string) => client.snapshot().rooms.find((candidate) => candidate.id === id);
+	const refusal = (promise: Promise<unknown>) => promise.then(() => undefined, (cause: Error & { code?: number }) => ({ code: cause.code, message: cause.message }));
+
+	it('moves a thread with its room_id, members and messages, and logs the move in the thread and both rooms', async () => {
+		const server = new MemoryProtocolServer();
+		const client = await connect(server);
+		await client.loadRoom('thread_deploy');
+		expect(room(client, 'thread_deploy')?.parentRoomId).toBe('general');
+		await client.updateRoom('thread_deploy', { parentRoomId: 'engineering' }).promise;
+		expect(room(client, 'thread_deploy')).toMatchObject({ parentRoomId: 'engineering', joined: true });
+		expect(room(client, 'thread_deploy')?.members?.map((member) => member.user_id)).toEqual(['preview_guest', 'ada', 'grace']);
+		expect(server.frames.at(-1)).toMatchObject({ method: 'room_set', params: { room_id: 'thread_deploy', parent_room_id: 'engineering' } });
+		// The move's record is in all three logs, and nowhere else.
+		const pages = server.historyRooms(['thread_deploy', 'general', 'engineering', 'thread_cert']);
+		expect(pages.thread_deploy).toEqual([expect.objectContaining({ room_id: 'thread_deploy', parent_room_id: 'engineering' })]);
+		expect(pages.general).toEqual(pages.thread_deploy);
+		expect(pages.engineering).toEqual(pages.thread_deploy);
+		expect(pages.thread_cert).toEqual([]);
+		// The rooms' listings of threads follow it.
+		expect((await client.listRooms('engineering', 0)).map((listing) => listing.id)).not.toContain('thread_deploy');
+		expect(client.snapshot().rooms.filter((candidate) => candidate.parentRoomId === 'engineering').map((candidate) => candidate.id)).toEqual(['thread_deploy']);
+	});
+
+	it('moves a thread not joined: the mover gets its record, and listings follow', async () => {
+		const client = await connect(new MemoryProtocolServer());
+		await client.listRooms('general', 0);
+		await client.updateRoom('thread_offsite', { parentRoomId: 'engineering' }).promise;
+		expect(client.snapshot().threadDirectory.general?.map((listing) => listing.id)).not.toContain('thread_offsite');
+		expect((await client.listRooms('engineering', 0)).map((listing) => listing.id)).toEqual(['thread_offsite']);
+		expect(room(client, 'thread_offsite')).toBeUndefined();
+	});
+
+	it('refuses what §4.2.4 refuses: policy as denied, malformed or contradictory requests as invalid_params', async () => {
+		const client = await connect(new MemoryProtocolServer());
+		const nested = await client.createRoom({ parentRoomId: 'thread_deploy', title: 'Nested' }).promise;
+		await waitFor(() => Boolean(room(client, nested.room_id)));
+		const secret = await client.createRoom({ parentRoomId: 'private_1710000000060', title: 'Secret thread' }).promise;
+		await waitFor(() => Boolean(room(client, secret.room_id)));
+		const move = (id: string, parent: string) => refusal(client.updateRoom(id, { parentRoomId: parent }).promise);
+		expect(await move('thread_deploy', 'nowhere')).toEqual({ code: -32602, message: 'Unknown room' });
+		expect(await move('thread_deploy', 'thread_deploy')).toEqual({ code: -32602, message: 'A thread can’t move into itself or one of its threads' });
+		expect(await move('thread_deploy', nested.room_id)).toEqual({ code: -32602, message: 'A thread can’t move into itself or one of its threads' });
+		expect(await move('thread_deploy', 'private_1710000000060')).toEqual({ code: -32001, message: 'Threads don’t move into private rooms' });
+		expect(await move('thread_deploy', secret.room_id)).toEqual({ code: -32001, message: 'Threads don’t move into private rooms' });
+		expect(await move(secret.room_id, 'general')).toEqual({ code: -32001, message: 'Private threads don’t move' });
+		expect(room(client, 'thread_deploy')?.parentRoomId).toBe('general');
+		expect(room(client, secret.room_id)?.parentRoomId).toBe('private_1710000000060');
+		// One under a private room that the server didn't keep private doesn't move out either.
+		const leaky = await connect(new MemoryProtocolServer({ dropPrivate: 'threads' }));
+		const open = await leaky.createRoom({ parentRoomId: 'private_1710000000060', title: 'Leaky' }).promise;
+		await waitFor(() => Boolean(room(leaky, open.room_id)));
+		expect(room(leaky, open.room_id)?.private).toBeFalsy();
+		expect(await refusal(leaky.updateRoom(open.room_id, { parentRoomId: 'general' }).promise)).toEqual({ code: -32001, message: 'Threads don’t move out of private rooms' });
+	});
+
+	it('refuses adding or clearing a parent on the wire, and a move without move_rooms', async () => {
+		const server = new MemoryProtocolServer({ permissions: { move_rooms: false } });
+		const client = await connect(server);
+		expect(await refusal(client.updateRoom('thread_deploy', { parentRoomId: 'engineering' }).promise)).toEqual({ code: -32001, message: 'Only moderators move threads' });
+		expect(server.reply({ method: 'room_set', params: { room_id: 'engineering', parent_room_id: 'general' } })).toMatchObject({ error: { code: -32602, message: 'A top-level room can’t become a thread' } });
+		expect(server.reply({ method: 'room_set', params: { room_id: 'thread_deploy', parent_room_id: '' } })).toMatchObject({ error: { code: -32602, message: 'A thread can’t stop being a thread' } });
+	});
+
+	it('takes a deleted room’s move records out of the other rooms’ logs', async () => {
+		const server = new MemoryProtocolServer();
+		const client = await connect(server);
+		const secret = await client.createRoom({ private: true, title: 'Temporary' }).promise;
+		await waitFor(() => Boolean(room(client, secret.room_id)));
+		await client.updateRoom('thread_deploy', { parentRoomId: 'engineering' }).promise;
+		expect(server.historyRooms(['general']).general).toHaveLength(1);
+		await client.leaveRoom(secret.room_id).promise;
+		// Only the deleted room's records go: the move stays.
+		expect(server.historyRooms(['general']).general).toHaveLength(1);
 	});
 });
