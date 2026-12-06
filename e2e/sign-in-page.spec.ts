@@ -90,7 +90,10 @@ test.describe('external sign-in', () => {
 		await preview.openConnect({ signIn: true });
 		const form = page.getByRole('form', { name: 'Sign in' });
 		const choices = form.getByRole('radiogroup', { name: 'Sign in with' });
-		await expect(choices.getByRole('radio')).toHaveText(['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey']);
+		// By accessible name: the stacked picker's External mark before Ethereum and Bluesky is only seen.
+		const offered = ['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey'];
+		await expect(choices.getByRole('radio')).toHaveCount(offered.length);
+		for (const [index, name] of offered.entries()) await expect(choices.getByRole('radio').nth(index)).toHaveAccessibleName(name);
 		await choices.getByRole('radio', { name: 'Bluesky', exact: true }).click();
 		await expect(form).toContainText('Continue on the server’s sign-in page, then you’ll be redirected back here.');
 		const popup = page.waitForEvent('popup');
