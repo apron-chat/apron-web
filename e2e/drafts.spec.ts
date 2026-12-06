@@ -93,3 +93,30 @@ test('what is queued offline outlasts a reload, and goes once connected', async 
 	await expect(page.getByTestId('send-queue')).toHaveCount(0);
 	await expect.poll(kept).toEqual([]);
 });
+
+test('signed in, what is queued offline outlasts a reload with no network, shown as it was, and goes once back', async ({ preview, page }) => {
+	const options: MockOptions = { takeMessages: true, sent: [], token: 'account-token', you: { user_id: 'grace', name: 'Grace' } };
+	await preview.openRoot(options);
+	// The app's files cached by its service worker, which opens it with no network.
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await page.context().setOffline(true);
+	options.drop!();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await preview.composer().click();
+	await page.keyboard.type('Written offline');
+	await page.keyboard.press('Enter');
+	await expect(page.getByTestId('queued-action')).toHaveText(/Written offline/);
+	const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { text?: string }[] }).queued ?? []).map((action) => action.text));
+	await expect.poll(kept).toEqual(['Written offline']);
+
+	// Opened again with no network, as the account kept on this device: its rooms, and the queue, as they were.
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await expect(page.getByTestId('queued-action')).toHaveText(/Written offline/);
+	await expect(page.getByTestId('room-queued')).toHaveText('1');
+
+	await page.context().setOffline(false);
+	await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.params?.body?.text)).toEqual(['Written offline']);
+	await expect(page.getByTestId('send-queue')).toHaveCount(0);
+});
