@@ -557,6 +557,10 @@ shrinks (the composer taking another line, a reply bar, staged files, the
 typing row), the messages just above the composer stay in view, pushed up
 rather than covered: at the latest message it stays there, and scrolled back,
 the view moves with the edge. Resizing the window keeps the view where it is.
+Not while the mouse is on the messages and you aren't typing below them, such as
+when a reaction queued offline brings up the send queue: the messages stay where
+they are, so a second click lands on the same one, and follow the latest again
+once the mouse leaves them, unless you scroll meanwhile.
 
 A phone's on-screen keyboard covers the page rather than resizing it, and the
 browser pans the page to keep the field in view. While it's up, the app is

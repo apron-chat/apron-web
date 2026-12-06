@@ -208,3 +208,33 @@ test('offline, search finds what is here, and a thread not opened before says it
 	await goOnline(preview);
 	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
 });
+
+test('offline, a reaction queued with the mouse on the messages leaves them where they are, until the mouse leaves', async ({ preview, page }) => {
+	await preview.open('#room=general');
+	await preview.composer().click();
+	for (const text of ['A short one', 'Then another', 'And a third']) {
+		await page.keyboard.type(text);
+		await page.keyboard.press('Enter');
+		await preview.waitForSent('message', (params) => params.body?.text === text);
+	}
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	// At the latest, the mouse on a message clear of where the send queue comes up: nothing needs scrolling to reach it.
+	const row = preview.message('A short one');
+	await expect(row).toBeInViewport({ ratio: 1 });
+	const at = (await row.boundingBox())!;
+	await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+	await row.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
+	await expect(page.getByTestId('send-queue')).toBeVisible();
+	// The panel coming up above the composer didn't push it up: a second click lands on the same message.
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	expect((await row.boundingBox())!.y).toBe(at.y);
+	// Once the mouse is off the messages, they catch up: the latest shows above the panel again.
+	await preview.composer().hover();
+	const latest = preview.message('And a third');
+	await expect.poll(async () => {
+		const queue = (await page.getByTestId('send-queue').boundingBox())!;
+		const last = (await latest.boundingBox())!;
+		return Math.round(last.y + last.height) <= Math.round(queue.y);
+	}).toBe(true);
+});
