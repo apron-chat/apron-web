@@ -7,6 +7,7 @@ import { markdownText } from '$lib/protocol/markdown';
 import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 import { maskSpoilers } from '$lib/protocol/spoiler';
 import { isBaseline, MembershipRun } from './membership';
+import { directory, type Federation } from './directory.svelte';
 import { isOwn, senderName, textOf } from './messages';
 import { dayKey, dayKeyOf, dayLabel, dayLabelOf, isGrouped } from './time';
 import { timeLikeLog } from '$lib/history/history-db';
@@ -32,6 +33,11 @@ export interface ThreadEntry {
 	description?: string;
 	/** Visible only to its members (§4.2.4). */
 	private?: boolean;
+	/**
+	 * How it is shared with other servers (`ext:remote`, `directory.federation`), by its own record, not its room's
+	 * (a private thread, which no link joins, has none). Absent without the extension.
+	 */
+	federation?: Federation;
 	/** Messages in the thread; only known once its history has loaded. */
 	count?: number;
 	loaded: boolean;
@@ -104,8 +110,11 @@ export function designTitle(thread: { title: string; untitled?: true }): string 
 	return thread.untitled ? undefined : thread.title;
 }
 
-/** One thread room as a card and sidebar row. */
-export function threadEntry(room: RoomSnapshot): ThreadEntry {
+/**
+ * One thread room as a card and sidebar row. `remote`: the server has `ext:remote` (`directory.remoteUsers`), read
+ * once for a list of them (`threadEntries`), so a thread is asked how it is shared only then.
+ */
+export function threadEntry(room: RoomSnapshot, remote = directory.remoteOn): ThreadEntry {
 	const messages = timelineMessages(room);
 	let participants: Identity[] = [];
 	for (const event of messages) {
@@ -122,6 +131,7 @@ export function threadEntry(room: RoomSnapshot): ThreadEntry {
 		...(room.untitled ? { untitled: true as const } : {}),
 		...(room.description ? { description: room.description } : {}),
 		...(room.private ? { private: true } : {}),
+		...(remote ? federationOf(room) : {}),
 		...(room.loaded ? { count: messages.length } : {}),
 		loaded: room.loaded,
 		participants,
@@ -132,8 +142,14 @@ export function threadEntry(room: RoomSnapshot): ThreadEntry {
 	};
 }
 
+/** A thread's `federation`, as its entry spreads it. */
+function federationOf(thread: RoomSnapshot | RoomListing): { federation?: Federation } {
+	const federation = directory.federation(thread);
+	return federation ? { federation } : {};
+}
+
 /** A thread the viewer has not joined, from a listing: a card without a count, since its history isn't loaded. */
-function unjoinedThreadEntry(listing: RoomListing): ThreadEntry {
+function unjoinedThreadEntry(listing: RoomListing, remote: boolean): ThreadEntry {
 	const anchor = isLogId(listing.id) ? listing.id : listing.firstRecordLogId ?? listing.record.log_id;
 	const description = listing.record.description;
 	const activeId = listing.latestLogId ?? anchor;
@@ -144,6 +160,7 @@ function unjoinedThreadEntry(listing: RoomListing): ThreadEntry {
 		...(listing.untitled ? { untitled: true as const } : {}),
 		...(typeof description === 'string' && description ? { description } : {}),
 		...(listing.record.private === true ? { private: true } : {}),
+		...(remote ? federationOf(listing) : {}),
 		loaded: false,
 		participants: [],
 		...(listing.latestLogId !== undefined ? { lastReplyId: listing.latestLogId } : {}),
@@ -177,9 +194,16 @@ export function threadEntries(
 	rooms: readonly RoomSnapshot[], parentRoomId: string | undefined, unjoined: readonly RoomListing[] = []
 ): ThreadEntry[] {
 	if (parentRoomId === undefined) return [];
-	const joined = childRooms(rooms, parentRoomId).map(threadEntry).sort(byActivity);
+	// Tracked, so the entries are made again once the extension shows up.
+	const remote = directory.remoteUsers;
+	// Loops rather than `map`: a closure for each thread is a call for each, on every snapshot (perf budget).
+	const joined: ThreadEntry[] = [];
+	for (const room of childRooms(rooms, parentRoomId)) joined.push(threadEntry(room, remote));
+	joined.sort(byActivity);
 	const known = new Set(joined.map((entry) => entry.id));
-	return [...joined, ...unjoined.filter((listing) => !known.has(listing.id)).map(unjoinedThreadEntry)];
+	const entries = joined.slice();
+	for (const listing of unjoined) if (!known.has(listing.id)) entries.push(unjoinedThreadEntry(listing, remote));
+	return entries;
 }
 
 /**
@@ -202,7 +226,14 @@ export function inHeldOrder<T extends { id: string }>(entries: readonly T[], hel
 export function threadsWithNews(
 	rooms: readonly RoomSnapshot[], parentRoomId: string, unread: Record<string, number>, mentions: Record<string, number>
 ): ThreadEntry[] {
-	return threadEntries(rooms, parentRoomId).filter((entry) => entry.joined && ((unread[entry.id] ?? 0) > 0 || (mentions[entry.id] ?? 0) > 0));
+	// Only those with news become entries: under every room, on every snapshot, most threads are quiet.
+	const news: ThreadEntry[] = [];
+	let remote: boolean | undefined;
+	for (const room of rooms) {
+		if (room.parentRoomId !== parentRoomId || !room.joined || !((unread[room.id] ?? 0) > 0 || (mentions[room.id] ?? 0) > 0)) continue;
+		news.push(threadEntry(room, (remote ??= directory.remoteUsers)));
+	}
+	return news.sort(byActivity);
 }
 
 /** A thread's `description` (§3.4) as text, for a preview; empty without one. */

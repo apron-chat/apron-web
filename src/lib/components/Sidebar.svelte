@@ -253,14 +253,15 @@
 	let unjoined = $derived((session.snapshot.directory ?? []).filter((listing) => !listing.joined));
 	const NO_FEDERATION: Record<string, Federation> = {};
 	/**
-	 * How each room and thread is shared with other servers (`ext:remote`, `directory.federation`), by `room_id`: a
-	 * globe on its row. Each by its own record, a thread's too. Worked out with the lists, not each row,
-	 * and nothing without the extension.
+	 * How each room is shared with other servers (`ext:remote`, `directory.federation`), by `room_id`: a globe on its
+	 * row. Worked out with the lists, not each row, and nothing without the extension. A thread's is on its entry
+	 * (`ThreadEntry.federation`).
 	 */
 	let federated = $derived.by((): Record<string, Federation> => {
 		if (!directory.remoteUsers) return NO_FEDERATION;
 		const shared: Record<string, Federation> = {};
 		for (const room of [...session.rooms, ...unjoined]) {
+			if (room.parentRoomId !== undefined) continue;
 			const federation = directory.federation(room);
 			if (federation) shared[room.id] = federation;
 		}
@@ -340,13 +341,13 @@
 	{#if reordering}
 		<!-- While a room is carried, every room's threads are folded away. -->
 	{:else if active && !isFolded}
-		<ThreadList roomId={room.id} roomTitle={room.title} {federated} {threads} others={otherThreads} foldInactive {activeThread} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
+		<ThreadList roomId={room.id} roomTitle={room.title} {threads} others={otherThreads} foldInactive {activeThread} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
 	{:else}
 		<!-- Under a room that isn't open (or is folded, when its row has a … that unfolds it), only its joined threads with news, so activity there isn't missed; and the one open in it, which stays while you read it. -->
 		{@const news = threadsWithNews(threadsOf.get(room.id) ?? [], room.id, unread, mentions)}
 		{@const kept = active ? threads.filter((entry) => entry.id === activeThread || news.some((other) => other.id === entry.id)) : news}
 		{#if kept.length > 0}
-			<ThreadList roomId={room.id} roomTitle={room.title} {federated} threads={kept} others={[]} activeThread={active ? activeThread : undefined} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
+			<ThreadList roomId={room.id} roomTitle={room.title} threads={kept} others={[]} activeThread={active ? activeThread : undefined} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
 		{/if}
 	{/if}
 {/snippet}
@@ -395,7 +396,7 @@
 						<!-- The one open to read without joining lists its threads under it, to explore them without joining either. -->
 						{#if listing.id === session.activeRoomId}
 							<ThreadList
-								roomId={listing.id} roomTitle={listing.title} {federated} {threads} others={otherThreads} foldInactive roomUnjoined {activeThread}
+								roomId={listing.id} roomTitle={listing.title} {threads} others={otherThreads} foldInactive roomUnjoined {activeThread}
 								{mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread}
 							/>
 						{:else}

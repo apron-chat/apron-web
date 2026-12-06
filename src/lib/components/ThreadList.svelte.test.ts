@@ -325,9 +325,9 @@ describe('ThreadList', () => {
 		const { blankSnapshot } = await import('$lib/ui/session.svelte');
 		directory.apply({ ...blankSnapshot(), authenticated: true, server: { apron: 11, auth: ['guest'], capabilities: ['ext:remote'] } }, undefined);
 		const shared = (id: string) => one(`button[data-thread="${id}"], button[data-other-thread="${id}"]`)?.querySelector('.ap-shared')?.getAttribute('aria-label');
-		// Joined threads: the Sidebar's words for each, by its own record; one it has none for (a private thread) has no globe.
+		// Joined threads: each entry's words (`ThreadEntry.federation`), by its own record; one without (a private thread) has no globe.
 		const hosted = { text: 'Shared remote · hosted by a.example', title: 'This room lives on a.example', remote: true };
-		render({ federated: { general: hosted, deploy: hosted } });
+		render({ threads: [{ ...joined('deploy', 'Deploy'), federation: hosted }, joined('cert', 'Expired cert')] });
 		expect(['deploy', 'cert', 'offsite'].map(shared)).toEqual(['Shared remote · hosted by a.example', undefined, undefined]);
 		dom.unmount();
 		// Other threads: their listings' records.

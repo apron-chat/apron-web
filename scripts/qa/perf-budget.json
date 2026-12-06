@@ -10,7 +10,7 @@
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 179842,
+			"calls": 179823,
 			"heapMB": 8.4
 		},
 		"load-busy": {
@@ -68,7 +68,7 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 62944
+			"calls": 62925
 		},
 		"open-preferences": {
 			"layouts": 3,
