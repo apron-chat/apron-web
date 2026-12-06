@@ -2,7 +2,7 @@
 
 | Protocol Version | 10         |
 |------------------|------------|
-| Last Updated     | 2026-12-02 |
+| Last Updated     | 2026-12-06 |
 
 apron-web is a web client for the
 [Apron Chat Protocol](https://github.com/shazow/apron/blob/main/PROTOCOL.md).
@@ -43,6 +43,7 @@ the fallback of that capability:
 | `ext:editors`  | asks whether those a message with a checklist mentions may edit its text, lets you edit a message that shares its text with you, and shows who edited it ([§11](#11-exteditors)) | edits only your own messages |
 | `ext:command_list` | offers the server's commands, with its own, as a command is typed ([§13](#13-extcommand_list)); with `command` | offers no commands as they are typed |
 | `ext:remote`   | shows another server's users as "Name (host)", and which servers a room is shared with, or the one it is hosted by ([§14](#14-extremote)) | shows them as local users |
+| `ext:auth_external` | offers each way the server's external sign-in goes as its own choice, by the server's label, and starts its page at the one chosen ([§15](#15-extauth_external)) | offers external sign-in as one choice |
 
 Some features have no capability:
 
@@ -579,3 +580,31 @@ original, is from; `via` is the link that wrote it here.
   keeps the draft.
 - apron-web doesn't yet show `at` (the original's time), nor offer links to
   the original room or message (`room_id`, `message_id`).
+
+## 15. `ext:auth_external`
+
+Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_auth_external.md):
+`server.ext.auth_external.options`, the ways a server's `external` sign-in
+goes (such as a passkey, an Ethereum account or a Bluesky account), and
+`prefer`, which names one in a sign-in's begin.
+
+### 15.1 apron-web
+
+- apron-web reads the options only while the server advertises
+  `ext:auth_external` and lists two or more, and keeps the first 16 it can
+  use. It keeps an option whose `id` is
+  a string of 1 to 64 bytes, the first of a repeated `id`, and whose `label`
+  is left with text once it is made plain text on one line and cut as a
+  scheme's label is ([§3.2](https://github.com/shazow/apron/blob/main/PROTOCOL.md#32-authentication)).
+  With fewer than two left, `external` is one choice, as without the
+  extension.
+- On the sign-in form, each option is a choice of its own, by its label, in
+  the server's order, in place of `external`. An option whose label is
+  already another choice's name, case aside, is left out, since two choices
+  of one name can't be told apart: a server's "Passkey" beside the form's
+  own passkey sign-in. Where the browser can't use passkeys, the form has no
+  passkey choice, so the server's shows.
+- Choosing one begins the sign-in with `prefer` set to its `id`. A sign-in remembered as `external` starts at the first option.
+- Preferences → Profile → Sign-in offers the same choices to add to the
+  signed-in account (§4.12.4), as one button each: choosing one begins the
+  addition with `prefer` set to its `id`.

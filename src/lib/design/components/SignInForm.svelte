@@ -80,6 +80,8 @@
 		submitTestid, tokenTestid, emailTestid, codeTestid, nameTestid, passkeyChoiceTestid, onsubmit, label, phase, class: className
 	}: Props = $props();
 	const nameOf = (candidate: string) => names?.[candidate] ?? LABELS[candidate] ?? candidate;
+	/** An external way (`external`, or one of its options, `external:<id>`) by a name of its own, which the stacked picker marks External, unless that name already says so. */
+	const markedExternal = (candidate: string) => (candidate === 'external' || candidate.startsWith('external:')) && !/^external\b/i.test(nameOf(candidate));
 	/** The choices' names, as one string: the picker fits them again only when one changes. */
 	const shownNames = $derived(JSON.stringify(schemes.map(nameOf)));
 </script>
@@ -89,7 +91,7 @@
 	{#if fields && schemes.length > 1}
 		<div class="ap-seg ap-seg-names" role="radiogroup" aria-label="Sign in with" {@attach segFit(JSON.parse(shownNames))}>
 			{#each schemes as candidate (candidate)}
-				<button class="ap-seg-item" class:ap-seg-on={scheme === candidate} type="button" role="radio" aria-checked={scheme === candidate} disabled={busy} onclick={() => onscheme?.(candidate)}>{nameOf(candidate)}</button>
+				<button class="ap-seg-item" class:ap-seg-on={scheme === candidate} type="button" role="radio" aria-checked={scheme === candidate} disabled={busy} onclick={() => onscheme?.(candidate)}>{#if markedExternal(candidate)}<span class="ap-seg-kind" aria-hidden="true">External</span>{/if}{nameOf(candidate)}</button>
 			{/each}
 		</div>
 	{/if}

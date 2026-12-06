@@ -4,7 +4,7 @@ import { PasskeyPageNeeded } from '$lib/protocol/passkey-route';
 import { memoryStorage } from '$lib/test/storage';
 import metadataText from '../../../static/client-metadata.json?raw';
 import {
-	CALLBACK_PATH, CHANNEL, CLIENT_METADATA_PATH, OTHER_CLIENT_ID, PENDING_KEY, PRODUCTION_ORIGIN, RETURNED_KEY, answerFrom, appClient, authorize, finishAuthorization, findAuthorization,
+	CALLBACK_PATH, CHANNEL, CLIENT_METADATA_PATH, OTHER_CLIENT_ID, PENDING_KEY, PRODUCTION_ORIGIN, RETURNED_KEY, PENDING_KEPT_MS, answerFrom, appClient, authorize, finishAuthorization, findAuthorization,
 	forgetAuthorization, openSignInWindow, passkeyOnPage, passkeyPageHints, rememberAuthorization, takeReturned, type AuthorizationFinisher, type PendingAuthorization
 } from './sign-in-page';
 import * as callback from './sign-in-callback';
@@ -184,7 +184,7 @@ describe('answerFrom', () => {
 	it('gives up once the window is closed without an answer, after a moment for one sent as it closed', async () => {
 		vi.useFakeTimers();
 		const popup = { closed: false, close: vi.fn() };
-		const waiting = answerFrom(popup, 's1');
+		const waiting = answerFrom(popup, 's1', undefined, 250, () => true);
 		const failed = waiting.catch((cause: unknown) => cause);
 		popup.closed = true;
 		await vi.advanceTimersByTimeAsync(750);
@@ -192,6 +192,44 @@ describe('answerFrom', () => {
 		const cause = await failed;
 		expect(cause).toBeInstanceOf(AuthorizationError);
 		expect(cause).toMatchObject({ reason: 'closed', message: 'The sign-in window was closed before signing in finished.' });
+	});
+
+	it("keeps waiting while a window cut off by its page's opener policy reads as closed but keeps the focus, and takes its answer", async () => {
+		vi.useFakeTimers();
+		// Bluesky's sign-in page (Cross-Origin-Opener-Policy) cuts the window off: it reads as closed, and still has the focus.
+		const popup = { closed: true, close: vi.fn() };
+		let focused = false;
+		const waiting = answerFrom(popup, 's2', undefined, 250, () => focused);
+		let settled = false;
+		void waiting.then(() => { settled = true; }, () => { settled = true; });
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(settled).toBe(false);
+		// The callback page answers, then closes, handing the focus back.
+		const sender = new BroadcastChannel(CHANNEL);
+		try {
+			sender.postMessage({ state: 's2', code: 'c2' });
+			focused = true;
+			await vi.advanceTimersByTimeAsync(0);
+			vi.useRealTimers();
+			await expect(waiting).resolves.toMatchObject({ state: 's2', code: 'c2' });
+		} finally {
+			sender.close();
+		}
+	});
+
+	it('gives up on a cut-off window once the focus comes back here without an answer, and after the request expires regardless', async () => {
+		vi.useFakeTimers();
+		const popup = { closed: true, close: vi.fn() };
+		let focused = false;
+		const closedWhenFocused = answerFrom(popup, 's3', undefined, 250, () => focused).catch((cause: unknown) => cause);
+		await vi.advanceTimersByTimeAsync(5_000);
+		focused = true;
+		await vi.advanceTimersByTimeAsync(1_250);
+		expect(await closedWhenFocused).toMatchObject({ reason: 'closed' });
+
+		const expired = answerFrom(popup, 's4', undefined, 250, () => false).catch((cause: unknown) => cause);
+		await vi.advanceTimersByTimeAsync(PENDING_KEPT_MS);
+		expect(await expired).toMatchObject({ reason: 'closed' });
 	});
 });
 

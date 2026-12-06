@@ -1615,7 +1615,13 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 /* Ways to add, each by a name the server may give (§3.2): up to 64 characters, so a long one wraps within its button. */
 .ap-profedit-ways .ap-btn { white-space: normal; height: auto; min-height: var(--control-md); padding-block: var(--space-0_5); max-width: 100%; text-align: start; overflow-wrap: break-word; }
 .ap-profedit-ways .ap-btn svg { flex: none; }
-.ap-profedit-add { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.ap-profedit-add { display: flex; align-items: center; gap: var(--space-2); }
+/*
+ * As a setting row's: the title and its hint close together (the group's --space-1), and the controls a step
+ * further off (--space-3), from the hint and from each other, as a row of buttons and the email field it opens.
+ * A message about a control (its error, "a code is on its way") stays close under it.
+ */
+.ap-profedit-signin > :not(.ap-fieldlabel) + :is(.ap-profedit-buttons, .ap-profedit-add) { margin-top: var(--space-2); }
 .ap-profedit-add .ap-field { flex: 1; min-width: 0; height: var(--control-md); font-size: var(--text-ui); }
 .ap-profedit-signin .ap-typing-dots { vertical-align: middle; margin-inline-end: var(--space-1); }
 .ap-field-multi { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; font: inherit; font-size: var(--text-field); line-height: var(--leading-field); font-weight: 400; }
@@ -1678,9 +1684,22 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 .ap-seg-item:hover:not(:disabled) { color: var(--ink); }
 /* Sign-in choices, by names a server may give (§3.2, up to 64 characters): on one line while they all fit there whole, else one to a row
    (`ap-seg-stacked`, which `segFit` sets from their measured widths), where a long one wraps. Both keep a choice's font and inline padding, which it measures. */
+.ap-seg-names { padding: var(--space-1); }
 .ap-seg-names .ap-seg-item { flex: 1 1 auto; padding-inline: var(--space-2); white-space: nowrap; }
-.ap-seg-stacked { flex-direction: column; }
-.ap-seg-stacked .ap-seg-item { height: auto; min-height: var(--control-md); padding-block: var(--space-1); text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.ap-seg-stacked { flex-direction: column; row-gap: var(--space-1); }
+.ap-seg-stacked .ap-seg-item { position: relative; height: auto; min-height: var(--control-lg); padding-block: var(--space-1_5); text-align: start; white-space: normal; overflow-wrap: anywhere; }
+/* Stacked, a hairline between rows, in the gap's middle and clear of the corners; none beside the chosen row, which has its ring. */
+.ap-seg-stacked .ap-seg-item + .ap-seg-item::before { content: ""; position: absolute; inset-inline: var(--space-2); top: calc(var(--space-1) / -2 - 0.5px); height: 1px; background: var(--line); pointer-events: none; }
+.ap-seg-stacked :is(.ap-seg-on, .ap-seg-on + .ap-seg-item, .ap-seg-item:hover:not(:disabled), .ap-seg-item:hover:not(:disabled) + .ap-seg-item)::before { content: none; }
+/* Stacked, a row under the pointer takes a faint fill, as a list's does. */
+.ap-seg-stacked .ap-seg-item:hover:not(:disabled, .ap-seg-on) { background: var(--bg-300); }
+/* What kind of way a choice is, such as External before a server's Bluesky: stacked only, where a row has the room. Quieter than
+   the name by weight and, beside a chosen or hovered name, by colour; never fainter than --ink-muted, which keeps its contrast.
+   It stays out of the accessible name, so a choice is called the same in both modes. */
+.ap-seg-kind { display: none; }
+.ap-seg-stacked .ap-seg-kind { display: inline; flex: none; margin-inline-end: var(--space-1_5); font-weight: 400; color: var(--ink-muted); }
+/* A long name wraps under itself, clear of its kind. */
+.ap-seg-stacked .ap-seg-item:has(.ap-seg-kind) { display: flex; align-items: baseline; }
 .ap-seg-on, .ap-seg-on:hover { background: var(--chosen); color: var(--ink); box-shadow: var(--shadow-chosen); }
 /* The sign-in schemes: the chosen one in the accent, as the passkey choice under it, so it reads at a glance. */
 .ap-seg-names .ap-seg-on, .ap-seg-names .ap-seg-on:hover { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -2550,6 +2569,8 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
  * applies otherwise.
  */
 @media (forced-colors: active) {
+	/* The stacked sign-in choices' hairlines, which forced colours would paint as Canvas. */
+	.ap-seg-stacked .ap-seg-item + .ap-seg-item::before { forced-color-adjust: none; background: GrayText; }
 	/* The focus ring's own outline, inset: forced colors draw it in the system's color. */
 	.ap-msg:focus-visible, :is(.ap-mpick-active, .ap-font-option-active, .ap-pick-row-active, .ap-search-row-active, .ap-seg-on, .ap-choice-on, .ap-preferences-nav button[aria-current='page']) { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
 	:is(.ap-room-active, .ap-msg-mention)::before, .ap-msg:focus-visible::before, .ap-shell-handle::after { forced-color-adjust: none; background: CanvasText; }

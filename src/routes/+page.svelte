@@ -601,11 +601,16 @@
 		// Another account from here on: the view held for the current one goes, and on this
 		// server it is signed out of, push going off for it as a sign-out does.
 		beforeSwitch: (switched) => (switched ? leaveBackend() : signedOut()()),
-		signedIn: (server, switched) => {
+		signedIn: (server, switched, named) => {
 			// Only now is a switch to the link's server remembered, and the server listed as recent.
 			if (switched) {
 				serverInput = server;
 				saveServerUrl(server);
+			}
+			// Named on the server's page (an external sign-in): what the account is called from here on.
+			if (named) {
+				displayName = named;
+				saveDisplayName(named);
 			}
 			connected();
 		},
