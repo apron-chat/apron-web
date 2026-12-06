@@ -37,7 +37,7 @@
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
-			"calls": 1015160,
+			"calls": 1020254,
 			"heapMB": 10.6
 		},
 		"switch-room-busy": {
