@@ -58,7 +58,7 @@
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel, statusLabel } from '$lib/ui/connection';
-	import { directory } from '$lib/ui/directory.svelte';
+	import { directory, type TextOrigin } from '$lib/ui/directory.svelte';
 	import { FeedbackState, refusedAs, type Feedback } from '$lib/ui/feedback.svelte';
 	import type { LiveComposer } from '$lib/ui/live-composer.svelte';
 	import type { Attachment } from '$lib/ui/images';
@@ -68,7 +68,7 @@
 	import { ReadPositions } from '$lib/ui/read-positions';
 	import { RoomOrder } from '$lib/ui/room-order.svelte';
 	import { mayEditText, SHARED_TEXT } from '$lib/protocol/editors';
-	import { embedsOf, isOwn, mayMove, mentionsMe, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
+	import { embedsOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, type ReactionChip } from '$lib/ui/reactions';
@@ -3205,11 +3205,12 @@
 		return link.room ? linkedRoomIn(session.rooms, listedRooms, link.room) : undefined;
 	}
 
-	function replyPreview(id: string): { name?: string; text: string } {
+	function replyPreview(id: string): { name?: string; text: string; origin?: TextOrigin } {
 		const target = quotes.resolve(id);
 		if (!target) return { text: quotes.lookingUp(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
-		return { name: senderName(target), text: messageSnippet(target) };
+		const origin = directory.textOrigin(target.from, mentionsOf(target));
+		return { name: senderName(target), text: messageSnippet(target), ...(origin ? { origin } : {}) };
 	}
 
 	/**

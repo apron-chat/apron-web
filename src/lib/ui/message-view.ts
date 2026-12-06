@@ -1,6 +1,6 @@
 import { loadableOg } from '$lib/components/embeds/og';
 import type { Notice, RoomListing, RoomSnapshot, UploadState } from '$lib/protocol/client';
-import { markdownText, mentionLabel, mentionSegments, renderPlain } from '$lib/protocol/markdown';
+import { markdownText, mentionLabel, mentionSegments } from '$lib/protocol/markdown';
 import { editedBy } from '$lib/protocol/editors';
 import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 import { systemScope, type Embed, type Identity, type MessageBody, type MessageRecord } from '$lib/protocol/types';
@@ -8,9 +8,9 @@ import type { EmbedProps, Face, MessageCaps, MessageEmbed, MessageUpload, LinkCa
 import type { ReactionChip } from './reactions';
 import { placeLinksIn, readPlaceLink, writeApronLink, type ApronLink } from './apron-link';
 import { serverLabel } from './connection';
-import { directory, samePieces } from './directory.svelte';
+import { directory, samePieces, type TextOrigin } from './directory.svelte';
 import type { MediaGate } from './media-gate';
-import { embedsOf, hueOf, isSystem, messageSnippet, textOf } from './messages';
+import { embedsOf, hueOf, isSystem, mentionsOf, messageSnippet, textOf } from './messages';
 import { sameOriginMedia } from '$lib/protocol/embeds';
 import { liveAppend } from './live-append.svelte';
 import { settleMarkdown } from './live-markdown';
@@ -80,13 +80,12 @@ export interface MessageContext {
 
 /**
  * A body's markup, rendered from its text with the directory's mentions (§3.5: an absent format is plain).
- * `text` in place of the body's own, such as with live text appended; `settle` for Markdown still arriving.
+ * `text` in place of the body's own, such as with live text appended; `settle` for Markdown still arriving; `origin`
+ * for a remote user's, written on their server (`ext:remote`, `Directory.textOrigin`).
  */
-function bodyOf(body: MessageBody | undefined, text = typeof body?.text === 'string' ? body.text : '', settle = false): NonNullable<MessageView['body']> {
+function bodyOf(body: MessageBody | undefined, text = typeof body?.text === 'string' ? body.text : '', settle = false, origin?: TextOrigin): NonNullable<MessageView['body']> {
 	const markdown = body?.format === 'markdown';
-	const html = markdown
-		? directory.markdown(settle ? settleMarkdown(text) : text, true)
-		: renderPlain(text, directory.resolve, directory.resolveRoom, directory.resolveLink, directory.resolveEmoji, directory.mediaGate);
+	const html = markdown ? directory.markdown(settle ? settleMarkdown(text) : text, true, origin) : directory.plain(text, origin);
 	return { html, markdown, code: html.includes('<pre'), ...(markdown && html.includes('class="ap-task"') ? { tasks: true } : {}) };
 }
 
@@ -110,7 +109,7 @@ function appendedBody(event: MessageRecord, streamed: string, live: boolean): No
 	const kept = appended.get(event);
 	if (kept && kept.streamed === streamed && kept.live === live && samePieces(kept.pieces, pieces)) return kept.body;
 	// While it is still arriving, Markdown cut off mid-construct is settled; once `GET url` ended, the text is whole.
-	const body = bodyOf(event.body, textOf(event) + streamed, live);
+	const body = bodyOf(event.body, textOf(event) + streamed, live, originOf(event));
 	appended.set(event, { pieces, streamed, live, body });
 	return body;
 }
@@ -168,7 +167,7 @@ function draw(event: MessageRecord): Drawn {
 	if (avatar) sender.avatar = avatar;
 	const hue = hueOf(person?.user_id);
 	if (hue !== undefined) sender.hue = hue;
-	const body = event.deleted ? undefined : bodyOf(event.body);
+	const body = event.deleted ? undefined : bodyOf(event.body, undefined, false, originOf(event));
 	const next: Drawn = {
 		pieces,
 		sender,
@@ -195,9 +194,16 @@ function draw(event: MessageRecord): Drawn {
 	return next;
 }
 
-/** A reply's snippet with its mentions of known users and rooms picked out, as Mentions that only read. */
-function snippetOf(text: string): (string | MessageMention)[] {
-	return mentionSegments(text, directory.resolve, directory.resolveRoom).map((segment) => {
+/** Where a message's text was written, for a remote user's (`Directory.textOrigin`); undefined for this server's users. */
+function originOf(event: MessageRecord): TextOrigin | undefined {
+	return directory.textOrigin(event.from, mentionsOf(event));
+}
+
+/** A quote of a message's text with its mentions of known users and rooms picked out, as Mentions that only read. */
+function snippetOf(target: MessageRecord, lines?: number, max?: number): (string | MessageMention)[] {
+	const origin = originOf(target);
+	const text = messageSnippet(target, lines, max);
+	return mentionSegments(text, origin?.resolve ?? directory.resolve, origin ? undefined : directory.resolveRoom).map((segment) => {
 		if (typeof segment === 'string') return segment;
 		const { target, hash } = segment;
 		if (target.kind === 'role') return { role: target.id };
@@ -220,7 +226,7 @@ function replyOf(event: MessageRecord, context: MessageContext): MessageReply | 
 	const origin = directory.remoteOn ? directory.remoteHost(target.from) : undefined;
 	if (origin) reply.origin = origin;
 	if (target.deleted) reply.deleted = true;
-	else reply.snippet = snippetOf(messageSnippet(target));
+	else reply.snippet = snippetOf(target);
 	return reply;
 }
 
@@ -256,7 +262,7 @@ function linkCardOf(link: ApronLink & { room: string }, server: string, context:
 		if (hue !== undefined) sender.hue = hue;
 		const card: MessageLinkCard = { ...base, kind: 'message', in: placeOf(target.room_id), sender, timestamp: idMillis(target.message_id), time: idWhen(target.message_id) };
 		if (target.deleted) card.deleted = true;
-		else card.snippet = snippetOf(messageSnippet(target, 3, 280));
+		else card.snippet = snippetOf(target, 3, 280);
 		return card;
 	}
 	const room = context.linkedRoom(link);

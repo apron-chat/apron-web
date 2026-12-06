@@ -3,7 +3,7 @@ import { DEVICES, expect, test } from './fixtures';
 /**
  * Trusted federation (`ext:remote`, EXT.md §14): other servers' users as "Name (host)", from `ext.remote.server`, and
  * rooms and threads as "Shared host · with" the hosts of their record's `remote.links`, or "Shared remote · hosted by" its
- * `remote.server`; links left out of the member list.
+ * `remote.server`; links left out of the member list; a remote user's text read relative to their server.
  */
 
 test.use(DEVICES.desktop);
@@ -35,6 +35,18 @@ test('remote users show as Name (host), and rooms and threads as shared with the
 		await expect(header('Try markdown')).toHaveText('(a.example)');
 		await expect(header('Blockquotes support')).toHaveText('(irc.libera.chat)');
 		await expect(preview.message('Welcome to Apron!').first().locator('.ap-msg-handle')).toHaveCount(0);
+	});
+
+	await test.step('a remote user’s text reads as their server wrote it: mentions by body.mentions, rooms and links theirs', async () => {
+		// Grace's server, a.example, writes this server's ada as @ada@<this host>; mentions lists her as ada here.
+		await preview.post('general', 'grace', { text: 'Thanks @ada@chat.example, and @grace. See #general and apron:?room=eng', mentions: ['ada'] });
+		const message = preview.message('Thanks').first().locator('.ap-msg-text');
+		await expect(message.locator('.ap-mention[data-user-id="ada"]')).toHaveText('@Ada Lovelace');
+		// @grace is a.example's grace@a.example, whom mentions doesn't list; #general is a.example's room.
+		await expect(message).toContainText(', and @grace. See #general and');
+		await expect(message.locator('[data-room-id], [data-user-id]')).toHaveCount(1);
+		// A link without server is to a.example, as another server's.
+		await expect(message.locator('a.ap-linkchip-elsewhere')).toHaveAttribute('href', 'https://link.apron.chat/#server=wss://a.example/ws&room=eng');
 	});
 
 	await test.step('the rooms list: a globe on each shared or hosted room and thread, naming the servers', async () => {
