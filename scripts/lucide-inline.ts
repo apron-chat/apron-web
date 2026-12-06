@@ -141,8 +141,9 @@ export function lucideMarkup(icon: IconData, props: Attribute[]): string | undef
 		else rest.push([name, value]);
 	}
 	// As lucide has it: `size` sets both, `width` and `height` over it, and 24 where an expression gives none; `stroke`
-	// over `color`.
-	const dimension = (value: string | undefined) => (value === undefined || quoted(value) || isNumber(value) ? value : `{(${value.slice(1, -1)}) ?? ${box}}`);
+	// over `color`. A number (`{16}`) is written as text, so Svelte keeps it in the markup it clones rather than setting
+	// it on each icon it draws.
+	const dimension = (value: string | undefined) => (value === undefined || quoted(value) ? value : isNumber(value) ? `"${value.slice(1, -1).trim()}"` : `{(${value.slice(1, -1)}) ?? ${box}}`);
 	const attrs = new Map<string, string | null>([
 		['width', dimension(width) ?? dimension(size) ?? `"${box}"`],
 		['height', dimension(height) ?? dimension(size) ?? `"${box}"`],
