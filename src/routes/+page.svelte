@@ -227,13 +227,19 @@
 		}
 	});
 	// Connected again, with the rooms listed: what was queued here, or before a reload, goes.
+	/** The server whose kept drafts have been looked through for messages waiting to send, while it stays ready. */
+	let recalledFrom: string | undefined;
 	$effect(() => {
-		if (!session.ready || !session.roomsListed || !client) return;
+		if (!session.ready || !session.roomsListed || !client) {
+			recalledFrom = undefined;
+			return;
+		}
 		const server = client.url;
-		untrack(() => drafts.recallAll((key) => draftServer(key) === server));
-	});
-	$effect(() => {
-		if (session.ready && session.roomsListed && drafts.queuedKeys.length) untrack(() => outbox.flush());
+		if (recalledFrom !== server) {
+			recalledFrom = server;
+			untrack(() => drafts.recallAll((key) => draftServer(key) === server));
+		}
+		if (drafts.queuedKeys.length) untrack(() => outbox.flush());
 	});
 	$effect(() => () => outbox.dispose());
 	/** The open pane's description over it (DescriptionSheet), read or edited; an edit kept as a draft as the composer's are. */
@@ -655,17 +661,17 @@
 	/** The open thread as the pane shows it: its copy held from before (a reload) while the live one loads, as the room's. */
 	let shownThreadRoom = $derived(session.heldCopy(threadRoom) ?? threadRoom);
 	/**
-	 * Not connected, the room or thread open has nothing to show (one not opened before the connection went): what this
-	 * device holds of it (`keptTimeline`), shown as it was, until the live one replaces it. Undefined while connected,
-	 * or where it has something of its own to show, or the device holds nothing of it (`unavailableOffline`).
+	 * The room or thread open. Offline, one with nothing to show (not opened before the connection went) shows
+	 * what this device holds of it (`keptTimeline`), as it was, until the live one replaces it; one the device holds
+	 * nothing of shows as it is, empty (`unavailableOffline`). One derived, reading the room once: a second way to it
+	 * would have every change to the room reach what reads `paneRoom` twice.
 	 */
-	let keptPane = $derived.by(() => {
+	let paneRoom = $derived.by(() => {
 		const room = activeThread ? shownThreadRoom : activeRoom;
-		if (!room || !client || session.ready || !session.away || room.timeline.order.length) return undefined;
+		if (!session.offline || !client || !room || room.timeline.order.length) return room;
 		const timeline = client.keptTimeline(room.id);
-		return timeline ? { ...room, timeline } : undefined;
+		return timeline ? { ...room, timeline } : room;
 	});
-	let paneRoom = $derived(keptPane ?? (activeThread ? shownThreadRoom : activeRoom));
 	/** The live thread or room whose older pages load as the reader scrolls back: not a copy held from before. */
 	let olderSource = $derived(activeThread ? threadRoom : session.activeRoomHeld ? undefined : session.room(session.activeRoomId));
 	/** What's new in the rooms and threads other than the one being read, as the rooms list counts it: the phone header's back button shows it. */
@@ -808,7 +814,8 @@
 	/** Writing here: posting, replying, reacting, and editing threads. A guest who only reads can't. */
 	let canCompose = $derived(paneReady && !session.readOnly);
 	/** Not connected, and coming back as the same account: Send queues the message, to go once connected (`queueMessage`). */
-	let canQueue = $derived(Boolean(paneRoom) && !paneReady && session.away && !session.readOnly);
+	// `away` first: connected, it is all this reads, so the room changing doesn't ask again.
+	let canQueue = $derived(session.away && Boolean(paneRoom) && !paneReady && !session.readOnly);
 	/** Live typing (`/live`), loaded the first time it is used: see `startLive`. */
 	let liveComposer = $state.raw<LiveComposer | undefined>();
 	/** The same, read where typing reads it: not reactive, so that typing reads nothing of it until it loads. */
@@ -3830,6 +3837,7 @@
 		// Someone else's message whose text its sender shares with those it mentions, you among them (`ext:editors`): you may edit its text, and nothing else.
 		const shared = writes && event.ext !== undefined && session.editors && mayEditText(event, session.you?.user_id);
 		// Not connected, and coming back: Reply works (what's sent is queued), and what asks the server shows, waiting.
+		// Connected, these read only `canCompose`, as each row's actions did before (`canQueue` is read only when not).
 		const writing = canCompose || canQueue;
 		const waiting = !canCompose && canQueue;
 		return {
