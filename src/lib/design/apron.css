@@ -943,6 +943,10 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 }
 /* In the main pane: a StatusBanner under the header, and who is typing, in a row kept while nobody is so nothing moves. */
 .ap-shell-banner { padding: var(--space-2) var(--space-4) 0; }
+/* Offline: a pill as wide as its words, centred, so it reads as a quiet status rather than a warning across the pane. */
+.ap-offline-banner { display: flex; justify-content: center; }
+.ap-offline-banner .ap-status { min-width: 0; }
+.ap-offline-banner .ap-status-text { flex: none; min-width: 0; }
 /* An ask that holds back Send, such as to add who a message mentions: above the composer at any width, pointing at it. */
 .ap-shell-ask:not(:empty) { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
 .ap-mention-outside { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: var(--space-1_5) var(--space-2); padding-block: var(--space-1_5); padding-inline: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-200); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }

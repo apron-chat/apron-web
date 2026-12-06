@@ -13,7 +13,7 @@
 	let { ondismiss }: Props = $props();
 </script>
 
-<div class="ap-shell-banner">
+<div class="ap-shell-banner ap-offline-banner">
 	<StatusBanner tone="none" role="note" class="ap-status-offline">
 		{#snippet icon()}<CloudOff size={15} class="ap-status-icon" aria-hidden="true" />{/snippet}
 		Offline – Showing local history
