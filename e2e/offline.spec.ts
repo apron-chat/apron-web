@@ -257,3 +257,43 @@ test.describe('on a phone', () => {
 		await expect.poll(async () => (await page.locator('.ap-roomhead').boundingBox())!.y).toBeLessThan(pill.height);
 	});
 });
+
+test('offline, a reaction queued in a thread read without joining goes once back, as it would have online', async ({ preview, page }) => {
+	await preview.open();
+	await preview.openThread('thread_deploy');
+	await preview.openRoom('general');
+	page.once('dialog', (shown) => void shown.accept());
+	const row = page.locator('[data-testid="thread-list"] button[data-thread="thread_deploy"]');
+	await row.hover();
+	await page.getByRole('button', { name: 'Leave Deploy checklist', exact: true }).click();
+	await preview.waitForSent('room_leave', (p) => p.room_id === 'thread_deploy');
+	await page.goBack();
+	await expect(page.getByTestId('join-room')).toBeVisible();
+
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	const reply = preview.message('Thread replies are ordinary messages');
+	await reply.hover();
+	await reply.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
+	await expect(page.getByTestId('queued-action')).toHaveCount(1);
+
+	await goOnline(preview);
+	await preview.waitForSent('reactions', (p) => p.emojis?.includes('👍'));
+	await expect(page.getByTestId('send-queue')).toHaveCount(0);
+	// Read, not joined: going back didn't join it.
+	expect((await preview.sent('room_join')).filter((p) => p.room_id === 'thread_deploy')).toEqual([]);
+});
+
+test('offline, an empty thread opened before says it is empty, not that it waits for the network', async ({ preview, page }) => {
+	await preview.open();
+	await page.getByRole('button', { name: 'New thread in general', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('textbox', { name: 'Thread title', exact: true }).fill('Just me');
+	await dialog.getByRole('button', { name: 'Start thread', exact: true }).click();
+	await expect(preview.heading()).toHaveText('general › Just me');
+	await expect(page.getByText('No replies yet')).toBeVisible();
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	await expect(page.getByText('No replies yet')).toBeVisible();
+	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
+});

@@ -1,4 +1,5 @@
 import { DEVICES, expect, test } from './fixtures';
+import type { MockOptions } from './mock-server';
 
 /**
  * Unsent drafts kept on this device (`DraftKeeper`): the app's own route, whose storage is real, against the scripted
@@ -62,4 +63,33 @@ test('an edit of a room’s title and description outlasts a reload as a draft, 
 		await expect(page.getByTestId('show-description')).toHaveCount(0);
 	});
 	await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((item) => item.startsWith('apron.draft:')))).toEqual([]);
+});
+
+test('what is queued offline outlasts a reload, and goes once connected', async ({ preview, page }) => {
+	// The rooms' listing held after the drop, so nothing goes before the reload; the reloaded page's is answered.
+	let holding = false;
+	const options: MockOptions = { takeMessages: true, sent: [], holdRoomList: (send) => void (holding ? undefined : send()) };
+	await preview.openRoot(options);
+	holding = true;
+	await page.context().setOffline(true);
+	options.drop!();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await preview.composer().click();
+	await page.keyboard.type('Written offline');
+	await page.keyboard.press('Enter');
+	await expect(page.getByTestId('queued-action')).toHaveText(/Written offline/);
+	// Kept with the room's draft on this device.
+	const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { text?: string }[] }).queued ?? []).map((action) => action.text));
+	await expect.poll(kept).toEqual(['Written offline']);
+	const queuedId = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { id: string }[] }).queued ?? [])[0]?.id);
+
+	await page.context().setOffline(false);
+	holding = false;
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	// Sent once, after the reload, as the request it was queued as; then it's off the queue, and off the device.
+	const messages = () => options.sent!.filter((frame) => frame.method === 'message').map((frame) => [frame.id, frame.params?.body?.text]);
+	await expect.poll(messages).toEqual([[queuedId, 'Written offline']]);
+	await expect(page.getByTestId('send-queue')).toHaveCount(0);
+	await expect.poll(kept).toEqual([]);
 });

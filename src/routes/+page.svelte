@@ -209,10 +209,14 @@
 		replaceQueued: (key, action, id) => drafts.replaceQueued(key, action, id),
 		unqueue: (key, id) => drafts.unqueue(key, id),
 		ready: () => Boolean(client) && session.ready && session.roomsListed && !session.readOnly,
-		placeOf: (key) => {
+		placeOf: (key, action) => {
 			const [server, roomId, ...rest] = JSON.parse(key) as unknown[];
 			if (!client || server !== client.url || typeof roomId !== 'string' || rest.length) return 'elsewhere';
-			return session.rooms.some((room) => room.id === roomId && room.joined) ? { room: roomId } : 'gone';
+			// Joined, or open to read without joining (a message there joins first, as online).
+			if (session.rooms.some((room) => room.id === roomId)) return { room: roomId };
+			// A reaction, edit or delete names its message: in a room read without joining, not open on this connection,
+			// it goes as it would have online, the room seen again (a room not listed or kept is gone).
+			return action.kind !== 'message' && action.kind !== 'members' && client.viewRoom(roomId) ? { room: roomId } : 'gone';
 		},
 		previews: async (message) => {
 			await linkPreviews.settle(message.text, message.dismissed ?? [], PREVIEW_WAIT_MS);
@@ -229,6 +233,9 @@
 		switch (action.kind) {
 			case 'message': {
 				const embeds = action.sent?.embeds ?? [];
+				// In a room open to read without joining: joined first, as posting there online does.
+				const room = session.room(roomId);
+				if (room) await joinFirst(client, room)?.catch(refused(MESSAGE_REFUSED));
 				await client.send(roomId, action.text, 'markdown', {
 					...(action.reply ? { replyTo: action.reply } : {}), ...(action.mentions ? { mentions: action.mentions } : {}),
 					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
@@ -238,6 +245,9 @@
 			case 'reactions':
 			case 'edit':
 			case 'delete':
+				// An edit's or delete's message from before a reload, in a room not loaded yet: loaded back to it first, as a
+				// link to it would be, since saving it builds on it.
+				if (action.kind !== 'reactions' && !client.message(action.target)) await loadBack({ rooms: [roomId], message: action.target, quiet: true });
 				await changeRequest(client, action).promise.catch(refused(CHANGE_REFUSED[action.kind]));
 				return;
 			case 'members': {
@@ -4523,10 +4533,12 @@
 					<TimelineDivider kind="gap" testid="reconnect-divider" />
 				{/if}
 				<!-- No messages yet: placeholders, not thread cards on their own. -->
-				{#if messages.length === 0 && session.offline}
-					<!-- Offline, with nothing of it on this device: it can't load until the network is back, so it says so. -->
+				{#if messages.length === 0 && session.offline && !paneRoom?.loaded}
+					<!-- Offline, with nothing of it on this device: it can't load until the network is back, so it says so. One
+					     loaded before the network went, and empty, says so instead, as online. -->
 					<EmptyState title="Not available offline" detail="Loads once you’re back online." class="ap-empty-offline" />
-				{:else if (messages.length === 0 || paneHeldBack) && paneCatchingUp}
+				<!-- Offline nothing loads: what is here shows as it is. -->
+				{:else if (messages.length === 0 || paneHeldBack) && paneCatchingUp && !session.offline}
 					<TimelineLoading label={activeThread ? 'Loading replies…' : 'Loading messages…'} rows={activeThread ? 3 : 6} notice={historyWait ? historyNotice : undefined} />
 				{:else if timeline.length === 0 && !privateIntro}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />

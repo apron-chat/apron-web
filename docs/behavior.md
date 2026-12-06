@@ -222,8 +222,10 @@ back's quiet moments and its stall count from then, not from the drop.
 Meanwhile the page keeps everything it had:
 
 - **Rooms and threads** open as they were: one loaded on the connection that
-  went shows those messages; one this device kept (Keep history on this
-  device) shows what it kept; one with neither says "Not available offline".
+  went shows those messages (an empty one says so, as online: "Nothing here
+  yet"); one this device kept (Keep history on this device) shows what it
+  kept; one with neither says "Not available offline". Nothing shows as
+  loading.
   The start screen, with no room open, says "Offline – Connects once you’re
   back online".
 - **The send queue.** The composer takes typing, replies and mentions, and
@@ -261,8 +263,12 @@ Meanwhile the page keeps everything it had:
   rest go on; an add refused for some keeps only those; one rate limited goes
   once the wait is over; one the server doesn't answer in time goes again as
   the same request a few seconds later; one cut off by Disconnect waits for
-  the next connection; one for a room that is no longer joined says "That
-  room is no longer here".
+  the next connection. A reaction, edit or delete in a room read without
+  joining goes as it would have online, and a message there joins first, as
+  online; an edit or delete of a message from before a reload whose room
+  hasn't loaded yet loads back to it first. One for a room that is no longer
+  joined (nor listed, for a reaction, edit or delete) says "That room is no
+  longer here".
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
 - **The member list** shows everyone offline, under the one Offline heading,
