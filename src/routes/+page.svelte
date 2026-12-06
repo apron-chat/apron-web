@@ -3209,7 +3209,7 @@
 		const target = quotes.resolve(id);
 		if (!target) return { text: quotes.lookingUp(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
-		const origin = directory.textOrigin(target.from, mentionsOf(target));
+		const origin = directory.remoteOn ? directory.textOrigin(target.from, mentionsOf(target)) : undefined;
 		return { name: senderName(target), text: messageSnippet(target), ...(origin ? { origin } : {}) };
 	}
 
