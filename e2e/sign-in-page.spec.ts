@@ -132,6 +132,36 @@ test.describe('external sign-in', () => {
 		expect(added[1]).toMatchObject({ scheme: 'external', code: 'code_1' });
 	});
 
+	test('signed in already, choosing it asks no name, and a cancelled one leaves the account’s name alone', async ({ preview, page }) => {
+		let decline = false;
+		await page.context().route('https://sso.test/**', (route) => {
+			const query = new URL(route.request().url()).searchParams;
+			const back = new URL(query.get('redirect_uri')!);
+			if (decline) back.searchParams.set('error', 'access_denied');
+			else back.searchParams.set('code', 'code_1');
+			back.searchParams.set('state', query.get('state')!);
+			back.searchParams.set('iss', 'https://sso.test');
+			return route.fulfill({ status: 302, headers: { location: back.toString() } });
+		});
+		const options: MockOptions = { server: { auth: ['guest', 'external', 'token'] }, external: { url: SSO, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: [] };
+		await preview.openRoot(options);
+		await connectAt(page, preview);
+		let popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		decline = true;
+		await connectAt(page, preview);
+		const form = page.getByRole('form', { name: 'Sign in' });
+		await expect(form.getByLabel('Display name')).toHaveCount(0);
+		const sent = options.sent!.length;
+		popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await expect(form.getByRole('alert')).toHaveText('Sign-in was cancelled.');
+		expect(options.sent!.slice(sent).filter((frame) => frame.method === 'me')).toEqual([]);
+	});
+
 	test('says so when the viewer cancels on the server’s page', async ({ preview, page }) => {
 		const requests: URLSearchParams[] = [];
 		await signInPage(page.context(), requests, true);

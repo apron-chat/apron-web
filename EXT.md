@@ -501,7 +501,8 @@ goes (such as a passkey, an Ethereum account or a Bluesky account), and
 ### 14.1 apron-web
 
 - apron-web reads the options only while the server advertises
-  `ext:auth_external` and lists two or more. It keeps an option whose `id` is
+  `ext:auth_external` and lists two or more, and keeps the first 16 it can
+  use. It keeps an option whose `id` is
   a string of 1 to 64 bytes, the first of a repeated `id`, and whose `label`
   is left with text once it is made plain text on one line and cut as a
   scheme's label is ([§3.2](https://github.com/shazow/apron/blob/main/PROTOCOL.md#32-authentication)).

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chooseView, EXTERNAL_OPTION_PREFIX, expandExternal, externalOptions, firstScheme, passkeyChoice, readsOnly, schemeName, schemeNames, signedInScheme, passkeyMode, signInHint, signInView, signOutThen, unusableMessage, usableSchemes, versionWarning, type SignInInput } from './sign-in';
+import { chooseView, EXTERNAL_OPTION_PREFIX, MAX_EXTERNAL_OPTIONS, expandExternal, externalOptions, firstScheme, passkeyChoice, readsOnly, schemeName, schemeNames, signedInScheme, passkeyMode, signInHint, signInView, signOutThen, unusableMessage, usableSchemes, versionWarning, type SignInInput } from './sign-in';
 
 /** Connected to the server in the form as a guest, with passkeys that both sign in and sign up. */
 const guestHere: SignInInput = {
@@ -232,6 +232,9 @@ describe('the ways external goes (ext:auth_external)', () => {
 		expect(externalOptions({ capabilities, ext: { auth_external: { options } } })).toEqual(options);
 		expect(externalOptions({ capabilities: [], ext: { auth_external: { options } } })).toBeUndefined();
 		expect(externalOptions({ capabilities, ext: { auth_external: { options: options.slice(0, 1) } } })).toBeUndefined();
+		// At most MAX_EXTERNAL_OPTIONS, the first the server lists.
+		const many = Array.from({ length: 40 }, (_, i) => ({ id: `w${i}`, label: `Way ${i}` }));
+		expect(externalOptions({ capabilities, ext: { auth_external: { options: many } } })).toEqual(many.slice(0, MAX_EXTERNAL_OPTIONS));
 		expect(externalOptions({ capabilities, ext: { auth_external: { options: 'nope' } } })).toBeUndefined();
 		expect(externalOptions(undefined)).toBeUndefined();
 	});

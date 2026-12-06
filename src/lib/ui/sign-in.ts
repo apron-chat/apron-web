@@ -198,9 +198,13 @@ export interface ExternalOption {
 /** The prefix of an `ext:auth_external` option's entry among the schemes the form offers: `external:<id>`. */
 export const EXTERNAL_OPTION_PREFIX = 'external:';
 
+/** The most `ext:auth_external` ways shown: a server's list past it is cut, as a form of choices can't take hundreds. */
+export const MAX_EXTERNAL_OPTIONS = 16;
+
 /**
  * The ways a server's `external` goes (`ext:auth_external`), in its order,
- * where it advertises the extension and lists two or more: each with an id
+ * where it advertises the extension and lists two or more, at most
+ * `MAX_EXTERNAL_OPTIONS` of them (the rest left out): each with an id
  * (a string of at most 64 bytes, the first of a repeated one kept) and a
  * label, plain text on one line, cut as scheme labels are. Undefined where
  * fewer than two are left: the one `external` choice stands.
@@ -211,6 +215,7 @@ export function externalOptions(server: Pick<ServerParams, 'capabilities' | 'ext
 	if (!Array.isArray(listed)) return undefined;
 	const options: ExternalOption[] = [];
 	for (const option of listed) {
+		if (options.length === MAX_EXTERNAL_OPTIONS) break;
 		if (!option || typeof option !== 'object') continue;
 		const { id, label } = option as { id?: unknown; label?: unknown };
 		if (typeof id !== 'string' || !id || new TextEncoder().encode(id).length > 64 || options.some((kept) => kept.id === id)) continue;
@@ -365,8 +370,7 @@ export function tryPasskeyOn(host: string, action: 'login' | 'register' = 'login
 
 /**
  * What the panel says about the chosen scheme. `host` names the server in the form, shown as code (`…`), and
- * `guestName` the Guest choice as the panel shows it (`schemeName`), which may be the server's label, and
- * `way` the label of the way `external` goes, where the server lists them (`ext:auth_external`).
+ * `guestName` the Guest choice as the panel shows it (`schemeName`), which may be the server's label.
  */
 export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'registered' | 'passkey'> & { phase: SignInPhase; here: boolean; guest: boolean; guestReadOnly: boolean; host?: string; guestName?: string }): string {
 	if (input.scheme === 'webauthn') {

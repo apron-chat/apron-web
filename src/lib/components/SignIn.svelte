@@ -194,9 +194,10 @@
 	/**
 	 * External sign-in names the account on the server's page (§4.12), which
 	 * may suggest a name of its own, such as an ENS name or a Bluesky handle:
-	 * the form asks for none, and none is applied to the account.
+	 * the form asks for none, and none is applied to the account. Signed in
+	 * here already, too: what it would ask goes nowhere.
 	 */
-	let externalChosen = $derived(chosen === 'external' && !(here && registered));
+	let externalChosen = $derived(chosen === 'external');
 	/** The server in the form by its host, as the hint names it. */
 	let host = $derived.by(() => {
 		try {
@@ -529,8 +530,10 @@
 		codeBusy = true;
 		if (popup) notice = 'Finish signing in in the window that opened.';
 		const switching = url !== client.url;
-		// The account is named on the server's page: the guest's name, which the connection carries, isn't applied to it.
-		client.setDisplayName('');
+		// The account is named on the server's page: a guest's name, which the connection carries, isn't applied to it.
+		// An account signed in here keeps its own, untouched: clearing and restoring it would rename it.
+		const guestName = here && registered ? undefined : displayName;
+		if (guestName !== undefined) client.setDisplayName('');
 		try {
 			const { externalOnPage } = await import('$lib/ui/sign-in-page');
 			await externalOnPage(client, url, { scheme: 'external', kind: 'sign-in' }, { popup, signal: abort.signal, ...(prefer === undefined ? {} : { prefer }), beforeSwitch: () => (switching ? onconnect() : onsignout()()) });
@@ -544,7 +547,7 @@
 		} catch (cause) {
 			popup?.close();
 			// Still the guest it was: it keeps its name.
-			if (displayName.trim()) client.setDisplayName(displayName);
+			if (guestName?.trim()) client.setDisplayName(guestName);
 			error = abort.signal.aborted ? 'Cancelled.' : signInPageError(cause, 'Unable to start signing in');
 		} finally {
 			notice = '';
