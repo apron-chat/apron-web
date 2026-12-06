@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chooseView, firstScheme, passkeyChoice, readsOnly, schemeName, schemeNames, signedInScheme, passkeyMode, signInHint, signInView, signOutThen, unusableMessage, usableSchemes, versionWarning, type SignInInput } from './sign-in';
+import { chooseView, EXTERNAL_OPTION_PREFIX, expandExternal, externalOptions, firstScheme, passkeyChoice, readsOnly, schemeName, schemeNames, signedInScheme, passkeyMode, signInHint, signInView, signOutThen, unusableMessage, usableSchemes, versionWarning, type SignInInput } from './sign-in';
 
 /** Connected to the server in the form as a guest, with passkeys that both sign in and sign up. */
 const guestHere: SignInInput = {
@@ -221,5 +221,45 @@ describe('a server that only reads', () => {
 		expect(readsOnly({ apron: 11, auth: ['guest', 'webauthn'], capabilities: ['ext:archive'] })).toBe(false);
 		expect(readsOnly({ apron: 11, auth: ['guest'], signup: ['email'], capabilities: ['ext:archive'] })).toBe(false);
 		expect(readsOnly(undefined)).toBe(false);
+	});
+});
+
+describe('the ways external goes (ext:auth_external)', () => {
+	const capabilities = ['ext:auth_external'];
+	const options = [{ id: 'passkey', label: 'Passkey' }, { id: 'ethereum', label: 'Ethereum' }, { id: 'bluesky', label: 'Bluesky' }];
+
+	it('reads the options only where the server advertises the extension and lists two or more', () => {
+		expect(externalOptions({ capabilities, ext: { auth_external: { options } } })).toEqual(options);
+		expect(externalOptions({ capabilities: [], ext: { auth_external: { options } } })).toBeUndefined();
+		expect(externalOptions({ capabilities, ext: { auth_external: { options: options.slice(0, 1) } } })).toBeUndefined();
+		expect(externalOptions({ capabilities, ext: { auth_external: { options: 'nope' } } })).toBeUndefined();
+		expect(externalOptions(undefined)).toBeUndefined();
+	});
+
+	it('keeps well-formed options, the first of a repeated id, with labels as plain text on one line', () => {
+		const listed = [
+			{ id: 'a', label: '  Ethereum\n wallet ' }, { id: 'a', label: 'Again' }, { id: '', label: 'Empty' }, { id: 'x'.repeat(65), label: 'Long' },
+			{ id: 'b' }, { id: 7, label: 'Number' }, null, { id: 'c', label: 'Bluesky' }
+		];
+		expect(externalOptions({ capabilities, ext: { auth_external: { options: listed } } })).toEqual([{ id: 'a', label: 'Ethereum wallet' }, { id: 'c', label: 'Bluesky' }]);
+	});
+
+	it('shows each way in place of external, leaving out one named as another choice is', () => {
+		const names = { webauthn: 'Passkey', external: 'chat.example', guest: 'Guest' };
+		expect(expandExternal(['webauthn', 'external', 'guest'], names, options)).toEqual({
+			schemes: ['webauthn', `${EXTERNAL_OPTION_PREFIX}ethereum`, `${EXTERNAL_OPTION_PREFIX}bluesky`, 'guest'],
+			names: { ...names, 'external:ethereum': 'Ethereum', 'external:bluesky': 'Bluesky' }
+		});
+		// Where this browser can't use passkeys, the server's page still can.
+		expect(expandExternal(['external', 'guest'], { external: 'chat.example', guest: 'Guest' }, options).schemes).toEqual(['external:passkey', 'external:ethereum', 'external:bluesky', 'guest']);
+		expect(expandExternal(['webauthn', 'guest'], names, options).schemes).toEqual(['webauthn', 'guest']);
+		expect(expandExternal(['webauthn', 'external'], names, undefined).schemes).toEqual(['webauthn', 'external']);
+	});
+
+	it('names the chosen way in the hint', () => {
+		const base = { scheme: 'external' as const, use: { signIn: true, signUp: true }, registered: false, passkey: 'login' as const, phase: 'ready' as const, here: false, guest: false, guestReadOnly: false };
+		expect(signInHint({ ...base, way: 'Eth`ereum' })).toBe('Signs in with Ethereum on the server’s own sign-in page, which then brings you back here.');
+		expect(signInHint(base)).toContain('single sign-on');
+		expect(signInHint({ ...base, use: { signIn: true, signUp: false }, way: 'Bluesky' })).toBe('Signs in with Bluesky to an account you have on the server’s own sign-in page, which then brings you back here.');
 	});
 });

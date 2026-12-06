@@ -1,4 +1,6 @@
 import type { ServerParams } from '$lib/protocol/types';
+import { MAX_LABEL_CHARS } from '$lib/protocol/client-views';
+import { cleanPlainText } from '$lib/protocol/plain-text';
 
 /**
  * The sign-in panel's state machine (`SignIn.svelte`), kept free of the
@@ -187,6 +189,53 @@ export function schemeName(scheme: string, labels: Readonly<Record<string, strin
 	return Object.hasOwn(OWN_NAMES, scheme) ? OWN_NAMES[scheme] : scheme;
 }
 
+/** One way a server's external sign-in goes (`ext:auth_external`): `id` for the begin's `prefer`, `label` to show. */
+export interface ExternalOption {
+	id: string;
+	label: string;
+}
+
+/** The prefix of an `ext:auth_external` option's entry among the schemes the form offers: `external:<id>`. */
+export const EXTERNAL_OPTION_PREFIX = 'external:';
+
+/**
+ * The ways a server's `external` goes (`ext:auth_external`), in its order,
+ * where it advertises the extension and lists two or more: each with an id
+ * (a string of at most 64 bytes, the first of a repeated one kept) and a
+ * label, plain text on one line, cut as scheme labels are. Undefined where
+ * fewer than two are left: the one `external` choice stands.
+ */
+export function externalOptions(server: Pick<ServerParams, 'capabilities' | 'ext'> | undefined): ExternalOption[] | undefined {
+	if (!server?.capabilities?.includes('ext:auth_external')) return undefined;
+	const listed = (server.ext?.auth_external as { options?: unknown } | undefined)?.options;
+	if (!Array.isArray(listed)) return undefined;
+	const options: ExternalOption[] = [];
+	for (const option of listed) {
+		if (!option || typeof option !== 'object') continue;
+		const { id, label } = option as { id?: unknown; label?: unknown };
+		if (typeof id !== 'string' || !id || new TextEncoder().encode(id).length > 64 || options.some((kept) => kept.id === id)) continue;
+		const clean = typeof label === 'string' ? cleanPlainText(label.replace(/\s+/g, ' '), MAX_LABEL_CHARS) : '';
+		if (clean) options.push({ id, label: clean });
+	}
+	return options.length > 1 ? options : undefined;
+}
+
+/**
+ * The choices the form shows for `schemes` (`usableSchemes`): `external`
+ * as one entry per option (`external:<id>`) where the server lists them,
+ * leaving out an option named as another choice already is, such as a
+ * "Passkey" beside this client's own passkey sign-in, since two choices of
+ * one name can't be told apart; `names` gets each option's label.
+ */
+export function expandExternal(schemes: readonly string[], names: Readonly<Record<string, string>>, options: readonly ExternalOption[] | undefined): { schemes: string[]; names: Record<string, string> } {
+	if (!options || !schemes.includes('external')) return { schemes: [...schemes], names: { ...names } };
+	const taken = new Set(schemes.filter((scheme) => scheme !== 'external').map((scheme) => (names[scheme] ?? scheme).toLowerCase()));
+	const shown = options.filter((option) => !taken.has(option.label.toLowerCase()));
+	if (!shown.length) return { schemes: [...schemes], names: { ...names } };
+	const expanded = schemes.flatMap((scheme) => (scheme === 'external' ? shown.map((option) => `${EXTERNAL_OPTION_PREFIX}${option.id}`) : [scheme]));
+	return { schemes: expanded, names: { ...names, ...Object.fromEntries(shown.map((option) => [`${EXTERNAL_OPTION_PREFIX}${option.id}`, option.label])) } };
+}
+
 /** `schemeName` for each of `schemes`, as SignInForm takes them. */
 export function schemeNames(schemes: readonly string[], labels: Readonly<Record<string, string>> | undefined, host?: string): Record<string, string> {
 	return Object.fromEntries(schemes.map((scheme) => [scheme, schemeName(scheme, labels, host)]));
@@ -316,9 +365,10 @@ export function tryPasskeyOn(host: string, action: 'login' | 'register' = 'login
 
 /**
  * What the panel says about the chosen scheme. `host` names the server in the form, shown as code (`…`), and
- * `guestName` the Guest choice as the panel shows it (`schemeName`), which may be the server's label.
+ * `guestName` the Guest choice as the panel shows it (`schemeName`), which may be the server's label, and
+ * `way` the label of the way `external` goes, where the server lists them (`ext:auth_external`).
  */
-export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'registered' | 'passkey'> & { phase: SignInPhase; here: boolean; guest: boolean; guestReadOnly: boolean; host?: string; guestName?: string }): string {
+export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'registered' | 'passkey'> & { phase: SignInPhase; here: boolean; guest: boolean; guestReadOnly: boolean; host?: string; guestName?: string; way?: string }): string {
 	if (input.scheme === 'webauthn') {
 		// A label is text: a backtick in it mustn't start code.
 		if (input.here && input.registered) return `Signed in. Choose ${(input.guestName ?? 'Guest').replaceAll('`', '')} to sign out.`;
@@ -338,8 +388,10 @@ export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'register
 		return 'We email you a code to sign in with; the link in the email signs you in too.';
 	}
 	if (input.scheme === 'external') {
-		const does = input.use.signIn && !input.use.signUp ? 'Signs in to an account you have' : input.use.signUp && !input.use.signIn ? 'Creates an account' : 'Signs in';
-		return `${does} on the server’s own sign-in page (such as single sign-on), which then brings you back here.`;
+		// A label is text: a backtick in it mustn't start code.
+		const via = input.way ? ` with ${input.way.replaceAll('`', '')}` : '';
+		const does = input.use.signIn && !input.use.signUp ? `Signs in${via} to an account you have` : input.use.signUp && !input.use.signIn ? `Creates an account${via}` : `Signs in${via}`;
+		return `${does} on the server’s own sign-in page${via ? '' : ' (such as single sign-on)'}, which then brings you back here.`;
 	}
 	if (input.scheme === 'token') return 'Signs in with a token the server gave you. If it’s an invite, add your name for the account it creates.';
 	return input.guestReadOnly ? 'No token needed, but guests only read here: sign in with a passkey to post.' : 'No token needed; the server picks a guest identity.';

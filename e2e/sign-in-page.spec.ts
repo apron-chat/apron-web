@@ -76,6 +76,31 @@ test.describe('external sign-in', () => {
 		expect(redeemed!.code_verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
 	});
 
+	test('offers each way the server lists (ext:auth_external) as its own choice, and names the one chosen', async ({ preview, page }) => {
+		const requests: URLSearchParams[] = [];
+		await signInPage(page.context(), requests);
+		const options: MockOptions = {
+			server: {
+				auth: ['guest', 'external', 'token'], capabilities: ['history', 'rooms', 'status', 'ext:auth_external'],
+				ext: { auth_external: { options: [{ id: 'ethereum', label: 'Ethereum' }, { id: 'bluesky', label: 'Bluesky' }] } }
+			},
+			external: { url: SSO, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: []
+		};
+		await preview.openRoot(options);
+		await preview.openConnect({ signIn: true });
+		const form = page.getByRole('form', { name: 'Sign in' });
+		const choices = form.getByRole('radiogroup', { name: 'Sign in with' });
+		await expect(choices.getByRole('radio')).toHaveText(['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey']);
+		await choices.getByRole('radio', { name: 'Bluesky', exact: true }).click();
+		await expect(form).toContainText('with Bluesky to an account you have on the server’s own sign-in page');
+		const popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		// The begin names the way chosen, for the server's page to start at.
+		expect(auths(options).find((params) => params.scheme === 'external' && !params.code)).toMatchObject({ ext: { auth_external: { prefer: 'bluesky' } } });
+	});
+
 	test('says so when the viewer cancels on the server’s page', async ({ preview, page }) => {
 		const requests: URLSearchParams[] = [];
 		await signInPage(page.context(), requests, true);

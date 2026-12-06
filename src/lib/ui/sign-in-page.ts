@@ -204,16 +204,17 @@ export function takeReturned(now = Date.now()): { pending: PendingAuthorization;
  * External sign-in, or adding one (§4.12): begins on `server`, sends the
  * user to the page it names (`authorize`, in `popup` or this tab), and
  * redeems the code that comes back for `purpose`. Closes `popup` if it fails
- * before then.
+ * before then. A sign-in may name the way it goes (`prefer`, an
+ * `ext:auth_external` option's id), for the page to start at.
  */
 export async function externalOnPage(
-	chat: AuthorizationFinisher & { beginExternal(url: string): Promise<External>; beginExternalAddition(): Promise<External> }, server: string, purpose: Extract<AuthorizationPurpose, { scheme: 'external' }>,
-	options: { popup: Window | null; name?: string; signal?: AbortSignal; beforeSwitch?: () => void }
+	chat: AuthorizationFinisher & { beginExternal(url: string, prefer?: string): Promise<External>; beginExternalAddition(): Promise<External> }, server: string, purpose: Extract<AuthorizationPurpose, { scheme: 'external' }>,
+	options: { popup: Window | null; name?: string; signal?: AbortSignal; beforeSwitch?: () => void; prefer?: string }
 ): Promise<void> {
 	let external: External;
 	try {
 		// An addition begins on the signed-in connection, so the page adds to its account; a sign-in on a fresh one.
-		external = purpose.kind === 'addition' ? await chat.beginExternalAddition() : await chat.beginExternal(server);
+		external = purpose.kind === 'addition' ? await chat.beginExternalAddition() : await chat.beginExternal(server, options.prefer);
 		options.signal?.throwIfAborted();
 	} catch (cause) {
 		options.popup?.close();
