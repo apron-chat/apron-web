@@ -157,11 +157,11 @@ export function answerFrom(
 	return new Promise((resolve, reject) => {
 		const channel = new BroadcastChannel(CHANNEL);
 		let closedFor = 0;
-		let waited = 0;
+		// By the clock: a hidden tab's timers slow down or stop, so counting them would stretch this.
+		const until = Date.now() + PENDING_KEPT_MS;
 		const closed = () => new AuthorizationError('The sign-in window was closed before signing in finished.', 'closed');
 		const timer = setInterval(() => {
-			waited += poll;
-			if (waited >= PENDING_KEPT_MS) return end(() => reject(closed()));
+			if (Date.now() >= until) return end(() => reject(closed()));
 			closedFor = popup.closed && hasFocus() ? closedFor + poll : 0;
 			if (closedFor > 1_000) end(() => reject(closed()));
 		}, poll);

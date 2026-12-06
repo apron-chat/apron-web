@@ -206,12 +206,15 @@ describe('answerFrom', () => {
 		expect(settled).toBe(false);
 		// The callback page answers, then closes, handing the focus back.
 		const sender = new BroadcastChannel(CHANNEL);
-		sender.postMessage({ state: 's2', code: 'c2' });
-		focused = true;
-		await vi.advanceTimersByTimeAsync(0);
-		vi.useRealTimers();
-		await expect(waiting).resolves.toMatchObject({ state: 's2', code: 'c2' });
-		sender.close();
+		try {
+			sender.postMessage({ state: 's2', code: 'c2' });
+			focused = true;
+			await vi.advanceTimersByTimeAsync(0);
+			vi.useRealTimers();
+			await expect(waiting).resolves.toMatchObject({ state: 's2', code: 'c2' });
+		} finally {
+			sender.close();
+		}
 	});
 
 	it('gives up on a cut-off window once the focus comes back here without an answer, and after the request expires regardless', async () => {
