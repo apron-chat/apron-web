@@ -85,6 +85,8 @@ export interface RoomSnapshot {
 	 * stays put in its parent's feed while edits give the record new `log_id`s.
 	 */
 	firstRecordLogId?: string;
+	/** For a thread seen to move (§4.2.4): the `log_id` of its latest move, where its card goes in its new room's feed. */
+	movedInLogId?: string;
 	/** Extension data from the room record (§4.12). */
 	ext?: JsonObject;
 	/** Title changes seen in the room's log, ascending (absent when none). */
@@ -177,6 +179,7 @@ export interface RoomListing {
 	record: RoomRecord;
 	/** As in `RoomSnapshot`. */
 	firstRecordLogId?: string;
+	movedInLogId?: string;
 	parentRoomId?: string;
 	latestLogId?: string;
 	historyLogId?: string | null;

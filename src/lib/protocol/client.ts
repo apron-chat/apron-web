@@ -791,6 +791,7 @@ export class ChatClient {
 					...(record?.private === true ? { private: true } : {}),
 					...(this.roomMutedUntil(room.id) !== undefined ? { mutedUntil: this.roomMutedUntil(room.id) } : {}),
 					...(this.store.firstRoomLogId(room.id) !== undefined ? { firstRecordLogId: this.store.firstRoomLogId(room.id) } : {}),
+					...(thread && this.store.movedInLogId(room.id) !== undefined ? { movedInLogId: this.store.movedInLogId(room.id) } : {}),
 					...(typeof record?.description === 'string' && record.description ? { description: record.description } : {}),
 					...(record && isJsonObject(record.ext) ? { ext: record.ext } : {}),
 					...(renames.length ? { renames } : {}),
@@ -2921,12 +2922,14 @@ export class ChatClient {
 					this.installRoom(record);
 				}
 				const first = this.store.firstRoomLogId(record.room_id);
+				const movedIn = this.store.movedInLogId(record.room_id);
 				listed[key].push({
 					id: record.room_id,
 					title: roomTitle(record.room_id, record),
 					...(untitledThread(record) ? { untitled: true as const } : {}),
 					record,
 					...(first !== undefined ? { firstRecordLogId: first } : {}),
+					...(movedIn !== undefined ? { movedInLogId: movedIn } : {}),
 					...(record.parent_room_id !== undefined ? { parentRoomId: record.parent_room_id } : {}),
 					...(decoded.delivery.latest_log_id !== undefined ? { latestLogId: decoded.delivery.latest_log_id } : {}),
 					...(Object.hasOwn(decoded.delivery, 'history_log_id') ? { historyLogId: decoded.delivery.history_log_id } : {}),
@@ -4485,12 +4488,14 @@ export class ChatClient {
 	/** A listing of a room not joined, from its record and delivery fields. */
 	private unjoinedListing(record: RoomRecord, delivery: RoomDelivery, members: Identity[]): RoomListing {
 		const first = this.store.firstRoomLogId(record.room_id);
+		const movedIn = this.store.movedInLogId(record.room_id);
 		return {
 			id: record.room_id,
 			title: roomTitle(record.room_id, record),
 			...(untitledThread(record) ? { untitled: true as const } : {}),
 			record,
 			...(first !== undefined ? { firstRecordLogId: first } : {}),
+			...(movedIn !== undefined ? { movedInLogId: movedIn } : {}),
 			...(record.parent_room_id !== undefined ? { parentRoomId: record.parent_room_id } : {}),
 			...(delivery.latest_log_id !== undefined ? { latestLogId: delivery.latest_log_id } : {}),
 			...(Object.hasOwn(delivery, 'history_log_id') ? { historyLogId: delivery.history_log_id } : {}),

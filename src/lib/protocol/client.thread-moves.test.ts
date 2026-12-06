@@ -91,7 +91,8 @@ describe('moving a thread (updateRoom with parentRoomId)', () => {
 	it('regroups a joined thread under its new room from the record alone', async () => {
 		expect(room('104')?.parentRoomId).toBe('general');
 		socket.receive({ method: 'room_update', params: { updated: [moved] } });
-		expect(room('104')).toMatchObject({ parentRoomId: 'ops', joined: true });
+		// Its card goes where the move is logged in ops' feed (§4.3.1).
+		expect(room('104')).toMatchObject({ parentRoomId: 'ops', joined: true, movedInLogId: '106' });
 		// An older record of it, live or listed, can't pull it back.
 		socket.receive({ method: 'room_update', params: { updated: [deploy] } });
 		expect(room('104')?.parentRoomId).toBe('ops');
@@ -115,7 +116,7 @@ describe('the listings of threads to join, as a thread moves', () => {
 	it('takes a moved thread from the old room’s listing to the new one’s, keeping what was known of it, and lists both again', async () => {
 		socket.receive({ method: 'room_update', params: { updated: [{ ...moved, latest_log_id: '106' }] } });
 		expect(listed('general')).toEqual(['110']);
-		expect(snapshot.threadDirectory.ops).toEqual([expect.objectContaining({ id: '104', parentRoomId: 'ops', latestLogId: '106', members: [{ user_id: 'bob' }], memberCount: 3, joined: false })]);
+		expect(snapshot.threadDirectory.ops).toEqual([expect.objectContaining({ id: '104', parentRoomId: 'ops', movedInLogId: '106', latestLogId: '106', members: [{ user_id: 'bob' }], memberCount: 3, joined: false })]);
 		// Both listings are asked for again rather than reused.
 		const before = listings();
 		quiet(client.listRooms('general'));

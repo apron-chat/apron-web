@@ -123,7 +123,8 @@ export function threadEntry(room: RoomSnapshot, remote = directory.remoteOn): Th
 		participants = [event.from, ...participants.filter((sender) => sender.user_id !== event.from.user_id)].slice(0, 4);
 	}
 	const latest = messages[messages.length - 1];
-	const anchor = isLogId(room.id) ? room.id : room.firstRecordLogId ?? room.record?.log_id;
+	// A thread that moved here sits where its move is logged (§4.3.1), else where it was started.
+	const anchor = room.movedInLogId ?? (isLogId(room.id) ? room.id : room.firstRecordLogId ?? room.record?.log_id);
 	const activeId = (latest && isLogId(latest.message_id) ? latest.message_id : undefined) ?? room.latestLogId ?? anchor;
 	return {
 		id: room.id,
@@ -151,7 +152,7 @@ function federationOf(thread: RoomSnapshot | RoomListing): { federation?: Federa
 
 /** A thread the viewer has not joined, from a listing: a card without a count, since its history isn't loaded. */
 function unjoinedThreadEntry(listing: RoomListing, remote: boolean): ThreadEntry {
-	const anchor = isLogId(listing.id) ? listing.id : listing.firstRecordLogId ?? listing.record.log_id;
+	const anchor = listing.movedInLogId ?? (isLogId(listing.id) ? listing.id : listing.firstRecordLogId ?? listing.record.log_id);
 	const description = listing.record.description;
 	const activeId = listing.latestLogId ?? anchor;
 	return {
