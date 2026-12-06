@@ -3091,19 +3091,17 @@
 		feedback.track(client.leaveRoom(leaving.id), 'Leaving…');
 	}
 
-	/** Asks before leaving a thread you're the last one in (some servers drop empty threads); true to go ahead. */
-	function confirmLeavingLast(roomId: string): boolean {
-		const room = session.room(roomId);
-		if (room?.parentRoomId === undefined || !aloneIn(room, session.you?.user_id)) return true;
-		return confirm(`Leave ${room.title}?`);
-	}
-
 	/**
-	 * Leaves a thread from its row in the sidebar, without asking unless you're the last one in it: it only moves
-	 * down to Other Threads, where Join brings it back. Its card stays in the room.
+	 * Leaves a thread from its row in the sidebar, once you say so: the row's door sits where a click on the row, or a
+	 * row that moved under the pointer as the list changed, lands by mistake. It only moves down to Other Threads,
+	 * where Join brings it back, and the question says so unless you're the last one in it. Its card stays in the room.
 	 */
 	function leaveThread(thread: string): void {
-		if (!client || !confirmLeavingLast(thread)) return;
+		if (!client) return;
+		const room = session.room(thread);
+		const title = room?.title ?? 'this thread';
+		const again = room?.parentRoomId !== undefined && !aloneIn(room, session.you?.user_id) ? ' You can join it again from Other Threads under its room.' : '';
+		if (!confirm(`Leave ${title}?${again}`)) return;
 		if (activeThread === thread && activeRoom) backToRoom();
 		feedback.track(client.leaveRoom(thread), 'Leaving…');
 	}
