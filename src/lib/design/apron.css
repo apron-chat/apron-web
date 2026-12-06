@@ -1248,7 +1248,8 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* ProfileBar — your identity on the active backend, pinned to the bottom of the sidebar */
 .ap-profile { position: relative; flex: none; display: flex; align-items: center; gap: var(--space-1); height: calc(var(--header-h) + var(--corner-clear)); box-sizing: border-box; padding: var(--space-1) var(--space-2) calc(var(--space-1) + var(--corner-clear)); box-shadow: inset 0 1px var(--line); background: var(--bg-000); }
 /* No network: the bar's ground dims as the offline banner's does, and the offline symbol takes the avatar's place. */
-.ap-profile-offline, .ap-status-offline { background: var(--bg-offline); }
+/* Offline's ground, which a reconnect's pill shares: the connection's state on one shade. */
+.ap-profile-offline, .ap-connection-pill .ap-status { background: var(--bg-offline); }
 /* Full ink on offline's ground: muted, it would fall short of 4.5:1 there in light. */
 .ap-profile-offline .ap-profile-sub { color: var(--ink); }
 .ap-profile-offline-icon { display: grid; place-items: center; flex: none; background: var(--bg-200); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line); }
