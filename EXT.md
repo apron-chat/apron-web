@@ -515,5 +515,6 @@ goes (such as a passkey, an Ethereum account or a Bluesky account), and
   passkey choice, so the server's shows.
 - Choosing one begins the sign-in with `prefer` set to its `id`, and the hint
   names it. A sign-in remembered as `external` starts at the first option.
-- Adding a sign-in to an account (Preferences) sends no `prefer`: the
-  server's page offers every way to add.
+- Preferences → Profile → Sign-in offers the same choices to add to the
+  signed-in account (§4.12.4), as one button each: choosing one begins the
+  addition with `prefer` set to its `id`.

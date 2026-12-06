@@ -90,12 +90,6 @@ export function wayBackNudge(server: Pick<ServerParams, 'auth'> | undefined, met
 	return signsIn;
 }
 
-/** The nudge's suggestion in words, such as "a passkey or an email". */
-export function wayBackWords(schemes: readonly AddableScheme[]): string {
-	const words = schemes.map((scheme) => (scheme === 'webauthn' ? 'a passkey' : scheme === 'email' ? 'an email' : 'an external sign-in'));
-	return words.length > 1 ? `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}` : words[0] ?? '';
-}
-
 /**
  * What went wrong adding an address (§4.11.3) or an external identity
  * (§4.12.4), in words: `denied` is usually one that belongs to another

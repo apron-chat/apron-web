@@ -1568,12 +1568,14 @@ export class ChatClient {
 	 * an `external` begin on this connection, which is signed in, so that the
 	 * server's page knows which account it adds to (a server may send a page
 	 * for that account only). The page's code then goes to
-	 * `addExternalWithCode`.
+	 * `addExternalWithCode`. `prefer` names the way to add, as
+	 * `beginExternal`'s does.
 	 */
-	async beginExternalAddition(): Promise<External> {
+	async beginExternalAddition(prefer?: string): Promise<External> {
 		this.checkAddition('external');
 		const account = this.you!.user_id;
-		const result = await this.enqueueRequest('auth', { scheme: 'external' }, { visible: false, allowBeforeAuth: false }).promise as JsonObject;
+		const wanted = prefer !== undefined && !!this.server?.capabilities?.includes('ext:auth_external');
+		const result = await this.enqueueRequest('auth', { scheme: 'external', ...(wanted ? { ext: { auth_external: { prefer } } } : {}) }, { visible: false, allowBeforeAuth: false }).promise as JsonObject;
 		if (this.you?.user_id !== account) throw new Error('The connection or account changed meanwhile; try again');
 		const external = parseExternal(result.external);
 		if (external) return external;

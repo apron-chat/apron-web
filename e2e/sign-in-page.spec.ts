@@ -101,6 +101,37 @@ test.describe('external sign-in', () => {
 		expect(auths(options).find((params) => params.scheme === 'external' && !params.code)).toMatchObject({ ext: { auth_external: { prefer: 'bluesky' } } });
 	});
 
+	test('Preferences offers each way to add, and starts the server’s page at the one chosen', async ({ preview, page }) => {
+		const requests: URLSearchParams[] = [];
+		await signInPage(page.context(), requests);
+		const options: MockOptions = {
+			server: {
+				auth: ['webauthn', 'email', 'external', 'guest', 'token'], capabilities: ['history', 'rooms', 'status', 'ext:auth_external'],
+				ext: { auth_external: { options: [{ id: 'passkey', label: 'Passkey' }, { id: 'ethereum', label: 'Ethereum' }, { id: 'bluesky', label: 'Bluesky' }] } }
+			},
+			external: { url: SSO, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: []
+		};
+		await preview.openRoot(options);
+		await preview.openConnect({ signIn: true });
+		await page.getByRole('form', { name: 'Sign in' }).getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio', { name: 'Ethereum', exact: true }).click();
+		let popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		await (await popup).waitForEvent('close');
+		await page.getByRole('button', { name: /^Open preferences/ }).click();
+		const preferences = page.getByRole('dialog', { name: 'Preferences' });
+		const ways = preferences.getByRole('group', { name: 'Add a way to sign in' }).getByRole('button');
+		// The server's order, with its "Passkey" left out beside this client's own.
+		await expect(ways).toHaveText(['Passkey', 'Email', 'Ethereum', 'Bluesky']);
+		const sent = options.sent!.length;
+		popup = page.waitForEvent('popup');
+		await ways.filter({ hasText: 'Bluesky' }).click();
+		await (await popup).waitForEvent('close');
+		await expect(preferences.getByRole('status')).toHaveText('Added Bluesky · sign in with it anywhere');
+		const added = options.sent!.slice(sent).filter((frame) => frame.method === 'auth').map((frame) => frame.params);
+		expect(added[0]).toEqual({ scheme: 'external', ext: { auth_external: { prefer: 'bluesky' } } });
+		expect(added[1]).toMatchObject({ scheme: 'external', code: 'code_1' });
+	});
+
 	test('says so when the viewer cancels on the server’s page', async ({ preview, page }) => {
 		const requests: URLSearchParams[] = [];
 		await signInPage(page.context(), requests, true);
