@@ -24,7 +24,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `download` | design/components/DocViewer.svelte |
 | `ellipsis` | components/InstallPrompt.svelte<br>design/components/FoldPill.svelte<br>design/components/MessageActions.svelte<br>design/components/RoomHeader.svelte |
 | `ellipsis-vertical` | components/InstallPrompt.svelte |
-| `external-link` | design/components/EmbedTerminal.svelte<br>design/components/MediaViewer.svelte |
+| `external-link` | design/components/EmbedTerminal.svelte<br>design/components/MediaViewer.svelte<br>design/components/SignInForm.svelte |
 | `eye` | design/components/EmbedTerminal.svelte |
 | `eye-off` | components/FormatToolbar.svelte |
 | `file` | design/components/AttachmentTile.svelte<br>design/components/EmbedUpload.svelte |
