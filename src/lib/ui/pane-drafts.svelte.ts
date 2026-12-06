@@ -1,6 +1,7 @@
 import type { UploadFile } from '$lib/protocol/client';
 import { writtenRoles } from '$lib/protocol/markdown';
-import type { QueuedMessage, SavedDraft } from './storage';
+import type { QueuedAction, SavedDraft } from './storage';
+import { joinQueue } from './send-queue';
 
 /**
  * A file attached to a draft but not sent yet (capability `embed:upload`,
@@ -32,7 +33,7 @@ export interface DraftStore {
 	 * holder of drafts (the composer's, a room's edit) attaches its own.
 	 */
 	attach?(keys: () => Iterable<string>, read: (key: string) => SavedDraft): void;
-	/** Every key with a draft kept here: what has messages waiting to send is looked for among them (`recallAll`). */
+	/** Every key with a draft kept here: what has actions waiting to send is looked for among them (`recallAll`). */
 	keys?(): Iterable<string>;
 }
 
@@ -97,15 +98,22 @@ export class PaneDrafts {
 	private readonly replies = new Map<string, string | undefined>();
 	private readonly staged = new Map<string, StagedFile[]>();
 	private readonly dismissals = new Map<string, string[]>();
-	/** Each pane's messages waiting for the connection, oldest first (`queue`): what a reload keeps of them, the store keeps. */
-	private readonly queues = new Map<string, QueuedMessage[]>();
-	#queued = $state.raw<readonly QueuedMessage[]>([]);
-	/** The open pane's messages waiting to send, oldest first. */
-	get queued(): readonly QueuedMessage[] {
+	/** Each pane's actions waiting for the connection, oldest first (`queue`): what a reload keeps of them, the store keeps. */
+	private readonly queues = new Map<string, QueuedAction[]>();
+	#queued = $state.raw<readonly QueuedAction[]>([]);
+	/** The open pane's actions waiting to send, oldest first. */
+	get queued(): readonly QueuedAction[] {
 		return this.#queued;
 	}
-	/** The keys with messages waiting to send: what sends them once connected reads this, as do the rooms' marks. */
-	queuedKeys = $state.raw<readonly string[]>([]);
+	/**
+	 * The keys with actions waiting to send, and how many each has: what sends them once connected reads this, as do
+	 * the rooms' marks in the sidebar. A new map only as one changes.
+	 */
+	queueSizes = $state.raw<ReadonlyMap<string, number>>(new Map());
+	/** The keys with actions waiting to send. */
+	get queuedKeys(): readonly string[] {
+		return [...this.queueSizes.keys()];
+	}
 	/** The keys looked up in the store for whose they are now: each is, once, as it is opened, given back or claimed. */
 	private readonly recalled = new Set<string>();
 
@@ -133,26 +141,29 @@ export class PaneDrafts {
 		this.#queued = key !== undefined ? this.queues.get(key) ?? [] : [];
 	}
 
-	/** `key`'s messages waiting to send, oldest first. */
-	queuedIn(key: string): readonly QueuedMessage[] {
+	/** `key`'s actions waiting to send, oldest first. */
+	queuedIn(key: string): readonly QueuedAction[] {
 		this.recall(key);
 		return this.queues.get(key) ?? [];
 	}
 
-	/** Puts `message` at the end of `key`'s messages waiting to send. */
-	queue(key: string, message: QueuedMessage): void {
+	/** Puts `action` on `key`'s queue, merged with what it replaces there (`joinQueue`). */
+	queue(key: string, action: QueuedAction): void {
 		this.recall(key);
-		this.setQueue(key, [...(this.queues.get(key) ?? []), message]);
+		this.setQueue(key, joinQueue(this.queues.get(key) ?? [], action));
 	}
 
-	/** Puts `message` in place of the one with its `id` in `key`'s queue: it went, as it now says (`sent`). */
-	replaceQueued(key: string, message: QueuedMessage): void {
+	/**
+	 * Puts `action` in place of the one with `id` (its own by default) in `key`'s queue: it went, or was refused, as it
+	 * now says, or goes again as a new request.
+	 */
+	replaceQueued(key: string, action: QueuedAction, id = action.id): void {
 		const queue = this.queues.get(key) ?? [];
-		if (queue.some((each) => each.id === message.id)) this.setQueue(key, queue.map((each) => (each.id === message.id ? message : each)));
+		if (queue.some((each) => each.id === id)) this.setQueue(key, queue.map((each) => (each.id === id ? action : each)));
 	}
 
-	/** Takes message `id` off `key`'s messages waiting to send: sent, given back to edit, or discarded. Returns it. */
-	unqueue(key: string, id: string): QueuedMessage | undefined {
+	/** Takes action `id` off `key`'s queue: sent, given back to edit, or discarded. Returns it. */
+	unqueue(key: string, id: string): QueuedAction | undefined {
 		const queue = this.queues.get(key) ?? [];
 		const message = queue.find((each) => each.id === id);
 		if (message) this.setQueue(key, queue.filter((each) => each !== message));
@@ -167,11 +178,17 @@ export class PaneDrafts {
 		for (const key of this.store?.keys?.() ?? []) if (test(key)) this.recall(key);
 	}
 
-	private setQueue(key: string, queue: QueuedMessage[]): void {
+	private sizesChanged(): void {
+		const sizes = new Map([...this.queues].map(([key, queue]) => [key, queue.length]));
+		if (sizes.size === this.queueSizes.size && [...sizes].every(([key, size]) => this.queueSizes.get(key) === size)) return;
+		this.queueSizes = sizes;
+	}
+
+	private setQueue(key: string, queue: QueuedAction[]): void {
 		if (queue.length) this.queues.set(key, queue);
 		else this.queues.delete(key);
 		if (key === this.key) this.#queued = queue;
-		this.queuedKeys = [...this.queues.keys()];
+		this.sizesChanged();
 		this.persist(key);
 	}
 
@@ -300,7 +317,7 @@ export class PaneDrafts {
 		for (const map of [this.texts, this.replies, this.staged, this.dismissals, this.queues]) {
 			for (const key of [...map.keys()]) if (goes(key)) map.delete(key);
 		}
-		this.queuedKeys = [...this.queues.keys()];
+		this.sizesChanged();
 		if (this.key !== undefined && goes(this.key)) this.#queued = [];
 		if (this.key === undefined || !goes(this.key)) return;
 		this.text = '';

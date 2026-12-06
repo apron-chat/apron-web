@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Clock from '@lucide/svelte/icons/clock';
 	import Plus from '@lucide/svelte/icons/plus';
 	import type { ClassValue } from 'svelte/elements';
 	import Faces from './Faces.svelte';
@@ -33,6 +34,8 @@
 		mentions?: number;
 		/** The open room: a neutral fill and an accent bar at its left, so it never reads as unread or a mention. */
 		active?: boolean;
+		/** What's queued in it and its threads, to send once connected (`SendQueue`): a clock and the count. */
+		queued?: number;
 		/** Its history is still loading: a … at the end of its row. */
 		loading?: boolean;
 		onselect?: () => void;
@@ -55,7 +58,7 @@
 		/** Classes for the row's button, added to its own. */
 		class?: ClassValue;
 	}
-	let { room, name, topic, private: isPrivate, faces, muted = false, unread, mentions, active, loading, onselect, onleave, onnewthread, onexpand, listed, title, keyshortcuts, unreadTestid, newThreadTestid, expandTestid, class: className }: Props = $props();
+	let { room, name, topic, private: isPrivate, faces, muted = false, unread, mentions, queued, active, loading, onselect, onleave, onnewthread, onexpand, listed, title, keyshortcuts, unreadTestid, newThreadTestid, expandTestid, class: className }: Props = $props();
 	const shown = $derived(roomName(name, room));
 
 	/** The … goes once it has unfolded the threads: keyboard focus moves to the row's button rather than dropping to the page. */
@@ -78,6 +81,7 @@
 	{room} noun="room" label={shown} private={isPrivate} {muted} {active} {listed} {title} {onselect} {onleave} {keyshortcuts} lead={faces?.length ? lead : undefined} {lines} start={onnewthread || onexpand ? start : undefined}
 	class={[(mentions || (unread && !muted)) && 'ap-room-unread', faces?.length && 'ap-room-faced', className]}
 >
+	{#if queued}<span class="ap-room-queued" data-testid="room-queued" title="{queued} waiting to send" aria-label="{queued} waiting to send"><Clock size={12} aria-hidden="true" />{queued}</span>{/if}
 	<UnreadCount unread={unread ?? 0} mentions={mentions ?? 0} noun="message" testid={unreadTestid} />
 	{#if loading}<span class="ap-room-loading" aria-label="Loading history">…</span>{/if}
 </RoomRow>

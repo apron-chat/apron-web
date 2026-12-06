@@ -219,17 +219,22 @@ and `reconnectQuiet` and `stalled` count from the client's `retryingSince`, when
 it began trying where someone could see it, not from the drop, or from the
 network's return; `offline` while the browser has no network, from
 `network.ts`'s `watchNetwork`, and `away` while signed in but not connected),
-`Outbox` (`outbox.svelte.ts`: sends the messages `PaneDrafts` queued while not
-connected, in order, each as the request `id` it was queued with and the
-previews kept with it once it first goes, so a send the connection loses goes
-again as the same request; `client.send` rejects one lost so with
-`ConnectionLost`), `MentionTracker`,
+`Outbox` (`outbox.svelte.ts`: does what `PaneDrafts` queued in each room while
+not connected, or while what was queued before still went (messages,
+reactions, edits, deletes, people to add: `QueuedAction` in `storage.ts`), in
+order, each as the request `id` it was queued with, marked `sent` (a message
+with its previews) once it first goes, so one the connection loses goes again
+as the same request; `client.send`, `react`, `editMessage` and `deleteMessage`
+take that `id`, and reject one lost so with `ConnectionLost`; one refused stays,
+`failed`, for Retry or Discard in `SendQueue.svelte`; `send-queue.ts` merges
+what joins the queue with what it replaces), `MentionTracker`,
 `IncomingMessageTracker` (new messages from others, for notifications),
 `AppearanceSettings` (light or dark, and the theme: the premade ones, and reading a custom one's tokens; `theme-colors.ts` mixes a palette from a theme's base colors, and `src/lib/design/fonts.css` carries Recursive and Nunito for the themes that name them),
 `UnreadTracker`, `ReadPositions` (how far you have read each room and thread,
 kept on this device: where the New divider goes and the pane opens), `MessageSelection`, `FeedbackState`, `SidebarLayout`,
-`PaneDrafts` (the composer's text and reply per room and thread, and the
-messages queued to send there, kept on this device with the draft),
+`PaneDrafts` (the composer's text and reply per room and thread, and what's
+queued to send there, kept on this device with the draft; `queueSizes` for the
+sidebar's counts),
 `PagePresence` (whether the tab is attended, and the mention alert),
 `ProgressiveReveal` (long timelines paint newest-first), `FloatingDay`, and
 `TimelineViewport`, which holds the open pane's two of those and where its list

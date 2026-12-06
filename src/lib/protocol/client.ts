@@ -1954,8 +1954,10 @@ export class ChatClient {
 	 * unless the patch changes it. `ext` is not: a save merges it (§4.12), so
 	 * only the patch's keys go, and an empty value clears one, and only to a
 	 * server with capability `ext`. `deleted: true` omits `body` and `ext`.
+	 * `requestId`: the request's `id`, as `send`'s, for an action queued while offline that may go again as the same
+	 * request (§1.2).
 	 */
-	saveMessage(messageId: string, patch: MessagePatch = {}): OperationHandle<MessageResult> {
+	saveMessage(messageId: string, patch: MessagePatch = {}, requestId?: string): OperationHandle<MessageResult> {
 		const current = this.messageBase(messageId);
 		if (!current) return rejectedHandle('message', new Error('Message has not been loaded'));
 		const params: JsonObject = { message_id: messageId, room_id: patch.room_id ?? current.room_id };
@@ -1973,7 +1975,7 @@ export class ChatClient {
 			params.reply_to = { message_id: patch.reply_to };
 		}
 		if (patch.ext !== undefined && !params.deleted && this.hasCap('ext')) params.ext = patch.ext;
-		const handle = this.enqueueRequest<MessageResult>('message', params, { visible: true, allowBeforeAuth: false });
+		const handle = this.enqueueRequest<MessageResult>('message', params, { visible: true, allowBeforeAuth: false }, requestId);
 		const { message_id: _id, ...state } = params;
 		this.trackSave(this.pendingMessageSaves, messageId, handle, state, () => this.store.message(messageId)?.log_id);
 		return handle;
@@ -2036,7 +2038,7 @@ export class ChatClient {
 	 * gone already are skipped. With `mentions`, they replace the body's
 	 * (§3.5): who the new text mentions, none leaving the key out.
 	 */
-	editMessage(messageId: string, text: string, format?: MessageFormat, edits?: EmbedEdits, mentions?: string[]): OperationHandle<MessageResult> {
+	editMessage(messageId: string, text: string, format?: MessageFormat, edits?: EmbedEdits, mentions?: string[], requestId?: string): OperationHandle<MessageResult> {
 		const current = this.messageBase(messageId);
 		const { embeds, ...rest }: MessageBody = { ...(isJsonObject(current?.body) ? current.body : {}), text, ...(format ? { format } : {}) };
 		if (mentions) {
@@ -2044,7 +2046,7 @@ export class ChatClient {
 			if (named.length > 0) rest.mentions = named;
 			else delete rest.mentions;
 		}
-		if (!edits || !Array.isArray(embeds)) return this.saveMessage(messageId, { body: { ...rest, ...(embeds !== undefined ? { embeds } : {}) } });
+		if (!edits || !Array.isArray(embeds)) return this.saveMessage(messageId, { body: { ...rest, ...(embeds !== undefined ? { embeds } : {}) } }, requestId);
 		const removed = new Set((edits.removed ?? []).map(embedKey));
 		const titles = new Map((edits.renamed ?? []).map(({ embed, title }) => [embedKey(embed), title]));
 		const kept = embeds.flatMap((entry): JsonValue[] => {
@@ -2054,7 +2056,7 @@ export class ChatClient {
 			const title = titles.get(key);
 			return [title === undefined ? entry : renamedEmbed(entry, title)];
 		});
-		return this.saveMessage(messageId, { body: kept.length ? { ...rest, embeds: kept } : rest });
+		return this.saveMessage(messageId, { body: kept.length ? { ...rest, embeds: kept } : rest }, requestId);
 	}
 
 	/**
@@ -2091,9 +2093,9 @@ export class ChatClient {
 		return this.saveMessage(messageId, { room_id: roomId });
 	}
 
-	/** Replaces the message with a tombstone. */
-	deleteMessage(messageId: string): OperationHandle<MessageResult> {
-		return this.saveMessage(messageId, { deleted: true });
+	/** Replaces the message with a tombstone. `requestId`: as `send`'s, to go again as the same request. */
+	deleteMessage(messageId: string, requestId?: string): OperationHandle<MessageResult> {
+		return this.saveMessage(messageId, { deleted: true }, requestId);
 	}
 
 	/** Sets or (with `null`) removes the message's `reply_to`. */
@@ -2105,10 +2107,10 @@ export class ChatClient {
 	 * Sets your complete emoji set on a message (capability `reactions`,
 	 * §4.7); `[]` clears it. The result is `{}`; the broadcast carries the state.
 	 */
-	react(messageId: string, emojis: string[]): OperationHandle {
+	react(messageId: string, emojis: string[], requestId?: string): OperationHandle {
 		const request = this.enqueueRequest('reactions', { message_id: messageId, emojis: [...emojis] }, {
 			visible: true, allowBeforeAuth: false
-		});
+		}, requestId);
 		const intent = { requestId: request.id, emojis: [...new Set(emojis)] };
 		this.reactionIntents.set(messageId, intent);
 		// The intent stays until a broadcast of the same set, or until the result

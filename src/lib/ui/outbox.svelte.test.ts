@@ -1,35 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConnectionLost, type OperationHandle } from '$lib/protocol/client';
+import { ConnectionLost } from '$lib/protocol/client';
 import { RateLimitError } from '$lib/protocol/client-types';
 import type { Embed } from '$lib/protocol/types';
-import { Outbox, lostWithConnection, type OutboxHost } from './outbox.svelte';
+import { Outbox, QueueRefusal, lostWithConnection, type OutboxHost } from './outbox.svelte';
 import { PaneDrafts } from './pane-drafts.svelte';
-import type { QueuedMessage } from './storage';
+import type { QueuedAction, QueuedMessage } from './storage';
 
 /** What the outbox would send, as the test plays the server: each send waits for `answer` (or `refuse`, `lose`). */
 function host(options: { ready?: boolean; place?: OutboxHost['placeOf']; embeds?: Embed[]; previews?: OutboxHost['previews'] } = {}) {
 	const drafts = new PaneDrafts();
-	const sends: Array<{ roomId: string; message: QueuedMessage; embeds: Embed[]; resolve: () => void; reject: (cause: unknown) => void }> = [];
-	const refused: Array<{ key: string; message: QueuedMessage; cause: unknown }> = [];
+	const sends: Array<{ roomId: string; message: QueuedAction; resolve: () => void; reject: (cause: unknown) => void }> = [];
 	const state = { ready: options.ready ?? true };
 	const outbox = new Outbox({
 		queuedKeys: () => drafts.queuedKeys,
 		queuedIn: (key) => drafts.queuedIn(key),
-		replaceQueued: (key, message) => drafts.replaceQueued(key, message),
+		replaceQueued: (key, action, id) => drafts.replaceQueued(key, action, id),
 		unqueue: (key, id) => drafts.unqueue(key, id),
 		ready: () => state.ready,
 		placeOf: options.place ?? ((key) => ({ room: key })),
 		previews: options.previews ?? (async () => options.embeds ?? []),
-		send: (roomId, message, embeds) => {
-			const promise = new Promise<void>((resolve, reject) => sends.push({ roomId, message, embeds, resolve, reject }));
-			return { id: message.id, promise } as unknown as OperationHandle;
-		},
-		refused: (key, message, cause) => void refused.push({ key, message, cause })
+		send: (roomId, message) => new Promise<void>((resolve, reject) => sends.push({ roomId, message, resolve, reject }))
 	});
-	return { drafts, outbox, sends, refused, state };
+	return { drafts, outbox, sends, state };
 }
 
-const message = (id: string, text = id): QueuedMessage => ({ id, text, at: 0 });
+const message = (id: string, text = id): QueuedMessage => ({ kind: 'message', id, text, at: 0 });
+const about = { text: 'Hello', who: 'Ada' };
 
 /** Lets the outbox's awaits run. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -47,7 +43,7 @@ describe('Outbox', () => {
 		expect(sends.map((each) => each.message.id)).toEqual(['q1']);
 		expect(outbox.sending).toBe('q1');
 		// Its previews are kept with it before it goes, so going again sends it the same.
-		expect(drafts.queuedIn('lobby')[0].sent).toEqual({ embeds: [{ url: 'https://a.example/' }] });
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ sent: { embeds: [{ url: 'https://a.example/' }] } });
 		sends[0].resolve();
 		await settle();
 		expect(sends.map((each) => each.message.id)).toEqual(['q1', 'q2']);
@@ -80,16 +76,56 @@ describe('Outbox', () => {
 		expect(outbox.sentCount).toBe(1);
 	});
 
-	it('gives back one the server refuses, and goes on to the next', async () => {
-		const { drafts, outbox, sends, refused } = host();
+	it('keeps one the server refuses, saying why, and goes on to the next; Retry sends it again as a new request', async () => {
+		const { drafts, outbox, sends } = host();
 		drafts.queue('lobby', message('q1'));
 		drafts.queue('lobby', message('q2'));
 		outbox.flush();
 		await settle();
 		sends[0].reject(new Error('Not allowed'));
 		await settle();
-		expect(refused.map((each) => [each.key, each.message.id])).toEqual([['lobby', 'q1']]);
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'q1', failed: 'Not allowed' });
 		expect(sends.map((each) => each.message.id)).toEqual(['q1', 'q2']);
+		sends[1].resolve();
+		await settle();
+		// Refused, it waits for an answer: nothing more goes by itself.
+		outbox.flush();
+		await settle();
+		expect(sends).toHaveLength(2);
+		outbox.retry('lobby', 'q1');
+		await settle();
+		expect(sends).toHaveLength(3);
+		const again = sends[2].message;
+		expect(again.id).not.toBe('q1');
+		expect(again).toMatchObject({ kind: 'message', text: 'q1' });
+		expect(again.failed).toBeUndefined();
+		sends[2].resolve();
+		await settle();
+		expect(drafts.queuedKeys).toEqual([]);
+	});
+
+	it('marks a reaction, an edit or a delete as gone before it goes, so it goes again unmerged', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', { kind: 'reactions', id: 'r1', at: 0, target: 'm1', emojis: ['👍'], was: [], about });
+		outbox.flush();
+		await settle();
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'r1', sent: true });
+		// A change made meanwhile goes after it, not in its place.
+		drafts.queue('lobby', { kind: 'reactions', id: 'r2', at: 0, target: 'm1', emojis: [], was: ['👍'], about });
+		expect(drafts.queuedIn('lobby').map((each) => each.id)).toEqual(['r1', 'r2']);
+		sends[0].resolve();
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['r1', 'r2']);
+	});
+
+	it('keeps what was left of an add of people refused in part', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', { kind: 'members', id: 'a1', at: 0, userIds: ['u1', 'u2'], names: ['Ada', 'Bo'] });
+		outbox.flush();
+		await settle();
+		sends[0].reject(new QueueRefusal('Couldn’t add Bo: no.', { kind: 'members', id: 'a1', at: 0, userIds: ['u2'], names: ['Bo'] }));
+		await settle();
+		expect(drafts.queuedIn('lobby')).toEqual([{ kind: 'members', id: 'a1', at: 0, userIds: ['u2'], names: ['Bo'], failed: 'Couldn’t add Bo: no.' }]);
 	});
 
 	it('waits out a rate limit, then sends again', async () => {
@@ -109,15 +145,15 @@ describe('Outbox', () => {
 		expect(drafts.queuedKeys).toEqual([]);
 	});
 
-	it('leaves another server’s to it, and gives back what was for a room that’s gone', async () => {
-		const { drafts, outbox, sends, refused } = host({ place: (key) => (key === 'there' ? 'elsewhere' : key === 'left' ? 'gone' : { room: key }) });
+	it('leaves another server’s to it, and keeps what was for a room that’s gone, saying so', async () => {
+		const { drafts, outbox, sends } = host({ place: (key) => (key === 'there' ? 'elsewhere' : key === 'left' ? 'gone' : { room: key }) });
 		drafts.queue('there', message('q1'));
 		drafts.queue('left', message('q2'));
 		outbox.flush();
 		await settle();
 		expect(sends).toEqual([]);
-		expect(refused.map((each) => each.message.id)).toEqual(['q2']);
-		expect(drafts.queuedKeys).toEqual(['there']);
+		expect(drafts.queuedIn('left')).toMatchObject([{ id: 'q2', failed: 'That room is no longer here' }]);
+		expect(drafts.queuedIn('there').map((each) => each.id)).toEqual(['q1']);
 	});
 
 	it('sends nothing taken back while its previews were coming', async () => {

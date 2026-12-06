@@ -5,7 +5,7 @@
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { passkeySupportError } from '$lib/protocol/webauthn';
-	import { ChatClient, UNSUPPORTED, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type WebSocketFactory } from '$lib/protocol/client';
+	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type WebSocketFactory } from '$lib/protocol/client';
 	import { embedsLabel, serverOrigin } from '$lib/protocol/embeds';
 	import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 	import { compareLogIds } from '$lib/protocol/reducer';
@@ -42,9 +42,9 @@
 	import ConnectionNotice from '$lib/components/ConnectionNotice.svelte';
 	import { watchNetwork } from '$lib/ui/network';
 	import { appIcon } from '$lib/ui/app-icon.svelte';
-	import { lostWithConnection, Outbox } from '$lib/ui/outbox.svelte';
+	import { lostWithConnection, Outbox, QueueRefusal } from '$lib/ui/outbox.svelte';
 	import { makeRequestId } from '$lib/protocol/client-internals';
-	import QueuedMessages from '$lib/components/QueuedMessages.svelte';
+	import SendQueue from '$lib/components/SendQueue.svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import NoRoom from '$lib/components/NoRoom.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
@@ -77,13 +77,14 @@
 	import { embedsOf, isOwn, mayMove, mentionsMe, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
-	import { quickReactions, reactedWith, reactionChips, rememberReaction, type ReactionChip } from '$lib/ui/reactions';
+	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
+	import { queuedReactions } from '$lib/ui/send-queue';
 	import { MessageSelection, type MoveAuthors } from '$lib/ui/selection.svelte';
 	import { SessionView } from '$lib/ui/session.svelte';
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
 	import { NARROW_MAX, WIDE_MIN } from '$lib/ui/breakpoints';
 	import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
-	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type RecentServer } from '$lib/ui/storage';
+	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedMembers, type QueuedMessage, type QueuedReactions, type RecentServer } from '$lib/ui/storage';
 	import TimelineLoading from '$lib/design/components/TimelineLoading.svelte';
 	import RateLimitNotice from '$lib/design/components/RateLimitNotice.svelte';
 	import SystemLine from '$lib/design/components/SystemLine.svelte';
@@ -168,6 +169,7 @@
 	const EDIT_REFUSED = 'Edit refused';
 	const DELETE_REFUSED = 'Delete refused';
 	const REACTION_REFUSED = 'Reaction refused';
+	const CHANGE_REFUSED = { reactions: REACTION_REFUSED, edit: EDIT_REFUSED, delete: DELETE_REFUSED } as const;
 	/** How long the open room's messages wait for its thread listing, so the cards arrive with them. */
 	const THREADS_WAIT_MS = 3000;
 	/** How long "Back online" stays once the way back is over. */
@@ -203,7 +205,7 @@
 	const outbox = new Outbox({
 		queuedKeys: () => drafts.queuedKeys,
 		queuedIn: (key) => drafts.queuedIn(key),
-		replaceQueued: (key, message) => drafts.replaceQueued(key, message),
+		replaceQueued: (key, action, id) => drafts.replaceQueued(key, action, id),
 		unqueue: (key, id) => drafts.unqueue(key, id),
 		ready: () => Boolean(client) && session.ready && session.roomsListed && !session.readOnly,
 		placeOf: (key) => {
@@ -215,18 +217,120 @@
 			await linkPreviews.settle(message.text, message.dismissed ?? [], PREVIEW_WAIT_MS);
 			return linkPreviews.embeds(message.text, message.dismissed ?? []);
 		},
-		send: (roomId, message, embeds) => client!.send(roomId, message.text, 'markdown', {
-			...(message.reply ? { replyTo: message.reply } : {}), ...(message.mentions ? { mentions: message.mentions } : {}),
-			...(embeds.length ? { embeds } : {}), ...(message.editors ? { ext: SHARED_TEXT } : {}), requestId: message.id
-		}),
-		refused: (key, message, cause) => {
-			const room = session.rooms.find((each) => JSON.stringify([client?.url, each.id]) === key);
-			const where = room ? (room.parentRoomId ? ` in “${room.title}”` : ` in #${room.title}`) : '';
-			drafts.restore(key, message.text, message.reply, [], message.dismissed ?? []);
-			const refusal = refusedAs(cause, MESSAGE_REFUSED);
-			feedback.error(`A queued message${where} wasn’t sent (${refusal instanceof Error ? refusal.message : 'refused'}). It’s back in its message box.`);
-		}
+		send: (roomId, action) => sendQueued(roomId, action)
 	});
+	/** Does a queued action (`outbox`), as request `action.id`; a refusal reads as the action's own, as online. */
+	async function sendQueued(roomId: string, action: QueuedAction): Promise<void> {
+		if (!client) throw new ConnectionLost('Not connected', false);
+		const refused = (prefix: string) => (cause: unknown) => {
+			throw lostWithConnection(cause) ? cause : refusedAs(cause, prefix);
+		};
+		switch (action.kind) {
+			case 'message': {
+				const embeds = action.sent?.embeds ?? [];
+				await client.send(roomId, action.text, 'markdown', {
+					...(action.reply ? { replyTo: action.reply } : {}), ...(action.mentions ? { mentions: action.mentions } : {}),
+					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
+				}).promise.catch(refused(MESSAGE_REFUSED));
+				return;
+			}
+			case 'reactions':
+			case 'edit':
+			case 'delete':
+				await changeRequest(client, action).promise.catch(refused(CHANGE_REFUSED[action.kind]));
+				return;
+			case 'members': {
+				const refusals = [];
+				// Those in already (added before the connection went, say) aren't added again.
+				const here = new Set(session.room(roomId)?.members?.map((member) => member.user_id));
+				for (const userId of action.userIds) {
+					if (here.has(userId)) continue;
+					try {
+						await client.joinRoom(roomId, userId).promise;
+					} catch (cause) {
+						if (lostWithConnection(cause)) throw cause;
+						refusals.push({ userId, message: cause instanceof Error ? cause.message : 'Unable to add them' });
+					}
+				}
+				// Those added stay added: Retry adds only the rest.
+				if (refusals.length) throw new QueueRefusal(couldNotAdd(refusals, (userId) => directory.name({ user_id: userId })), onlyAdding(action, refusals.map(({ userId }) => userId)));
+			}
+		}
+	}
+
+	/** A queued add of people narrowed to `userIds`: what is left to do. */
+	function onlyAdding(action: QueuedMembers, userIds: readonly string[]): QueuedMembers {
+		const at = action.userIds.flatMap((userId, index) => (userIds.includes(userId) ? [index] : []));
+		return { ...action, userIds: at.map((index) => action.userIds[index]), names: at.map((index) => action.names[index] ?? action.userIds[index]) };
+	}
+
+	/** The request a reaction, an edit or a delete makes, as request `action.id`. */
+	function changeRequest(chat: ChatClient, action: QueuedReactions | QueuedEdit | QueuedDelete): OperationHandle {
+		switch (action.kind) {
+			case 'reactions':
+				return chat.react(action.target, action.emojis, action.id);
+			case 'edit':
+				return chat.editMessage(action.target, action.text, undefined, action.edits, action.mentions, action.id);
+			case 'delete':
+				return chat.deleteMessage(action.target, action.id);
+		}
+	}
+
+	/**
+	 * A reaction, an edit or a delete, done to a message in `roomId`: now, connected and with nothing queued there
+	 * still to go before it; else into the room's queue, to go in its turn (`outbox`). Done now and lost with the
+	 * connection, it is queued as it went, to go again as the same request.
+	 */
+	function change(roomId: string, action: QueuedReactions | QueuedEdit | QueuedDelete, label: string): void {
+		if (!client) return;
+		const key = draftKey(roomId);
+		if (!canCompose || queuedFirst(roomId)) {
+			if (!canCompose && !canQueue) return;
+			drafts.queue(key, action);
+			outbox.flush();
+			return;
+		}
+		const handle = changeRequest(client, action);
+		const kept = handle.promise.catch((cause: unknown) => {
+			if (!lostWithConnection(cause) || !session.you) throw cause;
+			drafts.queue(key, { ...action, id: handle.id, sent: true });
+			return {};
+		});
+		feedback.track({ id: handle.id, promise: kept }, label, undefined, CHANGE_REFUSED[action.kind]);
+	}
+
+	/** No room has anything queued: the sidebar's counts, the same object while it stays so. */
+	const NO_QUEUED: Record<string, number> = {};
+	/** The counts last given the sidebar: given again while they're the same, so its rows don't draw again. */
+	let queuedShown = NO_QUEUED;
+	/**
+	 * What's queued in each room of this server, its threads' counted with it, for the sidebar's rows. It reads the
+	 * rooms only while something is queued.
+	 */
+	let queuedByRoom = $derived.by(() => {
+		const sizes = drafts.queueSizes;
+		if (!sizes.size) return (queuedShown = NO_QUEUED);
+		const server = client?.url;
+		const counts: Record<string, number> = {};
+		for (const [key, size] of sizes) {
+			const [at, roomId, ...rest] = JSON.parse(key) as unknown[];
+			if (at !== server || typeof roomId !== 'string' || rest.length) continue;
+			const room = session.room(roomId)?.parentRoomId ?? roomId;
+			counts[room] = (counts[room] ?? 0) + size;
+		}
+		const same = Object.keys(counts).length === Object.keys(queuedShown).length && Object.entries(counts).every(([room, count]) => queuedShown[room] === count);
+		return same ? queuedShown : (queuedShown = counts);
+	});
+
+	/** Whether something queued in `roomId` is still to go (not refused): what's done there now goes after it. */
+	function queuedFirst(roomId: string): boolean {
+		return drafts.queuedIn(draftKey(roomId)).some((each) => each.failed === undefined);
+	}
+
+	/** What a queued row quotes of the message it changes: its sender, and a line of it. */
+	function aboutMessage(event: MessageRecord): QueuedAbout {
+		return { text: messageSnippet(event), who: senderName(event) };
+	}
 	// Connected again, with the rooms listed: what was queued here, or before a reload, goes.
 	/** The server whose kept drafts have been looked through for messages waiting to send, while it stays ready. */
 	let recalledFrom: string | undefined;
@@ -2710,13 +2814,7 @@
 	 * says itself what it does with whom it names. True when it is adding, and the draft waits.
 	 */
 	function addMentionedFirst(room: RoomSnapshot, text: string): boolean {
-		if (!addMentioned) return false;
-		// Whom the line names, but a role's holders only if the draft still names the role outside code now: the line
-		// checks that only as the roles named change.
-		const action = composerAction(text, { command: session.capabilities.command, rooms: false });
-		if (action.kind !== 'message') return false;
-		const roles = mentionedOutside.some(({ role }) => role) ? new Set(markdownRoles(action.text)) : undefined;
-		const userIds = mentionedOutside.filter(({ id, role }) => !role || roles?.has(role) || composerMentions.includes(id)).map(({ id }) => id);
+		const userIds = mentionedToAdd(text);
 		if (!userIds.length) return false;
 		// Adding elsewhere: one at a time, so this draft waits for it rather than take its place.
 		if (mentionAdding && mentionAdding.roomId !== room.id) {
@@ -2726,6 +2824,17 @@
 		mentionAdding = { roomId: room.id, userIds, text, files: stagedIds() };
 		void addMentionedAndSend();
 		return true;
+	}
+
+	/** Whom the draft would add first, as the line over the composer says, its checkbox ticked: none for a command. */
+	function mentionedToAdd(text: string): string[] {
+		if (!addMentioned) return [];
+		// Whom the line names, but a role's holders only if the draft still names the role outside code now: the line
+		// checks that only as the roles named change.
+		const action = composerAction(text, { command: session.capabilities.command, rooms: false });
+		if (action.kind !== 'message') return [];
+		const roles = mentionedOutside.some(({ role }) => role) ? new Set(markdownRoles(action.text)) : undefined;
+		return mentionedOutside.filter(({ id, role }) => !role || roles?.has(role) || composerMentions.includes(id)).map(({ id }) => id);
 	}
 
 	/** The pane's draft went, or mentions no one now: its line's checkbox starts from the default again. */
@@ -2793,11 +2902,13 @@
 	 * `added`: whom the ask to add who it mentions added. True when it asked, and the draft waits.
 	 */
 	/**
-	 * Send while not connected: the draft goes to the room's queue, above the composer, and the composer empties as if it
-	 * had gone. It goes once connected (`outbox`). Only a message: files and commands wait in the composer, as they
-	 * need the server there and then; so does a first post in a room read without joining, which joins it.
+	 * Send while not connected, or while what was queued in the room before still goes: the draft goes to the room's
+	 * queue, above the composer, and the composer empties as if it had gone. It goes once connected (`outbox`), after
+	 * an add of whom it mentions who isn't here, when the line over the composer is ticked. Only a message: files and
+	 * commands wait in the composer, as they need the server there and then; so does a first post in a room read
+	 * without joining, which joins it. `asked` and `added` as `sendMessage`'s, but who's `added` is yet to be.
 	 */
-	function queueMessage(added: readonly string[], editors?: boolean): void {
+	function queueMessage(asked: boolean, added: readonly string[], editors?: boolean): void {
 		const room = paneRoom;
 		if (!room) return;
 		if (drafts.files.length) {
@@ -2805,8 +2916,7 @@
 			return;
 		}
 		if (!drafts.text.trim()) return;
-		const mentions = [...new Set([...composerMentions, ...added])];
-		const action = composerAction(drafts.text, { command: session.capabilities.command, rooms: session.canManageRooms, members: true, append: session.capabilities['embed:append'], serves: commands.serves }, mentions);
+		const action = composerAction(drafts.text, { command: session.capabilities.command, rooms: session.canManageRooms, members: true, append: session.capabilities['embed:append'], serves: commands.serves }, [...new Set([...composerMentions, ...added])]);
 		if (action.kind !== 'message') {
 			feedback.error('Commands run once you’re back online');
 			return;
@@ -2816,9 +2926,13 @@
 			feedback.error('Join once you’re back online');
 			return;
 		}
-		if (editors === undefined && askEditors(room, drafts.text, added)) return;
-		drafts.queue(draftKey(room.id), {
-			id: makeRequestId('message'), text: action.text, ...(drafts.reply ? { reply: drafts.reply } : {}), ...(mentions.length ? { mentions } : {}),
+		const adding = asked ? [...added] : mentionedToAdd(drafts.text);
+		if (editors === undefined && askEditors(room, drafts.text, adding)) return;
+		const key = draftKey(room.id);
+		if (adding.length) drafts.queue(key, { kind: 'members', id: makeRequestId('message'), at: Date.now(), userIds: adding, names: adding.map((userId) => directory.name({ user_id: userId })) });
+		const mentions = [...new Set([...composerMentions, ...adding])];
+		drafts.queue(key, {
+			kind: 'message', id: makeRequestId('message'), text: action.text, ...(drafts.reply ? { reply: drafts.reply } : {}), ...(mentions.length ? { mentions } : {}),
 			...(drafts.dismissed.length ? { dismissed: drafts.dismissed } : {}), ...(editors ? { editors: true } : {}), at: Date.now()
 		});
 		forgetAddMentioned(room.id);
@@ -2826,14 +2940,15 @@
 		stopTyping();
 		composer?.focus();
 		viewport.pin();
+		outbox.flush();
 	}
 
 	/** A queued message back into the composer to change, after anything typed there since. */
 	function editQueued(id: string): void {
 		if (!paneRoom) return;
 		const key = draftKey(paneRoom.id);
-		const message = drafts.unqueue(key, id);
-		if (!message) return;
+		if (drafts.queuedIn(key).find((each) => each.id === id)?.kind !== 'message') return;
+		const message = drafts.unqueue(key, id) as QueuedMessage;
 		drafts.add(key, message.text, message.reply);
 		if (message.mentions?.length) composerMentions = [...new Set([...composerMentions, ...message.mentions])];
 		composer?.focus();
@@ -2841,6 +2956,11 @@
 
 	function discardQueued(id: string): void {
 		if (paneRoom) drafts.unqueue(draftKey(paneRoom.id), id);
+	}
+
+	/** One the server refused goes again, as a new request, in its place in the queue. */
+	function retryQueued(id: string): void {
+		if (paneRoom) outbox.retry(draftKey(paneRoom.id), id);
 	}
 
 	function askEditors(room: RoomSnapshot, text: string, added: readonly string[]): boolean {
@@ -2878,7 +2998,12 @@
 	function sendMessage(asked = false, added: readonly string[] = [], editors?: boolean): void {
 		if (!client || !paneRoom) return;
 		if (!canCompose) {
-			if (canQueue) queueMessage(added, editors);
+			if (canQueue) queueMessage(asked, added, editors);
+			return;
+		}
+		// What was queued here still goes first: a message goes after it, a file or a command now.
+		if (!drafts.files.length && queuedFirst(paneRoom.id) && composerAction(drafts.text, { command: session.capabilities.command, rooms: false }).kind === 'message' && paneRoom.joined) {
+			queueMessage(asked, added, editors);
 			return;
 		}
 		// Adding who it mentions: it goes once they're in (`addMentionedAndSend`).
@@ -2957,7 +3082,7 @@
 				const queued = handle.promise.catch((cause: unknown) => {
 					if (!lostWithConnection(cause) || !session.you) throw cause;
 					drafts.queue(originKey, {
-						id: handle.id, text: action.text, ...(reply ? { reply } : {}), ...(mentions.length ? { mentions } : {}),
+						kind: 'message', id: handle.id, text: action.text, ...(reply ? { reply } : {}), ...(mentions.length ? { mentions } : {}),
 						...(dismissed.length ? { dismissed } : {}), ...(editors ? { editors: true } : {}), at: Date.now(), sent: { embeds }
 					});
 					return {};
@@ -3412,7 +3537,10 @@
 			saveRecentReactions((recentReactions = rememberReaction(recentReactions ?? loadRecentReactions(), emoji)));
 			quickList = undefined;
 		}
-		feedback.track(client.toggleReaction(event.message_id, emoji), 'Reacting…', undefined, REACTION_REFUSED);
+		// From what's queued for it, if anything is: what it will be once that goes.
+		const was = client.ownReactions(event.message_id);
+		const current = queuedReactions(drafts.queuedIn(draftKey(event.room_id)), event.message_id) ?? was;
+		change(event.room_id, { kind: 'reactions', id: makeRequestId('reactions'), at: Date.now(), target: event.message_id, emojis: toggledReaction(current, emoji), was, about: aboutMessage(event) }, 'Reacting…');
 	}
 
 	// --- Message rows ---
@@ -3843,7 +3971,8 @@
 		const own = writes && isOwn(event, session.you);
 		// Someone else's message whose text its sender shares with those it mentions, you among them (`ext:editors`): you may edit its text, and nothing else.
 		const shared = writes && event.ext !== undefined && session.editors && mayEditText(event, session.you?.user_id);
-		// Not connected, and coming back: Reply works (what's sent is queued), and what asks the server shows, waiting.
+		// Not connected, and coming back: Reply, React, Edit and Delete work (what they do is queued), and what else asks
+		// the server shows, waiting.
 		// Connected, these read only `canCompose`, as each row's actions did before (`canQueue` is read only when not).
 		const writing = canCompose || canQueue;
 		const waiting = !canCompose && canQueue;
@@ -3853,7 +3982,8 @@
 			startThread: canStartThreads && writing && !event.deleted && !activeThread && event.room_id === activeRoom?.id,
 			select: canSelect(event),
 			removeReply: own && Boolean(event.reply_to),
-			// Its author, or anyone it shares its text with, may tick its task list: a save, so not while waiting.
+			// Its author, or anyone it shares its text with, may tick its task list: a save of the text as it is on the
+			// server, so not while waiting.
 			check: !event.deleted && (own || shared) && !waiting,
 			react: session.canReact && writing && !event.deleted,
 			link: !event.deleted,
@@ -3880,14 +4010,14 @@
 	/** `mentions` undefined keeps the message's: an editor of shared text (`ext:editors`) changes only its text. */
 	function saveEdit(event: MessageRecord, text: string, edits: EmbedEdits | undefined, mentions: string[] | undefined): void {
 		if (!client || !session.canEdit) return;
-		feedback.track(client.editMessage(event.message_id, text, undefined, edits, mentions), 'Saving edit…', undefined, EDIT_REFUSED);
+		change(event.room_id, { kind: 'edit', id: makeRequestId('message'), at: Date.now(), target: event.message_id, text, ...(mentions ? { mentions } : {}), ...(edits ? { edits } : {}), about: aboutMessage(event) }, 'Saving edit…');
 		endEdit();
 	}
 
 	function deleteMessage(event: MessageRecord): void {
 		if (!client || !session.canEdit) return;
 		if (!confirm('Delete this message? This cannot be undone.')) return;
-		feedback.track(client.deleteMessage(event.message_id), 'Deleting message…', undefined, DELETE_REFUSED);
+		change(event.room_id, { kind: 'delete', id: makeRequestId('message'), at: Date.now(), target: event.message_id, about: aboutMessage(event) }, 'Deleting message…');
 	}
 
 	/** The (x) on one of your embeds: saves the message without it. Hosted files and live output go with it, so those ask first. */
@@ -4271,7 +4401,7 @@
 	{#snippet sideToggle()}<PanelToggle side="left" panel="rooms" open={!sidebar.collapsed} ontoggle={() => sidebar.toggle()} />{/snippet}
 	{#snippet side()}
 		<Sidebar
-			drawRooms={sideDrawn} client={client!} {session} {people} {roomSuggestions} {backendLabel} serverLook={currentLook} serverAddress={client?.url} account={addedAccount} order={roomOrder} threads={listedThreads} {activeThread} mentions={mentions.byRoom} unread={unread.byRoom} bind:displayName {passkeyUnavailable}
+			drawRooms={sideDrawn} client={client!} {session} {people} {roomSuggestions} {backendLabel} serverLook={currentLook} serverAddress={client?.url} account={addedAccount} order={roomOrder} threads={listedThreads} {activeThread} mentions={mentions.byRoom} unread={unread.byRoom} queued={queuedByRoom} bind:displayName {passkeyUnavailable}
 			notificationsEnabled={notificationsActive} notificationsSupported={notificationState !== 'unsupported'} notificationPermission={notificationState} notifyScopes={notifyScopes} onnotifications={toggleNotifications} onnotifyscopes={setNotifyScopes} ontestnotifications={testNotifications}
 			webPush={webPushPreference({ key: webPushKey(session.server), accountKey: webPushServerKey, supported: webPushAvailable, homeScreen: !webPushAvailable && needsHomeScreen(), active: webPushActive, heldBy: webPushHeldBy, offered: webPushOffered, installable: canOfferInstall(installPrompt), error: webPushError, status: webPushStatus })} onwebpush={pushHere} oninstallapp={installApp}
 			pause={canPause ? { ...(pausedUntil !== undefined && isPaused(pausedUntil) ? { until: pausedUntil } : {}) } : undefined} onpause={pauseNotifications} onresume={() => client?.setMute(false) ?? Promise.resolve()}
@@ -4441,7 +4571,7 @@
 
 			<!-- Messages sent while not connected, waiting to go: above the composer they came from. -->
 			{#if drafts.queued.length && !selection.active}
-				<QueuedMessages messages={drafts.queued} sending={session.ready ? outbox.sending : undefined} connected={session.ready} onedit={editQueued} ondiscard={discardQueued} />
+				<SendQueue actions={drafts.queued} sending={session.ready ? outbox.sending : undefined} connected={session.ready} emojiImage={directory.emojiImage} onedit={editQueued} ondiscard={discardQueued} onretry={retryQueued} />
 			{/if}
 
 			{#if selection.active}

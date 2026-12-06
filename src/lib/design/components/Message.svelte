@@ -119,12 +119,12 @@
 	 */
 	function actions(): { quick: MessageAction[]; items: MessageAction[]; more?: MessageAction[] } {
 		const can = caps!;
-		// Not connected: what asks the server shows disabled, saying it waits.
+		// Not connected: what asks the server shows disabled, saying it waits; React, Edit and Delete are queued, so work.
 		const later = (title: string): Partial<MessageAction> => (can.waiting ? { disabled: true, title: `${title}: available when you’re back online` } : {});
 		// One press reacts, as a chip does: pressed where the reaction is already yours (❤ and ❤️ are one).
 		const bare = (emoji: string) => emoji.replace(/\uFE0F/g, '');
 		const mine = new Set((view.reactions ?? []).filter((c) => c.mine).map((c) => bare(c.emoji)));
-		const quick: MessageAction[] = can.react && !view.deleted && !can.waiting
+		const quick: MessageAction[] = can.react && !view.deleted
 			? quickEmoji.map((emoji) => ({ id: `quick:${emoji}`, label: `React with ${emoji}`, title: emoji, glyph: emoji, pressed: mine.has(bare(emoji)), onclick: (event: MouseEvent) => {
 				on.react?.(view, emoji);
 				// On touch's menu, reacting is done with it, as a pick from the picker is.
@@ -135,17 +135,15 @@
 		const unreplied: MessageAction | undefined = view.deleted && can.removeReply ? { id: 'unreply', label: 'Remove reply reference', title: 'Remove reply', glyph: 'Remove reply', icon: icons.unlink, onclick: () => on.removeReply?.(view), ...later('Remove reply') } : undefined;
 		const reply: MessageAction | undefined = can.reply ? { id: 'reply', label: 'Reply to message', title: 'Reply', glyph: 'Reply', icon: icons.reply, key: 'R', onclick: () => on.reply?.(view) } : undefined;
 		const react: MessageAction | undefined = can.react && !view.deleted
-			? can.waiting
-				? { id: 'react', label: 'React', icon: icons.smilePlus, ...later('React') }
-				: { id: 'react', label: 'React', title: 'React', icon: icons.smilePlus, popup: true, expanded: on.picking?.(view), attach: on.pickAnchor, onclick: (event) => on.pick?.(view, event.currentTarget as HTMLElement) }
+			? { id: 'react', label: 'React', title: 'React', icon: icons.smilePlus, popup: true, expanded: on.picking?.(view), attach: on.pickAnchor, onclick: (event) => on.pick?.(view, event.currentTarget as HTMLElement) }
 			: undefined;
 		const thread: MessageAction | undefined = can.startThread ? { id: 'thread', label: 'Start thread', title: 'Thread', glyph: 'Thread', icon: icons.messageSquarePlus, onclick: () => on.startThread?.(view), ...later('Thread') } : undefined;
-		const edit: MessageAction | undefined = can.edit ? { id: 'edit', label: 'Edit message', title: 'Edit', glyph: 'Edit', icon: icons.pencil, key: can.waiting ? undefined : 'E', onclick: () => ((held = false), on.edit?.(view)), ...later('Edit') } : undefined;
+		const edit: MessageAction | undefined = can.edit ? { id: 'edit', label: 'Edit message', title: 'Edit', glyph: 'Edit', icon: icons.pencil, key: 'E', onclick: () => ((held = false), on.edit?.(view)) } : undefined;
 		const unreply: MessageAction | undefined = can.edit && !can.textOnly && view.reply ? { id: 'unreply', label: 'Remove reply reference', title: 'Remove reply', glyph: 'Remove reply', icon: icons.unlink, onclick: () => on.removeReply?.(view), ...later('Remove reply') } : undefined;
 		const select: MessageAction | undefined = can.select ? { id: 'select', label: 'Select message', title: 'Select', glyph: 'Select', icon: icons.squareCheckBig, testid: testids?.select, onclick: () => ((held = false), on.beginSelect?.(view)) } : undefined;
 		const link: MessageAction | undefined = can.link ? { id: 'link', label: 'Copy link to message', title: 'Copy link', glyph: 'Copy link', icon: icons.link, done: { label: 'Link copied', glyph: 'Copied' }, onclick: () => on.copyLink?.(view) } : undefined;
 		const copy: MessageAction | undefined = view.body && !view.deleted && on.copyText ? { id: 'copy', label: 'Copy text', title: 'Copy text', glyph: 'Copy text', icon: icons.copy, done: { label: 'Text copied', glyph: 'Copied' }, onclick: () => on.copyText?.(view) } : undefined;
-		const remove: MessageAction | undefined = can.edit && !can.textOnly ? { id: 'delete', label: 'Delete message', title: 'Delete', glyph: 'Delete', icon: icons.trash, danger: true, onclick: () => on.delete?.(view), ...later('Delete') } : undefined;
+		const remove: MessageAction | undefined = can.edit && !can.textOnly ? { id: 'delete', label: 'Delete message', title: 'Delete', glyph: 'Delete', icon: icons.trash, danger: true, onclick: () => on.delete?.(view) } : undefined;
 		const present = (list: Array<MessageAction | undefined>) => list.filter((it): it is MessageAction => it !== undefined);
 		if (held) {
 			const front = present([react, reply]);
@@ -242,7 +240,7 @@
 			return;
 		}
 		if (view.selecting || view.editing) return;
-		const action = key === 'r' ? (view.caps?.reply ? on.reply : undefined) : view.caps?.edit && !view.caps.waiting ? on.edit : undefined;
+		const action = key === 'r' ? (view.caps?.reply ? on.reply : undefined) : view.caps?.edit ? on.edit : undefined;
 		if (!action) return;
 		event.preventDefault();
 		action(view);
@@ -446,7 +444,7 @@
 				{#if view.linkCards?.length}<div class="ap-msg-linkcards">{#each view.linkCards as card (card.href)}<LinkCard {card} data-testid={testids?.linkCard} />{/each}</div>{/if}
 				{#if view.embeds?.length}<MessageEmbeds embeds={view.embeds} {embed} onremove={(item) => on.removeEmbed?.(view, item)} />{/if}
 			{/if}
-			{#if !view.deleted && view.reactions?.length}<ReactionBar reactions={view.reactions} disabled={!caps?.react || caps.waiting} add={Boolean(on.pick) && !caps?.waiting && !view.editing && !view.selecting} adding={on.picking?.(view)} addAnchor={on.pickAnchor} onopen={(anchor) => on.pick?.(view, anchor)} ontoggle={(emoji) => on.react?.(view, emoji)} onreactors={(emoji, chip) => on.reactors?.(view, emoji, chip)} data-testid={testids?.reactions} chipTestid={testids?.chip} />{/if}
+			{#if !view.deleted && view.reactions?.length}<ReactionBar reactions={view.reactions} disabled={!caps?.react} add={Boolean(on.pick) && !view.editing && !view.selecting} adding={on.picking?.(view)} addAnchor={on.pickAnchor} onopen={(anchor) => on.pick?.(view, anchor)} ontoggle={(emoji) => on.react?.(view, emoji)} onreactors={(emoji, chip) => on.reactors?.(view, emoji, chip)} data-testid={testids?.reactions} chipTestid={testids?.chip} />{/if}
 		</div>
 		{#if reached}<div class="ap-msg-dock" {@attach dockSlot}></div>{/if}
 	</article>

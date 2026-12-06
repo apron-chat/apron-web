@@ -17,7 +17,8 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `chevron-left` | design/components/MediaViewer.svelte<br>design/components/RoomHeader.svelte |
 | `chevron-right` | design/components/MediaViewer.svelte<br>design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte |
 | `chevron-up` | design/components/DescriptionSheet.svelte |
-| `clock` | components/QueuedMessages.svelte<br>design/components/RateLimitNotice.svelte |
+| `circle-alert` | components/SendQueue.svelte |
+| `clock` | components/SendQueue.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomItem.svelte |
 | `cloud-off` | components/ConnectionNotice.svelte |
 | `code` | components/FormatToolbar.svelte |
 | `copy` | design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/ProfileCard.svelte |
@@ -56,11 +57,12 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `panel-right` | design/components/PanelToggle.svelte |
 | `paperclip` | design/components/Composer.svelte |
 | `pause` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
-| `pencil` | components/QueuedMessages.svelte<br>design/components/AttachmentTile.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
+| `pencil` | components/SendQueue.svelte<br>design/components/AttachmentTile.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
 | `play` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
 | `plus` | components/ProfilePreferences.svelte<br>design/components/MemberList.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomItem.svelte<br>design/components/SidebarSection.svelte |
 | `refresh-cw` | components/UpdateNotice.svelte |
 | `reply` | design/components/Icons.svelte |
+| `rotate-cw` | components/SendQueue.svelte |
 | `search` | design/components/RoomHeader.svelte<br>design/components/SearchPanel.svelte |
 | `settings` | design/components/ProfileBar.svelte |
 | `share` | components/InstallPrompt.svelte |
@@ -83,4 +85,4 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `users` | design/components/MentionPicker.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RoomHeader.svelte |
 | `video` | design/apron.css .ap-media-ask-video |
 | `wrap-text` | design/components/DocViewer.svelte |
-| `x` | components/JobBar.svelte<br>components/MessageField.svelte<br>components/QueuedMessages.svelte<br>components/Toasts.svelte<br>design/components/AddedBanner.svelte<br>design/components/AttachmentTile.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |
+| `x` | components/JobBar.svelte<br>components/MessageField.svelte<br>components/SendQueue.svelte<br>components/Toasts.svelte<br>design/components/AddedBanner.svelte<br>design/components/AttachmentTile.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |

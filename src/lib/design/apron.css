@@ -958,12 +958,24 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-shell-waits { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
 /* QueuedMessages — what was sent while not connected, above the composer, each waiting its turn to go. */
 .ap-queue { margin: var(--space-2) var(--space-4) 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg-200); overflow: hidden; }
-.ap-queue-head { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
-.ap-queue-list { margin: 0; padding: 0; list-style: none; max-height: 9.5rem; overflow-y: auto; }
+.ap-queue-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.ap-queue-head p { flex: 1; min-width: 0; margin: 0; }
+.ap-queue-toggle { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.ap-queue-toggle:hover { text-decoration: underline; }
+.ap-queue-list { margin: 0; padding: 0; list-style: none; }
+.ap-queue-list-open { max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
 .ap-queue-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-queue-row + .ap-queue-row { border-top: 1px solid var(--line); }
 .ap-queue-icon { flex: none; color: var(--ink-muted); }
-.ap-queue-text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ap-queue-alert { flex: none; color: var(--danger); }
+.ap-queue-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ap-queue-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ap-queue-kind { margin-right: var(--space-2); color: var(--ink-muted); font-weight: 500; }
+.ap-queue-quote { color: var(--ink-muted); }
+.ap-emojikey { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; margin-right: var(--space-1); padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--bg-100); }
+.ap-emojikey img { height: 1.1em; }
+.ap-emojikey-removed { text-decoration: line-through; opacity: var(--opacity-dim); }
+.ap-queue-failed { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--danger); font-size: var(--text-sm); line-height: var(--leading-sm); }
 .ap-queue-spin { flex: none; width: 12px; height: 12px; box-sizing: border-box; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, var(--ink-muted) 35%, transparent); border-top-color: var(--accent); animation: ap-spin .8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ap-queue-spin { animation-duration: 2.4s; } }
 .ap-typing.ap-shell-typing { min-height: 20px; padding-top: var(--space-1); }
@@ -1152,6 +1164,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* A thread read without joining: how many messages it has, once loaded. A room whose history is loading: a …. */
 .ap-room-count { flex: none; font-size: var(--text-sm); line-height: var(--leading-ui); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .ap-room-active .ap-room-count { color: var(--ink); }
+.ap-room-queued { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .ap-room-loading { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 /* The open room's row: a + that starts a thread in it, always shown, and while its threads are folded to those with news a "…" pill before it that shows them all; the row makes room for them. */
 .ap-roomstart { position: relative; }

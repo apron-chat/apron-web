@@ -220,24 +220,39 @@ Meanwhile the page keeps everything it had:
   device) shows what it kept; one with neither says "Not available offline".
   The start screen, with no room open, says "Offline – Connects once you’re
   back online".
-- **Writing.** The composer takes typing, replies and mentions. Sent, a
-  message goes on a list of messages waiting to send above the composer
-  ("2 waiting to send", then "Sending 2…" once connected), each with **Edit**, which takes it off the list and back into the
-  message box (after anything typed there), and **Discard**. Files and
-  commands wait for the connection ("Files send once you’re back online"). The list is kept with the room's draft, on this device when
-  drafts are, so a reload keeps it, and a draft with messages waiting is never
-  dropped to make room for others. Back online, each room's go in the order
-  they were written, one at a time, the list saying "Sending N…"; the one
-  going can't be edited meanwhile. Each goes with the link previews it would
-  have had and as one request (`id`), so a send the connection loses goes
-  again as the same request, which the server answers without posting it twice
-  (§1.2): a message sent online whose connection goes before the answer joins
-  the list too. One the server refuses comes back to its room's message box,
-  with a notice; one rate limited goes once the wait is over; one for a room
-  that is no longer joined comes back to the message box.
-- **What asks the server** (react, edit, delete, start a thread, mark
-  unread) shows dimmed, its tooltip saying it's "available when you’re back
-  online"; Reply, Copy and Quote work.
+- **The send queue.** The composer takes typing, replies and mentions, and
+  messages, reactions, edits and deletes are done as online, but each goes on
+  the room's queue above the composer ("2 waiting to send", then "Sending 2…"
+  once connected) instead of into the timeline, which shows none of it until
+  it has gone. A row says what it is: a message's text; "React 👍" (struck
+  through for one taken back) and the message, sender first; "Edit" and the new
+  text; "Delete" and the message; "Add Ada, Bo" for whom a message mentions
+  who isn't in the room, queued before it when the line over the composer is
+  ticked. Each has **Discard**, and a message **Edit**, which takes it off the
+  queue and back into the message box (after anything typed there). Past
+  three, only the latest three show, with "Show N more" (and "Show less") at
+  the head; shown, the list scrolls past about five rows. The room's row in
+  the sidebar counts what's queued in it and its threads (a clock and the
+  number). What changes the same message merges: reacting again changes the
+  one reaction row (none, set back to what it was), a second edit takes the
+  first's place, a delete drops the reactions and edits waiting for it. Files,
+  commands, starting a thread, removing a reply reference, ticking a task and
+  joining wait for the connection ("Files send once you’re back online"),
+  dimmed with a tooltip saying they're "available when you’re back online";
+  Reply, Copy and Quote work. The queue is kept with the room's draft, on this
+  device when drafts are, so a reload keeps it, and a draft with something
+  queued is never dropped to make room for others. Back online, each room's
+  go in the order they were done, one at a time; the one going can't be taken
+  back meanwhile, and what's done there while some are still to go goes after
+  them. Each goes as one request (`id`), a message with the link previews it
+  would have had, so one the connection loses goes again as the same request,
+  which the server answers without doing it twice (§1.2): a message, reaction,
+  edit or delete done online whose connection goes before the answer joins the
+  queue too. One the server refuses stays, marked "Couldn’t send:" and the
+  server's words, with **Retry** (as a new request) and **Discard**, and the
+  rest go on; an add refused for some keeps only those; one rate limited goes
+  once the wait is over; one for a room that is no longer joined says "That
+  room is no longer here".
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
 - **The member list** heads its sections "Last seen online" and "Last seen

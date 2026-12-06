@@ -43,7 +43,7 @@
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 81267
+			"calls": 81770
 		},
 		"send-message-busy": {
 			"layouts": 38,
