@@ -307,6 +307,15 @@ export function remoteOf(user: { ext?: unknown } | undefined): { host: string; l
 }
 
 /**
+ * The address of the server or network a user is from (draft extension `ext:remote`): their `ext.remote.server`, as
+ * written, where it has a host (`remoteOf`). Undefined for a user of this server.
+ */
+export function remoteServer(user: { ext?: unknown } | undefined): string | undefined {
+	const remote = isJsonObject(user?.ext) ? user.ext.remote : undefined;
+	return isJsonObject(remote) && typeof remote.server === 'string' && addressHost(remote.server) !== undefined ? remote.server : undefined;
+}
+
+/**
  * How a room or thread is shared with other servers (draft extension `ext:remote`), from its record's `ext.remote`:
  * `hostedBy`, the host of `server`, for a mirror room (the original room's, whatever `via` it came through); and
  * `sharedWith`, the hosts of its `links`, each once, in order. A room can have both: a mirror room that is shared on.

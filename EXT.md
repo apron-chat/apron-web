@@ -523,6 +523,29 @@ original, is from; `via` is the link that wrote it here.
   name needs its `@user_id` (§3.3): a remote Sam and this server's Sam need
   none, and anyone here named "Sam (chat.example)" shows theirs, as the
   remote Sam does then.
+- Servers never change `body.text`, so apron-web reads a remote user's text
+  relative to its origin, as the recipe's
+  [Reading text](https://github.com/shazow/apron/blob/main/recipes/trusted_federation.md#reading-text)
+  says. The origin is the `remote.server` of the author's user object, and
+  the origin host is that address's host and port as a `user_id` uses them:
+  the host lowercased and the port as written, even the scheme's own, which
+  the host shown beside a name leaves out. A local author's text reads as
+  without the extension. In a remote author's text:
+  - `@x`, where `x` has no `@`, refers to `x@<origin host>`;
+  - `@y@h` refers to this server's `y` when `mentions` lists `y` but not
+    `y@h`, and to `y@h` otherwise. apron-web reads this from `mentions`
+    alone: neither the `server` frame nor `remote` carries the server's own
+    address, and the address it connected to can differ from the one other
+    servers use;
+  - only a user `mentions` lists is a mention, a chip with their name; a
+    token that refers to no one there shows as written;
+  - `@&role` and `#room` are the origin's roles and rooms, and show as
+    written;
+  - an Apron link without `server` is to the origin: its chip is another
+    server's, and the link opens with the origin's address as `server`.
+
+  The same goes for a reply's quote of the message, in the timeline and in the
+  composer.
 - A remote user's avatar carries a globe in place of their status dot
   ("From chat.example"), in the member list, on their profile card, in
   reactions, and on a private room's face: their status isn't shared between

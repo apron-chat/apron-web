@@ -1,12 +1,13 @@
 import type { ClientSnapshot } from '$lib/protocol/client-types';
-import { bioOf, hasRemote, remoteOf, roomRemoteOf, serverMedia, userIn } from '$lib/protocol/client-views';
+import { bioOf, hasRemote, remoteOf, remoteServer, roomRemoteOf, serverMedia, userIn } from '$lib/protocol/client-views';
 import { safeLink, serverOrigin } from '$lib/protocol/embeds';
 import { mediaGate as gateFor, type MediaGate, type MediaSrc } from './media-gate';
 import { shownPerson, withoutBidiOverrides } from '$lib/protocol/plain-text';
-import { renderMarkdown, type EmojiResolver, type LinkResolver, type MentionResolver, type MentionTarget, type RoomMentionResolver } from '$lib/protocol/markdown';
+import { renderMarkdown, renderPlain, type EmojiResolver, type LinkResolver, type MentionResolver, type MentionTarget, type RoomMentionResolver } from '$lib/protocol/markdown';
 import type { Identity, ServerParams } from '$lib/protocol/types';
 import type { Federation } from '$lib/design/components/types';
-import { readPlaceLink, writeApronLink } from './apron-link';
+import { idHost, originMention } from '$lib/protocol/remote-text';
+import { linksOn, readPlaceLink, withServer, writeApronLink } from './apron-link';
 import { serverLabel } from './connection';
 import { customEmoji } from './custom-emoji.svelte';
 import { mediaSettings } from './media-settings.svelte';
@@ -413,12 +414,50 @@ class Directory {
 	};
 
 	/**
+	 * How the text of a message by `from` reads (`ext:remote`): as their own server, its origin, wrote it, which
+	 * servers never rewrite. An `@id` mentions whom it refers to there, mapped by `body.mentions` (`originMention`),
+	 * only where that lists them; `@&role` and `#room` name the origin's roles and rooms, and stay text; an Apron link
+	 * without `server` is to the origin. Undefined for this server's users, and without the extension: their text
+	 * reads as ever.
+	 */
+	textOrigin(from: Identity | undefined, mentions: readonly string[]): TextOrigin | undefined {
+		if (!this.remoteOn) return undefined;
+		const server = remoteServer(this.person(from));
+		if (server === undefined) return undefined;
+		const host = idHost(server);
+		const resolve: MentionResolver = Object.assign((id: string) => {
+			const mentioned = originMention(id, host, mentions);
+			return mentioned === undefined ? undefined : this.resolve(mentioned);
+		}, { roles: false as const });
+		return { server, resolve, resolveLink: (href) => this.resolveLink(withServer(href, server)) };
+	}
+
+	/**
 	 * CommonMark (a description, a server's welcome, a message), rendered and sanitized as a message body is, with the
 	 * mentions, room links and emoji known here; empty for blank text. `links`: links to rooms and messages as chips,
-	 * as a message draws them; a description draws them plain.
+	 * as a message draws them; a description draws them plain. `origin`: text written on another server (`textOrigin`).
 	 */
-	readonly markdown = (text: string | undefined, links = false): string =>
-		text?.trim() ? renderMarkdown(text, this.resolve, this.resolveRoom, links ? this.resolveLink : undefined, this.resolveEmoji, this.mediaGate) : '';
+	readonly markdown = (text: string | undefined, links = false, origin?: TextOrigin): string => {
+		if (!text?.trim()) return '';
+		if (!origin) return renderMarkdown(text, this.resolve, this.resolveRoom, links ? this.resolveLink : undefined, this.resolveEmoji, this.mediaGate);
+		return linksOn(renderMarkdown(text, origin.resolve, undefined, links ? origin.resolveLink : undefined, this.resolveEmoji, this.mediaGate), origin.server);
+	};
+
+	/** Plain text (§3.5), rendered as a message body is (`markdown`). */
+	plain(text: string, origin?: TextOrigin): string {
+		if (!origin) return renderPlain(text, this.resolve, this.resolveRoom, this.resolveLink, this.resolveEmoji, this.mediaGate);
+		return linksOn(renderPlain(text, origin.resolve, undefined, origin.resolveLink, this.resolveEmoji, this.mediaGate), origin.server);
+	}
+}
+
+/**
+ * Where a remote user's text was written (`Directory.textOrigin`): its `server`, and how its mentions and links resolve
+ * here. Its rooms resolve to none here.
+ */
+export interface TextOrigin {
+	server: string;
+	resolve: MentionResolver;
+	resolveLink: LinkResolver;
 }
 
 /** How a room is shared with other servers (`Directory.federation`): the design system's, for its rows and header. */

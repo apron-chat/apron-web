@@ -139,6 +139,64 @@ describe('messageView', () => {
 		expect(messageView(messageRecord(7, 'ops', { from: you, reply_to: { message_id: '5' } }), row(), context([quoted])).reply).not.toHaveProperty('origin');
 	});
 
+	describe('a remote user’s text, read relative to their server (ext:remote)', () => {
+		const REMOTE = { server: { apron: 11, auth: ['guest'], capabilities: ['ext:remote'] } };
+		const remote = (id: string, name: string, server: string): Identity => ({ user_id: `${id}@${new URL(server).host}`, name, ext: { remote: { server, user_id: id } } });
+		const bob = remote('bob', 'Bob', 'wss://b.example/ws');
+		const dave = remote('dave', 'Dave', 'wss://b.example/ws');
+		const carol: Identity = { user_id: 'carol', name: 'Carol' };
+		const chip = (id: string, label: string) => `<button type="button" class="ap-chip ap-mention" data-user-id="${id}" title="@${id}">@${label}</button>`;
+		const TEXT = 'Done, @carol@a.example and @dave.';
+		const by = (from: Identity, body: MessageRecord['body'], id = 1) => messageView(messageRecord(id, 'ops', { from: { user_id: from.user_id }, body }), row(), context());
+
+		it('the recipe’s example on a.example, the owner: @carol@a.example is carol here, @dave is dave@b.example', () => {
+			know({ carol, [dave.user_id]: dave, [bob.user_id]: bob }, REMOTE);
+			expect(by(bob, { text: TEXT, mentions: ['carol', 'dave@b.example'] }).body?.html).toBe(`Done, ${chip('carol', 'Carol')} and ${chip('dave@b.example', 'Dave (b.example)')}.`);
+		});
+
+		it('the recipe’s example on c.example, another mirror: a third server’s carol keeps her ID', () => {
+			const carolA = remote('carol', 'Carol', 'wss://a.example/ws');
+			know({ [carolA.user_id]: carolA, [dave.user_id]: dave, [bob.user_id]: bob }, REMOTE);
+			expect(by(bob, { text: TEXT, mentions: ['carol@a.example', 'dave@b.example'] }).body?.html).toBe(`Done, ${chip('carol@a.example', 'Carol (a.example)')} and ${chip('dave@b.example', 'Dave (b.example)')}.`);
+		});
+
+		it('leaves as written what refers to no one mentions lists, and the origin’s roles and rooms', () => {
+			know({ carol, [dave.user_id]: dave, [bob.user_id]: bob }, REMOTE);
+			// @carol is b.example's carol, whom no one mentions; @dave isn't listed; nor is @dave@b.example.
+			const html = by(bob, { text: '@carol @dave @dave@b.example @&admin #ops', mentions: ['carol'] }).body?.html;
+			expect(html).toBe('@carol @dave @dave@b.example @&amp;admin #ops');
+		});
+
+		it('gives an Apron link without server the origin’s, as a chip of another server and in the href', () => {
+			know({ [bob.user_id]: bob }, REMOTE);
+			const view = by(bob, { text: 'see apron:?room=ops and [it](apron:?room=ops&message=12)', format: 'markdown' });
+			expect(view.body?.html).toContain('href="https://link.apron.chat/#server=wss://b.example/ws&amp;room=ops"');
+			expect(view.body?.html).toContain('ap-linkchip-elsewhere');
+			expect(view.body?.html).toContain('href="apron:?server=wss://b.example/ws&amp;room=ops&amp;message=12"');
+			// Not this server's room ops: no card for it.
+			expect(view.linkCards).toBeUndefined();
+		});
+
+		it('reads a reply’s quote of a remote user’s message the same way', () => {
+			know({ carol, [dave.user_id]: dave, [bob.user_id]: bob }, REMOTE);
+			const quoted = messageRecord(5, 'ops', { from: { user_id: bob.user_id }, body: { text: TEXT, mentions: ['carol', 'dave@b.example'] } });
+			expect(messageView(messageRecord(6, 'ops', { from: you, reply_to: { message_id: '5' } }), row(), context([quoted])).reply?.snippet).toEqual([
+				'Done, ', { user_id: 'carol', name: 'Carol', me: false }, ' and ', { user_id: 'dave@b.example', name: 'Dave (b.example)', me: false }, '.'
+			]);
+		});
+
+		it('reads a local user’s text as ever, and anyone’s without the extension', () => {
+			know({ carol, [dave.user_id]: dave, [bob.user_id]: bob }, REMOTE);
+			const local = by(carol, { text: '@dave@b.example @carol #ops apron:?room=ops' }).body?.html;
+			expect(local).toContain(chip('dave@b.example', 'Dave (b.example)'));
+			expect(local).toContain('data-user-id="carol"');
+			expect(local).toContain('data-room-id="ops"');
+			expect(local).toContain('href="https://link.apron.chat/#server=wss://chat.example/ws&amp;room=ops"');
+			know({ carol, [dave.user_id]: dave, [bob.user_id]: bob }, { server: { apron: 11, auth: ['guest'], capabilities: [] } });
+			expect(by(bob, { text: '@dave #ops', mentions: ['dave@b.example'] }, 2).body?.html).toContain('data-room-id="ops"');
+		});
+	});
+
 	it('shows a card for each link to a loaded message, in order, at most three, and none for one only its path is known of', () => {
 		know({ ada }, { rooms: [roomSnapshot('ops'), roomSnapshot('t1', [], { title: '', untitled: true, parentRoomId: 'ops' })] });
 		const linkedOps = messageRecord(1710000000000, 'ops', { from: { user_id: 'ada' }, body: { text: 'ship it @you\n\n\nnow\nthen\nlater' } });

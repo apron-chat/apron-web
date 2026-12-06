@@ -174,8 +174,11 @@ export type RoleMentionTarget = { kind: 'role'; id: string };
 /** `shared` marks a user whose display name another known user also shows under, so their ID shows beside it. */
 export type MentionTarget = { kind: 'user'; id: string; name: string; me?: boolean; shared?: boolean } | RoomMentionTarget | RoleMentionTarget;
 
-/** Looks an `@id` up; only a user answers it. A resolver may also answer rooms, for `#id` without a `RoomMentionResolver`. */
-export type MentionResolver = (id: string) => MentionTarget | undefined;
+/**
+ * Looks an `@id` up; only a user answers it. A resolver may also answer rooms, for `#id` without a `RoomMentionResolver`.
+ * `roles: false`: an `@&role` names no role here, as in text written on another server (`ext:remote`), and stays text.
+ */
+export type MentionResolver = ((id: string) => MentionTarget | undefined) & { readonly roles?: false };
 /** Resolves a `#room_id`. */
 export type RoomMentionResolver = (id: string) => RoomMentionTarget | undefined;
 
@@ -391,7 +394,8 @@ function hideSpoilers(html: string): string {
 	});
 }
 
-function escapeHtml(value: string): string {
+/** Text as markup holds it, in an element or a double-quoted attribute. */
+export function escapeHtml(value: string): string {
 	return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
@@ -582,7 +586,7 @@ export function roleMentionTip(role: string): string {
 
 /**
  * Splits text around its mentions of known users (`@user_id`), of roles
- * (`@&role`, wherever mentions are resolved at all), and references to known
+ * (`@&role`, wherever mentions are resolved at all, unless `resolve.roles` is false), and references to known
  * rooms (`#room_id`). Unknown IDs, and an `@` or `#` right after a letter or
  * digit, stay text. `escaped`: the text is HTML-escaped, as it is on its way to markup.
  */
@@ -595,7 +599,7 @@ export function mentionSegments(written: string, resolve?: MentionResolver, reso
 	for (const match of text.matchAll(escaped ? ESCAPED_MENTION : MENTION)) {
 		const [whole, role, user, room] = match;
 		const offset = match.index;
-		const target: MentionTarget | undefined = role !== undefined ? { kind: 'role', id: role } : user !== undefined ? resolve?.(user) : resolveRoom?.(room) ?? resolve?.(room);
+		const target: MentionTarget | undefined = role !== undefined ? (resolve?.roles === false ? undefined : { kind: 'role', id: role }) : user !== undefined ? resolve?.(user) : resolveRoom?.(room) ?? resolve?.(room);
 		if (!target || target.kind !== (role !== undefined ? 'role' : user !== undefined ? 'user' : 'room')) continue;
 		if (offset > last) segments.push(text.slice(last, offset));
 		segments.push({ target, hash: room !== undefined });
