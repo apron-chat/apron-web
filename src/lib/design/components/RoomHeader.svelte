@@ -58,6 +58,8 @@
 		onedit?: () => void;
 		/** Cap `rooms`: Leave room (or thread) in the ⋯ actions menu (`room_leave`, §4.2.2). */
 		onleave?: () => void;
+		/** A thread only: Move thread to… in the ⋯ actions menu, after Edit, to pick another room for it (`room_set` with `parent_room_id`, §4.2.4). */
+		onmove?: () => void;
 		/** Copy link to room (or thread) in the ⋯ actions menu: a link that any Apron app opens (Appendix A.4). */
 		oncopylink?: () => void;
 		/**
@@ -109,7 +111,7 @@
 		 * `disabled` (the session can't take requests). Why the last save failed (`error`) shows in place of Unsaved draft.
 		 */
 		editing?: { title: string; ontitle: (title: string) => void; draft: boolean; saving: boolean; disabled?: boolean; error?: string; onsave: () => void; oncancel: () => void };
-		/** `data-testid`s for its parts: the ‹'s tag of what's new elsewhere, the topic, Join, Description, the bell-off Unmute button, the ⋯ menu and its Search, Edit, Leave, Copy link, Mute and Unmute. */
+		/** `data-testid`s for its parts: the ‹'s tag of what's new elsewhere, the topic, Join, Description, the bell-off Unmute button, the ⋯ menu and its Search, Edit, Move, Leave, Copy link, Mute and Unmute. */
 		tagTestid?: string;
 		topicTestid?: string;
 		joinTestid?: string;
@@ -117,6 +119,7 @@
 		actionsTestid?: string;
 		editTestid?: string;
 		leaveTestid?: string;
+		moveTestid?: string;
 		copyLinkTestid?: string;
 		searchTestid?: string;
 		muteTestid?: string;
@@ -127,8 +130,8 @@
 	}
 	let {
 		room, name, topic, topicTitle, private: isPrivate, faces, typing = [], replies, federation, note, onback, unreadElsewhere = 0, mentionsElsewhere = 0,
-		thread, threadName, onroom, canJoin = false, onjoin, onmemberlist, memberListOpen = false, onedit, onleave, oncopylink, muteChoices, onmute, muted, onunmute, mutedWithRoom = false, busy = false, updating = false, onsearch, searchHint, onshortcuts,
-		ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, tagTestid, topicTestid, joinTestid, descriptionTestid, actionsTestid, editTestid, leaveTestid, copyLinkTestid, searchTestid, muteTestid, unmuteTestid,
+		thread, threadName, onroom, canJoin = false, onjoin, onmemberlist, memberListOpen = false, onedit, onleave, onmove, oncopylink, muteChoices, onmute, muted, onunmute, mutedWithRoom = false, busy = false, updating = false, onsearch, searchHint, onshortcuts,
+		ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, tagTestid, topicTestid, joinTestid, descriptionTestid, actionsTestid, editTestid, leaveTestid, moveTestid, copyLinkTestid, searchTestid, muteTestid, unmuteTestid,
 		unmuteButtonTestid, class: className
 	}: Props = $props();
 	const noun = $derived(thread ? 'thread' : 'room');
@@ -153,6 +156,7 @@
 		...(muted !== undefined && onunmute ? [{ value: 'unmute', label: `Unmute ${unmuteNoun}`, hint: muted, testid: unmuteTestid }] : []),
 		...(muted === undefined && muteMenu && onmute ? [{ value: 'mute', label: `Mute ${noun}`, testid: muteTestid, choices: muteMenu }] : []),
 		...(onedit ? [{ value: 'edit', label: `Edit ${noun}`, testid: editTestid }] : []),
+		...(onmove && thread ? [{ value: 'move', label: 'Move thread to…', testid: moveTestid }] : []),
 		...(onleave ? [{ value: 'leave', label: `Leave ${noun}`, testid: leaveTestid }] : [])
 	]);
 	const memberLabel = $derived(memberListOpen ? 'Hide member list' : 'Show member list');
@@ -188,6 +192,7 @@
 		else if (value === 'shortcuts') onshortcuts?.();
 		else if (value === 'link') oncopylink?.();
 		else if (value === 'edit') onedit?.();
+		else if (value === 'move') onmove?.();
 		else if (value === 'leave') onleave?.();
 		else if (value === 'unmute') onunmute?.();
 		else if (value.startsWith('mute:')) onmute?.(value.slice('mute:'.length));

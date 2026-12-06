@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
+	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, roomPickerDialog, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fromAction, type Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { pushState, replaceState } from '$app/navigation';
@@ -141,6 +141,7 @@
 	import { arrivalAlerts, type Alerts } from '$lib/ui/alerts';
 	import { readAction, readElsewhere, readFurthest } from '$lib/ui/read-action';
 	import { createdRoom, createdThread, moveCheck, type PendingJoin, type PendingThread } from '$lib/ui/created';
+	import { canMoveElsewhere, canMoveThread, messageDestination, threadDestination } from '$lib/ui/move-targets';
 	import { messageOf, Task } from '$lib/ui/task.svelte';
 	import { accountServer, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, webPushAccount, webPushPreference, webPushSupported, type InstallPromptEvent } from '$lib/ui/web-push';
 
@@ -587,6 +588,11 @@
 	let highlightedId = $state<string | undefined>();
 	let editingId = $state<string | undefined>();
 	/** The Edit form for the open room or thread (its title and description). */
+	/**
+	 * The room picker is open (`RoomPickerDialog`): for where the open thread moves (Move thread to…, §4.2.4), or the
+	 * picked messages (Other room…, §4.4).
+	 */
+	let picker = $state<{ kind: 'thread'; thread: string; parent: string } | { kind: 'messages'; source: string } | undefined>();
 	/** Search is open (`SearchDialog`), at its rooms and threads or at its messages. */
 	let searchMode = $state<'rooms' | 'messages' | undefined>();
 	/** The keyboard shortcuts' overlay (`?`) is open. */
@@ -721,6 +727,16 @@
 	/** The open thread, joined or read without joining; the client holds either as a room. */
 	let activeThreadEntry = $derived(activeThread && session.room(activeThread) ? threads.find((entry) => entry.id === activeThread) : undefined);
 	let threadRoom = $derived(activeThreadEntry ? session.room(activeThreadEntry.id) : undefined);
+	/** The open thread's room as its live record says: another room than the one open once it moved (§4.2.4). */
+	let activeThreadParent = $derived(activeThread ? session.room(activeThread)?.parentRoomId : undefined);
+	// Before the pane draws, so it never shows the moved thread as gone from its old room.
+	$effect.pre(() => {
+		const parent = activeThreadParent;
+		if (parent === undefined) return;
+		untrack(() => {
+			if (activeThread && selectedRoomId !== undefined && parent !== selectedRoomId) followMovedThread(parent, activeThread);
+		});
+	});
 	/** The room the pane shows and the composer posts to: the open thread (itself a room), else the room. */
 	/**
 	 * The rooms whose thread listing (`room_list` with their `parent_room_id`) has settled on this connection.
@@ -1313,6 +1329,21 @@
 	 * (§4.2.4), whose members add people to it.
 	 */
 	let canAddMembers = $derived(canChangeMembers && (yourPermissions(session.server, session.you).add_members || Boolean(paneRoom?.private && paneRoom.joined)));
+	/**
+	 * A room or thread by `room_id` as this page knows it, shown or only listed: whether it is private, and its parent,
+	 * for where a move may go (`$lib/ui/move-targets`).
+	 */
+	function placedRoom(id: string): { id: string; parentRoomId?: string; private?: boolean } | undefined {
+		const shown = session.room(id);
+		if (shown) return shown;
+		const record = client?.roomRecord(id);
+		return record ? { id, ...(typeof record.parent_room_id === 'string' ? { parentRoomId: record.parent_room_id } : {}), ...(record.private === true ? { private: true } : {}) } : undefined;
+	}
+	/**
+	 * Move thread to… for the open thread (§4.2.4): a public thread of a public room, where `move_rooms` lets you
+	 * (`ext:permissions`; without the extension the server decides), while rooms can change.
+	 */
+	let canMovePaneThread = $derived(canMoveThread(activeThread ? threadRoom : undefined, placedRoom, yourPermissions(session.server, session.you), session.canManageRooms && !session.readOnly && paneSteady));
 	/**
 	 * Starting a private conversation (§4.2.4): the + beside Private and a profile card's Message, for an account
 	 * signed in (not a guest) on a server that creates rooms (capability `rooms`).
@@ -2384,6 +2415,9 @@
 		const joined = session.rooms.find((room) => room.id === roomId);
 		if (joined) return joined.parentRoomId ?? null;
 		const key = `${server} ${roomId}`;
+		// A thread's record newer than the answer, as from its move (§4.2.4), says where it is now.
+		const record = chat.roomRecord(roomId);
+		if (linkedParents.get(key) && typeof record?.parent_room_id === 'string' && record.parent_room_id !== linkedParents.get(key)) linkedParents.set(key, record.parent_room_id);
 		if (linkedParents.has(key)) return linkedParents.get(key);
 		linkedParents.set(key, undefined);
 		const settle = (parent: string | null) => {
@@ -2685,6 +2719,7 @@
 		roomEdit.leave();
 		newThread = undefined;
 		selection.leave();
+		picker = undefined;
 		if (typingIn && typingIn.room !== (thread ?? roomId)) stopTyping();
 		composer?.reset();
 		editorsAsk = undefined;
@@ -4112,8 +4147,10 @@
 		if (!activeRoom || event.deleted) return;
 		const id = event.message_id;
 		// A thread already started from this message (here, or by anyone whose first reply points at it) opens instead.
-		const existing = [startedThreads.get(id), threadStartedFrom(session.rooms, activeRoom.id, id)]
-			.find((thread) => thread !== undefined && session.rooms.some((room) => room.id === thread));
+		// One that has moved to another room since doesn't count (§4.2.4).
+		const room = activeRoom.id;
+		const existing = [startedThreads.get(id), threadStartedFrom(session.rooms, room, id)]
+			.find((thread) => thread !== undefined && session.rooms.some((candidate) => candidate.id === thread && candidate.parentRoomId === room));
 		if (existing) {
 			chooseThread(existing);
 			return;
@@ -4195,10 +4232,45 @@
 	 */
 	async function moveSelection(target: string): Promise<void> {
 		if (!client || !paneRoom || !session.canEdit) return;
-		// Back to the room, everyone is there already.
-		const result = await selection.move(client, target, ownMessage, target === activeRoom?.id ? undefined : moveAuthors());
+		// Back to the room, everyone is there already; into another room (Other room…), no one is added. Into a thread,
+		// the authors come too.
+		const result = await selection.move(client, target, ownMessage, target === activeRoom?.id || placedRoom(target)?.parentRoomId === undefined ? undefined : moveAuthors());
 		if (!result.moved && result.error !== undefined) feedback.error(result.error, selection.current?.denied ? 'Some messages couldn’t be moved' : 'No messages were moved');
 		else if (result.unadded) feedback.error(unaddedNote(result.unadded));
+	}
+
+	/** Other room…: the picker, for any other room or thread the picked messages can move to. */
+	function askMoveSelection(): void {
+		if (paneRoom) picker = { kind: 'messages', source: paneRoom.id };
+	}
+
+	/** Move thread to…: the picker, for the room the open thread moves to. */
+	function askMoveThread(): void {
+		const parent = threadRoom?.parentRoomId;
+		if (activeThread && parent !== undefined) picker = { kind: 'thread', thread: activeThread, parent };
+	}
+
+	/**
+	 * Moves a thread into another room (`room_set` with its new `parent_room_id`, §4.2.4). Its record comes back with
+	 * the new parent, and the pane follows it there (`followMovedThread`). The server's refusal is toasted as one; a
+	 * server that answered but didn't move it is told apart (`THREAD_NOT_MOVED`).
+	 */
+	function moveThread(thread: string, target: string): void {
+		if (!client) return;
+		feedback.track(client.updateRoom(thread, { parentRoomId: target }), 'Moving thread…', undefined, 'Move refused');
+	}
+
+	/**
+	 * The open thread moved to another room (§4.2.4), by you or anyone: the pane goes with it, under its new room, in
+	 * place of the destination it was at (not a new history entry). A room you can't open leaves it where it was, as
+	 * one no longer there.
+	 */
+	function followMovedThread(parent: string, thread: string): void {
+		if (!client) return;
+		for (const [message, started] of startedThreads) if (started === thread) startedThreads.delete(message);
+		if (!session.rooms.some((room) => room.id === parent) && !client.viewRoom(parent)) return;
+		if (activeRoom?.id !== parent) session.chooseRoom(client, parent);
+		setDestination(parent, thread, 'replace');
 	}
 
 	/**
@@ -4503,7 +4575,7 @@
 				{unreadElsewhere}
 				{mentionsElsewhere}
 				onsearch={canSearch ? () => (searchMode = 'messages') : undefined} {searchHint} onshortcuts={searchHint ? () => (shortcutsOpen = true) : undefined}
-				onback={openRooms} onroom={backToRoom} onedit={editDescription} onleave={leavePane} oncopylink={copyPaneLink} onjoin={joinPane} onmemberlist={toggleMemberList}
+				onback={openRooms} onroom={backToRoom} onedit={editDescription} onleave={leavePane} onmove={canMovePaneThread ? askMoveThread : undefined} oncopylink={copyPaneLink} onjoin={joinPane} onmemberlist={toggleMemberList}
 				onmute={canMuteRoom ? mutePane : undefined}
 			/>
 			<!-- The description over the pane, read or edited: its buttons (and the title being edited) are the header's. -->
@@ -4639,7 +4711,7 @@
 					{@const SelectionBar = selectionBar.component}
 					<SelectionBar
 						{selection} threads={canMoveSelection ? selectThreads : []} parentRoom={canMoveSelection && activeThread ? activeRoom.id : undefined} canCreateThread={canMoveSelection && canStartThreads}
-						onmove={(room) => moveSelection(room)} onnewthread={newThreadFromSelection} onfill={() => selection.fillBetween(selectableOrder)} oncopy={copySelectionLog}
+						onmove={(room) => moveSelection(room)} onother={canMoveSelection && paneRoom && canMoveElsewhere(paneRoom, placedRoom) ? askMoveSelection : undefined} onnewthread={newThreadFromSelection} onfill={() => selection.fillBetween(selectableOrder)} oncopy={copySelectionLog}
 						oncancel={() => { selection.cancel(); composer?.focus(); }}
 					/>
 				{/if}
@@ -4722,6 +4794,23 @@
 			canList={session.canManageRooms} {roomSuggestions} initial={paneRoom ? `room:#${paneRoom.id} ` : ''} note={searchNote()} keys={searchKeys}
 			onopen={openFound} onopenroom={openSwitched} kept={historySettings.title} onhistory={showHistoryPreferences} onclose={() => (searchMode = undefined)}
 		/>
+	{/if}
+	{#if picker && client && roomPickerDialog.component}
+		{@const asked = picker}
+		{@const RoomPickerDialog = roomPickerDialog.component}
+		{#if asked.kind === 'thread'}
+			<RoomPickerDialog
+				{client} title="Move thread to" note="Rooms that aren’t private. The thread keeps its members and replies." placeholder="A room" empty="No other room to move it to."
+				rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom} canList={session.canManageRooms}
+				eligible={threadDestination(asked.parent)} onpick={(roomId) => moveThread(asked.thread, roomId)} onclose={() => (picker = undefined)} testid="room-picker"
+			/>
+		{:else}
+			<RoomPickerDialog
+				{client} title="Move messages to" note="Rooms and threads that aren’t private." placeholder="A room or thread, room:#name for its threads" empty="No other room or thread to move them to."
+				rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom} canList={session.canManageRooms}
+				eligible={messageDestination(asked.source, placedRoom)} onpick={(roomId) => void moveSelection(roomId)} onclose={() => (picker = undefined)} testid="room-picker"
+			/>
+		{/if}
 	{/if}
 	{#if commands.shown && commandReference.component}
 		{@const CommandReferenceDialog = commandReference.component}

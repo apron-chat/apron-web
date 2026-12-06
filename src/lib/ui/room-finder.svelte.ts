@@ -1,8 +1,11 @@
 /**
- * Search Local History's rooms and threads (`SearchDialog`'s other mode): those the page knows of, ranked by name
+ * Search Local History's rooms and threads (`SearchDialog`'s other mode), and the room picker's
+ * (`RoomPickerDialog`, where a thread or messages move): those the page knows of, ranked by name
  * (`$lib/ui/room-search`), each as the rooms list draws it. `room:` narrows it to a room's threads, and then the
  * threads of that room you haven't joined are listed from the server (`room_list` with `parent_room_id`), as the
- * rooms list lists the open room's, reusing a listing as recent as the client keeps one.
+ * rooms list lists the open room's, reusing a listing as recent as the client keeps one. A picker finds only the
+ * rooms it can use (`eligible`), and only those you can see now: joined, open, or listed, not ones known only from
+ * a record this device keeps.
  */
 import { untrack } from 'svelte';
 import type { RoomResult, SearchFoot } from '$lib/design/components/types';
@@ -34,6 +37,10 @@ export interface RoomFinderHost {
 	readonly active: boolean;
 	/** The server lists rooms (capability `rooms`). */
 	readonly canList: boolean;
+	/** Only these are found, such as where a thread can move; the rest still name a thread's room. */
+	readonly eligible?: (room: KnownRoom) => boolean;
+	/** Rooms known only from a record this device keeps (one left, say) are found too. Default true. */
+	readonly stored?: boolean;
 }
 
 /** Where the listing of a room's threads is: under way, done, or refused and why. */
@@ -54,9 +61,9 @@ export class RoomFinder {
 
 	/** Made as the dialog's component starts: it lists the threads of each room `room:` comes to name. */
 	constructor(host: RoomFinderHost) {
-		this.known = $derived(host.active ? knownRooms(host.rooms, [...host.listed, ...Object.values(host.threadsListed).flat()], host.client.storedRooms()) : []);
+		this.known = $derived(host.active ? knownRooms(host.rooms, [...host.listed, ...Object.values(host.threadsListed).flat()], host.stored === false ? [] : host.client.storedRooms()) : []);
 		this.byId = $derived(new Map(this.known.map((room) => [room.id, room])));
-		this.found = $derived(host.active ? rankRooms(this.known, { text: host.query.text, rooms: host.query.rooms }) : undefined);
+		this.found = $derived(host.active ? rankRooms(this.known, { text: host.query.text, rooms: host.query.rooms }, undefined, host.eligible) : undefined);
 		this.results = $derived.by(() => {
 			if (!this.found) return [];
 			const scoped = this.found.scope.length === 1;

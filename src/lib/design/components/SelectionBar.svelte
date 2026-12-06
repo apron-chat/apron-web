@@ -12,6 +12,8 @@
 		room?: string;
 		/** Called with the chosen thread's ID, or with `room`. */
 		onmove?: (thread: string) => void;
+		/** Shows Other room… last in the menu, to pick any other room or thread to move to. */
+		onother?: () => void;
 		/** Shows New thread; leave out when you can't create threads (capability `rooms`). */
 		onnewthread?: () => void;
 		oncancel?: () => void;
@@ -31,9 +33,9 @@
 		/** A `data-testid` for the bar. */
 		testid?: string;
 	}
-	let { count, threads = [], room, onmove, onnewthread, oncancel, oncopy, onselectrange, status = 'idle', denied, open = $bindable(false), newThreadTestid, class: className, testid }: Props = $props();
+	let { count, threads = [], room, onmove, onother, onnewthread, oncancel, oncopy, onselectrange, status = 'idle', denied, open = $bindable(false), newThreadTestid, class: className, testid }: Props = $props();
 	const saving = $derived(status === 'saving');
-	const hasMenu = $derived(threads.length > 0 || room !== undefined);
+	const hasMenu = $derived(threads.length > 0 || room !== undefined || onother !== undefined);
 
 	/** Whether Copy to clipboard just worked, so it reads Copied until the timer clears it. */
 	let copied = $state(false);
@@ -50,6 +52,11 @@
 	function move(target: string) {
 		open = false;
 		onmove?.(target);
+	}
+
+	function other() {
+		open = false;
+		onother?.();
 	}
 </script>
 
@@ -76,6 +83,9 @@
 							{#each threads as t (t.thread)}
 								<li><button type="button" class="ap-menu-item" role="option" aria-selected="false" data-thread={t.thread} onclick={() => move(t.thread)}><bdi title={roomNameTip(t.name, t.thread, { thread: true })}>{roomName(t.name, t.thread, { thread: true })}</bdi></button></li>
 							{/each}
+							{#if onother}
+								<li><button type="button" class="ap-menu-item" role="option" aria-selected="false" onclick={other}>Other room…</button></li>
+							{/if}
 						</ul>
 					{/if}
 				</span>

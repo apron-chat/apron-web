@@ -42,6 +42,8 @@
 		note?: string;
 		/** In the empty field, such as how to narrow a search. */
 		placeholder?: string;
+		/** In the list while nothing is typed and there is nothing to list, in place of what its `kind` says. */
+		empty?: string;
 		/** After the results: a line, and a button beside it, such as to load more from the server. */
 		foot?: SearchFoot;
 		/** Where the caret is in the field: bindable, kept as it moves. */
@@ -70,7 +72,7 @@
 	}
 	let {
 		open = $bindable(false), title = 'Search Local History', kind = 'messages', modes, mode = $bindable(), query = $bindable(''), caret = $bindable(0),
-		suggestions, suggesting, onfieldkey, results, searching = false, more = false, note, placeholder = 'Words in a message', foot, kept, onhistory, onpick, onclose, class: className, listTestid
+		suggestions, suggesting, onfieldkey, results, searching = false, more = false, note, placeholder = 'Words in a message', empty, foot, kept, onhistory, onpick, onclose, class: className, listTestid
 	}: Props = $props();
 	const uid = $props.id();
 	const listId = `${uid}-results`;
@@ -209,7 +211,7 @@
 				</li>
 			{/if}
 		{:else}
-			<li class="ap-search-empty" role="presentation">{!typed ? (kind === 'rooms' ? 'No rooms or threads yet.' : 'Type to search.') : searching ? 'Searching…' : `${words.none} “${query.trim()}”.`}</li>
+			<li class="ap-search-empty" role="presentation">{!typed ? (empty ?? (kind === 'rooms' ? 'No rooms or threads yet.' : 'Type to search.')) : searching ? 'Searching…' : `${words.none} “${query.trim()}”.`}</li>
 		{/each}
 		{#if more}<li class="ap-search-empty" role="presentation">{words.more}</li>{/if}
 	</ul>

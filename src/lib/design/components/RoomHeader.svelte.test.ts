@@ -71,6 +71,22 @@ describe('RoomHeader', () => {
 		expect(document.querySelector('.ap-menu-item')?.textContent?.trim()).toBe('Copy link to thread');
 	});
 
+	it('offers Move thread to… after Edit in a thread’s ⋯ menu, never in a room’s', () => {
+		const onmove = vi.fn();
+		render({ thread: 'deploy', threadName: 'Deploy', onedit: () => {}, onleave: () => {}, onmove, moveTestid: 'move-thread' });
+		dom.button('Thread actions').click();
+		flushSync();
+		const items = [...document.querySelectorAll<HTMLButtonElement>('.ap-menu-item')];
+		expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit thread', 'Move thread to…', 'Leave thread']);
+		items[1].click();
+		expect(onmove).toHaveBeenCalledOnce();
+		dom.unmount();
+		render({ onedit: () => {}, onmove });
+		dom.button('Room actions').click();
+		flushSync();
+		expect([...document.querySelectorAll('.ap-menu-item')].map((item) => item.textContent?.trim())).toEqual(['Edit room']);
+	});
+
 	it('offers Mute in the ⋯ menu with how long, worked out as it opens, and while muted offers Unmute, as a bell-off button left of it and in it', async () => {
 		const onmute = vi.fn();
 		const onunmute = vi.fn();

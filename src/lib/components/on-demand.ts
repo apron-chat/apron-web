@@ -10,6 +10,8 @@ export { default as NewThreadDialog } from './NewThreadDialog.svelte';
 export { default as ProfilePreferences } from './ProfilePreferences.svelte';
 export { default as DescriptionSheet } from './DescriptionSheet.svelte';
 export { default as SearchDialog } from './SearchDialog.svelte';
+// Where a thread or picked messages move: search's rooms, narrowed (`RoomFinder`).
+export { default as RoomPickerDialog } from './RoomPickerDialog.svelte';
 export { default as ShortcutsDialog } from './ShortcutsDialog.svelte';
 export { default as CommandReferenceDialog } from './CommandReferenceDialog.svelte';
 export { default as SignInLinkDialog } from './SignInLinkDialog.svelte';

@@ -35,6 +35,8 @@
 		editDisabled: boolean;
 		/** Offer Leave for the pane's room or thread (capability `rooms`). */
 		canLeave: boolean;
+		/** Offers Move thread to… for the open thread (§4.2.4), which picks a room for it. */
+		onmove?: () => void;
 		/** Offer Join for a thread open without joining it (capability `rooms`). */
 		canJoin?: boolean;
 		/** Whether the room member list is visible. */
@@ -78,7 +80,7 @@
 	}
 	let {
 		room, pane, showTopic = true, threadTitle, typing, replyCount, moreReplies = false, waiting = false, updating = false, canEdit, editDisabled, canLeave, canJoin = false,
-		memberListOpen, memberListToggle = true, unreadElsewhere = 0, mentionsElsewhere = 0, onback, onroom, onedit, onleave, oncopylink, onjoin, onmute, onmemberlist, ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, onsearch, searchHint, onshortcuts
+		memberListOpen, memberListToggle = true, unreadElsewhere = 0, mentionsElsewhere = 0, onback, onroom, onedit, onleave, onmove, oncopylink, onjoin, onmute, onmemberlist, ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, onsearch, searchHint, onshortcuts
 	}: Props = $props();
 
 	/** Mutes the pane for the chosen while, from when it's chosen. */
@@ -144,6 +146,7 @@
 	{memberListOpen}
 	onedit={canEdit ? onedit : undefined}
 	onleave={canLeave ? onleave : undefined}
+	onmove={thread ? onmove : undefined}
 	oncopylink={oncopylink ? copyLink : undefined}
 	muteChoices={onmute ? roomMuteChoices : undefined}
 	onmute={onmute ? mute : undefined}
@@ -167,6 +170,7 @@
 	actionsTestid="room-actions"
 	editTestid="edit-room"
 	leaveTestid="leave-room"
+	moveTestid="move-thread"
 	copyLinkTestid="copy-room-link"
 	searchTestid="search-history"
 	muteTestid="mute-room"

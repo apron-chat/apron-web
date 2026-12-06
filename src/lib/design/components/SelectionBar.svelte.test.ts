@@ -46,6 +46,20 @@ describe('SelectionBar', () => {
 		await vi.waitFor(() => expect(buttons()).toEqual(['Cancel', 'Copied']));
 	});
 
+	it('offers Other room… last, and shows the menu for it alone, closing it as it opens the picker', () => {
+		const onother = vi.fn();
+		render({ threads: [{ thread: 't1', name: 'Deploy' }], onother, open: true });
+		const items = [...document.querySelectorAll<HTMLButtonElement>('[role=option]')];
+		expect(items.map((item) => item.textContent)).toEqual(['Deploy', 'Other room…']);
+		items[1].click();
+		flushSync();
+		expect(onother).toHaveBeenCalledOnce();
+		expect(document.querySelector('[role=listbox]')).toBeNull();
+		dom.unmount();
+		render({ onother });
+		expect(buttons()).toEqual(['Cancel', 'Move to thread ▾']);
+	});
+
 	it('says how many messages the server refused to move', () => {
 		render({ denied: { failed: 1, total: 3 } });
 		expect(document.querySelector('[role=alert]')?.textContent).toBe('1 of 3 couldn’t be moved');
