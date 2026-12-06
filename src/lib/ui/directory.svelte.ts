@@ -443,9 +443,8 @@ class Directory {
 		return linksOn(renderMarkdown(text, origin.resolve, undefined, links ? origin.resolveLink : undefined, this.resolveEmoji, this.mediaGate), origin.server);
 	};
 
-	/** Plain text (§3.5), rendered as a message body is (`markdown`). */
-	plain(text: string, origin?: TextOrigin): string {
-		if (!origin) return renderPlain(text, this.resolve, this.resolveRoom, this.resolveLink, this.resolveEmoji, this.mediaGate);
+	/** Plain text (§3.5) written on another server (`textOrigin`), rendered as a message body is. */
+	plain(text: string, origin: TextOrigin): string {
 		return linksOn(renderPlain(text, origin.resolve, undefined, origin.resolveLink, this.resolveEmoji, this.mediaGate), origin.server);
 	}
 }
