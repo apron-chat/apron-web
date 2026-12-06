@@ -587,12 +587,12 @@
 	let passkeyUnavailable = $state<string | undefined>();
 	let highlightedId = $state<string | undefined>();
 	let editingId = $state<string | undefined>();
-	/** The Edit form for the open room or thread (its title and description). */
 	/**
 	 * The room picker is open (`RoomPickerDialog`): for where the open thread moves (Move thread to…, §4.2.4), or the
 	 * picked messages (Other room…, §4.4).
 	 */
 	let picker = $state<{ kind: 'thread'; thread: string; parent: string } | { kind: 'messages'; source: string } | undefined>();
+	/** The Edit form for the open room or thread (its title and description). */
 	/** Search is open (`SearchDialog`), at its rooms and threads or at its messages. */
 	let searchMode = $state<'rooms' | 'messages' | undefined>();
 	/** The keyboard shortcuts' overlay (`?`) is open. */
@@ -1341,9 +1341,10 @@
 	}
 	/**
 	 * Move thread to… for the open thread (§4.2.4): a public thread of a public room, where `move_rooms` lets you
-	 * (`ext:permissions`; without the extension the server decides), while rooms can change.
+	 * (`ext:permissions`; without the extension the server decides), offered whenever Leave is: the server changes rooms and
+	 * the session isn’t read-only. A move asked while the pane catches up is the server’s to refuse.
 	 */
-	let canMovePaneThread = $derived(canMoveThread(activeThread ? threadRoom : undefined, placedRoom, yourPermissions(session.server, session.you), session.canManageRooms && !session.readOnly && paneSteady));
+	let canMovePaneThread = $derived(canMoveThread(activeThread ? threadRoom : undefined, placedRoom, yourPermissions(session.server, session.you), session.canManageRooms && !session.readOnly));
 	/**
 	 * Starting a private conversation (§4.2.4): the + beside Private and a profile card's Message, for an account
 	 * signed in (not a guest) on a server that creates rooms (capability `rooms`).
