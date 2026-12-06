@@ -943,8 +943,13 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 }
 /* In the main pane: a StatusBanner under the header, and who is typing, in a row kept while nobody is so nothing moves. */
 .ap-shell-banner { padding: var(--space-2) var(--space-4) 0; }
-/* Offline: a pill as wide as its words, centred, so it reads as a quiet status rather than a warning across the pane. */
-.ap-offline-banner { display: flex; justify-content: center; }
+/*
+ * Offline: a pill as wide as its words, centred on the header's bottom edge, over the header and what's under it (the
+ * description), so it takes no room of its own and reads as a quiet status rather than a warning across the pane.
+ * Over the header (--z-head), under the menus it opens.
+ */
+.ap-offline-banner { position: absolute; inset-inline: 0; top: var(--header-h); z-index: calc(var(--z-head) + 1); height: 0; padding: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+.ap-offline-banner .ap-status { pointer-events: auto; box-shadow: var(--shadow-float); }
 .ap-offline-banner .ap-status { min-width: 0; }
 .ap-offline-banner .ap-status-text { flex: none; min-width: 0; }
 /* An ask that holds back Send, such as to add who a message mentions: above the composer at any width, pointing at it. */
@@ -1239,6 +1244,8 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-profile { position: relative; flex: none; display: flex; align-items: center; gap: var(--space-1); height: calc(var(--header-h) + var(--corner-clear)); box-sizing: border-box; padding: var(--space-1) var(--space-2) calc(var(--space-1) + var(--corner-clear)); box-shadow: inset 0 1px var(--line); background: var(--bg-000); }
 /* No network: the bar's ground dims as the offline banner's does, and the offline symbol takes the avatar's place. */
 .ap-profile-offline, .ap-status-offline { background: var(--bg-offline); }
+/* Full ink on offline's ground: muted, it would fall short of 4.5:1 there in light. */
+.ap-profile-offline .ap-profile-sub { color: var(--ink); }
 .ap-profile-offline-icon { display: grid; place-items: center; flex: none; background: var(--bg-200); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line); }
 .ap-profile-me { font: inherit; display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; height: 100%; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); text-align: start; cursor: pointer; }
 .ap-profile-me:hover { background: var(--hover); }

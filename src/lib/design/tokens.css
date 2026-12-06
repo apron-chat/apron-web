@@ -12,8 +12,8 @@
 	--bg-100: #15151f;
 	--bg-200: #1d1d29;
 	--bg-300: #282835;
-	/* Offline's ground (the account bar, the banner): raised here, a step darker in light. */
-	--bg-offline: var(--bg-300);
+	/* Offline's ground (the account bar, the pill): set well apart from the header and the rail, lighter here, darker in light. */
+	--bg-offline: #393948;
 	--line: #2a2a38;
 	--line-strong: #6d6d80;
 	--ink: #ece9e4;
@@ -218,7 +218,7 @@
 		--bg-100: #f8f6f3;
 		--bg-200: #f0ede8;
 		--bg-300: #e3dfd8;
-		--bg-offline: var(--bg-rail);
+		--bg-offline: #cac5bd;
 		--line: #dfdad2;
 		--line-strong: #7c776f;
 		--ink: #1c1f33;
@@ -255,7 +255,7 @@
 	--bg-100: #f8f6f3;
 	--bg-200: #f0ede8;
 	--bg-300: #e3dfd8;
-	--bg-offline: var(--bg-rail);
+	--bg-offline: #cac5bd;
 	--line: #dfdad2;
 	--line-strong: #7c776f;
 	--ink: #1c1f33;

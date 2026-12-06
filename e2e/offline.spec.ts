@@ -24,7 +24,7 @@ function goOnline(preview: Preview): Promise<void> {
 
 /** The offline banner, once the way back's first quiet moments have passed. */
 function banner(preview: Preview) {
-	return preview.page.locator('.ap-shell-banner').filter({ hasText: 'Offline – Showing local history' });
+	return preview.page.locator('.ap-status-offline').filter({ hasText: 'Offline – Showing local history' });
 }
 
 /** The messages the memory server has for a room, newest last, by their text. */
@@ -43,9 +43,10 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(banner(preview)).toBeVisible();
 	// Nothing to retry: the network isn't there.
 	await expect(page.getByRole('button', { name: 'Try Again' })).toHaveCount(0);
-	// Under the room's description, and screen readers hear it too.
-	const description = await page.locator('.ap-description').boundingBox();
-	expect((await banner(preview).boundingBox())!.y).toBeGreaterThan(description!.y);
+	// Centred on the header's bottom edge, and screen readers hear it too.
+	const head = (await page.locator('.ap-roomhead').boundingBox())!;
+	const pill = (await banner(preview).boundingBox())!;
+	expect(Math.abs(pill.y + pill.height / 2 - (head.y + head.height))).toBeLessThan(1);
 	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
 	// The account bar says it too, the offline symbol in the avatar's place, and stays when the banner is put away.
 	await expect(page.locator('.ap-profile-offline .ap-profile-sub')).toHaveText('Offline');

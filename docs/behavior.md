@@ -207,8 +207,9 @@ thread's reply count stays while it catches up.
 
 **Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
 and `online` events) and the connection has gone with it, the page doesn't
-call it a reconnect: past the way back's first quiet moments, a banner with a
-cloud under the room's description says "Offline – Showing local history" with
+call it a reconnect: past the way back's first quiet moments, a pill with a
+cloud, centred on the header's bottom edge (over the top of the room's
+description), says "Offline – Showing local history" with
 no Try Again (nothing to retry), and an × that puts it away until the network
 goes again, the stall never counts as needing you, the account bar at the foot
 of the rooms list dims as the banner does, shows the offline symbol in place of
