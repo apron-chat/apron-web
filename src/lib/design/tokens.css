@@ -21,7 +21,7 @@
 	--accent-soft: #3a2820;
 	--denim: #8fb0f5;
 	--denim-soft: #1e2b48;
-	--focus: var(--accent);
+	--focus: var(--ink);            /* the keyboard's ring: never the accent, which marks what's chosen, on or yours */
 	--danger: #ff6f86;
 	--warn: #d6b24c;
 	/* --warn as a mark too small for words: idle presence, a message someone else edited. */
