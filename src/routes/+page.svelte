@@ -44,7 +44,7 @@
 	import { watchNetwork } from '$lib/ui/network';
 	import { appIcon } from '$lib/ui/app-icon.svelte';
 	import { lostWithConnection, Outbox, QueueRefusal } from '$lib/ui/outbox.svelte';
-	import { makeRequestId } from '$lib/protocol/client-internals';
+	import { makeRequestId, RequestTimeout } from '$lib/protocol/client-internals';
 	import SendQueue from '$lib/components/SendQueue.svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import NoRoom from '$lib/components/NoRoom.svelte';
@@ -79,7 +79,7 @@
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
-	import { canTakeBack, queuedEdit, queuedReactions } from '$lib/ui/send-queue';
+	import { canTakeBack, queuedEdit, queuedReactions, reappliedReactions } from '$lib/ui/send-queue';
 	import { MessageSelection, type MoveAuthors } from '$lib/ui/selection.svelte';
 	import { SessionView } from '$lib/ui/session.svelte';
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
@@ -212,11 +212,12 @@
 		placeOf: (key, action) => {
 			const [server, roomId, ...rest] = JSON.parse(key) as unknown[];
 			if (!client || server !== client.url || typeof roomId !== 'string' || rest.length) return 'elsewhere';
-			// Joined, or open to read without joining (a message there joins first, as online).
-			if (session.rooms.some((room) => room.id === roomId)) return { room: roomId };
-			// A reaction, edit or delete names its message: in a room read without joining, not open on this connection,
-			// it goes as it would have online, the room seen again (a room not listed or kept is gone).
-			return action.kind !== 'message' && action.kind !== 'members' && client.viewRoom(roomId) ? { room: roomId } : 'gone';
+			const room = session.rooms.find((each) => each.id === roomId);
+			// A message, or people to add, only where you're in: one read without joining can't be posted to offline.
+			if (action.kind === 'message' || action.kind === 'members') return room?.joined ? { room: roomId } : 'gone';
+			// A reaction, edit or delete names its message: in a room read without joining (seen again if it isn't open on
+			// this connection), it goes as it would have online. A room not listed or kept is gone.
+			return room || client.viewRoom(roomId) ? { room: roomId } : 'gone';
 		},
 		previews: async (message) => {
 			await linkPreviews.settle(message.text, message.dismissed ?? [], PREVIEW_WAIT_MS);
@@ -233,9 +234,6 @@
 		switch (action.kind) {
 			case 'message': {
 				const embeds = action.sent?.embeds ?? [];
-				// In a room open to read without joining: joined first, as posting there online does.
-				const room = session.room(roomId);
-				if (room) await joinFirst(client, room)?.catch(refused(MESSAGE_REFUSED));
 				await client.send(roomId, action.text, 'markdown', {
 					...(action.reply ? { replyTo: action.reply } : {}), ...(action.mentions ? { mentions: action.mentions } : {}),
 					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
@@ -247,7 +245,12 @@
 			case 'delete':
 				// An edit's or delete's message from before a reload, in a room not loaded yet: loaded back to it first, as a
 				// link to it would be, since saving it builds on it.
-				if (action.kind !== 'reactions' && !client.message(action.target)) await loadBack({ rooms: [roomId], message: action.target, quiet: true });
+				if (action.kind !== 'reactions' && !client.message(action.target)) {
+					const loaded = await loadBack({ rooms: [roomId], message: action.target, quiet: true });
+					// Cut short (another load meanwhile, or as far as a quiet one goes): it goes again in a moment, as the same
+					// request, rather than reading as refused. Loaded back to the room's start without it, it is gone.
+					if (loaded.end === 'cancelled' || (loaded.end === 'loaded' && !loaded.exhausted.includes(roomId))) throw new RequestTimeout('message');
+				}
 				await changeRequest(client, action).promise.catch(refused(CHANGE_REFUSED[action.kind]));
 				return;
 			case 'members': {
@@ -894,7 +897,8 @@
 	/** The offline banner was put away: until the network goes again. */
 	let offlineDismissed = $state(false);
 	$effect(() => {
-		appIcon.offline = session.offlineShown;
+		// As soon as it's offline, whether the page shows or not: a tab in the background says it too.
+		appIcon.offline = session.offline;
 		if (!session.offlineShown) offlineDismissed = false;
 	});
 	$effect(() => () => {
@@ -1129,7 +1133,8 @@
 	/** The pane's messages this viewer may pick, in order: what shift-click ranges run along. */
 	let selectableOrder = $derived(messages.filter(canSelect).map((event) => event.message_id));
 	/** Picked messages move with `message` requests (capability `edit`), which a reader who may not write makes none of. */
-	let canMoveSelection = $derived(session.canEdit && !session.readOnly);
+	// Moving asks the server, and can't wait in the queue: only connected (Copy works whatever the connection).
+	let canMoveSelection = $derived(session.canEdit && !session.readOnly && canCompose);
 	let selectThreads = $derived(joinedThreads.filter((entry) => entry.id !== activeThread));
 	/** New threads hang off a top-level room; this client keeps threads one level deep. */
 	let canStartThreads = $derived(session.canManageRooms && !session.readOnly && Boolean(activeRoom) && activeRoom?.parentRoomId === undefined);
@@ -2971,6 +2976,8 @@
 		const message = drafts.unqueue(key, id) as QueuedMessage;
 		drafts.add(key, message.text, message.reply);
 		if (message.mentions?.length) composerMentions = [...new Set([...composerMentions, ...message.mentions])];
+		// The link previews it had removed stay removed.
+		if (message.dismissed?.length) drafts.dismissed = [...new Set([...drafts.dismissed, ...message.dismissed])];
 		composer?.focus();
 	}
 
@@ -2983,7 +2990,18 @@
 
 	/** One the server refused goes again, as a new request, in its place in the queue. */
 	function retryQueued(id: string): void {
-		if (paneRoom) outbox.retry(draftKey(paneRoom.id), id);
+		if (!paneRoom) return;
+		const key = draftKey(paneRoom.id);
+		const action = drafts.queuedIn(key).find((each) => each.id === id);
+		// A reaction set is the whole set: its change goes again onto your reactions as they are now (and any queued
+		// since), so it neither takes back what came after it nor sends what was refused with it twice.
+		if (action?.kind === 'reactions' && action.failed !== undefined && client) {
+			drafts.unqueue(key, id);
+			const was = [...(queuedReactions(drafts.queuedIn(key), action.target) ?? client.ownReactions(action.target))];
+			change(paneRoom.id, { kind: 'reactions', id: makeRequestId('reactions'), at: Date.now(), target: action.target, emojis: reappliedReactions(action, was), was, about: action.about }, 'Reacting…');
+			return;
+		}
+		outbox.retry(key, id);
 	}
 
 	function askEditors(room: RoomSnapshot, text: string, added: readonly string[]): boolean {
@@ -3020,6 +3038,14 @@
 	 */
 	function sendMessage(asked = false, added: readonly string[] = [], editors?: boolean): void {
 		if (!client || !paneRoom) return;
+		// Typing live (`/live`) goes on its own stream: Send ends it, connected; it never joins the queue.
+		if (composingLive) {
+			if (!canCompose) return;
+			editorsAsk = undefined;
+			liveComposer?.send();
+			composer?.focus();
+			return;
+		}
 		if (!canCompose) {
 			if (canQueue) queueMessage(asked, added, editors);
 			return;
@@ -3032,11 +3058,6 @@
 		// Adding who it mentions: it goes once they're in (`addMentionedAndSend`).
 		if (mentionAdding && mentionAdding.roomId === paneRoom.id) return;
 		editorsAsk = undefined;
-		if (composingLive) {
-			liveComposer?.send();
-			composer?.focus();
-			return;
-		}
 		// `/live` starts with an empty composer: files staged first would wait unseen, so they go or stay first.
 		if (drafts.files.length && snapshot.capabilities['embed:append'] && /^\/live\s*$/.test(drafts.text) && !(snapshot.capabilities.command && commands.serves('live'))) {
 			feedback.error('Send or remove the attached files before typing live');
@@ -4500,7 +4521,7 @@
 
 			<ConnectionNotice {session} onretry={signInAgain} />
 			<!-- Offline: what still works, on the header's edge (above it, on a phone), until put away. -->
-			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => (offlineDismissed = true)} />{/if}
+			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => { offlineDismissed = true; composer?.focus(); }} />{/if}
 			{#if activeThread && !activeThreadEntry}
 				<div class="ap-shell-banner">
 					<StatusBanner tone="danger">

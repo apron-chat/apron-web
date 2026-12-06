@@ -31,13 +31,20 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 	return a.length === b.length && a.every((emoji) => b.includes(emoji));
 }
 
-/** The reaction set queued last for `target`, if any: what a change made now builds on. */
+/** The reaction set queued last for `target`, if any: what a change made now builds on. Not one refused: it won't be. */
 export function queuedReactions(queue: readonly QueuedAction[], target: string): readonly string[] | undefined {
 	for (let at = queue.length - 1; at >= 0; at--) {
 		const action = queue[at];
-		if (action.kind === 'reactions' && action.target === target) return action.emojis;
+		if (action.kind === 'reactions' && action.target === target && action.failed === undefined) return action.emojis;
 	}
 	return undefined;
+}
+
+/** A queued reaction set's change (what it adds and takes away against `was`) made again onto `current`: its Retry. */
+export function reappliedReactions(action: QueuedReactions, current: readonly string[]): string[] {
+	const added = action.emojis.filter((emoji) => !action.was.includes(emoji));
+	const removed = action.was.filter((emoji) => !action.emojis.includes(emoji));
+	return [...current.filter((emoji) => !removed.includes(emoji) && !added.includes(emoji)), ...added];
 }
 
 /** The edit queued last for `target`, if any: what editing it again starts from, since the timeline shows none yet. */

@@ -264,11 +264,11 @@ Meanwhile the page keeps everything it had:
   once the wait is over; one the server doesn't answer in time goes again as
   the same request a few seconds later; one cut off by Disconnect waits for
   the next connection. A reaction, edit or delete in a room read without
-  joining goes as it would have online, and a message there joins first, as
-  online; an edit or delete of a message from before a reload whose room
-  hasn't loaded yet loads back to it first. One for a room that is no longer
-  joined (nor listed, for a reaction, edit or delete) says "That room is no
-  longer here".
+  joining goes as it would have online (a message there waits to be sent once
+  joined: "Join once you’re back online"); an edit or delete of a message from
+  before a reload whose room hasn't loaded yet loads back to it first. One for
+  a room that is no longer joined (nor listed, for a reaction, edit or delete)
+  says "That room is no longer here".
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
 - **The member list** shows everyone offline, under the one Offline heading,

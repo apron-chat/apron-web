@@ -74,7 +74,8 @@
 			{@const locked = busy || !canTakeBack(action)}
 			<li class={['ap-queue-row', action.failed !== undefined && 'ap-queue-row-failed']} data-testid="queued-action" data-kind={action.kind} aria-busy={busy || undefined}>
 				{#if busy}<span class="ap-queue-spin" aria-hidden="true"></span>{:else if action.failed !== undefined}<CircleAlert size={14} class="ap-queue-icon ap-queue-alert" aria-hidden="true" />{:else}<Clock size={14} class="ap-queue-icon" aria-hidden="true" />{/if}
-				<span class="ap-queue-body">
+				<!-- What each row's buttons are for, as screen readers hear them: Edit, Discard, Retry, and then this. -->
+				<span class="ap-queue-body" id="queued-{action.id}">
 					{#if action.kind === 'message'}
 						<span class="ap-queue-text" title={action.text}>{oneLine(action.text)}</span>
 					{:else if action.kind === 'reactions'}
@@ -94,11 +95,11 @@
 					{#if action.failed !== undefined}<span class="ap-queue-failed" title={action.failed}>Couldn’t send: {action.failed}</span>{/if}
 				</span>
 				{#if action.failed !== undefined}
-					<button class="ap-iconbtn" type="button" aria-label="Retry" title="Retry: send it again" onclick={() => onretry(action.id)}><RotateCw size={14} aria-hidden="true" /></button>
+					<button class="ap-iconbtn" type="button" aria-label="Retry" aria-describedby="queued-{action.id}" title="Retry: send it again" onclick={() => onretry(action.id)}><RotateCw size={14} aria-hidden="true" /></button>
 				{:else if action.kind === 'message'}
-					<button class="ap-iconbtn" type="button" aria-label="Edit" title={locked && !busy ? 'Sent once already: it goes again as it was' : 'Edit: back into the message box'} disabled={locked} onclick={() => onedit(action.id)}><Pencil size={14} aria-hidden="true" /></button>
+					<button class="ap-iconbtn" type="button" aria-label="Edit" aria-describedby="queued-{action.id}" title={locked && !busy ? 'Sent once already: it goes again as it was' : 'Edit: back into the message box'} aria-disabled={locked || undefined} onclick={() => !locked && onedit(action.id)}><Pencil size={14} aria-hidden="true" /></button>
 				{/if}
-				<button class="ap-iconbtn" type="button" aria-label="Discard" title={locked && !busy ? 'Sent once already: it goes again as it was' : 'Discard: don’t send it'} disabled={locked} onclick={() => ondiscard(action.id)}><X size={14} aria-hidden="true" /></button>
+				<button class="ap-iconbtn" type="button" aria-label="Discard" aria-describedby="queued-{action.id}" title={locked && !busy ? 'Sent once already: it goes again as it was' : 'Discard: don’t send it'} aria-disabled={locked || undefined} onclick={() => !locked && ondiscard(action.id)}><X size={14} aria-hidden="true" /></button>
 			</li>
 		{/each}
 	</ul>

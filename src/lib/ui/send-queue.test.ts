@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canTakeBack, joinQueue, queuedEdit, queuedReactions } from './send-queue';
+import { canTakeBack, joinQueue, queuedEdit, queuedReactions, reappliedReactions } from './send-queue';
 import type { QueuedAction, QueuedEdit, QueuedReactions } from './storage';
 
 const about = { text: 'Hello', who: 'Ada' };
@@ -65,5 +65,16 @@ describe('queuedEdit', () => {
 		const queue = joinQueue([edit('e1', 'hello wrld', { sent: true })], edit('e2', 'hello world'));
 		expect(queuedEdit(queue, 'm1')?.text).toBe('hello world');
 		expect(queuedEdit([edit('e1', 'hello wrld', { sent: true })], 'm1')?.text).toBe('hello wrld');
+	});
+});
+
+describe('refused reaction sets', () => {
+	it('are not built on, and Retry makes their change again onto the set as it is now', () => {
+		const refused = reactions('r1', ['👍', 'X'], ['👍'], { failed: 'No' });
+		expect(queuedReactions([refused], 'm1')).toBeUndefined();
+		// Since: 🎉 added, 👍 taken away. Retry adds X back onto that, and nothing else.
+		expect(reappliedReactions(refused, ['🎉'])).toEqual(['🎉', 'X']);
+		// One that took away 👍, made again where 👍 is back.
+		expect(reappliedReactions(reactions('r2', [], ['👍']), ['👍', '🎉'])).toEqual(['🎉']);
 	});
 });
