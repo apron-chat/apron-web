@@ -55,6 +55,44 @@ function emojiDataNativeOnly(): Plugin {
 }
 
 /**
+ * highlight.js's TypeScript grammar starts with a copy of all of JavaScript's (its lists and its `javascript`
+ * function), and SCSS's with CSS's lists: each a chunk of its own here (`highlight.ts`), so the bundle carried both
+ * copies, ~5.5 KB brotli. Here JavaScript and CSS export what they define before their own grammar, and TypeScript
+ * and SCSS import it in place of their copy: loading TypeScript loads JavaScript's chunk with it. Neither changes what
+ * it imports (TypeScript changes only the language `javascript(hljs)` hands it, made afresh each call). The copies
+ * must read exactly as they did when checked (`sha`, of highlight.js 11.12's), so the build fails after an upgrade
+ * that changed them: check the above still holds, then record the new `sha`.
+ */
+function highlightSharedGrammars(): Plugin {
+	const pairs = [
+		{ base: 'javascript', baseEnd: '\nexport { javascript as default };', copy: 'typescript', copyEnd: '\n/*\nLanguage: TypeScript', sha: 'fb12acf29796f334' },
+		{ base: 'css', baseEnd: '\n/*\nLanguage: CSS', copy: 'scss', copyEnd: '\n/*\nLanguage: SCSS', sha: '7178e45c6f414214' }
+	];
+	const shared = (code: string, end: string, sha: string, file: string) => {
+		const text = code.slice(0, code.indexOf(end));
+		if (!text || createHash('sha256').update(text).digest('hex').slice(0, 16) !== sha) {
+			throw new Error(`apron:highlight-shared-grammars: highlight.js's ${file}.js isn't as checked; see vite.config.ts, then record its sha`);
+		}
+		// What it defines at the top level, for the other to import.
+		return { text, names: [...text.matchAll(/^(?:const|function) ([\w$]+)/gm)].map((m) => m[1]).join(', ') };
+	};
+	return {
+		name: 'apron:highlight-shared-grammars',
+		enforce: 'pre',
+		transform(code, id) {
+			const file = /\/highlight\.js\/es\/languages\/([a-z]+)\.js$/.exec(id.split('?')[0])?.[1];
+			for (const pair of pairs) {
+				if (file === pair.base) return { code: `${code}\nexport { ${shared(code, pair.baseEnd, pair.sha, file).names} };\n`, map: null };
+				if (file === pair.copy) {
+					const { text, names } = shared(code, pair.copyEnd, pair.sha, file);
+					return { code: `import { ${names} } from './${pair.base}.js';\n${code.slice(text.length)}`, map: null };
+				}
+			}
+		}
+	};
+}
+
+/**
  * markdown-it's rules for options `markdown.ts` keeps off (`html`, `linkify`, `typographer`), each of which returns at
  * once on its option: replaced by a stub that still does, so the rule and what only it uses (HTML block names,
  * smart quotes) leave the bundle, about 7 KB of startup JS. Each stub throws if its option is turned on, rather than
@@ -225,6 +263,7 @@ export default defineConfig(({ command }) => {
 		},
 		plugins: [
 			emojiDataNativeOnly(),
+			highlightSharedGrammars(),
 			// Before markdownItUnusedRules, which changes the file this checks.
 			markdownItPlainFields(),
 			markdownItUnusedRules(),
