@@ -739,6 +739,10 @@ export interface RoomResult {
 	parent?: string;
 	/** What it's about, as one line of text. */
 	description?: string;
+	/** A line under its title in place of its room or what it's about, such as "Back to the room". */
+	detail?: string;
+	/** What it's named to a screen reader, in place of its title, such as "Back to General". */
+	label?: string;
 	/** You joined it: one you haven't is drawn as the rooms list draws one listed to join. */
 	joined: boolean;
 	private?: boolean;

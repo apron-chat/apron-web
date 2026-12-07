@@ -16,9 +16,10 @@
 	 * Searching, in a centered Dialog: a field, and what matches below it as a listbox (↑ ↓ move, Enter opens). It
 	 * finds messages, newest first, each with its room, sender, time and a line of it with the words searched for
 	 * marked; or (`kind: 'rooms'`) rooms and threads, each with a # (a thread's arrow, a private room's faces), its
-	 * title marked, a thread's room or what a room is about, and what's new in it. `modes`, tabs under the title,
-	 * switch between such searches. What it searches, and how far back, is the caller's: `note` says so, and `foot`,
-	 * after the results, can say more or look further.
+	 * title marked, a thread's room or what a room is about, and what's new in it, named by its title alone (or its
+	 * `label`) and described by the rest. `modes`, tabs under the title, switch between such searches. What it
+	 * searches, and how far back, is the caller's: `note` says so, and `foot`, after the results, can say more or look
+	 * further.
 	 */
 	interface Props {
 		/** Shown as a centered modal while true; bindable, and set false however it closes. */
@@ -148,7 +149,12 @@
 	/** A room's line under its title: a thread's room, else what the room is about; and when one you haven't joined was last active. */
 	function detailOf(result: RoomResult): string {
 		const ago = !result.joined && result.ago?.text ? (result.ago.text === 'now' ? 'active now' : `active ${result.ago.text} ago`) : '';
-		return [result.parent ? `in ${result.parent}` : result.description, ago].filter(Boolean).join(' · ');
+		return [result.detail ?? (result.parent ? `in ${result.parent}` : result.description), ago].filter(Boolean).join(' · ');
+	}
+	/** The parts of a room's row that describe it, by their IDs: all it shows but its name. */
+	function describedBy(result: RoomResult, row: string, detail: string): string {
+		const unread = Math.max(result.unread ?? 0, result.mentions ?? 0) > 0;
+		return [`${row}-kind`, result.private && !result.faces?.length && `${row}-private`, detail && `${row}-detail`, result.muted && `${row}-muted`, unread && `${row}-unread`].filter(Boolean).join(' ');
 	}
 	/** How many results each group holds, beside its heading. */
 	const groupSizes = $derived(results.reduce((sizes, result) => (result.group ? sizes.set(result.group, (sizes.get(result.group) ?? 0) + 1) : sizes), new Map<string, number>()));
@@ -185,19 +191,22 @@
 			{#if result.group && result.group !== results[i - 1]?.group}<li class="ap-search-group" role="presentation"><span>{result.group}</span><span class="ap-search-groupsize">{groupSizes.get(result.group)}</span></li>{/if}
 			{#if isRoom(result)}
 				{@const detail = detailOf(result)}
+				{@const row = `${listId}-${i}`}
 				<!-- The field's combobox takes the keys for its options (↑ ↓, Enter), which keep the focus out of the list. -->
+				<!-- Named by its title (or its `label`), the rest of what it shows describing it. -->
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<li
-					id="{listId}-{i}" role="option" aria-selected={i === active} class={['ap-search-row', 'ap-search-roomrow', !result.joined && 'ap-search-unjoined', i === active && 'ap-search-row-active']}
+					id={row} role="option" aria-selected={i === active} class={['ap-search-row', 'ap-search-roomrow', !result.joined && 'ap-search-unjoined', i === active && 'ap-search-row-active']}
+					aria-label={result.label} aria-labelledby={result.label ? undefined : `${row}-title`} aria-describedby={describedBy(result, row, detail)}
 					onmousedown={(event) => event.preventDefault()} onclick={() => pick(result.id)} onmouseenter={() => (active = i)}
 				>
-					<span class="ap-search-kind">{#if result.faces?.length}<Faces people={result.faces} size="sm" />{:else if result.thread}<CornerDownRight size={16} role="img" aria-label="Thread" />{:else}<Hash size={16} role="img" aria-label="Room" />{/if}</span>
+					<span class="ap-search-kind" id="{row}-kind">{#if result.faces?.length}<Faces people={result.faces} size="sm" />{:else if result.thread}<CornerDownRight size={16} role="img" aria-label="Thread" />{:else}<Hash size={16} role="img" aria-label="Room" />{/if}</span>
 					<span class="ap-search-main">
-						<span class="ap-search-title"><bdi>{#each result.parts as part, p (p)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</bdi>{#if result.private && !result.faces?.length}<Lock class="ap-lock ap-inline-icon" role="img" aria-label="Private" />{/if}</span>
-						{#if detail}<span class="ap-search-detail" dir="auto">{detail}</span>{/if}
+						<span class="ap-search-title"><bdi id="{row}-title">{#each result.parts as part, p (p)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</bdi>{#if result.private && !result.faces?.length}<Lock id="{row}-private" class="ap-lock ap-inline-icon" role="img" aria-label="Private" />{/if}</span>
+						{#if detail}<span class="ap-search-detail" id="{row}-detail" dir="auto">{detail}</span>{/if}
 					</span>
-					{#if result.muted}<BellOff class="ap-muted" role="img" aria-label="Muted" />{/if}
-					<UnreadCount unread={result.unread ?? 0} mentions={result.mentions ?? 0} noun={result.thread ? 'reply' : 'message'} />
+					{#if result.muted}<BellOff id="{row}-muted" class="ap-muted" role="img" aria-label="Muted" />{/if}
+					<UnreadCount id="{row}-unread" unread={result.unread ?? 0} mentions={result.mentions ?? 0} noun={result.thread ? 'reply' : 'message'} />
 				</li>
 			{:else}
 				<!-- The field's combobox takes the keys for its options (↑ ↓, Enter), which keep the focus out of the list. -->

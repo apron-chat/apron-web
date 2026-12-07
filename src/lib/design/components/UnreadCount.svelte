@@ -13,8 +13,10 @@
 		class?: ClassValue;
 		/** A `data-testid` for the bubble. */
 		testid?: string;
+		/** Its `id`, such as for what it describes to name it in `aria-describedby`. */
+		id?: string;
 	}
-	let { unread, mentions, noun = 'message', class: className, testid }: Props = $props();
+	let { unread, mentions, noun = 'message', class: className, testid, id }: Props = $props();
 	/** A mention may be an edit that adds you to a message already read, so it counts at least once. */
 	let count = $derived(Math.max(unread, mentions));
 	let label = $derived(`${count} unread ${count === 1 ? noun : noun === 'reply' ? 'replies' : 'messages'}${mentions ? `, ${mentions === 1 ? 'a mention' : `${mentions} mentions`} of you` : ''}`);
@@ -22,5 +24,5 @@
 
 <!-- What's new, in one bubble: ink for unread messages, orange with an @ when they include a mention of you, in a muted room too. Its label is its hover title too. -->
 {#if count > 0}
-	<span aria-label={label} title={label} data-testid={testid} class={['ap-count', 'ap-pill', mentions ? 'ap-count-at' : 'ap-count-quiet', className]}>{#if mentions}@&#8239;{/if}{count99(count)}</span>
+	<span {id} aria-label={label} title={label} data-testid={testid} class={['ap-count', 'ap-pill', mentions ? 'ap-count-at' : 'ap-count-quiet', className]}>{#if mentions}@&#8239;{/if}{count99(count)}</span>
 {/if}

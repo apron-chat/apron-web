@@ -115,6 +115,11 @@ describe('SearchPanel', () => {
 		expect(room.querySelector('[aria-label="Room"]')).not.toBeNull();
 		expect(room.querySelector('[aria-label="Private"]')).not.toBeNull();
 		expect(room.textContent).toContain('14 members · active 3w ago');
+		// Each is named by its title alone, for picking it exactly; what else it shows describes it.
+		expect([thread, room].map(dom.nameOf)).toEqual(['Deploy checklist', 'Departures']);
+		const described = (option: Element) => option.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!).map((part) => dom.nameOf(part.querySelector('[aria-label]') ?? part));
+		expect(described(thread)).toEqual(['Thread', 'in Engineering', '2 unread replies']);
+		expect(described(room)).toEqual(['Room', 'Private', '14 members · active 3w ago']);
 		// No buttons in an option, and nothing the interop suite finds rooms by.
 		expect(list.querySelector('button, [data-room], [data-thread], [data-join]')).toBeNull();
 		expect(document.querySelector('[role="status"]')!.textContent).toBe('2 rooms found.');
@@ -125,6 +130,13 @@ describe('SearchPanel', () => {
 		state.results = [];
 		flushSync();
 		expect(queryByText('No rooms or threads match “dep”.')).not.toBeNull();
+	});
+
+	it('names a room by its label, with its detail in place of where it is', () => {
+		const pinned: RoomResult = { kind: 'room', id: 'general', joined: true, parts: [{ text: 'General', match: false }], description: 'Say hello', label: 'Back to General', detail: 'Back to the room' };
+		render({ kind: 'rooms', results: [pinned] });
+		const option = dom.byRole('option', 'Back to General');
+		expect(option.querySelector('.ap-search-detail')!.textContent).toBe('Back to the room');
 	});
 
 	it('switches between its modes, and after its results says more, with a button that keeps the keyboard in the field', () => {
