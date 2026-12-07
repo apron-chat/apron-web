@@ -256,6 +256,22 @@ export function usableSchemes(offered: readonly string[], passkeyUnavailable?: s
 }
 
 /**
+ * The way a guest asked to sign in (the read-only bar's or the profile's
+ * Sign in) is shown first: a passkey where it signs in and there are guests
+ * to start its ceremony from, or email doesn't sign in; else email; then the
+ * server's page (`external`). Only one this browser can use (`usableSchemes`);
+ * none, and there is no way in here to offer (a token is one you're given).
+ */
+export function signInScheme(server: Pick<ServerParams, 'auth' | 'signup'> | undefined, passkeyUnavailable?: string): Scheme | undefined {
+	const offered = server?.auth ?? [];
+	const any = [...offered, ...(server?.signup ?? [])];
+	const passkeyFirst = offered.includes('webauthn') ? offered.includes('guest') || !offered.includes('email') : !any.includes('email');
+	const usable = usableSchemes(any, passkeyUnavailable);
+	const order: Scheme[] = passkeyFirst ? ['webauthn', 'email', 'external'] : ['email', 'webauthn', 'external'];
+	return order.find((scheme) => usable.includes(scheme));
+}
+
+/**
  * Why there is no way in to a server (`usableSchemes` came out empty),
  * naming it (`name`) and what it asks for, each by its label where the
  * server gives one (§3.2), rather than drawing a control that can't work.

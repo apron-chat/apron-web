@@ -19,7 +19,7 @@
 	import ConnectScreen from '$lib/components/ConnectScreen.svelte';
 	import { SettleFlag } from '$lib/ui/settle-flag';
 	import { onMac } from '$lib/ui/handheld';
-	import { signedInScheme, type Scheme } from '$lib/ui/sign-in';
+	import { signedInScheme, signInScheme, type Scheme } from '$lib/ui/sign-in';
 	import JumpBar from '$lib/components/JumpBar.svelte';
 	import TimelineMessage from '$lib/components/TimelineMessage.svelte';
 	import EmbedItem from '$lib/components/embeds/Embed.svelte';
@@ -1976,17 +1976,12 @@
 
 	/**
 	 * The profile's "Sign in with a passkey" (or "with email") opens here too,
-	 * carrying the handle typed there. `signIn` asks for whichever sign-in the
-	 * server offers: a passkey, which starts from a guest session, else email.
+	 * carrying the handle typed there. `signIn` asks for the sign-in the server
+	 * offers that this browser can use (signInScheme).
 	 */
 	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string } = {}): void {
 		if (previewMode) return;
-		const offered = session.server?.auth ?? [];
-		// Signing in is what `auth` lists (§3.1): a passkey first where it signs in and there are guests to
-		// start the ceremony from, or email doesn't sign in; email otherwise (it may be the way to join).
-		const any = [...offered, ...(session.server?.signup ?? [])];
-		const passkeyFirst = offered.includes('webauthn') ? offered.includes('guest') || !offered.includes('email') : !any.includes('email');
-		connectScheme = options.scheme ?? (options.signIn ? (passkeyFirst ? 'webauthn' : 'email') : undefined);
+		connectScheme = options.scheme ?? (options.signIn ? signInScheme(session.server, passkeyUnavailable) : undefined);
 		// Asked to sign in here, it opens at signing in; otherwise at choosing the server (another, a link's, or this one again).
 		connectChoosing = !options.scheme && !options.signIn;
 		links.failure = undefined;
@@ -4649,7 +4644,7 @@
 					/>
 				{/if}
 			{:else if session.readOnly}
-				<ReadOnlyBar guest={!session.passkeySession} archive={archiveNote} onsignin={() => openConnect({ signIn: true })} />
+				<ReadOnlyBar guest={!session.passkeySession} canSignIn={signInScheme(session.server, passkeyUnavailable) !== undefined} archive={archiveNote} onsignin={() => openConnect({ signIn: true })} />
 			{:else}
 				<!--
 					The line saying whom the draft mentions who isn't here, and whether Send adds them first; and the ask whether

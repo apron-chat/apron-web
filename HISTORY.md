@@ -85,7 +85,7 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 
 ## Week of 2026-12-07
 
-- **Fixed:** A guest who could only read, in a browser that can't use passkeys, was told posting needs a passkey and offered no way to sign in, even on a server that also signs in with email, Ethereum or Bluesky. The bar in place of the composer now says "You’re reading as a guest. Sign in to post." with Sign in every time. ([#349](https://github.com/apron-chat/apron-web/pull/349))
+- **Fixed:** A guest who could only read, in a browser that can't use passkeys, saw the bar in place of the composer say posting needs a passkey, with no Sign in, even on a server that also signs in with email, Ethereum or Bluesky. It now says "You’re reading as a guest. Sign in to post." with Sign in wherever there's a way in this browser can use, and Sign in opens on that way rather than on Guest. ([#349](https://github.com/apron-chat/apron-web/pull/349))
 
 ## Week of 2026-11-30
 
