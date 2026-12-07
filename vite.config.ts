@@ -172,8 +172,10 @@ function markdownItPlainFields(): Plugin {
 /**
  * Which of the app's chunks hold any of its own code, for `qa startup-budget` to tell the files a returning visitor
  * fetches again after a deploy from those they keep (`scripts/qa/lib/startup-bundle.js`): a chunk of only
- * dependencies (Svelte's runtime, markdown-it, emoji-mart's data) keeps its name, and so its cached copy, until a
- * dependency changes. Written beside the build's output, `.svelte-kit/output/chunk-sources.json`, not into it, so
+ * dependencies (Svelte's runtime, markdown-it, emoji-mart's data) keeps its name, and so its cached copy, across a
+ * deploy that changes only the app's own code, the best case: Svelte's chunk holds only the parts of Svelte the app
+ * uses (and the bundler's helpers, which markdown-it's chunk imports), so code that starts using another renames it,
+ * and markdown-it's with it. Written beside the build's output, `.svelte-kit/output/chunk-sources.json`, not into it, so
  * it is neither deployed nor cached by the service worker: `{ "_app/immutable/chunks/X.js": true }` for one that
  * holds the app's code, `false` for one that holds only dependencies. A file of the app's that stands in for a
  * dependency (`standIns`, markdown-it's) counts as one: it changes as rarely.

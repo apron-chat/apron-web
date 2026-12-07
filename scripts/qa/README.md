@@ -63,7 +63,8 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
   `npm run qa -- startup --build .qa/base --build build`. By default a **repeat visit on a phone** (the service
   worker's cached app, 390×844, 4× CPU), as most visits to an installed app are; `--visit first` starts from an
   empty cache, `--visit deploy` is a return after a deploy (the files a deploy renames, by `startup-budget`'s split,
-  come from the network; it needs builds made with this checkout's `vite.config.ts`), `--device desktop` loads a
+  come from the network; it needs builds made with this checkout's `vite.config.ts`: a copied build reads
+  its map from `<dir>.chunk-sources.json`, so copy `.svelte-kit/output/chunk-sources.json` there with it), `--device desktop` loads a
   laptop's screen, `--net 4g|3g` throttles the network (the builds are served brotli-compressed, over HTTP/1.1 unless
   `--http 2`; give `--http 1.1 --http 2` to compare both, each build over each), `--rtt 150` makes the in-memory server answer
   a round trip late (`PreviewKnobs.rttMs`) so waits on the server count, and `--busy` loads the busy account. Each
@@ -98,7 +99,10 @@ visitor fetches only the files whose names changed. A file keeps its name across
 dependencies (the build writes which chunks hold the app's own code to `.svelte-kit/output/chunk-sources.json`),
 doesn't carry the deploy's version (SvelteKit's runtime does), and names no file that changes. The app's own
 files that stand in for part of a dependency (markdown-it's, in `vite.config.ts`'s `STAND_INS`) count as the
-dependency. markdown-it and DOMPurify get a chunk of their own, so they stay cached. Its counts:
+dependency. markdown-it and DOMPurify get a chunk of their own, so they stay cached. This is the best case, a
+deploy that changes only the app's own code: Svelte's chunk holds only the parts of Svelte the app uses, so a
+deploy whose code starts using another renames it, and every chunk that imports it (nearly all the startup JS,
+markdown-it's too, which imports the bundler's helpers from it). Its counts:
 
 | count | what it is |
 | --- | --- |

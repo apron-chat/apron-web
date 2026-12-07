@@ -27,8 +27,8 @@ export const BUSY = { manyRooms: 40, filler: { general: 1500 } };
  * data crosses the network); `first` blocks the service worker and starts from an empty cache; `deploy` is a repeat
  * visit after a deploy that changed the app's own code: before the measured load, the service worker's caches drop
  * each file a deploy renames (`changing`, per URL: `cacheSplit`'s), so those come from the network and the rest from
- * the cache. A real deploy's new service worker also downloads the whole build again in the background, at low
- * priority, while the page loads: not played here.
+ * the cache: the best case, a deploy that changes only the app's own code (see `cacheSplit`). A real deploy's new
+ * service worker also fetches what changed in the background, at low priority, while the page loads: not played here.
  * `rttMs` plays a server round trip in the preview's in-memory socket (`PreviewKnobs.rttMs`), so the load's waits on
  * the server count; without it the server answers at once, which no real one does.
  *

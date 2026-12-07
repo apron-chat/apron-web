@@ -1589,7 +1589,7 @@ export class ChatClient {
 		const account = this.you!.user_id;
 		const wanted = prefer !== undefined && !!this.server?.capabilities?.includes('ext:auth_external');
 		const result = await this.enqueueRequest('auth', { scheme: 'external', ...(wanted ? { ext: { auth_external: { prefer } } } : {}) }, { visible: false, allowBeforeAuth: false }).promise as JsonObject;
-		if (this.you?.user_id !== account) throw new Error('The connection or account changed meanwhile; try again');
+		if (this.you?.user_id !== account) throw new Error('The connection or account changed; try again');
 		const external = parseExternal(result.external);
 		if (external) return external;
 		if (isJsonObject(result.external)) throw new Error('The server’s sign-in page isn’t a secure web address, so it wasn’t opened');

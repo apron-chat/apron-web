@@ -63,10 +63,19 @@ function measure(path) {
  * dependencies, by the chunk map the build writes beside it (`chunkSources` in vite.config.ts), doesn't hold the
  * deploy's version, and names no file that doesn't keep. A file's contents name the files it imports, preloads or loads on demand, hash and all, so one
  * that changes renames every file that names it. One that holds the app's code changes with nearly every deploy.
+ *
+ * The best case, then: a deploy that changes only the app's own code. One that also has the app use a part of a
+ * dependency it didn't (another of Svelte's exports) renames that dependency's chunk, which holds only the parts used,
+ * and every chunk that imports it: Svelte's renames nearly all of the startup JS.
+ *
+ * The map is `.svelte-kit/output/chunk-sources.json` in the checkout `buildDir` was built in (beside it), else
+ * `<buildDir>.chunk-sources.json`, for a build copied elsewhere with its map.
  */
 export function cacheSplit(buildDir) {
-	const map = join(dirname(resolve(buildDir)), '.svelte-kit', 'output', 'chunk-sources.json');
-	if (!existsSync(map)) throw new Error(`no ${relative(process.cwd(), map)} beside ${buildDir}: build it with this checkout's vite.config.ts`);
+	const beside = join(dirname(resolve(buildDir)), '.svelte-kit', 'output', 'chunk-sources.json');
+	const copied = `${resolve(buildDir)}.chunk-sources.json`;
+	const map = existsSync(copied) ? copied : beside;
+	if (!existsSync(map)) throw new Error(`no ${relative(process.cwd(), beside)} beside ${buildDir}, nor ${relative(process.cwd(), copied)}: build it with this checkout's vite.config.ts (and copy a build with its map)`);
 	const own = JSON.parse(readFileSync(map, 'utf8'));
 	const dir = join(buildDir, '_app', 'immutable');
 	const paths = readdirSync(dir, { recursive: true }).map((p) => String(p).replaceAll('\\', '/')).filter((p) => p.endsWith('.js')).map((p) => `_app/immutable/${p}`).sort();

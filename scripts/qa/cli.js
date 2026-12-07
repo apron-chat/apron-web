@@ -241,7 +241,7 @@ async function main() {
 			const row = (f) => `  ${kb(size.get(f)?.brotli ?? 0)}  ${size.get(f)?.kept ? 'kept   ' : 'fetched'}  ${f}`;
 			console.log(`${files.length} files at startup (brotli; after a deploy, kept from the service worker's cache or fetched again):\n${files.map(row).join('\n')}\n`);
 			const cached = Math.round((counts.startupJsBrotliKB - counts.startupAppJsBrotliKB) * 10) / 10;
-			console.log(`After a deploy, a returning visitor's load takes ${cached} KB of its ${counts.startupJsBrotliKB} KB from the service worker's cache (${Math.round((cached / counts.startupJsBrotliKB) * 100)}%) and fetches ${counts.startupAppJsBrotliKB} KB.\n`);
+			console.log(`After a deploy that changes only the app's own code (the best case), a returning visitor's load takes ${cached} KB of its ${counts.startupJsBrotliKB} KB from the service worker's cache (${Math.round((cached / counts.startupJsBrotliKB) * 100)}%) and fetches ${counts.startupAppJsBrotliKB} KB.\n`);
 			const later = split.files.filter((f) => !files.includes(f.file));
 			console.log(`${later.length} more files, loaded on demand (the service worker installs them all): ${later.filter((f) => !f.kept).length} fetched again after a deploy, ${later.filter((f) => f.kept).length} kept\n`);
 			if (o.update) {
