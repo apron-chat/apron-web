@@ -1448,9 +1448,10 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-pendmenu.ap-popover-sheet { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom) + var(--corner-clear)); }
 .ap-pendmenu-section { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-pendmenu-section + .ap-pendmenu-section { border-top: 1px solid var(--line); padding-top: var(--space-3); }
-.ap-pendmenu-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.ap-pendmenu-head { display: flex; align-items: center; gap: var(--space-2); }
+.ap-pendmenu-discard { width: var(--control-sm); height: var(--control-sm); margin-block: calc((var(--leading-ui) - var(--control-sm)) / 2); margin-inline-end: calc(var(--space-1) * -1); }
 .ap-pendmenu-kind { font-weight: 600; }
-.ap-pendmenu-status { color: var(--ap-tone, var(--ink-muted)); font-size: var(--text-sm); font-weight: 600; }
+.ap-pendmenu-status { margin-inline-start: auto; color: var(--ap-tone, var(--ink-muted)); font-size: var(--text-sm); font-weight: 600; }
 .ap-pendmenu-retrying .ap-pendmenu-status { --ap-tone: var(--warn-mark); }
 .ap-pendmenu-failed .ap-pendmenu-status { --ap-tone: var(--danger); }
 .ap-pendmenu-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: var(--space-2); border-inline-start: 2px solid color-mix(in srgb, var(--line-strong) 60%, transparent); color: var(--ink-muted); }

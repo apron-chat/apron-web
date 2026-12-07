@@ -440,7 +440,7 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
 	let menu = await openMenu(preview, mark);
 	await expect(menu).toContainText('MessageRetrying');
-	await expect(menu).toContainText('Oops');
+	await expect(menu).toContainText('Error: Oops');
 	error = { code: -32003, message: 'Too large' };
 	await menu.getByRole('button', { name: 'Retry now', exact: true }).click();
 	// Refused: red, counted in the sidebar, whose count opens its menu.
@@ -452,7 +452,8 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	await page.getByTestId('pending-failed').click();
 	menu = page.getByTestId('pending-menu');
 	await expect(menu).toContainText('MessageFailed');
-	await expect(menu.getByRole('button')).toHaveText(['Retry', 'Edit', 'Discard']);
+	await expect(menu.locator('.ap-pendmenu-actions button')).toHaveText(['Retry', 'Edit']);
+	await expect(menu.getByRole('button', { name: 'Discard', exact: true })).toBeVisible();
 	// Each went as the same request: one message, sent twice.
 	const ids = options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id);
 	expect(ids).toHaveLength(2);

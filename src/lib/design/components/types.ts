@@ -144,9 +144,11 @@ export interface PendingMenuSection {
 	status: string;
 	/** One line of what it does, cut short to fit: its text, or the reaction and its message. */
 	preview?: string;
+	/** The name of taking it back ("Discard", "Keep message"): an undo button in its corner, chosen as `discard`. */
+	discard?: string;
 	detail?: string;
 	tone: PendingMark['state'];
-	items: readonly { command: string; label: string; danger?: boolean }[];
+	items: readonly { command: string; label: string }[];
 	note?: string;
 }
 

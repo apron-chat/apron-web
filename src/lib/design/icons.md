@@ -78,6 +78,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `timer-reset` | design/components/PendingMarks.svelte |
 | `trash` | design/components/Icons.svelte |
 | `triangle-alert` | design/components/ProfileCard.svelte |
+| `undo-2` | design/components/PendingMenu.svelte |
 | `unlink` | design/components/Icons.svelte |
 | `user-minus` | design/components/MemberList.svelte |
 | `user-plus` | components/MentionAddLine.svelte<br>design/components/ProfileCard.svelte |

@@ -36,7 +36,6 @@ export type PendingCommand = 'retry' | 'retry-now' | 'edit' | 'discard';
 export interface PendingMenuItem {
 	readonly command: PendingCommand;
 	readonly label: string;
-	readonly danger?: boolean;
 }
 
 /**
@@ -47,6 +46,8 @@ export interface PendingMenu {
 	readonly kind: string;
 	readonly status: string;
 	readonly preview: string;
+	/** Taking it back, by its name ("Discard", "Keep message"): the button in the menu's corner, while it can be. */
+	readonly discard?: string;
 	readonly detail?: string;
 	readonly tone: PendingState;
 	readonly items: readonly PendingMenuItem[];
@@ -89,7 +90,10 @@ function previewOf(action: QueuedAction): string {
 	}
 }
 
-/** What taking it back is called, for its kind: what you'd see if it never happened. */
+/** The server's words on why an action didn't go, as its menu shows them. */
+const errorLine = (why: string) => `Error: ${why}`;
+
+/** What taking it back is called, for its kind (the menu's corner button's name): what you'd see if it never happened. */
 function discardLabel(action: QueuedAction): string {
 	switch (action.kind) {
 		case 'message':
@@ -113,26 +117,28 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 	const preview = previewOf(action);
 	const editable = action.kind === 'message' || action.kind === 'edit';
 	const edit: PendingMenuItem = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
-	const discard: PendingMenuItem = { command: 'discard', label: discardLabel(action), danger: action.kind !== 'delete' };
+	const discard = { discard: discardLabel(action) };
 	if (state === 'failed') {
 		// Refused, the server's words; or tried until it gave up, when it may have gone through after all.
 		const unsure = 'sent' in action && action.sent !== undefined;
 		return {
-			kind, status: STATUS.failed, preview, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard],
+			kind, status: STATUS.failed, preview, detail: errorLine(action.failed ?? ''), tone: 'failed', ...discard, items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : [])],
 			...(unsure ? { note: 'May have gone through' } : {})
 		};
 	}
 	// Going now, or gone once already, its answer lost (`canTakeBack`): the server may have it, so it goes again as it
 	// is, with nothing to take back. A message still waiting for its link previews hasn't gone: it can be.
 	const going = sending.has(action.id);
-	const mine = canTakeBack(action) ? [...(editable ? [edit] : []), discard] : [];
+	const takeBack = canTakeBack(action);
+	const mine = takeBack && editable ? [edit] : [];
+	const back = takeBack ? discard : {};
 	if (state === 'retrying' && item.hold) {
 		const { hold } = item;
-		return { kind, status: STATUS.retrying, preview, detail: hold.why, tone: 'retrying', items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine] };
+		return { kind, status: STATUS.retrying, preview, detail: errorLine(hold.why), tone: 'retrying', ...back, items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine] };
 	}
 	// Behind another room's rate limit: the server's reason is its own too.
-	const limited = connected && item.hold?.rateLimited ? { detail: item.hold.why } : {};
-	return { kind, status: going && connected ? 'Sending' : STATUS.waiting, preview, ...limited, tone: 'waiting', items: mine };
+	const limited = connected && item.hold?.rateLimited ? { detail: errorLine(item.hold.why) } : {};
+	return { kind, status: going && connected ? 'Sending' : STATUS.waiting, preview, ...limited, tone: 'waiting', ...back, items: mine };
 }
 
 /** What `unclaimedTail` reads of a room's timeline: its messages' ids, oldest first, and each one. */

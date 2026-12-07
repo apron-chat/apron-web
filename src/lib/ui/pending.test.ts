@@ -5,7 +5,8 @@ import type { QueuedAction } from './storage';
 const about = { text: 'Hello', who: 'Ada' };
 const NONE: ReadonlySet<string> = new Set();
 const item = (action: QueuedAction, state: PendingItem['state'] = 'waiting', hold?: PendingItem['hold']): PendingItem => ({ key: 'k', action, state, ...(hold ? { hold } : {}) });
-const commands = (menu: ReturnType<typeof pendingMenu>) => menu.items.map((each) => `${each.command}:${each.label}`);
+/** Its buttons, the corner's (taking it back) last. */
+const commands = (menu: ReturnType<typeof pendingMenu>) => [...menu.items.map((each) => `${each.command}:${each.label}`), ...(menu.discard ? [`corner:${menu.discard}`] : [])];
 
 describe('pendingState', () => {
 	it('is failed when refused, retrying while it is what holds the queue back, else waiting', () => {
@@ -21,36 +22,38 @@ describe('pendingMenu', () => {
 		const offline = (action: QueuedAction) => pendingMenu(item(action), false, NONE);
 		expect(offline({ kind: 'message', id: 'a', at: 0, text: 'hi' })).toMatchObject({ kind: 'Message', status: 'Queued', tone: 'waiting' });
 		expect(offline({ kind: 'message', id: 'a', at: 0, text: 'hi' }).detail).toBeUndefined();
-		expect(commands(offline({ kind: 'message', id: 'a', at: 0, text: 'hi' }))).toEqual(['edit:Edit', 'discard:Discard']);
-		expect(commands(offline({ kind: 'edit', id: 'a', at: 0, target: 'm', text: 'x', about }))).toEqual(['edit:Edit again', 'discard:Discard edit']);
-		expect(commands(offline({ kind: 'delete', id: 'a', at: 0, target: 'm', about }))).toEqual(['discard:Keep message']);
-		expect(commands(offline({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: [], about }))).toEqual(['discard:Undo reaction']);
+		expect(commands(offline({ kind: 'message', id: 'a', at: 0, text: 'hi' }))).toEqual(['edit:Edit', 'corner:Discard']);
+		expect(commands(offline({ kind: 'edit', id: 'a', at: 0, target: 'm', text: 'x', about }))).toEqual(['edit:Edit again', 'corner:Discard edit']);
+		expect(commands(offline({ kind: 'delete', id: 'a', at: 0, target: 'm', about }))).toEqual(['corner:Keep message']);
+		expect(commands(offline({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: [], about }))).toEqual(['corner:Undo reaction']);
 	});
 
 	it('offers nothing to take back that went once or is going now: the server may have it', () => {
 		const sent = pendingMenu(item({ kind: 'delete', id: 'a', at: 0, target: 'm', about, sent: true }), true, NONE);
 		expect(sent).toMatchObject({ kind: 'Delete', status: 'Queued', items: [] });
+		expect(sent.discard).toBeUndefined();
 		const going = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] } }), true, new Set(['a']));
 		expect(going).toMatchObject({ kind: 'Message', status: 'Sending', items: [] });
+		expect(going.discard).toBeUndefined();
 		// Still waiting for its link previews, it hasn't gone: taken back then, it doesn't.
 		const previewing = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi' }), true, new Set(['a']));
 		expect(previewing).toMatchObject({ status: 'Sending' });
-		expect(commands(previewing)).toEqual(['edit:Edit', 'discard:Discard']);
+		expect(commands(previewing)).toEqual(['edit:Edit', 'corner:Discard']);
 	});
 
 	it('says it tries again, with the server’s words, and Retry now unless the server asked for the wait', () => {
 		const action: QueuedAction = { kind: 'message', id: 'a', at: 0, text: 'hi' };
 		const internal = pendingMenu(item(action, 'retrying', { id: 'a', until: 12_000, why: 'Database busy', rateLimited: false }), true, NONE);
-		expect(internal).toMatchObject({ kind: 'Message', status: 'Retrying', detail: 'Database busy', tone: 'retrying' });
-		expect(commands(internal)).toEqual(['retry-now:Retry now', 'edit:Edit', 'discard:Discard']);
+		expect(internal).toMatchObject({ kind: 'Message', status: 'Retrying', detail: 'Error: Database busy', tone: 'retrying' });
+		expect(commands(internal)).toEqual(['retry-now:Retry now', 'edit:Edit', 'corner:Discard']);
 		const limited = pendingMenu(item(action, 'retrying', { id: 'a', until: 90_000, why: 'Rate limited', rateLimited: true }), true, NONE);
-		expect(limited).toMatchObject({ status: 'Retrying', detail: 'Rate limited' });
-		expect(commands(limited)).toEqual(['edit:Edit', 'discard:Discard']);
+		expect(limited).toMatchObject({ status: 'Retrying', detail: 'Error: Rate limited' });
+		expect(commands(limited)).toEqual(['edit:Edit', 'corner:Discard']);
 	});
 
 	it('says why what waits behind a wait the server asked of every room waits', () => {
 		const menu = pendingMenu(item({ kind: 'message', id: 'b', at: 0, text: 'hi' }, 'waiting', { id: 'a', until: 30_000, why: 'Rate limited', rateLimited: true }), true, NONE);
-		expect(menu).toMatchObject({ status: 'Queued', detail: 'Rate limited' });
+		expect(menu).toMatchObject({ status: 'Queued', detail: 'Error: Rate limited' });
 	});
 
 	it('shows a line of what it does: its text without markdown, the text it deletes, the reactions and their message', () => {
@@ -61,15 +64,15 @@ describe('pendingMenu', () => {
 		expect(line({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: ['❤️'], about })).toBe('👍 −❤️ · Hello');
 	});
 
-	it('asks you once it was refused: Retry, Edit, Discard', () => {
+	it('asks you once it was refused: Retry, Edit, and taking it back in the corner', () => {
 		const menu = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', failed: 'Too long' }, 'failed'), true, NONE);
-		expect(menu).toMatchObject({ kind: 'Message', status: 'Failed', detail: 'Too long', tone: 'failed' });
+		expect(menu).toMatchObject({ kind: 'Message', status: 'Failed', detail: 'Error: Too long', tone: 'failed' });
 		expect(menu.note).toBeUndefined();
-		expect(commands(menu)).toEqual(['retry:Retry', 'edit:Edit', 'discard:Discard']);
+		expect(commands(menu)).toEqual(['retry:Retry', 'edit:Edit', 'corner:Discard']);
 		// Given up on, gone once with no answer that says so: it may have gone through.
 		const unsure = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] }, failed: 'No answer' }, 'failed'), true, NONE);
 		expect(unsure).toMatchObject({ note: 'May have gone through' });
-		expect(commands(unsure)).toEqual(['retry:Retry', 'edit:Edit', 'discard:Discard']);
+		expect(commands(unsure)).toEqual(['retry:Retry', 'edit:Edit', 'corner:Discard']);
 	});
 });
 
