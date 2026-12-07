@@ -139,9 +139,10 @@ When a newer version of the client is deployed (SvelteKit's version poll every
 loaded file that failed to load, when the check then finds a newer deploy), a
 notice at the top offers **Reload** or **Later**; it never reloads by itself.
 A file that failed to load for a dropped connection instead shows a toast
-saying so, and the next click on what needed it tries again. Drafts live only in memory, so while
-any room or thread has unsent text or files it adds that reloading clears your
-unsent message.
+saying so, and the next click on what needed it tries again. Drafts' text is kept
+on this device unless history isn't, but staged files live only in memory, so
+while any room or thread has unsent files (or text, where drafts aren't kept) it
+adds that reloading clears your unsent message.
 
 A reload, or opening the app again, picks up where you were. With a session
 saved on this device (a passkey or email account; a guest's isn't kept), the
@@ -206,11 +207,23 @@ the drop stays listed: Other Rooms, Other Threads, and the room's thread cards,
 until the new connection's listings replace them, so the open room shows what
 came meanwhile without waiting on its thread listing again, and an open
 thread's reply count stays while it catches up.
+A room or thread with nothing to show yet, connected or not (after a reload whose
+connection hangs, say), shows what this device kept of it at once, until its
+live history replaces it. A reload on a connection too bad to answer within 3
+seconds opens the app the service worker cached rather than waiting for the
+browser to give up.
 A way back that outlasts its first moments reads what the page has, as offline
 does (below), whatever the browser says of its network (a bad connection looks
 online to it): a room or thread opens as it was, or as this device kept it, and
 nothing shows as loading; one with neither says "Not available yet – Loads once
 reconnected". This holds after a reload that can't reach the server too.
+Reading the latest of what shows then moves your read position, as connected,
+and your read cursor goes to the server at the next sign-in. What needs the
+server's answer there and then says when it can be at once, rather than waiting
+for its request to give up: Join and Leave toast "Join once reconnected" (or
+"once you’re back online" offline), Create room and a new private conversation
+open with their form disabled and saying so, and editing a description waits.
+A pane whose members were never listed says "Members load once reconnected".
 
 **Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
 and `online` events) and the connection has gone with it, the page doesn't
@@ -740,7 +753,12 @@ the client applies as it arrives; any it doesn't send is off. Adding a
 passkey or an email address to the signed-in connection isn't a sign-in, a
 guest's included, nor is a repeat `auth` as the user the connection is
 already signed in as: the mutes stand. A lost connection keeps the pause
-until the next sign-in, so it doesn't flicker off while reconnecting. The client works out when the
+until the next sign-in, so it doesn't flicker off while reconnecting. A pause,
+resume or room mute asked for while the connection is away (offline, or
+reconnecting), or whose request went with the connection, shows at once and goes
+to the server, as the same request, at the next sign-in; what the server says of
+it meanwhile waits under it, and shows again if the server refuses it. Signing
+out, another account or another server drops it. The client works out when the
 pause ends as it arrives, and resumes on its own then. While paused, the row
 reads "Paused until 14:30" (or "until tomorrow 9:00", "until you resume"),
 the profile bar's gear carries a small bell-off badge, and nothing notifies
@@ -1681,7 +1699,9 @@ keywords, and with `ext:emoji` the server's custom emoji first, by key, `alt`
 and tags, which insert their key. A key in a message, a description, a
 welcome or the server's description shows as its image, at the height of the
 line, once the catalog has arrived (it is fetched the first time a key shows
-or a picker opens); keys in code stay text. The composer's emoji button (always there: emoji are text) opens the
+or a picker opens, and kept on this device, so it shows at once next time, even
+offline, while the server's replaces it; a fetch that fails is tried again after
+30 seconds, then twice as long each time, up to 10 minutes); keys in code stay text. The composer's emoji button (always there: emoji are text) opens the
 same full picker and inserts the emoji at the caret, over any selection,
 leaving mention chips and command mode as they were. The picker is
 [emoji-mart](https://github.com/missive/emoji-mart), drawn by `EmojiPopover`

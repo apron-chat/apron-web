@@ -311,10 +311,14 @@ describe('SessionView with no network', () => {
 		session.apply(live(), client());
 		expect(session.readingLocally).toBe(false);
 		// A bad connection: the browser says it's online, but the way back takes a while.
+		expect(session.reachable).toBe(true);
 		session.apply(dropped(Date.now()), client());
 		expect([session.offline, session.readingLocally]).toEqual([false, false]);
+		// Expected back in a moment: what needs the server can still be asked, and waits that moment.
+		expect(session.reachable).toBe(true);
 		vi.advanceTimersByTime(RECONNECT_QUIET_MS);
 		expect([session.offline, session.readingLocally]).toEqual([false, true]);
+		expect(session.reachable).toBe(false);
 		// Back: it reads the server's again.
 		session.apply(live(), client());
 		expect(session.readingLocally).toBe(false);
@@ -322,6 +326,7 @@ describe('SessionView with no network', () => {
 		session.setNetwork(true);
 		session.apply(dropped(Date.now()), client());
 		expect([session.offline, session.readingLocally]).toEqual([true, true]);
+		expect(session.reachable).toBe(false);
 		session.dispose();
 	});
 

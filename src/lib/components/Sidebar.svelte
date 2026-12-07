@@ -418,5 +418,5 @@
 	<ProfileBar {client} {session} {backendLabel} bind:displayName {passkeyUnavailable} {notificationsEnabled} {notificationsSupported} {notificationPermission} {notifyScopes} {onnotifications} {onnotifyscopes} {ontestnotifications} {webPush} {onwebpush} {oninstallapp} {pause} {onpause} {onresume} {onsignout} {keptHistory} {onsignin} />
 </aside>
 
-{#if createOpen && newRoomDialog.component}{@const NewRoomDialog = newRoomDialog.component}<NewRoomDialog {client} enabled={canCreateRoom} {people} rooms={roomSuggestions} oncreated={oncreateroom} onclose={() => (createOpen = false)} />{/if}
+{#if createOpen && newRoomDialog.component}{@const NewRoomDialog = newRoomDialog.component}<NewRoomDialog {client} enabled={canCreateRoom && session.reachable} waiting={session.reachable ? undefined : `Create rooms once ${session.offline ? 'you’re back online' : 'reconnected'}`} {people} rooms={roomSuggestions} oncreated={oncreateroom} onclose={() => (createOpen = false)} />{/if}
 

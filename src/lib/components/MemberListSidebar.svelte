@@ -220,7 +220,7 @@
 	count={total}
 	sections={listing}
 	placeholder={!room && session.starting}
-	empty={!room ? 'Select a room to see its members.' : session.canManageRooms ? 'Loading members…' : 'Members are unavailable on this server.'}
+	empty={!room ? 'Select a room to see its members.' : !session.canManageRooms ? 'Members are unavailable on this server.' : session.readingLocally ? (session.offline ? 'Members load once you’re back online.' : 'Members load once reconnected.') : 'Loading members…'}
 	shut={[...shut]}
 	ontogglesection={toggleSection}
 	onprofile={(_, anchor) => openProfileFrom(anchor)}

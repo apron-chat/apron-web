@@ -3424,6 +3424,7 @@
 			openWithoutJoining(roomId);
 			return;
 		}
+		if (!session.reachable) return onceBack('Join');
 		pendingJoin = { room: roomId, private: false };
 		feedback.track(client.joinRoom(roomId), 'Joining…');
 	}
@@ -3459,6 +3460,7 @@
 			: !leaving.private ? 'You can join it again from Other Rooms.'
 			: othersIn(leaving, session.you?.user_id).length ? 'It’s private: only someone in it can add you back.'
 			: 'No one else is in it, so it ends when you leave.';
+		if (!session.reachable) return onceBack('Leave');
 		if (!confirm(again ? `Leave ${leaving.title}? ${again}` : `Leave ${leaving.title}?`)) return;
 		if (activeThread && activeRoom) backToRoom();
 		feedback.track(client.leaveRoom(leaving.id), 'Leaving…');
@@ -3474,6 +3476,7 @@
 		const room = session.room(thread);
 		const title = room?.title ?? 'this thread';
 		const again = room?.parentRoomId !== undefined ? threadRejoinHint(room) : '';
+		if (!session.reachable) return onceBack('Leave');
 		if (!confirm(again ? `Leave ${title}? ${again}` : `Leave ${title}?`)) return;
 		if (activeThread === thread && activeRoom) backToRoom();
 		feedback.track(client.leaveRoom(thread), 'Leaving…');
@@ -3482,7 +3485,17 @@
 	/** Joins the thread open without joining (capability `rooms`): from then on it delivers live. */
 	function joinPane(): void {
 		if (!client || !paneRoom || paneRoom.joined) return;
+		if (!session.reachable) return onceBack('Join');
 		feedback.track(client.joinRoom(paneRoom.id), 'Joining…');
+	}
+
+	/** What needs the server there and then, asked while it can't be reached: when it can be, at once, not after a wait. */
+	function onceBack(what: string): void {
+		feedback.error(onceBackNote(what));
+	}
+
+	function onceBackNote(what: string): string {
+		return `${what} once ${session.offline ? 'you’re back online' : 'reconnected'}`;
 	}
 
 	/**
@@ -4498,7 +4511,7 @@
 				waiting={Boolean(historyWait)}
 				updating={updatingShown && !checkingShown}
 				canEdit={canEditPane}
-				editDisabled={!paneReady}
+				editDisabled={!paneSteady || !session.reachable}
 				canLeave={session.canManageRooms && !session.readOnly && Boolean(paneRoom?.joined)}
 				canJoin={session.canManageRooms && !session.readOnly && Boolean(paneRoom) && !paneRoom?.joined}
 				{memberListOpen}
@@ -4532,7 +4545,7 @@
 			{#if addedHere && activeRoom}
 				{@const added = activeRoom}
 				<AddedBanner
-					testid="added-banner" busy={addedTask.busy || !paneReady} error={addedTask.note} muted={added.mutedUntil !== undefined}
+					testid="added-banner" busy={addedTask.busy || !paneSteady} error={addedTask.note} muted={added.mutedUntil !== undefined}
 					onmute={canMuteRoom ? () => muteAdded(added.id, true) : undefined} onunmute={canMuteRoom ? () => muteAdded(added.id, false) : undefined}
 					onleave={session.canManageRooms && !session.readOnly ? leavePane : undefined} ondismiss={() => keepAdded(addedRooms.filter((id) => id !== added.id))}
 				/>
@@ -4542,7 +4555,7 @@
 				{@const pinned = pinnedDescription}
 				{#key pinned.id}
 					<ThreadDescription description={pinned.description} thread={Boolean(activeThread)} onopenroom={openMentionedRoom} ondismiss={() => (hiddenDescriptions = hideDescription(hiddenDescriptions, draftKey(pinned.id), pinned.description))}
-						onexpand={openDescription} onedit={canEditPane ? editDescription : undefined} editDisabled={!paneReady} onclip={(cut) => clipDescription(pinned.id, cut)} draft={descriptionDrafted && canEditPane} ondraft={editDescription} />
+						onexpand={openDescription} onedit={canEditPane ? editDescription : undefined} editDisabled={!paneSteady || !session.reachable} onclip={(cut) => clipDescription(pinned.id, cut)} draft={descriptionDrafted && canEditPane} ondraft={editDescription} />
 				{/key}
 			{/if}
 
@@ -4741,7 +4754,7 @@
 	{/if}
 	{#if newPrivateOpen && newPrivateDialog.component}
 		{@const NewPrivateDialog = newPrivateDialog.component}
-		<NewPrivateDialog client={client!} {session} enabled={canStartPrivate} onnamed={(roomId) => arrivals.mine(roomId)} onopen={openPrivateRoom} onclose={() => (newPrivateOpen = false)} />
+		<NewPrivateDialog client={client!} {session} enabled={canStartPrivate && session.reachable} waiting={session.reachable ? undefined : onceBackNote('Start a conversation')} onnamed={(roomId) => arrivals.mine(roomId)} onopen={openPrivateRoom} onclose={() => (newPrivateOpen = false)} />
 	{/if}
 	<!--
 		Popovers over the whole page, outside the member list: they open from messages too, and must show while it's shut.

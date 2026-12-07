@@ -365,3 +365,27 @@ test('a reload whose connection opens and then hears nothing shows what this dev
 	await expect(page.getByText('Loading messages…')).toHaveCount(0);
 	await expect(page.getByTestId('connection-status')).not.toHaveText('Connected');
 });
+
+test('offline, what needs the server there and then says so at once rather than hanging: leaving, creating a room', async ({ preview, page }) => {
+	await preview.open('#room=general');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	// Leave says when it can be, without asking first or waiting for a request to give up.
+	let asked = false;
+	page.on('dialog', (shown) => { asked = true; void shown.dismiss(); });
+	await page.getByTestId('room-list').getByRole('button', { name: 'Expired cert on the runner', exact: true }).hover();
+	await page.getByRole('button', { name: 'Leave Expired cert on the runner', exact: true }).click();
+	await expect(page.getByText('Leave once you’re back online')).toBeVisible();
+	expect(asked).toBe(false);
+	// Create room opens, and says why it won't create yet.
+	await page.getByRole('button', { name: 'Create room', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText('Create rooms once you’re back online')).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Create room', exact: true })).toBeDisabled();
+	await page.keyboard.press('Escape');
+	// Back: it can.
+	await goOnline(preview);
+	await expect(banner(preview)).toHaveCount(0);
+	await page.getByRole('button', { name: 'Create room', exact: true }).click();
+	await expect(dialog.getByRole('button', { name: 'Create room', exact: true })).toBeEnabled();
+});

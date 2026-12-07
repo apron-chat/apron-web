@@ -264,6 +264,12 @@ export class SessionView {
 	 * Anything they ask for waits for the connection, as requests do (`ready` says whether it is there now).
 	 */
 	readonly steady = $derived(this.ready || this.reconnectingQuietly);
+	/**
+	 * The server answers now, or is expected back in a moment (a quiet reconnect, not yet read locally): what needs its
+	 * answer there and then (creating a room, joining, leaving, editing a description) can be asked, and waits that
+	 * moment. Otherwise it says when it can be, rather than hanging until the request gives up.
+	 */
+	readonly reachable = $derived(this.ready || (this.reconnectingQuietly && !this.readingLocally));
 	/** The server's capabilities, kept from before through a reconnect until the new connection says otherwise. */
 	readonly capabilities = $derived(this.live.server || !this.holding ? this.live.capabilities : capabilitiesOf(this.server));
 	/** Signed in to an account (passkey, email, token), kept through a quiet reconnect. */
