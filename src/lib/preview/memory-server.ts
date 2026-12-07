@@ -872,13 +872,19 @@ export class MemoryProtocolServer {
 		const before = Number(params.before ?? Number.MAX_SAFE_INTEGER);
 		const after = Number(params.after ?? 1);
 		const limit = Math.max(1, Math.min(Number(params.limit) || 200, 200));
-		// A move's record is in three rooms' logs, once in a log of all of them.
-		const all = [...new Set(rooms.flatMap((candidate) => [...candidate.messages, ...(candidate.moves ?? [])]))]
+		// A move's record is in three rooms' logs, once in a log of all of them. Without moves, the log is the messages.
+		let moved = false;
+		const logged = rooms.flatMap((candidate) => {
+			if (!candidate.moves) return candidate.messages;
+			moved = true;
+			return [...candidate.messages, ...candidate.moves];
+		});
+		const all = (moved ? [...new Set(logged)] : logged)
 			.filter((message) => Number(message.log_id) >= after && Number(message.log_id) <= before).sort((a, b) => Number(a.log_id) - Number(b.log_id));
 		const page = hasBefore ? all.slice(-limit) : all.slice(0, limit);
 		const starts = rooms.flatMap((candidate) => (candidate.messages[0] ? [Number(candidate.messages[0].log_id)] : []));
-		const moves = page.filter((entry) => entry.message_id === undefined);
-		return { messages: page.filter((entry) => entry.message_id !== undefined), ...(moves.length ? { rooms: moves } : {}), more: all.length > page.length, latest_log_id: String(Math.max(0, ...rooms.map((candidate) => candidate.log_id))),
+		const moves = moved ? page.filter((entry) => entry.message_id === undefined) : [];
+		return { messages: moves.length ? page.filter((entry) => entry.message_id !== undefined) : page, ...(moves.length ? { rooms: moves } : {}), more: all.length > page.length, latest_log_id: String(Math.max(0, ...rooms.map((candidate) => candidate.log_id))),
 			history_log_id: starts.length ? String(Math.min(...starts)) : null,
 			...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) };
 	}
