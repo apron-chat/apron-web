@@ -1342,9 +1342,10 @@
 	/**
 	 * Move thread to… for the open thread (§4.2.4): a public thread of a public room, where `move_rooms` lets you
 	 * (`ext:permissions`; without the extension the server decides), offered whenever Leave is: the server changes rooms and
-	 * the session isn’t read-only. A move asked while the pane catches up is the server’s to refuse.
+	 * the session isn’t read-only. A move asked while the pane catches up is the server’s to refuse. Asked only while
+	 * the header's ⋯ menu is open (its `canMove`), not again with each change to the thread, its room or the session.
 	 */
-	let canMovePaneThread = $derived(canMoveThread(activeThread ? threadRoom : undefined, placedRoom, yourPermissions(session.server, session.you), session.canManageRooms && !session.readOnly));
+	const canMovePaneThread = (): boolean => canMoveThread(activeThread ? threadRoom : undefined, placedRoom, yourPermissions(session.server, session.you), session.canManageRooms && !session.readOnly);
 	/**
 	 * Starting a private conversation (§4.2.4): the + beside Private and a profile card's Message, for an account
 	 * signed in (not a guest) on a server that creates rooms (capability `rooms`).
@@ -4576,7 +4577,7 @@
 				{unreadElsewhere}
 				{mentionsElsewhere}
 				onsearch={canSearch ? () => (searchMode = 'messages') : undefined} {searchHint} onshortcuts={searchHint ? () => (shortcutsOpen = true) : undefined}
-				onback={openRooms} onroom={backToRoom} onedit={editDescription} onleave={leavePane} onmove={canMovePaneThread ? askMoveThread : undefined} oncopylink={copyPaneLink} onjoin={joinPane} onmemberlist={toggleMemberList}
+				onback={openRooms} onroom={backToRoom} onedit={editDescription} onleave={leavePane} onmove={askMoveThread} canMove={canMovePaneThread} oncopylink={copyPaneLink} onjoin={joinPane} onmemberlist={toggleMemberList}
 				onmute={canMuteRoom ? mutePane : undefined}
 			/>
 			<!-- The description over the pane, read or edited: its buttons (and the title being edited) are the header's. -->

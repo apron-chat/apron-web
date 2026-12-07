@@ -87,6 +87,35 @@ describe('RoomHeader', () => {
 		expect([...document.querySelectorAll('.ap-menu-item')].map((item) => item.textContent?.trim())).toEqual(['Edit room']);
 	});
 
+	it('asks `canMove` only while the ⋯ menu is open, or when Move would be all it holds', () => {
+		let asked = 0;
+		let movable = false;
+		const canMove = () => {
+			asked += 1;
+			return movable;
+		};
+		render({ thread: 'deploy', threadName: 'Deploy', onleave: () => {}, onmove: () => {}, canMove });
+		expect(asked).toBe(0);
+		dom.button('Thread actions').click();
+		flushSync();
+		expect(asked).toBeGreaterThan(0);
+		expect([...document.querySelectorAll('.ap-menu-item')].map((item) => item.textContent?.trim())).toEqual(['Leave thread']);
+		dom.unmount();
+		movable = true;
+		render({ thread: 'deploy', threadName: 'Deploy', onleave: () => {}, onmove: () => {}, canMove });
+		dom.button('Thread actions').click();
+		flushSync();
+		expect([...document.querySelectorAll('.ap-menu-item')].map((item) => item.textContent?.trim())).toEqual(['Move thread to…', 'Leave thread']);
+		dom.unmount();
+		// Nothing else in it: the ⋯ shows only where Move is offered.
+		render({ thread: 'deploy', threadName: 'Deploy', onmove: () => {}, canMove });
+		expect(document.querySelector('[aria-label="Thread actions"]')).not.toBeNull();
+		dom.unmount();
+		movable = false;
+		render({ thread: 'deploy', threadName: 'Deploy', onmove: () => {}, canMove });
+		expect(document.querySelector('[aria-label="Thread actions"]')).toBeNull();
+	});
+
 	it('offers Mute in the ⋯ menu with how long, worked out as it opens, and while muted offers Unmute, as a bell-off button left of it and in it', async () => {
 		const onmute = vi.fn();
 		const onunmute = vi.fn();

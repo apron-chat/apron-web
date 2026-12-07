@@ -60,6 +60,11 @@
 		onleave?: () => void;
 		/** A thread only: Move thread to… in the ⋯ actions menu, after Edit, to pick another room for it (`room_set` with `parent_room_id`, §4.2.4). */
 		onmove?: () => void;
+		/**
+		 * Whether to offer `onmove`, asked only while the ⋯ menu is open, so what it reads (the thread, the rooms, your
+		 * permissions) isn't worked out again as they change while it's shut. Without it, `onmove` is offered.
+		 */
+		canMove?: () => boolean;
 		/** Copy link to room (or thread) in the ⋯ actions menu: a link that any Apron app opens (Appendix A.4). */
 		oncopylink?: () => void;
 		/**
@@ -130,7 +135,7 @@
 	}
 	let {
 		room, name, topic, topicTitle, private: isPrivate, faces, typing = [], replies, federation, note, onback, unreadElsewhere = 0, mentionsElsewhere = 0,
-		thread, threadName, onroom, canJoin = false, onjoin, onmemberlist, memberListOpen = false, onedit, onleave, onmove, oncopylink, muteChoices, onmute, muted, onunmute, mutedWithRoom = false, busy = false, updating = false, onsearch, searchHint, onshortcuts,
+		thread, threadName, onroom, canJoin = false, onjoin, onmemberlist, memberListOpen = false, onedit, onleave, onmove, canMove, oncopylink, muteChoices, onmute, muted, onunmute, mutedWithRoom = false, busy = false, updating = false, onsearch, searchHint, onshortcuts,
 		ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, tagTestid, topicTestid, joinTestid, descriptionTestid, actionsTestid, editTestid, leaveTestid, moveTestid, copyLinkTestid, searchTestid, muteTestid, unmuteTestid,
 		unmuteButtonTestid, class: className
 	}: Props = $props();
@@ -149,16 +154,20 @@
 		return muteChoices?.().map((choice) => ({ ...choice, value: `mute:${choice.value}` }));
 	});
 	/** The occasional actions, in the ⋯ menu: Join stays a button, since it's what a pane read without joining is for. */
-	const actions = $derived<MenuChoice[]>([
-		...(onsearch ? [{ value: 'search', label: 'Search local history', ...(searchHint ? { hint: searchHint } : {}), testid: searchTestid }] : []),
-		...(onshortcuts ? [{ value: 'shortcuts', label: 'Keyboard shortcuts', hint: '?' }] : []),
-		...(oncopylink ? [{ value: 'link', label: `Copy link to ${noun}`, testid: copyLinkTestid }] : []),
-		...(muted !== undefined && onunmute ? [{ value: 'unmute', label: `Unmute ${unmuteNoun}`, hint: muted, testid: unmuteTestid }] : []),
-		...(muted === undefined && muteMenu && onmute ? [{ value: 'mute', label: `Mute ${noun}`, testid: muteTestid, choices: muteMenu }] : []),
-		...(onedit ? [{ value: 'edit', label: `Edit ${noun}`, testid: editTestid }] : []),
-		...(onmove && thread ? [{ value: 'move', label: 'Move thread to…', testid: moveTestid }] : []),
-		...(onleave ? [{ value: 'leave', label: `Leave ${noun}`, testid: leaveTestid }] : [])
-	]);
+	const actions = $derived.by((): MenuChoice[] => {
+		const before: MenuChoice[] = [
+			...(onsearch ? [{ value: 'search', label: 'Search local history', ...(searchHint ? { hint: searchHint } : {}), testid: searchTestid }] : []),
+			...(onshortcuts ? [{ value: 'shortcuts', label: 'Keyboard shortcuts', hint: '?' }] : []),
+			...(oncopylink ? [{ value: 'link', label: `Copy link to ${noun}`, testid: copyLinkTestid }] : []),
+			...(muted !== undefined && onunmute ? [{ value: 'unmute', label: `Unmute ${unmuteNoun}`, hint: muted, testid: unmuteTestid }] : []),
+			...(muted === undefined && muteMenu && onmute ? [{ value: 'mute', label: `Mute ${noun}`, testid: muteTestid, choices: muteMenu }] : []),
+			...(onedit ? [{ value: 'edit', label: `Edit ${noun}`, testid: editTestid }] : [])
+		];
+		const after: MenuChoice[] = onleave ? [{ value: 'leave', label: `Leave ${noun}`, testid: leaveTestid }] : [];
+		// Move is asked for (`canMove`) while the menu is open; shut, only where it alone would show the ⋯.
+		const move = (actionsOpen || before.length + after.length === 0) && onmove && thread && (canMove?.() ?? true);
+		return move ? [...before, { value: 'move', label: 'Move thread to…', testid: moveTestid }, ...after] : [...before, ...after];
+	});
 	const memberLabel = $derived(memberListOpen ? 'Hide member list' : 'Show member list');
 
 	/** A click on the name or topic brings the description back, unless it was on a button in it or ended a selection of its text. */
