@@ -99,7 +99,7 @@ test.describe('ext:permissions and ext:settings', () => {
 
 			await test.step('reads, with sign-in offered in place of the composer, and no reactions or joins', async () => {
 				const bar = page.locator('.ap-composer-readonly');
-				await expect(bar).toContainText('You’re reading as a guest');
+				await expect(bar).toContainText('You’re reading as a guest. Sign in to post.');
 				await expect(bar.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 				await expect(preview.composer()).toHaveCount(0);
 				const welcome = page.locator(`article[data-message-id="${WELCOME}"]`);

@@ -4649,7 +4649,7 @@
 					/>
 				{/if}
 			{:else if session.readOnly}
-				<ReadOnlyBar guest={!session.passkeySession} {passkeyUnavailable} archive={archiveNote} onsignin={() => openConnect({ signIn: true })} />
+				<ReadOnlyBar guest={!session.passkeySession} archive={archiveNote} onsignin={() => openConnect({ signIn: true })} />
 			{:else}
 				<!--
 					The line saying whom the draft mentions who isn't here, and whether Send adds them first; and the ask whether

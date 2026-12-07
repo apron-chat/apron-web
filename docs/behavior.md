@@ -2207,8 +2207,9 @@ warns too when refused, without the token.
 
 A server may let someone only read, such as its guests, and says so in their
 `you` with `write: false` ([EXT.md §7](../EXT.md#7-extpermissions)). Signed in
-as a guest there, the composer gives way to a bar saying so with a **Sign in**
-button (it opens the sign-in panel on Passkey); signed in to an account, or as
+as a guest there, the composer gives way to a bar saying "You’re reading as a
+guest. Sign in to post." with a **Sign in** button, which opens the sign-in
+panel, whatever ways the server and this browser can sign in with; signed in to an account, or as
 a guest on a server whose `auth` offers only `guest` (nothing would lift it,
 as on `/archive`), the bar only says so. Replying, reacting, editing, moving and deleting messages,
 starting threads, editing rooms and threads, adding or removing members, and
