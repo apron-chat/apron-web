@@ -9,11 +9,15 @@
  * by itself for it.
  */
 import type { Hold } from './outbox.svelte';
-import { pendingState, type PendingItem } from './pending';
+import { pendingLabel, pendingState, type PendingItem } from './pending';
 import type { QueuedAction } from './storage';
 
 /** How long what goes by itself waits before the sidebar counts it: what's confirmed at once is never counted, as it never shows a mark. */
 export const COUNT_AFTER_MS = 500;
+
+/** How long after it's refused a screen reader hears an action was, and for how long it's there to hear. */
+const SAY_AFTER_MS = 100;
+const SAID_MS = 10_000;
 
 /** A sidebar row's counts: what goes by itself (`waiting`, grey and orange) and what needs you (`failed`, red). */
 export type PendingCounts = { readonly waiting: number; readonly failed: number };
@@ -75,6 +79,12 @@ export class PendingIndex {
 	counts = $state.raw<Readonly<Record<string, PendingCounts>>>(NO_COUNTS);
 	/** The item refused last that had been waiting, for a screen reader to hear once: not one refused before it was seen. */
 	refused = $state.raw<IndexedItem | undefined>();
+	/**
+	 * What a screen reader hears of `refused`: emptied, then said a moment later (so the same words are heard again),
+	 * then emptied after `SAID_MS`, so it isn't read out of turn.
+	 */
+	said = $state('');
+	readonly #saying = new Set<ReturnType<typeof setTimeout>>();
 	readonly #marks = new Map<string, Box>();
 	/** Each item last made, by action id: made again only once its action, state, or hold changes. */
 	#items = new Map<string, IndexedItem>();
@@ -90,6 +100,31 @@ export class PendingIndex {
 	dispose(): void {
 		clearTimeout(this.#timer);
 		this.#timer = undefined;
+	}
+
+	/** Ends what's waiting to be said, and what would update the counts: when the page goes. */
+	close(): void {
+		this.dispose();
+		this.#hush();
+	}
+
+	#hush(): void {
+		for (const timer of this.#saying) clearTimeout(timer);
+		this.#saying.clear();
+	}
+
+	#say(item: IndexedItem): void {
+		this.#hush();
+		this.said = '';
+		const later = (ms: number, then: () => void) => {
+			const timer = setTimeout(() => {
+				this.#saying.delete(timer);
+				then();
+			}, ms);
+			this.#saying.add(timer);
+		};
+		later(SAY_AFTER_MS, () => (this.said = pendingLabel(item)));
+		later(SAID_MS, () => (this.said = ''));
 	}
 
 	/** The pending items changing `messageId`, oldest first. */
@@ -121,10 +156,12 @@ export class PendingIndex {
 		/** When the next item waiting to be counted is. */
 		let next = Infinity;
 		const items = new Map<string, IndexedItem>();
+		const rateLimit = [...input.holds.values()].find((each) => each.rateLimited);
 		let refused: IndexedItem | undefined;
 		const make = (key: string, roomId: string, action: QueuedAction, landed: boolean): IndexedItem => {
 			const state = landed ? 'waiting' : pendingState(action, input.holds.get(key));
-			const hold = state === 'retrying' ? input.holds.get(key) : undefined;
+			// Its own hold while retrying; or, waiting, a wait the server asked of every room.
+			const hold = landed ? undefined : state === 'retrying' ? input.holds.get(key) : state === 'waiting' ? rateLimit : undefined;
 			const was = this.#items.get(action.id);
 			const item = was && was.action === action && was.state === state && was.hold === hold && was.key === key && Boolean(was.landed) === landed
 				? was
@@ -166,7 +203,10 @@ export class PendingIndex {
 		for (const [key, actions] of input.queues) add(key, actions, false);
 		this.#items = items;
 		this.#seen = seen;
-		if (refused) this.refused = refused;
+		if (refused) {
+			this.refused = refused;
+			this.#say(refused);
+		}
 		this.dispose();
 		if (next !== Infinity) this.#timer = setTimeout(() => this.update(input), next - now);
 		this.#order = order.sort((a, b) => a.item.action.at - b.item.action.at);

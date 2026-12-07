@@ -3,6 +3,7 @@ import { pendingMenu, pendingState, unclaimedTail, waitLabel, type PendingItem }
 import type { QueuedAction } from './storage';
 
 const about = { text: 'Hello', who: 'Ada' };
+const NONE: ReadonlySet<string> = new Set();
 const item = (action: QueuedAction, state: PendingItem['state'] = 'waiting', hold?: PendingItem['hold']): PendingItem => ({ key: 'k', action, state, ...(hold ? { hold } : {}) });
 const commands = (menu: ReturnType<typeof pendingMenu>) => menu.items.map((each) => `${each.command}:${each.label}`);
 
@@ -17,7 +18,7 @@ describe('pendingState', () => {
 
 describe('pendingMenu', () => {
 	it('offers each kind’s own way back while it waits, and says what it waits for', () => {
-		const offline = (action: QueuedAction) => pendingMenu(item(action), false, undefined, 0);
+		const offline = (action: QueuedAction) => pendingMenu(item(action), false, NONE, 0);
 		expect(offline({ kind: 'message', id: 'a', at: 0, text: 'hi' })).toMatchObject({ title: 'Message · waiting to send', detail: 'Sends when you’re back online', tone: 'waiting' });
 		expect(commands(offline({ kind: 'message', id: 'a', at: 0, text: 'hi' }))).toEqual(['edit:Edit', 'discard:Discard']);
 		expect(commands(offline({ kind: 'edit', id: 'a', at: 0, target: 'm', text: 'x', about }))).toEqual(['edit:Edit again', 'discard:Discard edit']);
@@ -26,28 +27,45 @@ describe('pendingMenu', () => {
 	});
 
 	it('takes nothing back that went once or is going now, the server may have it, and says so', () => {
-		const sent = pendingMenu(item({ kind: 'delete', id: 'a', at: 0, target: 'm', about, sent: true }), true, undefined, 0);
+		const sent = pendingMenu(item({ kind: 'delete', id: 'a', at: 0, target: 'm', about, sent: true }), true, NONE, 0);
 		expect(sent).toMatchObject({ detail: 'Waiting for the server', note: 'Sent once already, so it goes again as it was', items: [{ command: 'discard', disabled: true }] });
-		const going = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi' }), true, 'a', 0);
-		expect(going).toMatchObject({ detail: 'Sending…', note: 'Being sent: it can’t be changed now' });
+		const going = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] } }), true, new Set(['a']), 0);
+		expect(going).toMatchObject({ title: 'Message · sending', note: 'Being sent: it can’t be changed now' });
 		expect(going.items.map((each) => [each.command, each.disabled])).toEqual([['edit', true], ['discard', true]]);
-		expect(pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi' }), true, undefined, 0).note).toBeUndefined();
+		// Still waiting for its link previews, it hasn't gone: taken back then, it doesn't.
+		const previewing = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi' }), true, new Set(['a']), 0);
+		expect(previewing).toMatchObject({ title: 'Message · sending' });
+		expect(previewing.note).toBeUndefined();
+		expect(previewing.items.some((each) => each.disabled)).toBe(false);
+		// An add of people is never marked gone once: it's locked while it goes.
+		const adding = pendingMenu(item({ kind: 'members', id: 'a', at: 0, userIds: ['u'], names: ['Bo'] }), true, new Set(['a']), 0);
+		expect(adding).toMatchObject({ title: 'Adding Bo · sending', items: [{ command: 'discard', disabled: true }] });
 	});
 
 	it('says when and why it tries again, with Retry now unless the server asked for the wait', () => {
 		const action: QueuedAction = { kind: 'message', id: 'a', at: 0, text: 'hi' };
-		const internal = pendingMenu(item(action, 'retrying', { id: 'a', until: 12_000, why: 'The server had a problem', rateLimited: false }), true, undefined, 0);
+		const internal = pendingMenu(item(action, 'retrying', { id: 'a', until: 12_000, why: 'The server had a problem', rateLimited: false }), true, NONE, 0);
 		expect(internal).toMatchObject({ title: 'Message · trying again in 12 s', detail: 'The server had a problem', tone: 'retrying' });
 		expect(commands(internal)).toEqual(['retry-now:Retry now', 'edit:Edit', 'discard:Discard']);
-		const limited = pendingMenu(item(action, 'retrying', { id: 'a', until: 90_000, why: 'The server asked to wait', rateLimited: true }), true, undefined, 0);
+		const limited = pendingMenu(item(action, 'retrying', { id: 'a', until: 90_000, why: 'The server asked to wait', rateLimited: true }), true, NONE, 0);
 		expect(limited.title).toBe('Message · trying again in 2 min');
 		expect(commands(limited)).toEqual(['edit:Edit', 'discard:Discard']);
 	});
 
+	it('says when a wait the server asked of every room is over, for what waits behind it', () => {
+		const menu = pendingMenu(item({ kind: 'message', id: 'b', at: 0, text: 'hi' }, 'waiting', { id: 'a', until: 30_000, why: 'The server asked to wait', rateLimited: true }), true, NONE, 0);
+		expect(menu).toMatchObject({ title: 'Message · waiting to send', detail: 'The server asked to wait: it goes in 30 s' });
+	});
+
 	it('asks you once it was refused: Retry, Edit, Discard', () => {
-		const menu = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', failed: 'Too long' }, 'failed'), true, undefined, 0);
+		const menu = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', failed: 'Too long' }, 'failed'), true, NONE, 0);
 		expect(menu).toMatchObject({ title: 'Couldn’t send · message', detail: 'Too long', tone: 'failed' });
+		expect(menu.note).toBeUndefined();
 		expect(commands(menu)).toEqual(['retry:Retry', 'edit:Edit', 'discard:Discard']);
+		// Given up on, gone once with no answer that says so: it may have gone through.
+		const unsure = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] }, failed: 'The server didn’t answer' }, 'failed'), true, NONE, 0);
+		expect(unsure).toMatchObject({ note: 'It may have gone through: check before you retry' });
+		expect(commands(unsure)).toEqual(['retry:Retry', 'edit:Edit', 'discard:Discard']);
 	});
 
 	it('counts down in seconds, then minutes', () => {

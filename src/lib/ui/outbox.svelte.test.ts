@@ -3,7 +3,7 @@ import { ConnectionLost } from '$lib/protocol/client';
 import { RequestTimeout } from '$lib/protocol/client-internals';
 import { RateLimitError } from '$lib/protocol/client-types';
 import type { Embed } from '$lib/protocol/types';
-import { INTERNAL_AGAIN_MS, Outbox, QueueRefusal, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
+import { AGAIN_TRIES, INTERNAL_AGAIN_MS, Outbox, QueueRefusal, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
 import { PaneDrafts } from './pane-drafts.svelte';
 import type { QueuedAction, QueuedMessage } from './storage';
 
@@ -42,7 +42,7 @@ describe('Outbox', () => {
 		outbox.flush();
 		await settle();
 		expect(sends.map((each) => each.message.id)).toEqual(['q1']);
-		expect(outbox.sending).toBe('q1');
+		expect(outbox.sending).toEqual(new Set(['q1']));
 		// Its previews are kept with it before it goes, so going again sends it the same.
 		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ sent: { embeds: [{ url: 'https://a.example/' }] } });
 		sends[0].resolve();
@@ -52,7 +52,7 @@ describe('Outbox', () => {
 		await settle();
 		expect(drafts.queuedKeys).toEqual([]);
 		expect(outbox.sentCount).toBe(2);
-		expect(outbox.sending).toBeUndefined();
+		expect(outbox.sending.size).toBe(0);
 	});
 
 	it('sends a message with no previews on their way at once, as it is queued', () => {
@@ -246,18 +246,85 @@ describe('Outbox', () => {
 		const { drafts, outbox, sends } = host();
 		drafts.queue('lobby', message('l1'));
 		drafts.queue('kitchen', message('k1'));
+		drafts.queue('kitchen', message('k2'));
 		outbox.flush();
 		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1']);
 		sends[0].reject(new RateLimitError('Slow down', 'Slow down', Date.now() + 2000));
 		await settle();
-		outbox.flush();
-		await settle();
-		expect(sends).toHaveLength(1);
-		await vi.advanceTimersByTimeAsync(2000);
-		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'l1']);
+		// What went already is answered; nothing more goes until the wait is over.
 		sends[1].resolve();
 		await settle();
-		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'l1', 'k1']);
+		outbox.flush();
+		await settle();
+		expect(sends).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1', 'l1', 'k2']);
+	});
+
+	it('sends rooms side by side: one waiting for its link previews or its answer holds up no other', async () => {
+		let release: (embeds: Embed[]) => void = () => {};
+		const { drafts, outbox, sends } = host({ previews: (queued) => (queued.id === 'l1' ? new Promise<Embed[]>((resolve) => (release = resolve)) : []) });
+		drafts.queue('lobby', message('l1'));
+		drafts.queue('kitchen', message('k1'));
+		drafts.queue('kitchen', message('k2'));
+		outbox.flush();
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['k1']);
+		expect(outbox.sending).toEqual(new Set(['l1', 'k1']));
+		sends[0].resolve();
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['k1', 'k2']);
+		release([]);
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['k1', 'k2', 'l1']);
+	});
+
+	it('waits for you once it has gone AGAIN_TRIES times unanswered or failed on, saying it may have gone through', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('q1'));
+		drafts.queue('lobby', message('q2'));
+		outbox.flush();
+		for (let tries = 1; tries <= AGAIN_TRIES; tries++) {
+			await settle();
+			sends.at(-1)!.reject(Object.assign(new Error('Busy'), { code: -32603 }));
+			await settle();
+			if (tries < AGAIN_TRIES) {
+				expect(outbox.holds.get('lobby')?.until).toBe(Date.now() + INTERNAL_AGAIN_MS * 2 ** (tries - 1));
+				await vi.advanceTimersByTimeAsync(INTERNAL_AGAIN_MS * 2 ** (tries - 1));
+			}
+		}
+		expect(sends.filter((each) => each.message.id === 'q1')).toHaveLength(AGAIN_TRIES);
+		// Red, kept as gone once (it may have gone through), and what follows goes on.
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'q1', failed: 'The server kept having a problem: Busy', sent: { embeds: [] } });
+		expect(outbox.holds.size).toBe(0);
+		expect(sends.at(-1)!.message.id).toBe('q2');
+	});
+
+	it('a refusal isn’t gone once: the server didn’t do it', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(Object.assign(new Error('Too large'), { code: -32003 }));
+		await settle();
+		expect(drafts.queuedIn('lobby')).toEqual([{ ...message('q1'), failed: 'Too large' }]);
+	});
+
+	it('ends the wait an action held its room for once it is taken out (Discard)', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', { kind: 'members', id: 'a1', at: 0, userIds: ['u1'], names: ['Ada'] });
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(Object.assign(new Error('Busy'), { code: -32603 }));
+		await settle();
+		expect(outbox.holds.has('lobby')).toBe(true);
+		drafts.unqueue('lobby', 'a1');
+		outbox.taken('lobby', 'a1');
+		await settle();
+		expect(outbox.holds.size).toBe(0);
+		expect(sends.map((each) => each.message.id)).toEqual(['a1', 'q1']);
 	});
 
 	it('tells the host what went, with the server’s answer', async () => {

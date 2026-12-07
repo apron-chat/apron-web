@@ -19,7 +19,7 @@ export interface PendingItem {
 	readonly key: string;
 	readonly action: QueuedAction;
 	readonly state: PendingState;
-	/** What holds it back, while `retrying`. */
+	/** What holds it back: its own, while `retrying`; while `waiting`, a wait the server asked of every room. */
 	readonly hold?: Hold;
 }
 
@@ -88,23 +88,38 @@ export function waitLabel(ms: number): string {
 }
 
 /**
- * The menu of `item`'s mark: `connected`, whether the connection is ready; `sending`, the id going now (it can't be
+ * Whether `action` can't be taken back now (Edit, Discard): going as its request now (`sending`), or gone once with its
+ * answer lost, so the server may have it and it goes again as it was. A message still waiting for its link previews
+ * hasn't gone yet: taken back then, it doesn't.
+ */
+export function locked(action: QueuedAction, sending: ReadonlySet<string>): boolean {
+	// The others are marked gone once (`sent`) as they go; an add of people never is, so it's locked while it goes.
+	return !canTakeBack(action) || (action.kind === 'members' && action.failed === undefined && sending.has(action.id));
+}
+
+/**
+ * The menu of `item`'s mark: `connected`, whether the connection is ready; `sending`, the ids going now (they can't be
  * taken back meanwhile); `now`, the time, for a hold's wait.
  */
-export function pendingMenu(item: PendingItem, connected: boolean, sending: string | undefined, now: number): PendingMenu {
+export function pendingMenu(item: PendingItem, connected: boolean, sending: ReadonlySet<string>, now: number): PendingMenu {
 	const { action, state } = item;
 	const editable = action.kind === 'message' || action.kind === 'edit';
 	const edit: PendingMenuItem = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
 	const discard: PendingMenuItem = { command: 'discard', label: discardLabel(action), danger: action.kind !== 'delete' };
 	if (state === 'failed') {
-		return { title: `Couldn’t send · ${noun(action).toLowerCase()}`, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard] };
+		// Refused, the server's words; or tried until it gave up, when it may have gone through after all.
+		const unsure = 'sent' in action && action.sent !== undefined;
+		return {
+			title: `Couldn’t send · ${noun(action).toLowerCase()}`, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard],
+			...(unsure ? { note: 'It may have gone through: check before you retry' } : {})
+		};
 	}
 	// Going now, or gone once already, its answer lost: the server may have it, so it goes again as it is. Edit and
 	// Discard are shown, not to be chosen, so the menu looks the same and says why.
-	const going = action.id === sending;
-	const locked = going || !canTakeBack(action);
-	const mine = [...(editable ? [edit] : []), discard].map((each) => (locked ? { ...each, disabled: true } : each));
-	const note = !locked ? undefined : going ? 'Being sent: it can’t be changed now' : 'Sent once already, so it goes again as it was';
+	const going = sending.has(action.id);
+	const fixed = locked(action, sending);
+	const mine = [...(editable ? [edit] : []), discard].map((each) => (fixed ? { ...each, disabled: true } : each));
+	const note = !fixed ? undefined : going ? 'Being sent: it can’t be changed now' : 'Sent once already, so it goes again as it was';
 	if (state === 'retrying' && item.hold) {
 		const { hold } = item;
 		return {
@@ -112,7 +127,14 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: stri
 			items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine], ...(note ? { note } : {})
 		};
 	}
-	const detail = !connected ? 'Sends when you’re back online' : going ? 'Sending…' : locked ? 'Waiting for the server' : 'Waiting for what was sent before it';
+	if (going && connected) return { title: `${noun(action)} · sending`, tone: 'waiting', items: mine, ...(note ? { note } : {}) };
+	const detail = !connected
+		? 'Sends when you’re back online'
+		: item.hold?.rateLimited
+			? `The server asked to wait: it goes in ${waitLabel(item.hold.until - now)}`
+			: fixed
+				? 'Waiting for the server'
+				: 'Waiting for what was sent before it';
 	return { title: `${noun(action)} · waiting to send`, detail, tone: 'waiting', items: mine, ...(note ? { note } : {}) };
 }
 

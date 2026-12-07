@@ -515,3 +515,30 @@ test('a room’s count includes its threads’: pressed, it opens the thread at 
 	await expect(page).toHaveURL(/[#&]thread=thread_deploy(&|$)/);
 	await expect(preview.message('Thread replies are ordinary messages').getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
 });
+
+test('connected, a message the server keeps failing on waits for you after five tries, saying it may have gone through; Discard takes it out', async ({ preview, page }) => {
+	const options: MockOptions = { takeMessages: true, sent: [], messageError: () => ({ code: -32603, message: 'Database busy' }) };
+	await preview.openRoot(options);
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	await preview.composer().click();
+	await page.keyboard.type('Deploying the fix now');
+	await page.keyboard.press('Enter');
+	const mark = tail(preview).getByTestId('pending-mark');
+	await expect(mark).toHaveAttribute('data-state', 'retrying');
+	await expect(mark).toBeVisible();
+	for (let tries = 1; tries < 5; tries++) {
+		await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').length).toBe(tries);
+		const menu = await openMenu(preview, mark);
+		// Gone once with no answer: Discard waits, saying why.
+		await expect(menu.getByRole('button', { name: 'Discard', exact: true })).toBeDisabled();
+		await menu.getByRole('button', { name: 'Retry now', exact: true }).click();
+	}
+	await expect(mark).toHaveAttribute('data-state', 'failed');
+	const menu = await openMenu(preview, mark);
+	await expect(menu).toContainText('The server kept having a problem: Database busy');
+	await expect(menu).toContainText('It may have gone through: check before you retry');
+	await menu.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(tail(preview)).toHaveCount(0);
+	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
+	expect(new Set(options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id)).size).toBe(1);
+});

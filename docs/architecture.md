@@ -228,12 +228,16 @@ first goes, so one the connection loses goes again as the same request;
 reject one lost so with `ConnectionLost`; `outcome.ts`'s `outcomeOf` says, by
 error code alone, what became of one that didn't go (lost with the connection,
 unanswered, asked to wait, failed on, or refused, an unknown code included):
-one refused stays, `failed`; one held back says why and until when (`holds`, by
-room: a server error, backing off 5 s to 5 min, or no answer in time holds back
-its own room's queue; a wait the server asked for holds back every room's);
-`sent` tells the page the server's answer, so a message stays shown (`landing`)
-until the timeline has it, and one whose own copy arrives first shows once
-(`unclaimedTail`); `send-queue.ts` merges what joins the queue with what it
+each room's queue goes on its own, rooms side by side (`sending`, the ids going
+now); one refused stays, `failed`; one held back says why and until when
+(`holds`, by room: a server error, backing off from 5 s, or no answer in time
+holds back its own room's queue, until it has gone `AGAIN_TRIES` times, then it
+is `failed`, kept `sent` as it may have gone through; a wait the server asked
+for holds back every room's; `taken` ends a hold whose action was taken back);
+`sent` tells the page the server's answer, which `Landing`
+(`landing.svelte.ts`) keeps shown until the store has what it did, and a
+message whose own copy arrives first shows once (`unclaimedTail`, from
+`Landing.since`); `send-queue.ts` merges what joins the queue with what it
 replaces, a refused edit included),
 `PendingIndex` (`pending-index.svelte.ts`: derived only from the queues, the
 holds and what's landing; each action's state from `pending.ts`, grey `waiting`,

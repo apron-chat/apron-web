@@ -46,7 +46,9 @@
 	import { lostWithConnection, Outbox, QueueRefusal } from '$lib/ui/outbox.svelte';
 	import { makeRequestId, RequestTimeout, withOwnReactions } from '$lib/protocol/client-internals';
 	import { PendingIndex, type IndexedItem } from '$lib/ui/pending-index.svelte';
-	import { inFlight, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
+	import { inFlight, locked as isLocked, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
+	import { outcomeOf } from '$lib/ui/outcome';
+	import { Landing } from '$lib/ui/landing.svelte';
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
 	import Check from '@lucide/svelte/icons/check';
@@ -82,7 +84,7 @@
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
-	import { canTakeBack, queuedEdit, queuedReactions, reappliedReactions } from '$lib/ui/send-queue';
+	import { queuedEdit, queuedReactions, reappliedReactions } from '$lib/ui/send-queue';
 	import { MessageSelection, type MoveAuthors } from '$lib/ui/selection.svelte';
 	import { SessionView } from '$lib/ui/session.svelte';
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
@@ -168,12 +170,9 @@
 	 * joined room's members came with its listing and stay current by memberships (§4.2.2), so it lists nothing.
 	 */
 	const MEMBERS_FRESH_MS = 15_000;
-	/** Before the server's words when it refuses a message, an edit, a delete or a reaction, so they don't read as this app's own. */
+	/** Before the server's words when it refuses a message or an edit sent at once, so they don't read as this app's own. */
 	const MESSAGE_REFUSED = 'Message refused';
 	const EDIT_REFUSED = 'Edit refused';
-	const DELETE_REFUSED = 'Delete refused';
-	const REACTION_REFUSED = 'Reaction refused';
-	const CHANGE_REFUSED = { reactions: REACTION_REFUSED, edit: EDIT_REFUSED, delete: DELETE_REFUSED } as const;
 	/** How long the open room's messages wait for its thread listing, so the cards arrive with them. */
 	const THREADS_WAIT_MS = 3000;
 	/** How long "Back online" stays once the way back is over. */
@@ -241,18 +240,17 @@
 	 */
 	async function sendQueued(roomId: string, action: QueuedAction): Promise<unknown> {
 		if (!client) throw new ConnectionLost('Not connected', false);
-		const refused = (prefix: string) => (cause: unknown) => {
-			throw lostWithConnection(cause) ? cause : refusedAs(cause, prefix);
-		};
+		/** Whether `cause` is a refusal (`outcomeOf`): not lost with the connection, a wait, or the server failing. */
+		const refusal = (cause: unknown) => outcomeOf(cause, session.ready).kind === 'refused';
 		switch (action.kind) {
 			case 'message': {
 				const embeds = action.sent?.embeds ?? [];
 				// Where the room was as it first went: its own copy, newer, may arrive before the answer (`unclaimedTail`).
-				if (!sentAfter.has(action.id)) sentAfter.set(action.id, session.room(roomId)?.timeline.order.at(-1) ?? '0');
+				handoff.going(action.id, session.room(roomId)?.timeline.order.at(-1));
 				return client.send(roomId, action.text, 'markdown', {
 					...(action.reply ? { replyTo: action.reply } : {}), ...(action.mentions ? { mentions: action.mentions } : {}),
 					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
-				}).promise.catch(refused(MESSAGE_REFUSED));
+				}).promise;
 			}
 			case 'reactions':
 			case 'edit':
@@ -270,8 +268,9 @@
 				try {
 					return await changeRequest(client, action).promise;
 				} catch (cause) {
-					if (doneAlready(action)) return {};
-					return refused(CHANGE_REFUSED[action.kind])(cause);
+					// Its menu's title says what was refused; its detail is the server's words.
+					if (refusal(cause) && doneAlready(action)) return {};
+					throw cause;
 				}
 			case 'members': {
 				const refusals = [];
@@ -282,7 +281,8 @@
 					try {
 						await client.joinRoom(roomId, userId).promise;
 					} catch (cause) {
-						if (lostWithConnection(cause)) throw cause;
+						// Not refused (lost, a wait, the server failing): the whole add goes again, but for those in by then.
+						if (!refusal(cause)) throw cause;
 						refusals.push({ userId, message: cause instanceof Error ? cause.message : 'Unable to add them' });
 					}
 				}
@@ -352,7 +352,10 @@
 		}
 		if (drafts.queuedKeys.length) untrack(() => outbox.flush());
 	});
-	$effect(() => () => outbox.dispose());
+	$effect(() => () => {
+		outbox.dispose();
+		handoff.dispose();
+	});
 	/** The open pane's description over it (DescriptionSheet), read or edited; an edit kept as a draft as the composer's are. */
 	const roomEdit = new RoomEdit(editDraftKey, draftKeeper);
 	// The update notice, in the layout, says when reloading would lose a draft.
@@ -538,16 +541,8 @@
 
 	let client = $state<ChatClient | undefined>();
 
-	/**
-	 * What was answered but hasn't shown yet, by key: a message until the timeline has it, an edit or a delete until
-	 * the message reads so, each for LANDING_MAX_MS at most. Meanwhile it shows as it did while it waited.
-	 */
-	let landing = $state.raw<ReadonlyMap<string, readonly QueuedAction[]>>(new Map());
-	/** The `message_id` each landing message was given. */
-	const landingIds = new Map<string, string>();
-	/** The room's newest message as each queued message first went, by action id, until it's answered. */
-	const sentAfter = new Map<string, string>();
-	const LANDING_MAX_MS = 10_000;
+	/** What was answered but hasn't shown yet (`Landing`): meanwhile it shows as it did while it waited. */
+	const handoff = new Landing(() => (client ? (id) => client?.message(id) : undefined));
 	/** How many actions queued while the connection was down have gone since it came back: what "Back online" counts. */
 	let sentQueued = $state(0);
 	/** What was queued when the connection was last ready: it waited for it. */
@@ -560,74 +555,47 @@
 	/** The outbox's: `action` went, answered with `result`. */
 	function landed(key: string, action: QueuedAction, result: unknown): void {
 		if (waited.delete(action.id)) sentQueued += 1;
-		sentAfter.delete(action.id);
-		if (action.kind === 'message') {
-			const id = (result as { message_id?: unknown } | undefined)?.message_id;
-			if (typeof id !== 'string') return;
-			landingIds.set(action.id, id);
-		} else if (action.kind !== 'edit' && action.kind !== 'delete') return;
-		if (shownNow(action)) {
-			landingIds.delete(action.id);
-			return;
-		}
-		landing = new Map(landing).set(key, [...(landing.get(key) ?? []), action]);
-		setTimeout(() => dropLanding((each) => each.id === action.id), LANDING_MAX_MS);
-	}
-
-	/** Whether what `action` did shows in the store now. */
-	function shownNow(action: QueuedAction): boolean {
-		if (!client) return true;
-		switch (action.kind) {
-			case 'message':
-				return client.message(landingIds.get(action.id) ?? '') !== undefined;
-			case 'edit': {
-				const target = client.message(action.target);
-				return !target || target.deleted === true || target.body?.text === action.text;
-			}
-			case 'delete':
-				return client.message(action.target)?.deleted !== false;
-			default:
-				return true;
-		}
-	}
-
-	function dropLanding(goes: (action: QueuedAction) => boolean): void {
-		let changed = false;
-		const next = new Map<string, readonly QueuedAction[]>();
-		for (const [key, actions] of landing) {
-			const kept = actions.filter((action) => !goes(action));
-			if (kept.length !== actions.length) changed = true;
-			for (const action of actions) if (!kept.includes(action)) landingIds.delete(action.id);
-			if (kept.length) next.set(key, kept);
-		}
-		if (changed) landing = next;
+		handoff.landed(key, action, result);
 	}
 
 	// As the rooms with something landing change, what shows now leaves it.
 	$effect.pre(() => {
-		if (!landing.size) return;
-		for (const key of landing.keys()) {
+		if (!handoff.landing.size) return;
+		for (const key of handoff.landing.keys()) {
 			const [, roomId] = JSON.parse(key) as unknown[];
 			if (typeof roomId === 'string') void session.room(roomId)?.timeline;
 		}
-		untrack(() => dropLanding(shownNow));
+		untrack(() => handoff.settle());
 	});
 
 	/** Everything not confirmed yet, where it shows: each row's marks, the pane's tail, the sidebar's counts. */
 	const pending = new PendingIndex();
-	$effect(() => () => pending.dispose());
-	$effect.pre(() => {
+	$effect(() => () => pending.close());
+	/**
+	 * What a screen reader hears of the last refusal, once: emptied first, so the same words again are heard again, and
+	 * after a while, so they aren't read with the page later.
+	 */
+	/**
+	 * Where each key with something pending is (its room, and the room it's counted under in the sidebar): the same
+	 * object while it is, so a message in one of those rooms doesn't run the index again.
+	 */
+	let lastPlaces: ReadonlyMap<string, { roomId: string; sidebarRoom: string }> = new Map();
+	let pendingPlaces = $derived.by((): ReadonlyMap<string, { roomId: string; sidebarRoom: string }> => {
 		const server = client?.url;
-		pending.update({
-			queues: drafts.allQueued,
-			landing,
-			holds: outbox.holds,
-			place: (key) => {
-				const [at, roomId, ...rest] = JSON.parse(key) as unknown[];
-				if (at !== server || typeof roomId !== 'string' || rest.length) return undefined;
-				return { roomId, sidebarRoom: session.room(roomId)?.parentRoomId ?? roomId };
-			}
-		});
+		const places = new Map<string, { roomId: string; sidebarRoom: string }>();
+		for (const key of new Set([...drafts.allQueued.keys(), ...handoff.landing.keys()])) {
+			const [at, roomId, ...rest] = JSON.parse(key) as unknown[];
+			if (at !== server || typeof roomId !== 'string' || rest.length) continue;
+			places.set(key, { roomId, sidebarRoom: session.room(roomId)?.parentRoomId ?? roomId });
+		}
+		const was = lastPlaces;
+		const same = was.size === places.size && [...places].every(([key, place]) => was.get(key)?.roomId === place.roomId && was.get(key)?.sidebarRoom === place.sidebarRoom);
+		return (lastPlaces = same ? was : places);
+	});
+	$effect.pre(() => {
+		const input = { queues: drafts.allQueued, landing: handoff.landing, holds: outbox.holds, places: pendingPlaces };
+		// Only what it's given: the index's own state, which it reads to keep what's alike, isn't a reason to run again.
+		untrack(() => pending.update({ queues: input.queues, landing: input.landing, holds: input.holds, place: (key) => input.places.get(key) }));
 	});
 
 	// Read Receipts on this device: off, your cursor in a private room isn't sent where the server would show it.
@@ -977,7 +945,7 @@
 		// Counted from the last one sent: shown while the queue goes, and for a moment after.
 		void sentQueued;
 		clearTimeout(backOnlineTimer);
-		if (outbox.sending) return;
+		if (outbox.sending.size) return;
 		backOnlineTimer = setTimeout(() => (backOnlineSince = undefined), BACK_ONLINE_MS);
 	});
 	$effect(() => () => clearTimeout(backOnlineTimer));
@@ -3060,8 +3028,10 @@
 	function editQueued(key: string, id: string): void {
 		if (key !== drafts.current) return;
 		const action = drafts.queuedIn(key).find((each) => each.id === id);
-		if (action?.kind !== 'message' || id === outbox.sending || !canTakeBack(action)) return;
+		if (action?.kind !== 'message' || isLocked(action, outbox.sending)) return;
 		const message = drafts.unqueue(key, id) as QueuedMessage;
+		outbox.taken(key, id);
+		handoff.forget(id);
 		drafts.add(key, message.text, message.reply);
 		if (message.mentions?.length) composerMentions = [...new Set([...composerMentions, ...message.mentions])];
 		// The link previews it had removed stay removed.
@@ -3071,7 +3041,10 @@
 
 	function discardQueued(key: string, id: string): void {
 		const action = drafts.queuedIn(key).find((each) => each.id === id);
-		if (action && id !== outbox.sending && canTakeBack(action)) drafts.unqueue(key, id);
+		if (!action || isLocked(action, outbox.sending)) return;
+		drafts.unqueue(key, id);
+		outbox.taken(key, id);
+		handoff.forget(id);
 	}
 
 	/** One the server refused goes again, as a new request, in its place in the queue. */
@@ -3086,6 +3059,7 @@
 			change(roomId, { kind: 'reactions', id: makeRequestId('reactions'), at: Date.now(), target: action.target, emojis: reappliedReactions(action, was), was, about: action.about });
 			return;
 		}
+		handoff.forget(id);
 		outbox.retry(key, id);
 	}
 
@@ -3696,10 +3670,10 @@
 	/** A row's pending items as its marks: the same array while the items are (`PendingIndex` keeps them so). */
 	const markLists = new WeakMap<readonly IndexedItem[], readonly PendingMark[]>();
 	function marksOf(items: readonly IndexedItem[]): readonly PendingMark[] | undefined {
-		if (!items.length) return undefined;
 		let marks = markLists.get(items);
-		if (!marks) markLists.set(items, (marks = items.map((item) => ({ id: item.action.id, state: item.state, label: pendingLabel(item) }))));
-		return marks;
+		// What's answered and only waits to show (`landed`) has none: it isn't waiting to send.
+		if (!marks) markLists.set(items, (marks = items.flatMap((item) => (item.landed ? [] : [{ id: item.action.id, state: item.state, label: pendingLabel(item) }]))));
+		return marks.length ? marks : undefined;
 	}
 
 	/**
@@ -3725,7 +3699,7 @@
 		if (!paneRoom) return NO_TAIL;
 		const tail = pending.tail(draftKey(paneRoom.id));
 		// One gone whose own copy came before its answer shows once, in the timeline: read only while one's in flight.
-		return tail.some(inFlight) ? unclaimedTail(tail, paneRoom.timeline, session.you?.user_id, (id) => sentAfter.get(id)) : tail;
+		return tail.some(inFlight) ? unclaimedTail(tail, paneRoom.timeline, session.you?.user_id, (id) => handoff.since(id)) : tail;
 	});
 	/** A tail row asks nothing of the server: its menu does what can be done with it. */
 	const TAIL_CAPS: MessageCaps = { reply: false, edit: false, startThread: false, select: false, removeReply: false, react: false, link: false };
@@ -3750,11 +3724,12 @@
 			};
 			tailRecords.set(action, record);
 		}
+		// Answered, only waiting for the timeline to have it (`landed`): no mark, not dimmed.
 		let marks = itemMarks.get(item);
-		if (!marks) itemMarks.set(item, (marks = [{ id: action.id, state: item.state, label: pendingLabel(item) }]));
+		if (!marks) itemMarks.set(item, (marks = item.landed ? [] : [{ id: action.id, state: item.state, label: pendingLabel(item) }]));
 		const last = index === 0 ? messages[messages.length - 1] : undefined;
 		const grouped = index > 0 || (last !== undefined && isOwn(last, session.you) && !isSystem(last) && !last.deleted);
-		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, pending: marks, unconfirmed: true }, messageContext);
+		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, ...(marks.length ? { pending: marks, unconfirmed: true } : {}) }, messageContext);
 		let shown = tailViews.get(view);
 		if (!shown) {
 			const { id: _id, timestamp: _timestamp, time: _time, ...rest } = view;
@@ -3807,7 +3782,7 @@
 				return;
 			case 'edit':
 				if (action.kind === 'message') {
-					if (action.failed !== undefined || canTakeBack(action)) editQueued(key, id);
+					editQueued(key, id);
 				} else if (action.kind === 'edit') editingId = action.target;
 		}
 	}
@@ -4276,7 +4251,7 @@
 	function pendingOf(event: MessageRecord): Pick<MessageRow, 'pending' | 'unconfirmed'> {
 		const items = pending.marks(event.message_id);
 		if (!items.length) return {};
-		return { pending: marksOf(items), ...(items.some((item) => item.action.kind === 'edit' || item.action.kind === 'delete') ? { unconfirmed: true } : {}) };
+		return { pending: marksOf(items), ...(items.some((item) => !item.landed && (item.action.kind === 'edit' || item.action.kind === 'delete')) ? { unconfirmed: true } : {}) };
 	}
 
 	/** What the toolbar offers: only what the server can do, and only on messages this viewer may change. */
@@ -4892,7 +4867,7 @@
 			<!-- Floats just above the composer, in the gap under the last message, rather than taking a line: nothing moves. -->
 			{#if (checkingShown || historyWait) && timeline.length > 0}<TimelineLoading float label={activeThread ? 'Checking for new replies…' : 'Checking for new messages…'} notice={historyWait ? historyNotice : undefined} />{/if}
 			<!-- The way back over, after the page said it was down: for a moment, and only then. -->
-			<span class="ap-sr" role="status" aria-live="polite" data-testid="pending-refused">{pending.refused ? pendingLabel(pending.refused) : ''}</span>
+			<span class="ap-sr" role="status" aria-live="polite" data-testid="pending-refused">{pending.said}</span>
 			{#if backOnline && !checkingShown && !historyWait}<div class="ap-tlstatus-float"><span class="ap-tlstatus-pill" role="status" data-testid="back-online"><Check size={14} class="ap-tlstatus-done" aria-hidden="true" />{backOnline}</span></div>{/if}
 			<!-- A wait the server asked for on sending or uploads, above the composer it holds back. -->
 			{#if (sendNotice || uploadNotice) && !selection.active && !session.readOnly}

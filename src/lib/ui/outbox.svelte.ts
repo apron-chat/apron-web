@@ -1,14 +1,16 @@
 /**
  * Does what each room's queue holds (`PaneDrafts.queue`) once the connection is ready: messages, reactions, edits,
- * deletes and people added, in the order they were taken, one at a time, so they land in that order. An action that
- * goes once keeps its request's `id` (and a message the link previews it went with): lost with the connection again,
- * it goes again as the same request, which a server that has it already answers without doing it twice (§1.2). One
- * the server refuses stays in the queue, marked so (`failed`), for Retry or Discard, and those after it go on. One held
- * back (`holds`) goes again by itself: after a server error, waiting longer each time (`INTERNAL_AGAIN_MS`, doubling
- * to `INTERNAL_AGAIN_MAX_MS`), or after a request not answered in time on a connection still up, holding back only its
- * own room's queue; or after a wait the server asked for (`retry_after`), which holds back every room's, as the server
- * would refuse them too. `outcomeOf` (`outcome.ts`) says which. Everything you send goes this way, connected or not, so
- * what is still to land is the queue.
+ * deletes and people added. Each room's go in the order they were taken, one at a time, so they land in that order;
+ * rooms go side by side, so one waiting (for its link previews, or its answer) holds up no other. An action that goes
+ * once keeps its request's `id` (and a message the link previews it went with): lost with the connection again, it goes
+ * again as the same request, which a server that has it already answers without doing it twice (§1.2). One the server
+ * refuses stays in the queue, marked so (`failed`), for Retry, Edit or Discard, and those after it go on. One held back
+ * (`holds`) goes again by itself, as the same request: after a server error, waiting longer each time
+ * (`INTERNAL_AGAIN_MS`, doubling), or after a request not answered in time on a connection still up
+ * (`TIMED_OUT_AGAIN_MS`), holding back only its own room's queue, until it has gone `AGAIN_TRIES` times: then it waits
+ * for you, as refused, since it may never go; or after a wait the server asked for (`retry_after`), which holds back
+ * every room's, as the server would refuse them too. `outcomeOf` (`outcome.ts`) says which. Everything you send goes
+ * this way, connected or not, so what is still to land is the queue.
  */
 import { makeRequestId } from '$lib/protocol/client-internals';
 import type { Embed } from '$lib/protocol/types';
@@ -20,10 +22,14 @@ export { lostWithConnection } from './outcome';
 /** How long a queued action the server didn't answer in time waits before it goes again, connected still. */
 export const TIMED_OUT_AGAIN_MS = 5_000;
 
-/** How long a queued action the server failed on (an internal error, -32603) first waits before it goes again. */
+/** How long a queued action the server failed on (an internal error, -32603) first waits before it goes again, doubling. */
 export const INTERNAL_AGAIN_MS = 5_000;
-/** The longest it waits, doubling each time it fails so. */
-export const INTERNAL_AGAIN_MAX_MS = 300_000;
+
+/**
+ * How many times an action goes, failed on or unanswered, before it waits for you (red): about a minute of a server
+ * error, or two of no answer. It may have gone through (`sent` kept), which its menu says.
+ */
+export const AGAIN_TRIES = 5;
 
 /**
  * Why a queue is held back, and until when: the action `id` goes again at `until` by itself. `rateLimited`: the
@@ -67,39 +73,50 @@ export interface OutboxHost {
 	sent?(key: string, action: QueuedAction, result: unknown): void;
 }
 
-/** How `#send` ends: go on to the next (`next`), stop this room's queue for now (`room`), or stop them all (`all`). */
-type Then = 'next' | 'room' | 'all';
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/** `set` with `id` in it or out of it, as a new set. */
+function toggled(set: ReadonlySet<string>, id: string, has: boolean): ReadonlySet<string> {
+	if (set.has(id) === has) return set;
+	const next = new Set(set);
+	if (has) next.add(id);
+	else next.delete(id);
+	return next.size ? next : NO_IDS;
+}
 
 export class Outbox {
 	/** How many queued actions have gone this visit: what "Back online" counts. */
 	sentCount = $state(0);
-	/** The queued action going now, by `id`: it can't be taken back meanwhile. */
-	sending = $state<string | undefined>();
+	/** The queued actions going now, one per room at most, by `id`: one gone as its request can't be taken back meanwhile. */
+	sending = $state.raw<ReadonlySet<string>>(NO_IDS);
 	/** What holds each room's queue back now, by key: the action that goes again once it's over. A rate limit holds them all. */
 	holds = $state.raw<ReadonlyMap<string, Hold>>(new Map());
-	#running = false;
-	#again = false;
+	/** The keys whose queue is going now; and those asked to go again once it's done, something queued meanwhile. */
+	readonly #running = new Set<string>();
+	readonly #again = new Set<string>();
 	readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
-	/** How long each action the server failed on waits next time, by `id`. */
-	readonly #backoff = new Map<string, number>();
+	/** How many times each action has gone, failed on or unanswered, by `id`. */
+	readonly #tries = new Map<string, number>();
 
 	constructor(private readonly host: OutboxHost) {}
 
 	/** Does what is queued, if connected: called as the connection becomes ready, and as actions are queued. */
 	flush(): void {
-		if (this.#running) {
-			this.#again = true;
+		if (!this.host.ready() || this.#rateLimited()) return;
+		for (const key of [...this.host.queuedKeys()]) this.#start(key);
+	}
+
+	/** `key`'s queue goes, unless it's going (then it goes on once done) or held back. */
+	#start(key: string): void {
+		if (this.#running.has(key)) {
+			this.#again.add(key);
 			return;
 		}
-		if (!this.host.ready() || this.#rateLimited()) return;
-		this.#running = true;
-		void this.#run().finally(() => {
-			this.#running = false;
-			this.sending = undefined;
-			if (this.#again) {
-				this.#again = false;
-				this.flush();
-			}
+		if (this.holds.has(key)) return;
+		this.#running.add(key);
+		void this.#run(key).finally(() => {
+			this.#running.delete(key);
+			if (this.#again.delete(key) && this.host.ready() && !this.#rateLimited()) this.#start(key);
 		});
 	}
 
@@ -123,6 +140,14 @@ export class Outbox {
 		this.flush();
 	}
 
+	/** Action `id` was taken out of `key`'s queue (Edit, Discard): a wait it held the room's queue for is over. */
+	taken(key: string, id: string): void {
+		this.#tries.delete(id);
+		if (this.holds.get(key)?.id !== id) return;
+		this.#endWait(key);
+		this.flush();
+	}
+
 	/** Whether the server asked every room's queue to wait. */
 	#rateLimited(): boolean {
 		for (const hold of this.holds.values()) if (hold.rateLimited) return true;
@@ -130,14 +155,14 @@ export class Outbox {
 	}
 
 	/** Holds `key`'s queue (every room's, if `rateLimited`) until `at`, saying why, then goes on. */
-	#waitUntil(key: string, id: string, at: number, why: string, rateLimited = false): Then {
+	#waitUntil(key: string, id: string, at: number, why: string, rateLimited = false): false {
 		this.#endWait(key);
 		this.holds = new Map([...this.holds, [key, { id, until: at, why, rateLimited }]]);
 		this.#timers.set(key, setTimeout(() => {
 			this.#endWait(key);
 			this.flush();
 		}, Math.max(0, at - Date.now())));
-		return rateLimited ? 'all' : 'room';
+		return false;
 	}
 
 	#endWait(key: string): void {
@@ -153,36 +178,39 @@ export class Outbox {
 		for (const key of [...this.#timers.keys()]) this.#endWait(key);
 	}
 
-	async #run(): Promise<void> {
-		for (const key of [...this.host.queuedKeys()]) {
-			if (this.holds.has(key)) continue;
-			while (this.host.ready()) {
-				const action = this.host.queuedIn(key).find((each) => each.failed === undefined);
-				if (!action) break;
-				const place = this.host.placeOf(key, action);
-				if (place === 'elsewhere') break;
-				const then = await this.#send(key, place === 'gone' ? undefined : place.room, action);
-				if (then === 'all') return;
-				if (then === 'room') break;
-			}
-			if (!this.host.ready()) return;
+	/** Sends `key`'s queue, oldest first, while connected and not held back. */
+	async #run(key: string): Promise<void> {
+		while (this.host.ready() && !this.#rateLimited() && !this.holds.has(key)) {
+			const action = this.host.queuedIn(key).find((each) => each.failed === undefined);
+			if (!action) return;
+			const place = this.host.placeOf(key, action);
+			if (place === 'elsewhere') return;
+			if (!(await this.#send(key, place === 'gone' ? undefined : place.room, action))) return;
 		}
 	}
 
-	/** Sends one; says whether to go on. */
-	async #send(key: string, roomId: string | undefined, action: QueuedAction): Promise<Then> {
+	/** Sends one; says whether this room's queue goes on. */
+	async #send(key: string, roomId: string | undefined, action: QueuedAction): Promise<boolean> {
 		if (roomId === undefined) {
 			this.host.replaceQueued(key, { ...action, failed: 'That room is no longer here' });
-			return 'next';
+			return true;
 		}
-		this.sending = action.id;
+		this.sending = toggled(this.sending, action.id, true);
+		try {
+			return await this.#go(key, roomId, action);
+		} finally {
+			this.sending = toggled(this.sending, action.id, false);
+		}
+	}
+
+	async #go(key: string, roomId: string, action: QueuedAction): Promise<boolean> {
 		let sending = action;
 		if (action.kind === 'message' && !action.sent) {
 			const previews = this.host.previews(action);
 			const embeds = Array.isArray(previews) ? previews : await previews;
 			// Taken back meanwhile (Edit, Discard): nothing to send.
-			if (!this.host.queuedIn(key).some((each) => each.id === action.id)) return 'next';
-			if (!this.host.ready()) return 'all';
+			if (!this.host.queuedIn(key).some((each) => each.id === action.id)) return true;
+			if (!this.host.ready()) return false;
 			sending = { ...action, sent: { embeds } };
 			// From here it is this request, whatever happens to the connection.
 			this.host.replaceQueued(key, sending);
@@ -195,31 +223,33 @@ export class Outbox {
 			result = await this.host.send(roomId, sending);
 		} catch (cause) {
 			const outcome = outcomeOf(cause, this.host.ready());
-			switch (outcome.kind) {
-				case 'timeout':
-					// Unanswered on a connection still up: it goes again as the same request in a moment, as it would once back.
-					return this.#waitUntil(key, action.id, Date.now() + TIMED_OUT_AGAIN_MS, 'The server didn’t answer in time');
-				case 'lost':
-					// Gone with the connection (Disconnect's too): it goes again as the same request once connected.
-					return 'all';
-				case 'rate':
-					return this.#waitUntil(key, action.id, outcome.until, 'The server asked to wait', true);
-				case 'internal': {
-					// The server failed on it, not refused it: it goes again by itself, as the same request, waiting longer each time.
-					const wait = this.#backoff.get(action.id) ?? INTERNAL_AGAIN_MS;
-					this.#backoff.set(action.id, Math.min(wait * 2, INTERNAL_AGAIN_MAX_MS));
-					return this.#waitUntil(key, action.id, Date.now() + wait, outcome.why);
-				}
-				case 'refused':
-					this.#backoff.delete(action.id);
-					this.host.replaceQueued(key, { ...(cause instanceof QueueRefusal ? cause.left : sending), failed: outcome.why }, action.id);
-					return 'next';
+			if (outcome.kind === 'lost') return false;
+			if (outcome.kind === 'rate') return this.#waitUntil(key, action.id, outcome.until, 'The server asked to wait', true);
+			if (outcome.kind === 'refused') {
+				this.#tries.delete(action.id);
+				// Refused, so not done: it no longer counts as gone once.
+				const { sent: _sent, ...refused } = (cause instanceof QueueRefusal ? cause.left : sending) as QueuedAction & { sent?: unknown };
+				this.host.replaceQueued(key, { ...refused, failed: outcome.why } as QueuedAction, action.id);
+				return true;
 			}
+			// Failed on, or unanswered on a connection still up: it goes again as the same request, waiting longer each time
+			// the server fails, until it has gone AGAIN_TRIES times. Then it waits for you: it may have gone through.
+			const tries = (this.#tries.get(action.id) ?? 0) + 1;
+			if (tries >= AGAIN_TRIES) {
+				this.#tries.delete(action.id);
+				const why = outcome.kind === 'timeout' ? 'The server didn’t answer' : outcome.why.replace('The server had a problem', 'The server kept having a problem');
+				this.host.replaceQueued(key, { ...sending, failed: why }, action.id);
+				return true;
+			}
+			this.#tries.set(action.id, tries);
+			return outcome.kind === 'timeout'
+				? this.#waitUntil(key, action.id, Date.now() + TIMED_OUT_AGAIN_MS, 'The server didn’t answer in time')
+				: this.#waitUntil(key, action.id, Date.now() + INTERNAL_AGAIN_MS * 2 ** (tries - 1), outcome.why);
 		}
-		this.#backoff.delete(action.id);
+		this.#tries.delete(action.id);
 		const gone = this.host.unqueue(key, action.id);
 		this.sentCount += 1;
 		this.host.sent?.(key, gone ?? sending, result);
-		return 'next';
+		return true;
 	}
 }
