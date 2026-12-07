@@ -128,7 +128,7 @@ class SnapshotParts {
 		this.retryingSince = next.retryingSince;
 		this.authBusy = next.authBusy;
 		this.showReconnectDivider = next.showReconnectDivider;
-		this.keptRestores = next.keptRestores ?? 0;
+		if (next.keptRestores !== undefined) this.keptRestores = next.keptRestores;
 		// Each made afresh with every snapshot: kept while it says the same.
 		if (!sameEntries(this.uploads, next.uploads, sameFields)) this.uploads = next.uploads;
 		if (!sameEntries(this.limits, next.limits, sameFields)) this.limits = next.limits;
@@ -254,7 +254,8 @@ export class SessionView {
 	 * is (a bad connection looks online to the browser). The page reads what this device holds then, rather than
 	 * waiting on the server: a room or thread shows the history kept of it, and nothing sits loading.
 	 */
-	readonly readingLocally = $derived(this.offline || (this.away && this.connection === 'reconnecting' && !this.reconnectQuiet && !this.waitingToReconnect));
+	// The connection first: connected or still coming up, nothing else is read, so the page doesn't recheck it as they change.
+	readonly readingLocally = $derived(this.offline || (this.connection === 'reconnecting' && !this.reconnectQuiet && !this.waitingToReconnect && this.away));
 	/** A reconnect from a ready session that needs nobody yet: the page keeps everything as it was meanwhile. */
 	readonly reconnectingQuietly = $derived(this.connection === 'reconnecting' && !this.reconnectNeedsAttention && !this.live.held && this.lastReady !== undefined);
 	/**
