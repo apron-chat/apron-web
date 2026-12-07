@@ -110,6 +110,8 @@ export class PaneDrafts {
 	 * the rooms' marks in the sidebar. A new map only as one changes.
 	 */
 	queueSizes = $state.raw<ReadonlyMap<string, number>>(new Map());
+	/** Every pane's queue, by key: a new map as any of them changes, for what shows them (`PendingIndex`). */
+	allQueued = $state.raw<ReadonlyMap<string, readonly QueuedAction[]>>(new Map());
 	/** The keys with actions waiting to send. */
 	get queuedKeys(): readonly string[] {
 		return [...this.queueSizes.keys()];
@@ -179,6 +181,7 @@ export class PaneDrafts {
 	}
 
 	private sizesChanged(): void {
+		this.allQueued = new Map(this.queues);
 		const sizes = new Map([...this.queues].map(([key, queue]) => [key, queue.length]));
 		if (sizes.size === this.queueSizes.size && [...sizes].every(([key, size]) => this.queueSizes.get(key) === size)) return;
 		this.queueSizes = sizes;

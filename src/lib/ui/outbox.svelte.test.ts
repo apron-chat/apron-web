@@ -3,7 +3,7 @@ import { ConnectionLost } from '$lib/protocol/client';
 import { RequestTimeout } from '$lib/protocol/client-internals';
 import { RateLimitError } from '$lib/protocol/client-types';
 import type { Embed } from '$lib/protocol/types';
-import { Outbox, QueueRefusal, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
+import { INTERNAL_AGAIN_MS, Outbox, QueueRefusal, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
 import { PaneDrafts } from './pane-drafts.svelte';
 import type { QueuedAction, QueuedMessage } from './storage';
 
@@ -170,6 +170,60 @@ describe('Outbox', () => {
 		sends[1].resolve();
 		await settle();
 		expect(drafts.queuedKeys).toEqual([]);
+	});
+
+	it('says what holds it back: a wait the server asked for can’t be cut short', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(new RateLimitError('Slow down', 'Slow down', Date.now() + 2000));
+		await settle();
+		expect(outbox.held).toMatchObject({ id: 'q1', rateLimited: true, until: Date.now() + 2000 });
+		outbox.retryNow();
+		await settle();
+		expect(sends).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(outbox.held).toBeUndefined();
+		expect(sends).toHaveLength(2);
+	});
+
+	it('sends one the server failed on again by itself, as the same request, waiting longer each time; Retry now goes at once', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		const internal = () => Object.assign(new Error('Oops'), { code: -32603 });
+		sends[0].reject(internal());
+		await settle();
+		expect(outbox.held).toMatchObject({ id: 'q1', rateLimited: false, until: Date.now() + INTERNAL_AGAIN_MS });
+		expect(drafts.queuedIn('lobby')[0].failed).toBeUndefined();
+		await vi.advanceTimersByTimeAsync(INTERNAL_AGAIN_MS);
+		expect(sends.map((each) => each.message.id)).toEqual(['q1', 'q1']);
+		sends[1].reject(internal());
+		await settle();
+		expect(outbox.held?.until).toBe(Date.now() + 2 * INTERNAL_AGAIN_MS);
+		outbox.retryNow();
+		await settle();
+		expect(outbox.held).toBeUndefined();
+		expect(sends).toHaveLength(3);
+		sends[2].resolve();
+		await settle();
+		expect(drafts.queuedKeys).toEqual([]);
+	});
+
+	it('tells the host what went, with the server’s answer', async () => {
+		const drafts = new PaneDrafts();
+		const went: unknown[] = [];
+		const outbox = new Outbox({
+			queuedKeys: () => drafts.queuedKeys, queuedIn: (key) => drafts.queuedIn(key), replaceQueued: (key, action, id) => drafts.replaceQueued(key, action, id),
+			unqueue: (key, id) => drafts.unqueue(key, id), ready: () => true, placeOf: (key) => ({ room: key }), previews: async () => [],
+			send: async () => ({ message_id: 'm1' }), sent: (key, action, result) => went.push([key, action.id, result])
+		});
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		expect(went).toEqual([['lobby', 'q1', { message_id: 'm1' }]]);
 	});
 
 	it('leaves another server’s to it, and keeps what was for a room that’s gone, saying so', async () => {
