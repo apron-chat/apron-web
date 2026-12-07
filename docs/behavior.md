@@ -246,47 +246,63 @@ Meanwhile the page keeps everything it had:
   loading.
   The start screen, with no room open, says "Offline – Connects once you’re
   back online".
-- **The send queue.** The composer takes typing, replies and mentions, and
-  messages, reactions, edits and deletes are done as online, but each goes on
-  the room's queue above the composer ("2 waiting to send", then "Sending 2…"
-  once connected) instead of into the timeline, which shows none of it until
-  it has gone. A row says what it is: a message's text; "React 👍" (struck
-  through for one taken back) and the message, sender first; "Edit" and the new
-  text; "Delete" and the message; "Add Ada, Bo" for whom a message mentions
-  who isn't in the room, queued before it when the line over the composer is
-  ticked. Each has **Discard**, and a message **Edit**, which takes it off the
-  queue and back into the message box (after anything typed there). Editing a
-  message again while its edit waits starts from the queued text. Past
-  two, only the latest two show, with "Show N more" (and "Show less") at
-  the head; shown, the list scrolls past about five rows. The room's row in
-  the sidebar counts what's queued in it and its threads (a clock and the
-  number). What changes the same message merges: reacting again changes the
-  one reaction row (none, set back to what it was), a second edit takes the
-  first's place, a delete drops the reactions and edits waiting for it. Files,
-  commands, starting a thread, removing a reply reference, ticking a task and
-  joining wait for the connection ("Files send once you’re back online"),
-  dimmed with a tooltip saying they're "available when you’re back online";
-  Reply, Copy and Quote work. The queue is kept with the room's draft, on this
-  device when drafts are, so a reload keeps it, and a draft with something
-  queued is never dropped to make room for others. Back online, each room's
-  go in the order they were done, one at a time; the one going can't be taken
-  back meanwhile, nor one that went once and lost its answer (its Edit and
-  Discard dim, saying it goes again as it was), and what's done there while
-  some are still to go goes after them. Each goes as one request (`id`), a message with the link previews it
-  would have had, so one the connection loses goes again as the same request,
-  which the server answers without doing it twice (§1.2): a message, reaction,
-  edit or delete done online whose connection goes before the answer joins the
-  queue too. One the server refuses stays, marked "Couldn’t send:" and the
-  server's words, with **Retry** (as a new request) and **Discard**, and the
-  rest go on; an add refused for some keeps only those; one rate limited goes
-  once the wait is over; one the server doesn't answer in time goes again as
-  the same request a few seconds later; one cut off by Disconnect waits for
-  the next connection. A reaction, edit or delete in a room read without
-  joining goes as it would have online (a message there waits to be sent once
-  joined: "Join once you’re back online"); an edit or delete of a message from
-  before a reload whose room hasn't loaded yet loads back to it first. One for
-  a room that is no longer joined (nor listed, for a reaction, edit or delete)
-  says "That room is no longer here".
+- **What you do waits in place.** The composer takes typing, replies and
+  mentions, and messages, reactions, edits and deletes are done as online:
+  everything you send goes through the room's queue, connected or not, and
+  shows where it will be, as it will be, until the server confirms it. A
+  message shows after the timeline, under your name with no time, whatever
+  arrives meanwhile, until the timeline has it; an edit shows its new text in
+  place; a delete shows "Message deleted"; a reaction shows on its chip; an add
+  of whom a message mentions (queued before it when the line over the composer
+  is ticked) shows them in the member list after the rest. After half a second
+  without a confirmation, what's unconfirmed dims slightly (only that part: the
+  new text, the tombstone, the chip, the row), and a mark for each action waiting
+  on the row sits at the end of its text line, oldest first, side by side, in
+  the slot the edited dot uses (that slot is only for "edited" and your
+  unconfirmed actions): a grey clock while it goes by itself (not tried yet,
+  going, or waiting for the connection, a drop mid-send included); an orange
+  clock with an arrow while it waits to go again by itself (the server asked to
+  wait; the server failed on it, tried again after 5 s, then 10 s, doubling to
+  5 minutes; or it didn't answer in time); a red ⓘ once it needs you (refused).
+  Online, a quick confirmation never shows either. Each mark is a button
+  opening its menu, titled for its action ("Edit · waiting to send",
+  "Message · trying again in 12 s" and why, "Couldn’t send · message" and the
+  server's words): grey and orange offer **Edit** (a message back into the
+  message box, after anything typed there; an edit's editor, from the queued
+  text) and **Discard** (**Discard edit**, **Keep message** for a delete,
+  **Undo reaction**, **Don’t add**), orange also **Retry now** unless the server
+  asked for the wait; red offers **Retry** (as a new request), **Edit** and
+  **Discard**. On a phone the menu is a bottom sheet listing every action
+  waiting on the row. What changes the same message merges: reacting again
+  changes the one reaction (none, set back to what it was), a second edit takes
+  the first's place, a delete drops the reactions and edits waiting for it. In
+  the sidebar each room and thread row with something waiting has two counts
+  beside its +: what goes by itself (grey, the orange ones counted with it) and
+  what needs you (red); a room's include its threads'. Each takes you to the
+  oldest of its kind, in the order done: a message at the end of its pane, an
+  add to the member list, a change to its message (its thread opened for it);
+  the red one opens that one's menu too. Files, commands, starting a thread,
+  removing a reply reference, ticking a task and joining wait for the
+  connection ("Files send once you’re back online"), dimmed with a tooltip
+  saying they're "available when you’re back online"; Reply, Copy and Quote
+  work. The queue is kept with the room's draft, on this device when drafts
+  are, so a reload keeps it, and a draft with something queued is never
+  dropped to make room for others. Each room's go in the order they were done,
+  one at a time; the one going can't be taken back meanwhile, nor one that
+  went once and lost its answer (its menu says it's sending, and offers neither
+  Edit nor Discard), and what's done there while some are still to go goes
+  after them. Each goes as one request (`id`), a message with the link
+  previews it would have had, so one the connection loses goes again as the
+  same request, which the server answers without doing it twice (§1.2). One
+  the server refuses stays, red, and the rest go on; an add refused for some
+  keeps only those. One refused because it's done already (a delete of a
+  message that's gone, or taking a reaction off one) counts as done. One cut
+  off by Disconnect waits for the next connection. A reaction, edit or delete
+  in a room read without joining goes as it would have online (a message there
+  waits to be sent once joined: "Join once you’re back online"); an edit or
+  delete of a message from before a reload whose room hasn't loaded yet loads
+  back to it first. One for a room that is no longer joined (nor listed, for a
+  reaction, edit or delete) says "That room is no longer here".
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
 - **The member list** shows everyone offline, under the one Offline heading,
@@ -589,7 +605,7 @@ typing row), the messages just above the composer stay in view, pushed up
 rather than covered: at the latest message it stays there, and scrolled back,
 the view moves with the edge. Resizing the window keeps the view where it is.
 Not while the mouse is on the messages and you aren't typing below them, such as
-when a reaction queued offline brings up the send queue: the messages stay where
+when a message you send shows after the timeline: the messages stay where
 they are, so a second click lands on the same one, and follow the latest again
 once the mouse leaves them, unless you scroll meanwhile.
 

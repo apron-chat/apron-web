@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PendingCounts from './PendingCounts.svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import RoomRow from './RoomRow.svelte';
 	import type { Federation } from './types';
@@ -62,13 +63,16 @@
 		/** A `data-testid` for its time, and one for its unread bubble. */
 		agoTestid?: string;
 		unreadTestid?: string;
+		/** Your actions in it not yet confirmed (`PendingCounts`), and where its buttons take you. */
+		pending?: { waiting: number; failed: number };
+		onpending?: (failed: boolean) => void;
 		/** The row's tooltip, such as what picking an unjoined thread does. */
 		title?: string;
 		/** Classes for the row's button, added to its own. */
 		class?: ClassValue;
 	}
 	let {
-		thread, name, private: isPrivate, federation, active, unjoined = false, muted = false, unread, mentions, description, latest, ago, count, onselect, onleave, onjoin,
+		thread, name, private: isPrivate, federation, active, unjoined = false, muted = false, unread, mentions, description, latest, ago, count, pending, onpending, onselect, onleave, onjoin,
 		linesTestid, agoTestid, unreadTestid, title, class: className
 	}: Props = $props();
 	const shown = $derived(roomName(name, thread, { thread: true }));
@@ -78,10 +82,11 @@
 	const quiet = $derived(!active && !unjoined && !unread && !mentions);
 </script>
 
+{#snippet trail()}{#if pending}<PendingCounts waiting={pending.waiting} failed={pending.failed} label={shown} onwaiting={() => onpending?.(false)} onfailed={() => onpending?.(true)} />{/if}{/snippet}
 {#snippet lines()}<ThreadLines {description} {latest} descriptionTestid={linesTestid && `${linesTestid}-description`} latestTestid={linesTestid && `${linesTestid}-latest`} />{/snippet}
 
 <RoomRow
-	room={thread} noun="thread" label={shown} {tip} private={isPrivate} {federation} {muted} {active} nested framed listed={unjoined} {title} {onselect} {onleave} {onjoin} {lines}
+	room={thread} noun="thread" label={shown} {tip} private={isPrivate} {federation} {muted} {active} nested framed listed={unjoined} {title} {onselect} {onleave} {onjoin} {lines} trail={pending ? trail : undefined}
 	class={[(mentions || (unread && !muted)) && 'ap-room-unread', unjoined && 'ap-room-unjoined', mention && 'ap-room-mention', quiet && 'ap-room-quiet', className]}
 >
 	<UnreadCount unread={unread ?? 0} mentions={mentions ?? 0} noun="reply" testid={unreadTestid} />

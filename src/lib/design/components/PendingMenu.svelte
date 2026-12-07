@@ -1,0 +1,37 @@
+<script lang="ts">
+	import Popover from './Popover.svelte';
+	import type { PendingMenuSection, PopoverPlacement } from './types';
+
+	/**
+	 * The menu of a pending mark (`PendingMarks`), in a Popover: beside the mark on wide screens, one section for its
+	 * action; as a bottom sheet on narrow ones, a section for each of the row's pending actions, oldest first, so a
+	 * small mark needn't be hit exactly.
+	 */
+	interface Props extends PopoverPlacement {
+		sections: readonly PendingMenuSection[];
+		onchoose: (id: string, command: string) => void;
+		element?: HTMLDivElement;
+		offsetHeight?: number;
+		testid?: string;
+		onkeydown?: (event: KeyboardEvent) => void;
+		onfocusout?: (event: FocusEvent) => void;
+		onclose?: () => void;
+	}
+	let { sections, onchoose, element = $bindable(), offsetHeight = $bindable(0), testid, mode, top, left, width, height, onkeydown, onfocusout, onclose }: Props = $props();
+</script>
+
+<Popover label={sections.length === 1 ? sections[0].title : 'Not confirmed yet'} {mode} {top} {left} {width} {height} class="ap-pendmenu" {testid} {onkeydown} {onfocusout} {onclose} bind:element bind:offsetHeight>
+	{#each sections as section (section.id)}
+		<section class={['ap-pendmenu-section', `ap-pendmenu-${section.tone}`]} data-state={section.tone}>
+			<div class="ap-pendmenu-title">{section.title}</div>
+			{#if section.detail}<div class="ap-pendmenu-detail">{section.detail}</div>{/if}
+			{#if section.items.length}
+				<div class="ap-pendmenu-actions">
+					{#each section.items as item (item.command)}
+						<button type="button" class={['ap-btn', 'ap-btn-sm', item.danger && 'ap-btn-danger']} data-command={item.command} onclick={() => onchoose(section.id, item.command)}>{item.label}</button>
+					{/each}
+				</div>
+			{/if}
+		</section>
+	{/each}
+</Popover>

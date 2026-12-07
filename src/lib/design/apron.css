@@ -345,6 +345,32 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-msg-edited-pill::before { content: 'edited'; content: 'edited' / ', edited'; }
 .ap-msg-edited-by .ap-msg-edited-pill::before { content: 'edited by '; content: 'edited by ' / ', edited by '; }
 .ap-msg-edited-by .ap-msg-edited-pill::after { content: attr(data-by); font-weight: 600; }
+/*
+ * Pending marks (PendingMarks): your actions on a row not yet confirmed, side by side at the end of its text line, in
+ * the slot the edited dot uses — that slot is only for "edited" and your unconfirmed actions. The host reserves their
+ * room (--ap-marks: count) at the end of its text block, so the text wraps short of them; the edited dot moves past
+ * them to their start. They fade in after a moment (as does the dimming of what's unconfirmed), so what's confirmed
+ * at once never flickers one.
+ */
+.ap-has-marks { --ap-marks-room: calc(var(--ap-marks) * 22px + var(--space-1)); }
+.ap-has-marks .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { position: relative; padding-inline-end: calc(var(--ap-marks-room) + var(--ap-edited-room, 0px)); }
+.ap-has-marks .ap-msg-edited { inset-inline-end: calc(var(--ap-marks-room) - 9px); }
+.ap-marks { position: absolute; inset-inline-end: 0; inset-block-end: calc(var(--leading-body) / 2 - 11px); display: inline-flex; flex-direction: row; font-style: normal; animation: ap-pending-in var(--duration-fast) ease 0.5s both; }
+.ap-mark { position: relative; display: inline-grid; place-items: center; inline-size: 22px; block-size: 22px; padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--ink-muted); cursor: pointer; }
+.ap-mark::before { content: ''; position: absolute; inset: -1px; }
+.ap-mark .ap-icon { inline-size: 14px; block-size: 14px; }
+.ap-mark:hover, .ap-mark:focus-visible { background: var(--hover-soft); }
+.ap-mark-retrying { color: var(--warn-mark); }
+.ap-mark-failed { color: var(--danger); }
+@media (pointer: coarse) { .ap-mark::before { inset: -10px -1px; } }
+/* Dimmed by colour, not opacity, so the marks inside the text block keep theirs. */
+.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { animation: ap-pending-ink var(--duration-fast) ease 0.5s both; }
+.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-linkcards, .ap-msg-embeds) { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
+.ap-rchip.ap-rchip-pending { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
+@keyframes ap-pending-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ap-pending-dim { to { opacity: 0.6; } }
+@keyframes ap-pending-ink { to { color: var(--ink-muted); } }
+@media (prefers-reduced-motion: reduce) { .ap-marks, .ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb, .ap-msg-linkcards, .ap-msg-embeds), .ap-rchip.ap-rchip-pending { animation-duration: 0s; } }
 :is(.ap-msg:not(.ap-msg-dismissed) .ap-msg-edited:hover, .ap-msg:focus-visible .ap-msg-edited, .ap-msg-held .ap-msg-edited) > .ap-msg-edited-pill { clip-path: inset(0 round 9px); background: var(--ap-edited-pill); }
 /* A message whose text is still arriving (an `append` embed, §4.8.5): a quiet line under what has come so far. */
 .ap-msg-writing { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
@@ -976,30 +1002,9 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-pref-check.ap-mention-outside-add { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-columns: subgrid; align-items: center; margin: 0; color: var(--ink); font-size: var(--text-sm); line-height: var(--leading-sm); }
 /* Waits the server asked for (RateLimitNotice) on what the composer sends, just above it. */
 .ap-shell-waits { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
-/* QueuedMessages — what was sent while not connected, above the composer, each waiting its turn to go. */
-.ap-queue { margin: var(--space-2) var(--space-4) 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg-200); overflow: hidden; }
-.ap-queue-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
-.ap-queue-head p { flex: 1; min-width: 0; margin: 0; }
-.ap-queue-toggle { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
-.ap-queue-toggle:hover { text-decoration: underline; }
-.ap-queue-list { margin: 0; padding: 0; list-style: none; }
-.ap-queue-list-open { max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
-.ap-queue-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); font-size: var(--text-ui); line-height: var(--leading-ui); }
-.ap-queue-row + .ap-queue-row { border-top: 1px solid var(--line); }
-.ap-queue-icon { flex: none; color: var(--ink-muted); }
-.ap-queue-alert { flex: none; color: var(--danger); }
-.ap-queue-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ap-queue-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ap-queue-kind { margin-right: var(--space-2); color: var(--ink-muted); font-weight: 500; }
-.ap-queue-quote { color: var(--ink-muted); }
-/* Kept focusable while it can't be used (the one going, or gone once), so its tooltip says why. */
-.ap-queue-row .ap-iconbtn[aria-disabled='true'] { cursor: default; opacity: var(--opacity-disabled); background: none; }
 .ap-emojikey { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; margin-right: var(--space-1); padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--bg-100); }
 .ap-emojikey img { height: 1.1em; }
 .ap-emojikey-removed { text-decoration: line-through; opacity: var(--opacity-dim); }
-.ap-queue-failed { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--danger); font-size: var(--text-sm); line-height: var(--leading-sm); }
-.ap-queue-spin { flex: none; width: 12px; height: 12px; box-sizing: border-box; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, var(--ink-muted) 35%, transparent); border-top-color: var(--accent); animation: ap-spin .8s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .ap-queue-spin { animation-duration: 2.4s; } }
 .ap-typing.ap-shell-typing { min-height: 20px; padding-top: var(--space-1); }
 /* Wide screens give the member list a column of its own, there while it's shut too, at 0, so it can slide. */
 @media (min-width: 960px) {
@@ -1096,6 +1101,10 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* Offline members (§4.5) recede, badges and all; their ring and name still read. */
 .ap-member-offline .ap-member-who { color: var(--ink-muted); }
 .ap-member-offline .ap-avatar, .ap-member-offline .ap-roles { opacity: var(--opacity-dim); }
+.ap-member-pending { cursor: default; }
+.ap-member-pending .ap-member-who { cursor: default; animation: ap-pending-ink var(--duration-fast) ease 0.5s both; }
+.ap-member-pending .ap-avatar { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
+.ap-member-pending .ap-marks { position: static; margin-inline-start: auto; }
 /* As in a message's header, roles first: the name truncates to --ap-name-min before the badges compact (see Name rows);
    a handle, there to tell two people apart, gives way last. */
 .ap-member-name { display: flex; align-items: baseline; flex: 0 1e12 auto; min-width: 0; }
@@ -1188,12 +1197,24 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* A thread read without joining: how many messages it has, once loaded. A room whose history is loading: a …. */
 .ap-room-count { flex: none; font-size: var(--text-sm); line-height: var(--leading-ui); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .ap-room-active .ap-room-count { color: var(--ink); }
-.ap-room-queued { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+/* A row's pending counts (PendingCounts): beside its + in a room row, before its Leave in a thread row; the row's
+   button keeps their room at its end (--ap-pend-room, one or two counts). */
+.ap-pendcounts { display: inline-flex; align-items: center; gap: 2px; }
+.ap-pendcount { display: inline-flex; align-items: center; justify-content: center; gap: 2px; inline-size: 40px; block-size: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-sm); line-height: var(--leading-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.ap-pendcount:hover { background: var(--hover-inset); color: var(--ink); }
+.ap-pendcount:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
+.ap-pendcount-failed, .ap-pendcount-failed:hover { color: var(--danger); }
+:is(.ap-roomstart, .ap-roomrow):has(.ap-pendcount) { --ap-pend-room: calc(40px + 2px); }
+:is(.ap-roomstart, .ap-roomrow):has(.ap-pendcount + .ap-pendcount) { --ap-pend-room: calc(80px + 4px); }
+.ap-roomrow > .ap-pendcounts { position: absolute; top: 50%; inset-inline-end: var(--space-1); transform: translateY(-50%); }
+.ap-roomrow:has(> .ap-pendcounts) .ap-room { padding-inline-end: calc(var(--ap-pend-room) + var(--space-2)); }
+.ap-roomrow:is(:hover, :focus-within):has(.ap-room-exit) > .ap-pendcounts { inset-inline-end: calc(var(--control-sm) + var(--space-2)); }
+.ap-roomrow:is(:hover, :focus-within):has(.ap-room-exit, > .ap-pendcounts) .ap-room { padding-inline-end: calc(var(--control-md) + var(--ap-pend-room, 0px) + var(--space-2)); }
 .ap-room-loading { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 /* The open room's row: a + that starts a thread in it, always shown, and while its threads are folded to those with news a "…" pill before it that shows them all; the row makes room for them. */
 .ap-roomstart { position: relative; }
-.ap-roomstart .ap-room { padding-inline-end: calc(var(--control-md) + var(--space-1) + var(--space-2)); }
-.ap-roomstart:has(.ap-foldpill) .ap-room { padding-inline-end: calc(var(--control-md) + var(--foldpill-w) + var(--space-1) * 2 + var(--space-2)); }
+.ap-roomstart .ap-room { padding-inline-end: calc(var(--control-md) + var(--space-1) + var(--space-2) + var(--ap-pend-room, 0px)); }
+.ap-roomstart:has(.ap-foldpill) .ap-room { padding-inline-end: calc(var(--control-md) + var(--foldpill-w) + var(--space-1) * 2 + var(--space-2) + var(--ap-pend-room, 0px)); }
 .ap-room-ends { position: absolute; top: 50%; inset-inline-end: var(--space-1); transform: translateY(-50%); display: flex; align-items: center; gap: var(--space-1); }
 .ap-roomhead-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ap-roomhead-crumb { font: inherit; padding: 0; border: 0; background: none; color: var(--ink-muted); cursor: pointer; }
@@ -1428,6 +1449,15 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 
 /* ReactorsPopover — who reacted with an emoji; the list scrolls past 320px, so a crowd doesn't run off the screen */
 .ap-reactors { gap: var(--space-2); padding: var(--space-3); }
+.ap-pendmenu { gap: var(--space-3); padding: var(--space-3); }
+.ap-pendmenu.ap-popover-sheet { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom) + var(--corner-clear)); }
+.ap-pendmenu-section { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.ap-pendmenu-section + .ap-pendmenu-section { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.ap-pendmenu-title { font-weight: 600; }
+.ap-pendmenu-retrying .ap-pendmenu-title { color: var(--warn-mark); }
+.ap-pendmenu-failed .ap-pendmenu-title { color: var(--danger); }
+.ap-pendmenu-detail { color: var(--ink-muted); overflow-wrap: anywhere; }
+.ap-pendmenu-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
 .ap-reactors.ap-popover-sheet { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom) + var(--corner-clear)); }
 .ap-reactors-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); }
 .ap-reactors-emoji { font-family: var(--font-emoji); font-size: var(--text-title); line-height: var(--leading-title); }
@@ -2571,6 +2601,8 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
  * applies otherwise.
  */
 @media (forced-colors: active) {
+	.ap-mark { forced-color-adjust: none; color: CanvasText; border: 1px solid CanvasText; }
+	.ap-mark-failed { border-width: 2px; }
 	/* The stacked sign-in choices' hairlines, which forced colours would paint as Canvas. */
 	.ap-seg-stacked .ap-seg-item + .ap-seg-item::before { forced-color-adjust: none; background: GrayText; }
 	/* The focus ring's own outline, inset: forced colors draw it in the system's color. */

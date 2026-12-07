@@ -119,6 +119,30 @@ export interface ReactionChip {
 	title?: string;
 	/** What a screen reader hears, in place of the emoji, count and what a click does. */
 	label?: string;
+	/** Your change to it waits to be confirmed: dimmed, as it isn't so yet. */
+	pending?: boolean;
+}
+
+/**
+ * One of your actions the server hasn't confirmed yet, as a mark at the end of the row's text line (`PendingMarks`):
+ * `waiting` (grey clock) goes by itself; `retrying` (orange) goes again by itself after a wait; `failed` (red) needs you.
+ */
+export interface PendingMark {
+	/** Its action's id: what opening its menu names. */
+	id: string;
+	state: 'waiting' | 'retrying' | 'failed';
+	/** Its accessible name and tooltip, such as "Edit: waiting to send". */
+	label: string;
+}
+
+/** One pending action's part of a PendingMenu: what it is and waits for, in its state's tone, and what you can do. */
+export interface PendingMenuSection {
+	/** Its action's id: what choosing an item names. */
+	id: string;
+	title: string;
+	detail?: string;
+	tone: PendingMark['state'];
+	items: readonly { command: string; label: string; danger?: boolean }[];
 }
 
 /** One button of a MessageActions toolbar. A new field goes in DockedActions' FIELDS too (a type error until it does). */
@@ -565,6 +589,10 @@ export interface MessageView {
 	writing?: boolean;
 	/** Its text waits for its writer to start (an `append` embed without `url`, §4.8.5): a quiet Waiting to stream… after it. */
 	waiting?: boolean;
+	/** Your actions on it not yet confirmed, oldest first: marks at the end of its text line, each opening its menu (`on.pending`). */
+	pending?: readonly PendingMark[];
+	/** Its text (or its tombstone) is yours not yet confirmed (unsent, an edit, a delete): dimmed slightly. */
+	unconfirmed?: boolean;
 	caps?: MessageCaps;
 }
 
@@ -592,6 +620,8 @@ export interface MessageHandlers {
 	edit?: (view: MessageView) => void;
 	delete?: (view: MessageView) => void;
 	startThread?: (view: MessageView) => void;
+	/** A pending mark (`view.pending`) was pressed: open its menu beside it. */
+	pending?: (view: MessageView, id: string, anchor: HTMLElement) => void;
 	/** Copy the message's link; resolves whether it was copied, and Copy link says so for a moment. */
 	copyLink?: (view: MessageView) => Promise<boolean>;
 	/** Copy text, under ⋯ below Copy link: the message's text as written (a markdown body's Markdown); resolves whether it was copied. */
@@ -635,6 +665,8 @@ export interface MessageTestids {
 	writing?: string;
 	/** The Waiting to stream… of a message whose text waits for its writer. */
 	waiting?: string;
+	/** Each pending mark (`PendingMarks`). */
+	pending?: string;
 	/** Its read receipts (`seenBy`). */
 	receipts?: string;
 }

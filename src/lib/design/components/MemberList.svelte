@@ -10,7 +10,8 @@
 	import FoldHeading from './FoldHeading.svelte';
 	import { hold } from './hold';
 	import RoleBadges from './RoleBadges.svelte';
-	import type { ContextMenuChoice, MemberListPerson, MemberListSection } from './types';
+	import PendingMarks from './PendingMarks.svelte';
+	import type { ContextMenuChoice, MemberListPerson, MemberListSection, PendingMark } from './types';
 	import { presence, presenceLabel } from './util';
 
 	interface Props {
@@ -37,6 +38,10 @@
 		onremove?: (userId: string) => void;
 		/** Offer adding people (`room_join` with `user_id`): a + after the count, which opens an <AddMembersForm>. */
 		onadd?: () => void;
+		/** People you added who aren't in yet (the add not yet confirmed): dimmed rows after the list, each with its marks. */
+		adding?: readonly { user_id: string; name: string; marks: readonly PendingMark[] }[];
+		/** One of their marks was pressed: open its menu beside it. */
+		onpending?: (id: string, anchor: HTMLElement) => void;
 		/** A change is under way (a remove, or a direct message being started): the rows' menus offer only Profile. */
 		busy?: boolean;
 		/** How the last change went: an error is announced at once. */
@@ -55,7 +60,7 @@
 		class?: ClassValue;
 	}
 	let {
-		open = true, room, count, sections, empty, placeholder = false, shut = [], ontogglesection, onprofile, onmessage, onremove,
+		open = true, room, count, sections, empty, placeholder = false, shut = [], ontogglesection, onprofile, onmessage, onremove, adding, onpending,
 		onadd, busy = false, note, remark, avatar, roles, countTestid, bodyTestid, truncatedTestid, class: className
 	}: Props = $props();
 
@@ -202,6 +207,16 @@
 						{/if}
 					</section>
 				{/each}
+			{/if}
+			{#if adding?.length}
+				<ul class="ap-memberlist-people ap-memberlist-adding" aria-label="Waiting to be added">
+					{#each adding as person (person.user_id)}
+						<li class="ap-member ap-member-pending" data-user={person.user_id} data-testid="pending-member">
+							<span class="ap-member-who"><Avatar name={person.name} user_id={person.user_id} size="sm" /><span class="ap-member-name"><bdi class="ap-member-text">{person.name}</bdi></span></span>
+							<PendingMarks marks={person.marks} onopen={onpending} />
+						</li>
+					{/each}
+				</ul>
 			{/if}
 		{/if}
 	</div>

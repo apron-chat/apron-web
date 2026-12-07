@@ -16,6 +16,7 @@ export { default as SignInLinkDialog } from './SignInLinkDialog.svelte';
 // Hosts that draw nothing until their state (eager) asks, rendered from then on (`Lazy.once`): the page's popovers.
 export { default as ProfileCard } from './ProfileCard.svelte';
 export { default as ReactorsPopover } from './ReactorsPopover.svelte';
+export { default as PendingMenu } from './PendingMenu.svelte';
 export { default as ServerPane } from './ServerPane.svelte';
 // What only a click or typing shows: the composer's autocomplete, the selection's bar, adding members, the install offer,
 // the line offering to add who a message mentions, and the ask whether they may edit it.

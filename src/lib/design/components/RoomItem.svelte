@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Clock from '@lucide/svelte/icons/clock';
+	import PendingCounts from './PendingCounts.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import type { ClassValue } from 'svelte/elements';
 	import Faces from './Faces.svelte';
@@ -39,8 +39,10 @@
 		mentions?: number;
 		/** The open room: a neutral fill and an accent bar at its left, so it never reads as unread or a mention. */
 		active?: boolean;
-		/** What's queued in it and its threads, to send once connected (`SendQueue`): a clock and the count. */
-		queued?: number;
+		/** Your actions in it and its threads not yet confirmed (`PendingCounts`): what goes by itself, and what needs you. */
+		pending?: { waiting: number; failed: number };
+		/** Its pending counts' buttons: to the oldest that goes by itself (`failed` false), or that needs you. */
+		onpending?: (failed: boolean) => void;
 		/** Its history is still loading: a … at the end of its row. */
 		loading?: boolean;
 		onselect?: () => void;
@@ -63,7 +65,7 @@
 		/** Classes for the row's button, added to its own. */
 		class?: ClassValue;
 	}
-	let { room, name, topic, private: isPrivate, federation, faces, muted = false, unread, mentions, queued, active, loading, onselect, onleave, onnewthread, onexpand, listed, title, keyshortcuts, unreadTestid, newThreadTestid, expandTestid, class: className }: Props = $props();
+	let { room, name, topic, private: isPrivate, federation, faces, muted = false, unread, mentions, pending, onpending, active, loading, onselect, onleave, onnewthread, onexpand, listed, title, keyshortcuts, unreadTestid, newThreadTestid, expandTestid, class: className }: Props = $props();
 	const shown = $derived(roomName(name, room));
 
 	/** The … goes once it has unfolded the threads: keyboard focus moves to the row's button rather than dropping to the page. */
@@ -77,16 +79,16 @@
 {#snippet lines()}{#if topic}<span class="ap-room-topic">{topic}</span>{/if}{/snippet}
 {#snippet start()}
 	<span class="ap-room-ends">
+		{#if pending}<PendingCounts waiting={pending.waiting} failed={pending.failed} label={shown} onwaiting={() => onpending?.(false)} onfailed={() => onpending?.(true)} />{/if}
 		{#if onexpand}<FoldPill label="Show all threads in {shown}" title="Show all threads" testid={expandTestid} onclick={expand} />{/if}
 		{#if onnewthread}<button type="button" class="ap-iconbtn ap-room-new" data-testid={newThreadTestid} aria-label="New thread in {shown}" title="New thread" onclick={onnewthread}><Plus size={16} aria-hidden="true" /></button>{/if}
 	</span>
 {/snippet}
 
 <RoomRow
-	{room} noun="room" label={shown} private={isPrivate} {federation} {muted} {active} {listed} {title} {onselect} {onleave} {keyshortcuts} lead={faces?.length ? lead : undefined} {lines} start={onnewthread || onexpand ? start : undefined}
+	{room} noun="room" label={shown} private={isPrivate} {federation} {muted} {active} {listed} {title} {onselect} {onleave} {keyshortcuts} lead={faces?.length ? lead : undefined} {lines} start={onnewthread || onexpand || pending ? start : undefined}
 	class={[(mentions || (unread && !muted)) && 'ap-room-unread', faces?.length && 'ap-room-faced', className]}
 >
-	{#if queued}<span class="ap-room-queued" data-testid="room-queued" role="img" title="{queued} waiting to send" aria-label="{queued} waiting to send"><Clock size={12} aria-hidden="true" />{queued}</span>{/if}
 	<UnreadCount unread={unread ?? 0} mentions={mentions ?? 0} noun="message" testid={unreadTestid} />
 	{#if loading}<span class="ap-room-loading" aria-label="Loading history">…</span>{/if}
 </RoomRow>

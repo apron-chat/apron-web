@@ -54,10 +54,12 @@
 		children?: Snippet;
 		/** After the button, where it has no door: the open room's +. */
 		start?: Snippet;
+		/** Beside the row's own buttons in a framed row, such as its PendingCounts. */
+		trail?: Snippet;
 		/** The keys that act on the row besides picking it, for assistive tech (`aria-keyshortcuts`), such as moving it. */
 		keyshortcuts?: string;
 	}
-	let { room, noun, label, tip, private: isPrivate, federation, muted, active, nested, framed, listed = false, title, onselect, onleave, onjoin, lead, lines, children, start, keyshortcuts, class: className }: Props = $props();
+	let { room, noun, label, tip, private: isPrivate, federation, muted, active, nested, framed, listed = false, title, onselect, onleave, onjoin, lead, lines, children, start, trail, keyshortcuts, class: className }: Props = $props();
 	const thread = $derived(noun === 'thread');
 </script>
 
@@ -78,6 +80,7 @@
 {#if framed || onjoin || onleave}
 	<div class={['ap-roomrow', nested && 'ap-roomrow-nested', active && 'ap-roomrow-active']}>
 		{@render row()}
+		{@render trail?.()}
 		{#if onleave}
 			<button type="button" class="ap-iconbtn ap-room-exit" data-leave={room} title="Leave {noun}" aria-label="Leave {label}" onclick={onleave}><LogOut size={15} aria-hidden="true" /></button>
 		{/if}
