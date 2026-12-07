@@ -1,7 +1,7 @@
 /** `ChatClient` internals: per-room state, tuning constants, and pure helpers. */
 import { roomName, titled, UNTITLED } from '../naming';
 import { punctuated, retryAfterLabel } from '../words';
-import { compareLogIds, createTimeline, type TimelineState } from './reducer';
+import { compareLogIds, createTimeline, type ReactionSummary, type TimelineState } from './reducer';
 import { reactionKey } from './custom-emoji';
 import { withoutBidiOverrides } from './plain-text';
 import {
@@ -532,6 +532,30 @@ export function replaceIdentity(current: Identity | undefined, incoming: Identit
 export function sameEmojiSet(left: readonly string[], right: readonly string[]): boolean {
 	const a = new Set(left.map(reactionKey)), b = new Set(right.map(reactionKey));
 	return a.size === b.size && [...a].every((emoji) => b.has(emoji));
+}
+
+/**
+ * A message's reactions as they will be once your set is `emojis`: what you asked for shows at once, before the
+ * server's broadcast confirms it. Each summary you join or leave counts you in or out; one only you were in goes; one
+ * only you join is added, after the rest. Entries that differ only in U+FE0F are one (§4.7).
+ */
+export function withOwnReactions(summaries: readonly ReactionSummary[] | undefined, you: Identity, emojis: readonly string[]): ReactionSummary[] {
+	const wanted = new Map(emojis.map((emoji) => [reactionKey(emoji), emoji]));
+	const shown: ReactionSummary[] = [];
+	for (const summary of summaries ?? []) {
+		const key = reactionKey(summary.emoji);
+		const want = wanted.delete(key);
+		if (want === summary.mine) shown.push(summary);
+		else if (want) {
+			const at = [...summary.user_ids, you.user_id].sort().indexOf(you.user_id);
+			shown.push({ ...summary, count: summary.count + 1, mine: true, user_ids: summary.user_ids.toSpliced(at, 0, you.user_id), users: summary.users.toSpliced(at, 0, you) });
+		} else if (summary.count > 1) {
+			const at = summary.user_ids.indexOf(you.user_id);
+			shown.push({ ...summary, count: summary.count - 1, mine: false, user_ids: at < 0 ? summary.user_ids : summary.user_ids.toSpliced(at, 1), users: at < 0 ? summary.users : summary.users.toSpliced(at, 1) });
+		}
+	}
+	for (const emoji of wanted.values()) shown.push({ emoji, count: 1, mine: true, user_ids: [you.user_id], users: [you] });
+	return shown;
 }
 
 export function isEmbedded(live: LiveRecord): boolean {
