@@ -88,4 +88,13 @@ describe('mention tracking', () => {
 		expect(tracker.byRoom).toEqual({ general: 2 });
 		tracker.dispose();
 	});
+
+	it('does not ping a later snapshot of a message from before the watermark that it had not loaded', () => {
+		const tracker = new MentionTracker();
+		tracker.observe([room('general', [], { latestLogId: '10' })], me, 'elsewhere', true);
+		// Republished after its author's user_id changed (or edited) at log 30, but posted at 5, before the watermark.
+		tracker.observe([room('general', [mention(5, 'general', 30), mention(31, 'general')])], me, 'elsewhere', true);
+		expect(tracker.pinged).toEqual(['31']);
+		tracker.dispose();
+	});
 });

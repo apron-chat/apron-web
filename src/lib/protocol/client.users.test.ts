@@ -92,6 +92,29 @@ describe('kept and recorded users', () => {
 		expect(client.storedRecords('general').messages.map((message) => message.from.user_id)).toEqual(['ada', 'bob', 'guest_9']);
 	});
 
+	it("counts a reaction set held under a retired user_id as its current one's, the later set where both are held", async () => {
+		await connect();
+		const reactions = (id: string) => snapshot.rooms.find((room) => room.id === 'general')!.timeline.reactions[id]?.map(({ emoji, count, user_ids, mine }) => ({ emoji, count, user_ids, mine }));
+		socket.receive({ method: 'message', params: { message_id: '20', log_id: '20', room_id: 'general', from: { user_id: 'bob' }, body: { text: 'one' } } });
+		socket.receive({ method: 'message', params: { message_id: '30', log_id: '30', room_id: 'general', from: { user_id: 'bob' }, body: { text: 'two' } } });
+		// On 20 the old account reacted first; on 30, last.
+		socket.receive({ method: 'reactions', params: { log_id: '21', message_id: '20', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: ['👍'] }] } });
+		socket.receive({ method: 'reactions', params: { log_id: '22', message_id: '20', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['🎉'] }] } });
+		socket.receive({ method: 'reactions', params: { log_id: '31', message_id: '30', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['👍'] }] } });
+		socket.receive({ method: 'reactions', params: { log_id: '32', message_id: '30', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: ['👍', '🎉'] }] } });
+		expect(reactions('30')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['old_me'], mine: false }, { emoji: '👍', count: 2, user_ids: ['guest_1', 'old_me'], mine: true }]);
+		// The old account is merged into yours (§3.3.3): each message shows one set of yours, the later one.
+		socket.receive({ method: 'user', params: { new: { user_id: 'guest_1' }, old: { user_id: 'old_me' } } });
+		expect(reactions('20')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }]);
+		expect(reactions('30')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }, { emoji: '👍', count: 1, user_ids: ['guest_1'], mine: true }]);
+		expect(client.ownReactions('20')).toEqual(['🎉']);
+		expect(client.ownReactions('30')).toEqual(['👍', '🎉']);
+		// A server that republishes the sets (one record clearing the old ID's, giving yours) leaves the same.
+		socket.receive({ method: 'reactions', params: { log_id: '40', message_id: '30', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: [] }, { from: { user_id: 'guest_1' }, emojis: ['👍', '🎉'] }] } });
+		expect(reactions('30')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }, { emoji: '👍', count: 1, user_ids: ['guest_1'], mine: true }]);
+		expect(client.ownReactions('30')).toEqual(['👍', '🎉']);
+	});
+
 	it('forgets a removed user (new of {}) with what they sent, reacted and joined, and unlinks a user_id retired into them', async () => {
 		await connect();
 		// Two users show as Ada L; one of them was a guest before, and posted as one.

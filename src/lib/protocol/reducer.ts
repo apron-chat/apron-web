@@ -215,9 +215,17 @@ export class ProtocolStore {
 		return this.recordOf.get(message) ?? message;
 	}
 
-	/** `userIds` were retired, or now show as another (`aliasSenders`): the rooms with their messages show them again. */
+	/**
+	 * `userIds` were retired, or now show as another (`aliasSenders`): the rooms with their messages, or with their
+	 * reaction sets, show them again.
+	 */
 	sendersRetired(userIds: ReadonlySet<string>): void {
 		for (const message of this.messageRecords.values()) if (userIds.has(message.from.user_id)) this.touched.add(message.room_id);
+		for (const [messageId, sets] of this.reactionSets) {
+			if (![...userIds].some((userId) => sets.has(userId))) continue;
+			const home = this.messageRecords.get(messageId)?.room_id;
+			if (home !== undefined) this.touched.add(home);
+		}
 	}
 
 	/** Every room that has a stored record, at least one message homed in it, or known members. */
@@ -237,9 +245,35 @@ export class ProtocolStore {
 		return this.messageIdsIn(roomId).map((id) => this.messageRecords.get(id)!);
 	}
 
-	/** The stored set for one user on one message, if any. */
+	/**
+	 * One user's set on one message, if any, by who reactors are now (currentSets): a set held under a retired ID
+	 * of theirs counts as theirs.
+	 */
 	reactionSet(messageId: string, userId: string): ReactionSet | undefined {
-		return this.reactionSets.get(messageId)?.get(userId);
+		const held = this.reactionSets.get(messageId)?.get(userId);
+		if (!this.senderAliases.size) return held;
+		for (const set of this.currentSets(messageId) ?? []) if (set.from.user_id === userId) return set;
+		return undefined;
+	}
+
+	/**
+	 * A message's reaction sets by who each reactor is now (aliasSenders), as `shown` shows senders: a set held
+	 * under a retired ID counts as its current one's, and where both are held, the later one stands, as each set
+	 * replaces its user's (§4.7) and as a server that merges accounts keeps it; at the same `log_id` (one record
+	 * holding both), the current ID's.
+	 */
+	private currentSets(messageId: string): Iterable<ReactionSet> | undefined {
+		const sets = this.reactionSets.get(messageId);
+		if (!sets || !this.senderAliases.size || ![...sets.keys()].some((userId) => this.senderAliases.has(userId))) return sets?.values();
+		const byUser = new Map<string, ReactionSet>();
+		for (const set of sets.values()) {
+			const current = this.senderAliases.get(set.from.user_id);
+			const shown = current === undefined ? set : { ...set, from: { ...set.from, user_id: current } };
+			const kept = byUser.get(shown.from.user_id);
+			const order = kept ? compareLogIds(shown.log_id, kept.log_id) : 1;
+			if (order > 0 || (order === 0 && current === undefined)) byUser.set(shown.from.user_id, shown);
+		}
+		return byUser.values();
 	}
 
 	/**
@@ -252,10 +286,10 @@ export class ProtocolStore {
 	reactions(messageId: string, you?: string): ReactionSummary[] | undefined {
 		const message = this.messageRecords.get(messageId);
 		if (!message || message.deleted === true) return undefined;
-		const sets = this.reactionSets.get(messageId);
+		const sets = this.currentSets(messageId);
 		if (!sets) return undefined;
 		const byEntry = new Map<string, { emoji: string; users: Map<string, Identity> }>();
-		for (const set of sets.values()) {
+		for (const set of sets) {
 			for (const emoji of set.emojis) {
 				const key = reactionKey(emoji);
 				let entry = byEntry.get(key);

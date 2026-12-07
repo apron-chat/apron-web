@@ -27,4 +27,13 @@ describe('incoming message tracking', () => {
 		tracker.observe([room([message(15), message(20)], { latestLogId: '20' })], me);
 		expect(tracker.observe([room([message(15), message(20), message(21)])], me).map((event) => event.message_id)).toEqual(['21']);
 	});
+
+	it('takes a later snapshot of a message from before as history, unless it was moved in', () => {
+		const tracker = new IncomingMessageTracker();
+		tracker.observe([room([], { latestLogId: '20' })], me);
+		// An edit of an old message, or one a server republished after a user_id change, at a later log_id.
+		const republished = { ...message(5), log_id: '30', prev_log_id: '5' };
+		const moved = { ...message(6), log_id: '31', prev_room_id: 'elsewhere' };
+		expect(tracker.observe([room([republished, moved, message(32)])], me).map((event) => event.message_id)).toEqual(['6', '32']);
+	});
 });
