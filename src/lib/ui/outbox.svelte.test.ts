@@ -296,7 +296,7 @@ describe('Outbox', () => {
 		}
 		expect(sends.filter((each) => each.message.id === 'q1')).toHaveLength(AGAIN_TRIES);
 		// Red, kept as gone once (it may have gone through), and what follows goes on.
-		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'q1', failed: 'The server kept having a problem: Busy', sent: { embeds: [] } });
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'q1', failed: 'Busy', sent: { embeds: [] } });
 		expect(outbox.holds.size).toBe(0);
 		expect(sends.at(-1)!.message.id).toBe('q2');
 	});

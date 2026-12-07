@@ -224,7 +224,7 @@ export class Outbox {
 		} catch (cause) {
 			const outcome = outcomeOf(cause, this.host.ready());
 			if (outcome.kind === 'lost') return false;
-			if (outcome.kind === 'rate') return this.#waitUntil(key, action.id, outcome.until, 'The server asked to wait', true);
+			if (outcome.kind === 'rate') return this.#waitUntil(key, action.id, outcome.until, 'Rate limited', true);
 			if (outcome.kind === 'refused') {
 				this.#tries.delete(action.id);
 				// Refused, so not done: it no longer counts as gone once.
@@ -237,13 +237,12 @@ export class Outbox {
 			const tries = (this.#tries.get(action.id) ?? 0) + 1;
 			if (tries >= AGAIN_TRIES) {
 				this.#tries.delete(action.id);
-				const why = outcome.kind === 'timeout' ? 'The server didn’t answer' : outcome.why.replace('The server had a problem', 'The server kept having a problem');
-				this.host.replaceQueued(key, { ...sending, failed: why }, action.id);
+				this.host.replaceQueued(key, { ...sending, failed: outcome.kind === 'timeout' ? 'No answer' : outcome.why }, action.id);
 				return true;
 			}
 			this.#tries.set(action.id, tries);
 			return outcome.kind === 'timeout'
-				? this.#waitUntil(key, action.id, Date.now() + TIMED_OUT_AGAIN_MS, 'The server didn’t answer in time')
+				? this.#waitUntil(key, action.id, Date.now() + TIMED_OUT_AGAIN_MS, 'No answer')
 				: this.#waitUntil(key, action.id, Date.now() + INTERNAL_AGAIN_MS * 2 ** (tries - 1), outcome.why);
 		}
 		this.#tries.delete(action.id);

@@ -116,10 +116,9 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
 	await expect(preview.composer()).toHaveText('');
 
-	// Its mark's menu says what it waits for; Edit takes it back into the message box; sent again, it goes after the other.
+	// Its mark's menu: Edit takes it back into the message box; sent again, it goes after the other.
 	const menu = await openMenu(preview, tail(preview).first().getByTestId('pending-mark'));
 	await expect(menu).toContainText('Message · waiting to send');
-	await expect(menu).toContainText('Sends when you’re back online');
 	await menu.getByRole('button', { name: 'Edit', exact: true }).click();
 	await expect(tail(preview).locator('.ap-msg-text')).toHaveText(['Second while away']);
 	await expect(preview.composer()).toHaveText('First while away');
@@ -442,13 +441,13 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	await preview.composer().click();
 	await page.keyboard.type('Hello there');
 	await page.keyboard.press('Enter');
-	// The server failed on it: it waits to go again by itself, saying when and why, and Retry now sends it at once.
+	// The server failed on it: it waits to go again by itself, saying when, with the server's words, and Retry now sends it at once.
 	const mark = tail(preview).getByTestId('pending-mark');
 	await expect(mark).toHaveAttribute('data-state', 'retrying');
 	await expect(page.getByTestId('pending-waiting')).toHaveText('1');
 	let menu = await openMenu(preview, mark);
 	await expect(menu).toContainText(/Message · trying again in \d s/);
-	await expect(menu).toContainText('The server had a problem: Oops');
+	await expect(menu).toContainText('Oops');
 	error = { code: -32003, message: 'Too large' };
 	await menu.getByRole('button', { name: 'Retry now', exact: true }).click();
 	// Refused: red, counted apart in the sidebar, whose count opens its menu.
@@ -535,8 +534,8 @@ test('connected, a message the server keeps failing on waits for you after five 
 	}
 	await expect(mark).toHaveAttribute('data-state', 'failed');
 	const menu = await openMenu(preview, mark);
-	await expect(menu).toContainText('The server kept having a problem: Database busy');
-	await expect(menu).toContainText('It may have gone through: check before you retry');
+	await expect(menu).toContainText('Database busy');
+	await expect(menu).toContainText('May have gone through');
 	await menu.getByRole('button', { name: 'Discard', exact: true }).click();
 	await expect(tail(preview)).toHaveCount(0);
 	await expect(page.getByTestId('pending-failed')).toHaveCount(0);

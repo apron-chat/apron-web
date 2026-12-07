@@ -264,13 +264,14 @@ Meanwhile the page keeps everything it had:
   clock with an arrow while it waits to go again by itself (the server asked to
   wait; the server failed on it, tried again after 5 s, then 10 s, doubling; or
   it didn't answer in time, tried again after 5 s); a red ⓘ once it needs you
-  (refused, or failed on or unanswered five times, when its menu adds "It may
-  have gone through: check before you retry"). Marks show only once they fade
+  (refused, or failed on or unanswered five times, when its menu adds "May
+  have gone through"). Marks show only once they fade
   in: until then they can't be focused or heard. Online, a quick confirmation
   never shows either, and what's answered but not yet in the timeline shows
   undimmed, without a mark. Each mark is a button opening its menu, titled for
   its action ("Edit · waiting to send", "Message · sending", "Message · trying
-  again in 12 s" and why, "Couldn’t send · message" and the server's words): grey and orange offer **Edit** (a message back into the
+  again in 12 s", "Couldn’t send · message", with the server's words if it
+  gave any): grey and orange offer **Edit** (a message back into the
   message box, after anything typed there; an edit's editor, from the queued
   text) and **Discard** (**Discard edit**, **Keep message** for a delete,
   **Undo reaction**, **Don’t add**), orange also **Retry now** unless the server
@@ -296,12 +297,10 @@ Meanwhile the page keeps everything it had:
   one at a time, rooms side by side, so a message waiting for its link
   previews holds up no other room; the one going can't be taken back meanwhile
   (a message still waiting for its previews can), nor one that went once and
-  lost its answer (its menu shows Edit and Discard greyed: "Being
-  sent: it can’t be changed now", "Sent once already, so it goes again as it
-  was"), and what's done there while some are still to go goes after them. One
+  lost its answer (its menu shows Edit and Discard greyed), and what's done there while some are still to go goes after them. One
   the server failed on or didn't answer in time holds back only its own room's;
   a wait the server asked for holds back every room's, as it would refuse them
-  too: what waits in other rooms says when it goes. Taking back an action that
+  too: what waits in other rooms says "Rate limited for 30 s". Taking back an action that
   holds its room ends the wait. A message whose own copy arrives before the
   server's answer shows once. Each goes as one request (`id`), a message with the link
   previews it would have had, so one the connection loses goes again as the

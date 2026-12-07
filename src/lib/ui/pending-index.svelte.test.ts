@@ -36,7 +36,7 @@ describe('PendingIndex', () => {
 
 	it('gives what waits in other rooms the wait the server asked of every room', () => {
 		const index = made();
-		const limit = { id: 'l', until: 1, why: 'The server asked to wait', rateLimited: true };
+		const limit = { id: 'l', until: 1, why: 'Rate limited', rateLimited: true };
 		index.update(input({ lobby: [{ kind: 'message', id: 'l', at: 0, text: 'a' }], kitchen: [{ kind: 'message', id: 'k', at: 0, text: 'b' }] }, { holds: new Map([['lobby', limit]]) }));
 		expect(index.item('l')).toMatchObject({ state: 'retrying', hold: limit });
 		expect(index.item('k')).toMatchObject({ state: 'waiting', hold: limit });

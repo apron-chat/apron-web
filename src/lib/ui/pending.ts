@@ -36,11 +36,11 @@ export interface PendingMenuItem {
 	readonly command: PendingCommand;
 	readonly label: string;
 	readonly danger?: boolean;
-	/** Shown, but not to be chosen now: the menu's `note` says why. */
+	/** Shown, but not to be chosen now. */
 	readonly disabled?: boolean;
 }
 
-/** A pending item's menu: its title, a line on what it waits for, what you can do, and why some of it can't be done now. */
+/** A pending item's menu: its title, the server's words if it had any, what you can do, and a note if it may have gone. */
 export interface PendingMenu {
 	readonly title: string;
 	readonly detail?: string;
@@ -111,31 +111,24 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 		const unsure = 'sent' in action && action.sent !== undefined;
 		return {
 			title: `Couldn’t send · ${noun(action).toLowerCase()}`, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard],
-			...(unsure ? { note: 'It may have gone through: check before you retry' } : {})
+			...(unsure ? { note: 'May have gone through' } : {})
 		};
 	}
 	// Going now, or gone once already, its answer lost: the server may have it, so it goes again as it is. Edit and
-	// Discard are shown, not to be chosen, so the menu looks the same and says why.
+	// Discard are shown, not to be chosen, so the menu looks the same.
 	const going = sending.has(action.id);
 	const fixed = locked(action, sending);
 	const mine = [...(editable ? [edit] : []), discard].map((each) => (fixed ? { ...each, disabled: true } : each));
-	const note = !fixed ? undefined : going ? 'Being sent: it can’t be changed now' : 'Sent once already, so it goes again as it was';
 	if (state === 'retrying' && item.hold) {
 		const { hold } = item;
 		return {
 			title: `${noun(action)} · trying again in ${waitLabel(hold.until - now)}`, detail: hold.why, tone: 'retrying',
-			items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine], ...(note ? { note } : {})
+			items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine]
 		};
 	}
-	if (going && connected) return { title: `${noun(action)} · sending`, tone: 'waiting', items: mine, ...(note ? { note } : {}) };
-	const detail = !connected
-		? 'Sends when you’re back online'
-		: item.hold?.rateLimited
-			? `The server asked to wait: it goes in ${waitLabel(item.hold.until - now)}`
-			: fixed
-				? 'Waiting for the server'
-				: 'Waiting for what was sent before it';
-	return { title: `${noun(action)} · waiting to send`, detail, tone: 'waiting', items: mine, ...(note ? { note } : {}) };
+	if (going && connected) return { title: `${noun(action)} · sending`, tone: 'waiting', items: mine };
+	const limit = connected && item.hold?.rateLimited ? item.hold : undefined;
+	return { title: `${noun(action)} · waiting to send`, ...(limit ? { detail: `Rate limited for ${waitLabel(limit.until - now)}` } : {}), tone: 'waiting', items: mine };
 }
 
 /** What `unclaimedTail` reads of a room's timeline: its messages' ids, oldest first, and each one. */

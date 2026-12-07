@@ -42,6 +42,6 @@ export function outcomeOf(cause: unknown, connected: boolean): Outcome {
 	if (cause instanceof RateLimitError) return { kind: 'rate', until: cause.retryAt };
 	const message = cause instanceof Error && cause.message ? cause.message : undefined;
 	const code = codeOf(cause);
-	if (code === INTERNAL_ERROR) return { kind: 'internal', why: message ? `The server had a problem: ${message}` : 'The server had a problem' };
-	return { kind: 'refused', why: message ?? 'The server refused it', ...(code === undefined ? {} : { code }) };
+	if (code === INTERNAL_ERROR) return { kind: 'internal', why: message ?? 'Server error' };
+	return { kind: 'refused', why: message ?? 'Refused', ...(code === undefined ? {} : { code }) };
 }
