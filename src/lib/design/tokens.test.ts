@@ -128,7 +128,7 @@ describe('apron.css', () => {
 		const rings = declarations.filter((d) => d.property === 'outline' && !/^(none|0)$/.test(d.value));
 		expect(rings.filter((d) => d.value !== 'var(--focus-ring)').map(where)).toEqual([]);
 		const offsets = declarations.filter((d) => d.property === 'outline-offset');
-		expect(offsets.filter((d) => !/^(0|var\(--focus-offset(-inset)?\))$/.test(d.value)).map(where)).toEqual([]);
+		expect(offsets.filter((d) => !/^(0|var\(--focus-offset(-inset|-ringed)?\))$/.test(d.value)).map(where)).toEqual([]);
 	});
 
 	// The one literal: the room header tag's point, a square turned on its corner with its tip rounded (another corner

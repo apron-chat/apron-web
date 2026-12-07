@@ -3,6 +3,7 @@
 	import type { ClassValue } from 'svelte/elements';
 	import Button from './Button.svelte';
 	import TypingDots from './TypingDots.svelte';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import { segFit } from './seg-fit';
 
 	const LABELS: Record<string, string> = { guest: 'Guest', webauthn: 'Passkey', email: 'Email', external: 'External', token: 'Token' };
@@ -56,6 +57,8 @@
 		error?: string;
 		/** Something is under way: the controls wait, and dots show by the submit. */
 		busy?: boolean;
+		/** The submit doesn't wait while `busy`: it offers another go at what's under way, such as Try again for a sign-in window that may be closed. */
+		submitWhileBusy?: boolean;
 		/** The submit's label, such as Connect or Email me a code. */
 		submit: string;
 		/** The submit goes somewhere else, such as the server's own sign-in page: drawn apart from the usual submit, and this is what it reads as. */
@@ -76,12 +79,12 @@
 	}
 	let {
 		header, schemes, names, fields = true, scheme, onscheme, passkeyChoice = false, passkeyMode = 'login', onpasskeymode, passkeyNudge, token = $bindable(''), email = $bindable(''), code = $bindable(''), name = $bindable(''),
-		askName = true, sent, onrestart, hint, hintTone, error, busy = false, submit, submitElsewhere, secondary,
+		askName = true, sent, onrestart, hint, hintTone, error, busy = false, submitWhileBusy = false, submit, submitElsewhere, secondary,
 		submitTestid, tokenTestid, emailTestid, codeTestid, nameTestid, passkeyChoiceTestid, onsubmit, label, phase, class: className
 	}: Props = $props();
 	const nameOf = (candidate: string) => names?.[candidate] ?? LABELS[candidate] ?? candidate;
-	/** An external way (`external`, or one of its options, `external:<id>`) by a name of its own, which the stacked picker marks External, unless that name already says so. */
-	const markedExternal = (candidate: string) => (candidate === 'external' || candidate.startsWith('external:')) && !/^external\b/i.test(nameOf(candidate));
+	/** An external way (`external`, or one of its options, `external:<id>`), which goes on to the server's sign-in page: marked by the icon for that. */
+	const isExternal = (candidate: string) => candidate === 'external' || candidate.startsWith('external:');
 	/** The choices' names, as one string: the picker fits them again only when one changes. */
 	const shownNames = $derived(JSON.stringify(schemes.map(nameOf)));
 </script>
@@ -91,7 +94,7 @@
 	{#if fields && schemes.length > 1}
 		<div class="ap-seg ap-seg-names" role="radiogroup" aria-label="Sign in with" {@attach segFit(JSON.parse(shownNames))}>
 			{#each schemes as candidate (candidate)}
-				<button class="ap-seg-item" class:ap-seg-on={scheme === candidate} type="button" role="radio" aria-checked={scheme === candidate} disabled={busy} onclick={() => onscheme?.(candidate)}>{#if markedExternal(candidate)}<span class="ap-seg-kind" aria-hidden="true">External</span>{/if}{nameOf(candidate)}</button>
+				<button class="ap-seg-item" class:ap-seg-on={scheme === candidate} type="button" role="radio" aria-checked={scheme === candidate} disabled={busy} onclick={() => onscheme?.(candidate)}>{#if isExternal(candidate)}<span class="ap-seg-marked"><ExternalLink class="ap-icon ap-seg-kind" aria-hidden="true" />{nameOf(candidate)}</span>{:else}{nameOf(candidate)}{/if}</button>
 			{/each}
 		</div>
 	{/if}
@@ -142,7 +145,7 @@
 		{#if secondary}
 			<Button variant="ghost" label={secondary.label} onclick={secondary.onclick} />
 		{/if}
-		<Button type="submit" variant="primary" class={submitElsewhere ? 'ap-btn-elsewhere' : undefined} aria-label={submitElsewhere} data-testid={submitTestid} disabled={busy} label={submit} />
+		<Button type="submit" variant="primary" class={submitElsewhere ? 'ap-btn-elsewhere' : undefined} aria-label={submitElsewhere} data-testid={submitTestid} disabled={busy && !submitWhileBusy} label={submit} />
 	</div>
 </form>
 

@@ -45,6 +45,21 @@ describe('segFit', () => {
 		destroy();
 	});
 
+	it('counts a mark beside a name, such as the external-link icon, by the room its name keeps for it', () => {
+		vi.stubGlobal('ResizeObserver', class { observe(): void {} disconnect(): void {} });
+		const seg = document.createElement('div');
+		seg.innerHTML = '<button class="ap-seg-item"></button><button class="ap-seg-item"><span class="ap-seg-marked" style="padding-left: 20px"></span></button>';
+		document.body.append(seg);
+		let width = 119;
+		Object.defineProperty(seg, 'clientWidth', { get: () => width });
+		// 50 and 50, the second with 20 px kept for its mark: 120.
+		segFit(['Passkey', 'Bluesky'], (_item, names) => names.map(() => 50))(seg);
+		expect(seg.classList.contains('ap-seg-stacked')).toBe(true);
+		width = 120;
+		segFit(['Passkey', 'Bluesky'], (_item, names) => names.map(() => 50))(seg);
+		expect(seg.classList.contains('ap-seg-stacked')).toBe(false);
+	});
+
 	it('leaves a hidden control as it is, and does nothing where nothing says when it’s resized', () => {
 		vi.stubGlobal('ResizeObserver', undefined);
 		const seg = document.createElement('div');
