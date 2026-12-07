@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CustomEmojiCatalog } from './custom-emoji.svelte';
+import { CustomEmojiCatalog, RETRY_MS } from './custom-emoji.svelte';
 import { animationSettings } from './animation-settings.svelte';
 
 const server = (catalog_url: string) => ({ apron: 11, auth: ['guest'], capabilities: ['ext:emoji'], ext: { emoji: { catalog_url } } });
@@ -46,17 +46,51 @@ describe('the custom emoji catalog (ext:emoji)', () => {
 		expect(load).not.toHaveBeenCalled();
 	});
 
-	it('doesn\'t ask again for a catalog that failed', async () => {
-		const load = vi.fn(async () => {
-			throw new Error('404');
-		});
-		const emoji = new CustomEmojiCatalog(load);
-		emoji.apply(server('https://chat.example/e/gone.json'), 'wss://chat.example/', ANY);
-		emoji.need();
-		await Promise.resolve();
-		emoji.need();
-		expect(emoji.resolve(':a:')).toBeUndefined();
-		expect(load).toHaveBeenCalledTimes(1);
+	it('tries a catalog that failed again, waiting longer each time, while the server still names it', async () => {
+		vi.useFakeTimers();
+		try {
+			let up = false;
+			const load = vi.fn(async () => {
+				if (!up) throw new Error('offline');
+				return CATALOG;
+			});
+			const emoji = new CustomEmojiCatalog(load);
+			emoji.apply(server('https://chat.example/e/v1.json'), 'wss://chat.example/', ANY);
+			emoji.need();
+			await vi.advanceTimersByTimeAsync(0);
+			// Asked again meanwhile, it waits its turn.
+			emoji.need();
+			expect(load).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(RETRY_MS);
+			expect(load).toHaveBeenCalledTimes(2);
+			// Twice as long the second time.
+			await vi.advanceTimersByTimeAsync(RETRY_MS);
+			expect(load).toHaveBeenCalledTimes(2);
+			up = true;
+			await vi.advanceTimersByTimeAsync(RETRY_MS);
+			expect(load).toHaveBeenCalledTimes(3);
+			expect(emoji.resolve(':partyparrot:')).toBeDefined();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('shows the catalog this device kept at once, and keeps the server’s as it comes', async () => {
+		const kept = new Map<string, unknown>([['https://chat.example/e/v1.json', CATALOG]]);
+		const store = { get: async (url: string) => kept.get(url), put: vi.fn(async (url: string, json: unknown) => void kept.set(url, json)) };
+		// The server can't be reached: the kept one shows.
+		const offline = new CustomEmojiCatalog(async () => new Promise(() => undefined), store);
+		offline.apply(server('https://chat.example/e/v1.json'), 'wss://chat.example/', ANY);
+		offline.need();
+		await vi.waitFor(() => expect(offline.resolve(':partyparrot:')).toBeDefined());
+		// Reached: the server's replaces it, and is kept.
+		const fresh = { ':other:': { url: 'https://chat.example/e/other.png' } };
+		const online = new CustomEmojiCatalog(async () => fresh, store);
+		online.apply(server('https://chat.example/e/v1.json'), 'wss://chat.example/', ANY);
+		online.need();
+		await vi.waitFor(() => expect(online.resolve(':other:')).toBeDefined());
+		expect(online.resolve(':partyparrot:')).toBeUndefined();
+		expect(store.put).toHaveBeenCalledWith('https://chat.example/e/v1.json', fresh);
 	});
 
 	it('fetches a catalog only from where media may load, and once it may', async () => {

@@ -1,9 +1,11 @@
 /**
  * The connected server's custom emoji (extension `ext:emoji`): its catalog,
  * fetched the first time something needs it (the picker opens, or a key is
- * shown) and kept per `catalog_url` for the page's lifetime. Until it has
- * arrived, keys show as they do without the extension: as text, and in
- * reactions as a placeholder.
+ * shown) and kept per `catalog_url` for the page's lifetime, and on this device
+ * (`CatalogStore`), so a page opened offline, or on a bad connection, shows
+ * them at once. Until it has arrived, keys show as they do without the
+ * extension: as text, and in reactions as a placeholder. A fetch that fails is
+ * tried again, waiting longer each time.
  */
 import { catalogUrlOf, EMOJI_KEY, parseCatalog, type CustomEmoji, type EmojiCatalog } from '$lib/protocol/custom-emoji';
 import { serverOrigin } from '$lib/protocol/embeds';
@@ -16,6 +18,34 @@ const CATALOG_MAX = 4 * 1024 * 1024;
 
 /** Fetches a catalog's JSON: no credentials and no referrer, so it reveals nothing the server doesn't put in its URL. */
 export type CatalogFetch = (url: string) => Promise<unknown>;
+
+/** Where catalogs are kept on this device, by `catalog_url`: the last one fetched only. */
+export interface CatalogStore {
+	get(url: string): Promise<unknown>;
+	put(url: string, json: unknown): Promise<void>;
+}
+
+/** The Cache API's: kept apart from the app's files, which each deploy replaces. */
+const CATALOG_CACHE = 'apron-emoji';
+
+const cacheStore: CatalogStore = {
+	async get(url) {
+		if (typeof caches === 'undefined') return undefined;
+		const response = await (await caches.open(CATALOG_CACHE)).match(url);
+		return response ? ((await response.json()) as unknown) : undefined;
+	},
+	async put(url, json) {
+		if (typeof caches === 'undefined') return;
+		const cache = await caches.open(CATALOG_CACHE);
+		// The one in use only: another server's, or this one's before it changed, goes.
+		for (const request of await cache.keys()) if (request.url !== url) await cache.delete(request);
+		await cache.put(url, new Response(JSON.stringify(json), { headers: { 'content-type': 'application/json' } }));
+	}
+};
+
+/** The first wait before a failed fetch is tried again; each failure doubles it, up to `RETRY_MAX_MS`. */
+export const RETRY_MS = 30_000;
+export const RETRY_MAX_MS = 10 * 60_000;
 
 const fetchCatalog: CatalogFetch = async (url) => {
 	const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'follow' });
@@ -44,10 +74,12 @@ export class CustomEmojiCatalog {
 	private allows: (url: string) => boolean = () => false;
 	/** Catalogs fetched, by URL: a catalog stays as long as its URL does. */
 	private readonly fetched = new Map<string, EmojiCatalog>();
-	/** The URLs being fetched, and those that failed (not tried again until the server sends another). */
+	/** The URLs being fetched, or waiting to be tried again. */
 	private readonly asked = new Set<string>();
+	/** How many times in a row each URL's fetch failed: the next waits longer. */
+	private readonly failures = new Map<string, number>();
 
-	constructor(private readonly load: CatalogFetch = fetchCatalog) {}
+	constructor(private readonly load: CatalogFetch = fetchCatalog, private readonly store: CatalogStore = cacheStore) {}
 
 	/**
 	 * Follows the server frame of the server at `serverUrl`: its catalog, fetched already or not yet, and fetched
@@ -70,18 +102,37 @@ export class CustomEmojiCatalog {
 		const url = this.url;
 		if (!url || this.catalog || this.asked.has(url)) return;
 		// Inline, it is fetched from nowhere.
-		if (!url.startsWith('data:') && !this.allows(url)) return;
+		const inline = url.startsWith('data:');
+		if (!inline && !this.allows(url)) return;
 		this.asked.add(url);
 		const origin = this.origin;
+		const take = (json: unknown) => {
+			const catalog = parseCatalog(json, origin);
+			this.fetched.set(url, catalog);
+			if (this.url === url) this.catalog = catalog;
+		};
+		// What this device kept shows at once; the server's replaces it as it comes.
+		let fresh = false;
+		if (!inline) this.store.get(url).then((json) => json !== undefined && !fresh && take(json), () => undefined);
 		this.load(url).then(
 			(json) => {
-				const catalog = parseCatalog(json, origin);
-				this.fetched.set(url, catalog);
-				if (this.url === url) this.catalog = catalog;
+				fresh = true;
+				this.failures.delete(url);
+				take(json);
+				if (!inline) this.store.put(url, json).catch(() => undefined);
 			},
-			() => undefined
+			() => {
+				// Tried again, waiting longer each time, while it is still the server's catalog and not here.
+				const failures = (this.failures.get(url) ?? 0) + 1;
+				this.failures.set(url, failures);
+				setTimeout(() => {
+					this.asked.delete(url);
+					if (this.url === url && !this.fetched.has(url)) this.need();
+				}, Math.min(RETRY_MS * 2 ** (failures - 1), RETRY_MAX_MS));
+			}
 		);
 	}
+
 
 	/** The emoji for a key, once the catalog has it; asks for the catalog when a key is looked up before it arrived. */
 	lookup(key: string): CustomEmoji | undefined {
