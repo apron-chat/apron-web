@@ -11,6 +11,14 @@ export function fitsOneLine(widths: readonly number[], gap: number, available: n
 
 let context: CanvasRenderingContext2D | null | undefined;
 
+/** The room a mark beside a choice's name takes (such as the external sign-in icon): its name's `.ap-seg-marked` padding, from its CSS. */
+function markWidth(item: HTMLElement | undefined): number {
+	const marked = item?.querySelector('.ap-seg-marked');
+	if (!marked) return 0;
+	const s = getComputedStyle(marked);
+	return (parseFloat(s.paddingLeft) || 0) + (parseFloat(s.paddingRight) || 0);
+}
+
 /** Each name's width in px in `item`'s font, by canvas: its text alone, unwrapped and apart from any layout. */
 export function textWidths(item: HTMLElement, names: readonly string[]): number[] | undefined {
 	context ??= document.createElement('canvas').getContext('2d');
@@ -22,7 +30,7 @@ export function textWidths(item: HTMLElement, names: readonly string[]): number[
 
 /**
  * A segmented control (`.ap-seg`) on one line while its choices fit there whole, else one choice to a row
- * (`ap-seg-stacked`). What one line needs is worked out from `names` and the choices' font and padding, once per set
+ * (`ap-seg-stacked`). What one line needs is worked out from `names`, the choices' font and padding and any mark beside a name, once per set
  * of names and again as fonts load, never from the layout shown: the two modes keep a choice's font and inline
  * padding, and the control's width is its container's, so which mode shows depends only on the room, and can't flip
  * back and forth. Decided as it mounts, before it's painted; then again as it's resized, a frame later (changing its
@@ -41,7 +49,8 @@ export function segFit(names: readonly string[], measure = textWidths): Attachme
 			const own = getComputedStyle(item);
 			const box = getComputedStyle(seg);
 			const inline = parseFloat(own.paddingLeft) + parseFloat(own.paddingRight) + parseFloat(own.borderLeftWidth) + parseFloat(own.borderRightWidth);
-			need = widths.map((width) => Math.ceil(width + inline));
+			const items = seg.querySelectorAll<HTMLElement>('.ap-seg-item');
+			need = widths.map((width, i) => Math.ceil(width + inline + markWidth(items[i])));
 			gap = parseFloat(box.columnGap) || 0;
 			pad = parseFloat(box.paddingLeft) + parseFloat(box.paddingRight);
 			apply();

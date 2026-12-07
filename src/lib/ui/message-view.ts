@@ -374,7 +374,8 @@ function embedsIn(event: MessageRecord, row: MessageRow, context: MessageContext
 	const embeds = embedsOf(event);
 	if (!embeds.length) return undefined;
 	const uploads = context.uploads;
-	const removable = row.caps.edit && !row.caps.textOnly && !row.selecting && (Boolean(seen.text.trim()) || embeds.length > 1);
+	// Not while waiting for the connection: removing one saves the message, which can't wait in the queue.
+	const removable = row.caps.edit && !row.caps.textOnly && !row.caps.waiting && !row.selecting && (Boolean(seen.text.trim()) || embeds.length > 1);
 	const detail = seen.time ? `${name} · ${seen.time}` : name;
 	const shown = embeds.flatMap((embed, index) => {
 		// An `append` embed has no card: its text continues the body (§4.8.5).

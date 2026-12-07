@@ -62,6 +62,7 @@
 	import { addError, passkeyMessage, wayBackNudge } from '$lib/ui/connection';
 	import { isWebAuthnError, PasskeyPageNeeded, PasskeyPageOffered } from '$lib/protocol/passkey-route';
 	import { openSignInWindow, signInPageError } from '$lib/ui/sign-in-window';
+	import type { SignInWindowHooks } from '$lib/ui/sign-in-page';
 	import { directory } from '$lib/ui/directory.svelte';
 	import { saveDisplayName } from '$lib/ui/storage';
 	import { composing } from '$lib/design/components/compose';
@@ -202,6 +203,8 @@
 	 * RP ID (its passkey page). Cancel closes the window.
 	 */
 	let onPage = $state.raw<{ abort: AbortController; what: 'external' | 'passkey'; name: string } | undefined>();
+	/** Starts what's on a server's page again, in a new window, where its window reads as closed (`inSignInWindow`): Try again. */
+	let pageAgain = $state.raw<(() => void) | undefined>();
 	/** The name or bio differs from what the server keeps: Save and Revert show. */
 	let dirty = $derived(draft.trim() !== openedWith.trim() || (canSetBio && bioDraft.trim() !== bioOpenedWith.trim()));
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -382,14 +385,9 @@
 		const account = you?.user_id;
 		if (!account) return;
 		const popup = openSignInWindow();
-		const added = await onServerPage('external', name, async (signal) => {
-			try {
-				const { externalOnPage } = await import('$lib/ui/sign-in-page');
-				await externalOnPage(client, client.url, { scheme: 'external', kind: 'addition', account }, { popup, signal, ...(prefer === undefined ? {} : { prefer }) });
-			} catch (cause) {
-				popup?.close();
-				throw cause;
-			}
+		const added = await onServerPage('external', name, popup, async (popup, signal, hooks) => {
+			const { externalOnPage } = await import('$lib/ui/sign-in-page');
+			await externalOnPage(client, client.url, { scheme: 'external', kind: 'addition', account }, { popup, signal, ...hooks, ...(prefer === undefined ? {} : { prefer }) });
 		});
 		if (added) wayNotice = `Added ${name}`;
 	}
@@ -397,14 +395,9 @@
 	/** Saves a passkey on the server's passkey page, in a window opened from this tap; whether it was saved. */
 	function passkeyOnServerPage(needed: PasskeyPageNeeded): Promise<boolean> {
 		const popup = openSignInWindow();
-		return onServerPage('passkey', 'Passkey', async (signal) => {
-			try {
-				const { passkeyOnPage } = await import('$lib/ui/sign-in-page');
-				await passkeyOnPage(client, needed, { popup, ...(you?.name ? { name: you.name } : {}), signal });
-			} catch (failure) {
-				popup?.close();
-				throw failure;
-			}
+		return onServerPage('passkey', 'Passkey', popup, async (popup, signal, hooks) => {
+			const { passkeyOnPage } = await import('$lib/ui/sign-in-page');
+			await passkeyOnPage(client, needed, { popup, ...(you?.name ? { name: you.name } : {}), signal, ...hooks });
 		});
 	}
 
@@ -416,24 +409,37 @@
 	}
 
 	/**
-	 * Runs `work` with a server's page open in a window (`onPage`), saying so
-	 * meanwhile. False when it was cancelled or failed, the error said.
+	 * Runs `work` with a server's page open in `popup` (`onPage`), saying so
+	 * meanwhile, and again in a new window from Try again where that one reads
+	 * as closed (`inSignInWindow`). False when it was cancelled or failed, the
+	 * error said.
 	 */
-	async function onServerPage(what: 'external' | 'passkey', name: string, work: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
+	async function onServerPage(
+		what: 'external' | 'passkey', name: string, popup: Window | null,
+		work: (popup: Window | null, signal: AbortSignal, hooks: SignInWindowHooks) => Promise<void>
+	): Promise<boolean> {
 		wayError = '';
 		wayNotice = '';
 		passkeyPageOffer = undefined;
 		onPage?.abort.abort();
 		const job = { abort: new AbortController(), what, name };
 		onPage = job;
+		pageAgain = undefined;
 		try {
-			await work(job.abort.signal);
+			const { inSignInWindow } = await import('$lib/ui/sign-in-page');
+			await inSignInWindow(popup, job.abort.signal, work, (again) => {
+				if (onPage === job) pageAgain = again;
+			});
 			return onPage === job;
 		} catch (cause) {
+			popup?.close();
 			if (onPage === job && !job.abort.signal.aborted) wayError = what === 'external' ? addError(cause, 'external') : signInPageError(cause, 'Unable to save the passkey');
 			return false;
 		} finally {
-			if (onPage === job) onPage = undefined;
+			if (onPage === job) {
+				onPage = undefined;
+				pageAgain = undefined;
+			}
 		}
 	}
 
@@ -564,7 +570,8 @@
 {#snippet signin()}
 	{#if onPage}
 		<span class="ap-profedit-add" role="group" aria-label={`Add ${onPage.name}`}>
-			<span class="ap-form-hint" role="status"><TypingDots /> {snapshot.authBusy ? 'Adding…' : 'Finish in the window that opened.'}</span>
+			<span class="ap-form-hint" role="status"><TypingDots /> {snapshot.authBusy ? 'Adding…' : pageAgain ? 'Still waiting for the window. Closed it before you finished?' : 'Finish in the window that opened.'}</span>
+			{#if pageAgain && !snapshot.authBusy}<button class="ap-link" type="button" onclick={(event) => { const cancel = event.currentTarget.nextElementSibling; pageAgain?.(); (cancel as HTMLElement | null)?.focus(); }}>Try again</button>{/if}
 			<button class="ap-link" type="button" onclick={() => onPage?.abort.abort()}>Cancel</button>
 		</span>
 	{:else if snapshot.authBusy && !addEmail?.busy}

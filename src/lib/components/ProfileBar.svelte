@@ -39,8 +39,13 @@
 	let away = $derived(session.connection !== 'connected');
 	/** The dot: your status once connected; until then, a placeholder ring, never online's green. */
 	let shownStatus = $derived(ownStatus !== undefined && away ? 'unknown' : ownStatus);
-	/** Its tooltip: invisible says how others see you; while not connected, what's happening. */
-	let ownLabel = $derived(ownStatus !== undefined && away ? statusLabel(session.snapshot, session.stalled) : ownStatusLabel(ownStatus));
+	/** Its tooltip: invisible says how others see you; while not connected, what's happening, briefly ("Reconnecting…", not "Still trying…"). */
+	let ownLabel = $derived(ownStatus !== undefined && away ? (session.offline ? 'Offline' : statusLabel(session.snapshot, false)) : ownStatusLabel(ownStatus));
+	/**
+	 * Reconnecting, past its first moments and not while a hidden tab waits, as the line under your name says: the one
+	 * word of it, while the pill on the room's header says more once it stalls, with Try Again.
+	 */
+	let reconnecting = $derived(session.connection === 'reconnecting' && !session.reconnectQuiet && !session.waitingToReconnect ? statusLabel(session.snapshot, false) : undefined);
 	/** No way back into the account but this browser's (see Preferences' Profile): the bar says to add a sign-in. */
 	let wayBack = $derived(session.passkeySession ? wayBackNudge(session.server, session.signInMethods) : undefined);
 
@@ -120,6 +125,8 @@
 	status={ownStatus}
 	statusLabel={ownLabel}
 	avatar={barAvatar}
+	offline={session.offlineShown}
+	away={reconnecting}
 	open={preferencesOpen}
 	onopen={openProfile}
 	{paused}

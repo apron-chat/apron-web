@@ -260,6 +260,60 @@ describe('SessionView through a reconnect', () => {
 	});
 });
 
+describe('SessionView with no network', () => {
+	const server = { apron: 11, auth: ['token'], capabilities: ['history', 'rooms', 'status'] };
+	const live = () => ready({ server, capabilities: capabilitiesOf(server), rooms: [room('general', ['1'])], activeRoom: 'general', signedInWith: 'token', signInMethods: ['token'] });
+	const dropped = (at: number): ClientSnapshot => ({ ...blankSnapshot(), you: { user_id: 'ada' }, status: 'reconnecting', disconnectedAt: at, retryingSince: at });
+
+	it('says it’s offline, past the quiet moments, and never that the way back needs you', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		session.setNetwork(true);
+		// Connected still: the network going says nothing until the connection goes with it.
+		expect(session.offline).toBe(false);
+		session.apply(dropped(Date.now()), client());
+		expect([session.offline, session.offlineShown, session.away]).toEqual([true, false, true]);
+		vi.advanceTimersByTime(60_000);
+		session.apply(dropped(Date.now() - 60_000), client());
+		expect(session.offlineShown).toBe(true);
+		expect(session.stalled).toBe(true);
+		expect(session.reconnectNeedsAttention).toBe(false);
+		session.dispose();
+	});
+
+	it('counts the way back from the network’s return: quiet at first, stalled only after the full window', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		session.setNetwork(true);
+		const at = Date.now();
+		session.apply(dropped(at), client());
+		vi.advanceTimersByTime(60_000);
+		session.setNetwork(false);
+		expect(session.offline).toBe(false);
+		expect(session.reconnectQuiet).toBe(true);
+		expect(session.stalled).toBe(false);
+		expect(session.reconnectNeedsAttention).toBe(false);
+		vi.advanceTimersByTime(RECONNECT_QUIET_MS);
+		expect(session.reconnectQuiet).toBe(false);
+		vi.advanceTimersByTime(10_000);
+		expect(session.stalled).toBe(true);
+		session.dispose();
+	});
+
+	it('is not offline once disconnected on purpose', () => {
+		const session = new SessionView();
+		session.apply(live(), client());
+		session.setNetwork(true);
+		session.apply({ ...blankSnapshot(), status: 'offline' }, client());
+		expect([session.offline, session.away]).toEqual([false, false]);
+		session.dispose();
+	});
+});
+
 describe('SessionView after a reconnect', () => {
 	const server = { apron: 11, auth: ['token'], capabilities: ['history', 'rooms'] };
 	const live = (fields: Partial<ClientSnapshot> = {}) => ready({ server, capabilities: capabilitiesOf(server), rooms: [room('general', ['1'])], activeRoom: 'general', ...fields });

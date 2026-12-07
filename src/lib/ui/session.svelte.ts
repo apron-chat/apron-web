@@ -195,6 +195,8 @@ export class SessionView {
 	private quietSince: number | undefined;
 	/** Try Again was pressed: the attempt it starts shows at once, with no quiet moment first. */
 	private retryAsked = false;
+	/** When the browser's network last came back (`setNetwork`): the way back counts from here, as from a drop. */
+	private networkBackAt: number | undefined;
 	/** The last ready snapshot of this session: what a quiet reconnect keeps showing of how you're signed in. */
 	private lastReady = $state.raw<ClientSnapshot | undefined>();
 
@@ -203,8 +205,18 @@ export class SessionView {
 	readonly roomsListed = $derived(Boolean(this.live.roomsListed));
 	readonly connection = $derived(connectionStateOf(this.live));
 	readonly reconnectError = $derived(reconnectErrorOf(this.live));
-	/** A reconnect that has stalled past the quiet window, or one the server refused. */
-	readonly reconnectNeedsAttention = $derived(this.connection === 'reconnecting' && (this.stalled || Boolean(this.reconnectError)));
+	/**
+	 * The browser says it has no network (`navigator.onLine`, `setNetwork`): reconnecting waits for it to come back
+	 * (`Transport`), and nothing you could do would help meanwhile.
+	 */
+	networkOffline = $state(false);
+	/**
+	 * Not connected, and the browser has no network: the page shows what it has, and says it's offline rather than
+	 * that it's reconnecting. Not for a client stopped (`offline` status: a Disconnect) or a session signed out.
+	 */
+	readonly offline = $derived(this.networkOffline && this.connection !== 'connected' && this.live.status !== 'offline' && !this.live.held);
+	/** A reconnect that has stalled past the quiet window, or one the server refused. Offline, nothing needs you: it waits for the network. */
+	readonly reconnectNeedsAttention = $derived(this.connection === 'reconnecting' && !this.networkOffline && (this.stalled || Boolean(this.reconnectError)));
 	/**
 	 * The session is still coming up: its rooms aren't listed yet, and nothing has gone wrong (offline, a refused
 	 * sign-in, a stalled reconnect). The page shows placeholders then, not "Not signed in" or "No rooms yet".
@@ -224,6 +236,13 @@ export class SessionView {
 	 * is watching, so nothing says a reconnect is under way.
 	 */
 	readonly waitingToReconnect = $derived(this.live.disconnectedAt !== undefined && this.live.retryingSince === undefined);
+	/**
+	 * Not connected, and coming back as whoever is signed in: what you send waits for the connection, queued above the
+	 * composer. Not signed out, nor stopped (a Disconnect), nor before anyone has signed in.
+	 */
+	readonly away = $derived(!this.ready && this.you !== undefined && this.live.status !== 'offline' && !this.live.held && !this.live.signInNeeded);
+	/** `offline`, as the page says it: not for a reconnect's first moments, nor while a hidden tab waits. */
+	readonly offlineShown = $derived(this.offline && !this.reconnectQuiet && !this.waitingToReconnect);
 	/** A reconnect from a ready session that needs nobody yet: the page keeps everything as it was meanwhile. */
 	readonly reconnectingQuietly = $derived(this.connection === 'reconnecting' && !this.reconnectNeedsAttention && !this.live.held && this.lastReady !== undefined);
 	/**
@@ -405,6 +424,19 @@ export class SessionView {
 		this.pendingActiveRoom = undefined;
 	}
 
+	/**
+	 * The browser's network went (`offline`) or came back. Back, the way there starts over as a reconnect's does: its
+	 * first moments quiet, and "Still trying" only once it has taken as long from here, not from when the network went.
+	 */
+	setNetwork(offline: boolean): void {
+		if (this.networkOffline === offline) return;
+		this.networkOffline = offline;
+		if (offline || isSessionReady(this.snapshot)) return;
+		this.networkBackAt = Date.now();
+		this.trackStall(this.snapshot);
+		this.trackQuiet(this.snapshot);
+	}
+
 	retryNow(client: ChatClient): void {
 		this.stalled = false;
 		this.retryAsked = true;
@@ -420,12 +452,13 @@ export class SessionView {
 
 	/** A new run of reconnecting where someone can see it starts RECONNECT_QUIET_MS of quiet; it runs out on its own. */
 	private trackQuiet(next: ClientSnapshot): void {
-		const since = next.retryingSince;
 		// A run that ended (back, or waiting hidden) is done with: the next starts its own quiet, even at the same time.
-		if (since === undefined) {
+		if (next.retryingSince === undefined) {
 			this.quietSince = undefined;
 			return;
 		}
+		// The network back during it starts its quiet over, from then (`setNetwork`).
+		const since = Math.max(next.retryingSince, this.networkBackAt ?? 0);
 		if (since === this.quietSince) return;
 		this.quietSince = since;
 		if (this.quietTimer) clearTimeout(this.quietTimer);
@@ -441,16 +474,15 @@ export class SessionView {
 		if (this.stallTimer) clearTimeout(this.stallTimer);
 		this.stallTimer = undefined;
 		// Counted from when the reconnect began trying where someone could see it: not the time a hidden tab waited.
-		const since = next.retryingSince;
+		// Counted from the network coming back, where it has since this run began: offline, no try could have stalled.
+		const since = next.retryingSince === undefined ? undefined : Math.max(next.retryingSince, this.networkBackAt ?? 0);
 		if (since === undefined || isSessionReady(next)) {
 			this.stalled = false;
 			return;
 		}
 		const remaining = RECONNECT_STALL_MS - (Date.now() - since);
-		if (remaining <= 0) {
-			this.stalled = true;
-			return;
-		}
+		this.stalled = remaining <= 0;
+		if (this.stalled) return;
 		this.stallTimer = setTimeout(() => (this.stalled = true), remaining);
 	}
 }

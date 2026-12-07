@@ -5,9 +5,10 @@
 	import { secondNow } from '$lib/design/components/clock.svelte';
 
 	/**
-	 * The connection's state under an open room's header: a banner while it's
-	 * down for long enough to matter, with Try Again (or Sign in) once it needs
-	 * you, and otherwise only a live region for screen readers.
+	 * The connection's state on an open room's header: a pill on its bottom edge (a row above it, on a phone) while
+	 * it's down for long enough to matter, with Try Again (or Sign in) once it needs you, as offline's (`OfflineBanner`);
+	 * offline (no network) only a live region, as `OfflineBanner` says it; and otherwise only a live region for screen
+	 * readers. Until a reconnect needs you, the account bar says "Reconnecting…".
 	 */
 	interface Props {
 		session: SessionView;
@@ -27,10 +28,13 @@
 
 {#snippet counted()}{#if retryLeft > 0}<span aria-hidden="true">{label}</span><span class="ap-sr">{spoken}</span>{:else}{label}{/if}{/snippet}
 
-{#if session.connection === 'reconnecting' && !session.reconnectNeedsAttention}
+{#if session.offlineShown}
+	<!-- No network: nothing to retry, and nothing wrong here. What's kept stays to read, and what you send waits. -->
+	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">Offline – Showing local history</span>
+{:else if session.connection === 'reconnecting' && !session.reconnectNeedsAttention}
 	<!--
-		A short blip stays quiet: the room, history, and identity are kept in place, and the pill above the composer says
-		it. Its first moments, and a hidden tab's wait, say nothing here either, as the pill doesn't: a quick way back
+		A short blip stays quiet: the room, history, and identity are kept in place, and the account bar says it. Its
+		first moments, and a hidden tab's wait, say nothing here either, as the account bar doesn't: a quick way back
 		isn't announced twice.
 	-->
 	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">{session.reconnectQuiet || session.waitingToReconnect ? '' : spoken}</span>
@@ -38,7 +42,7 @@
 	<!-- Coming up with a view from before: the timeline's foot says it's checking; a banner would only alarm. -->
 	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">{spoken}</span>
 {:else if session.connection !== 'connected'}
-	<div class="ap-shell-banner">
+	<div class="ap-shell-banner ap-connection-pill">
 		<StatusBanner tone={session.connection === 'connecting' ? 'warn' : 'danger'} textTestid="connection-status" live>
 			{@render counted()}
 			{#snippet action()}

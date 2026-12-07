@@ -12,6 +12,8 @@
 	--bg-100: #15151f;
 	--bg-200: #1d1d29;
 	--bg-300: #282835;
+	/* Offline's ground (the account bar and the pill, offline or reconnecting): set well apart from the header and the rail, lighter here, darker in light. */
+	--bg-offline: #393948;
 	--line: #2a2a38;
 	--line-strong: #6d6d80;
 	--ink: #ece9e4;
@@ -21,7 +23,7 @@
 	--accent-soft: #3a2820;
 	--denim: #8fb0f5;
 	--denim-soft: #1e2b48;
-	--focus: var(--accent);
+	--focus: var(--ink);            /* the keyboard's ring: never the accent, which marks what's chosen, on or yours */
 	--danger: #ff6f86;
 	--warn: #d6b24c;
 	/* --warn as a mark too small for words: idle presence, a message someone else edited. */
@@ -65,10 +67,12 @@
 	--chosen: var(--bg-100);        /* a chosen segment or choice, lifted off its track with --shadow-chosen */
 
 	/* Focus: one ring, in --focus. Outside a standalone control; inside one that fills its row, list or track, where an
-	   outer ring would be clipped or cross its neighbours. */
+	   outer ring would be clipped or cross its neighbours; further inside one that draws a ring of its own, such as a
+	   chosen sign-in choice, so both show. */
 	--focus-ring: 2px solid var(--focus);
 	--focus-offset: 2px;
 	--focus-offset-inset: -2px;
+	--focus-offset-ringed: -3.5px;
 
 	/* Fades. */
 	--opacity-disabled: 0.5; /* a control that can't be used now, whatever it is */
@@ -216,6 +220,7 @@
 		--bg-100: #f8f6f3;
 		--bg-200: #f0ede8;
 		--bg-300: #e3dfd8;
+		--bg-offline: #cac5bd;
 		--line: #dfdad2;
 		--line-strong: #7c776f;
 		--ink: #1c1f33;
@@ -252,6 +257,7 @@
 	--bg-100: #f8f6f3;
 	--bg-200: #f0ede8;
 	--bg-300: #e3dfd8;
+	--bg-offline: #cac5bd;
 	--line: #dfdad2;
 	--line-strong: #7c776f;
 	--ink: #1c1f33;

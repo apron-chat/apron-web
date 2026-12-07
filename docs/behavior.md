@@ -167,20 +167,22 @@ the gap under the last message, says so ("Checking for new messages…", or repl
 thread). It takes no space, so the timeline doesn't move as it comes and goes,
 and it shows only once a check has taken 400ms, then for at least 600ms and
 until 300ms after the check ends, so a quick check shows nothing and a slow one,
-also one that comes in steps, doesn't flicker. A short drop of the connection
-uses the same pill, saying "Reconnecting…" until the connection is back and then
-that it's checking, so the way back reads as one quiet line, with everything
-kept on screen; a longer drop, or one that needs you, gets the status banner
-instead. The way back shows no pill at all for its first 1.5 seconds, counted
+also one that comes in steps, doesn't flicker. It shows only once there is a
+connection to check over: while the connection is down, the line under your
+name in the account bar says "Reconnecting…" instead, with everything kept on
+screen, and once back the pill says it's checking. A drop that stalls, or one
+that needs you, adds a pill with the status and Try Again, centred on the room
+header's bottom edge as offline's is (on a phone, a row above the header); the
+account bar keeps to "Reconnecting…". The way back says nothing at all for its first 1.5 seconds, counted
 from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
 back to it. Most reconnects are done by then, so they show nothing. A tab
-waiting while hidden shows nothing either, and the banner's "Still trying to
+waiting while hidden shows nothing either, and the pill's "Still trying to
 reconnect…" also counts only from then, never the time the tab was away (hiding
 the tab mid-reconnect stops the count; a browser offline while the tab shows
 still counts). Its **Try Again** shows the new attempt at once. While the server
 has asked the client to wait (`retry_after`, or the connection status's
-`Retry-After`), the banner counts the wait down and Try Again waits with it.
+`Retry-After`), the pill counts the wait down and Try Again waits with it.
 
 The pill is only for the open room or thread, whose newest messages may not be
 shown yet. Once it's current, other rooms still catching up (as after a reload
@@ -193,10 +195,10 @@ no space either.
 
 Through a quiet reconnect the page stays as it was (a guest who only reads
 keeps reading): the rooms' and member list's + buttons, the Online and Offline headings, the Private section and the
-profile bar's note stay up, and the composer still takes typing, while Send
-waits for the connection. Only your own dot in the profile bar says it: a ring
+profile bar's note stay up, and the composer still takes typing; what is sent
+meanwhile waits above it for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
 broken into dashes, its tooltip the connection's state, in place of your status
-until the connection is back. Screen readers hear it as the pill shows it: not
+until the connection is back. Screen readers hear it as the account bar shows it: not
 for those first moments, nor while a hidden tab waits (the status says nothing
 then, rather than "Connected"). A link opened meanwhile waits for the new
 connection's listings before deciding a room or thread isn't there. What was listed before
@@ -204,6 +206,80 @@ the drop stays listed: Other Rooms, Other Threads, and the room's thread cards,
 until the new connection's listings replace them, so the open room shows what
 came meanwhile without waiting on its thread listing again, and an open
 thread's reply count stays while it catches up.
+
+**Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
+and `online` events) and the connection has gone with it, the page doesn't
+call it a reconnect: past the way back's first quiet moments, a pill with a
+cloud, centred on the header's bottom edge (over the top of the room's
+description; on a phone, a full-width row above the header), says "Offline – Showing local history" with
+no Try Again (nothing to retry), and an × that puts it away until the network
+goes again, the stall never counts as needing you, the account bar at the foot
+of the rooms list dims as the banner does, shows the offline symbol in place of
+your avatar and says "Offline" under your name (still, with the banner put
+away), and the tab's icon turns grey until the connection is back. The
+client waits for the network before connecting again; once it's back, the way
+back's quiet moments and its stall count from then, not from the drop.
+Meanwhile the page keeps everything it had:
+
+- **Rooms and threads** open as they were: one loaded on the connection that
+  went shows those messages (an empty one says so, as online: "Nothing here
+  yet"); one this device kept (Keep history on this device) shows what it
+  kept; one with neither says "Not available offline". Nothing shows as
+  loading.
+  The start screen, with no room open, says "Offline – Connects once you’re
+  back online".
+- **The send queue.** The composer takes typing, replies and mentions, and
+  messages, reactions, edits and deletes are done as online, but each goes on
+  the room's queue above the composer ("2 waiting to send", then "Sending 2…"
+  once connected) instead of into the timeline, which shows none of it until
+  it has gone. A row says what it is: a message's text; "React 👍" (struck
+  through for one taken back) and the message, sender first; "Edit" and the new
+  text; "Delete" and the message; "Add Ada, Bo" for whom a message mentions
+  who isn't in the room, queued before it when the line over the composer is
+  ticked. Each has **Discard**, and a message **Edit**, which takes it off the
+  queue and back into the message box (after anything typed there). Editing a
+  message again while its edit waits starts from the queued text. Past
+  two, only the latest two show, with "Show N more" (and "Show less") at
+  the head; shown, the list scrolls past about five rows. The room's row in
+  the sidebar counts what's queued in it and its threads (a clock and the
+  number). What changes the same message merges: reacting again changes the
+  one reaction row (none, set back to what it was), a second edit takes the
+  first's place, a delete drops the reactions and edits waiting for it. Files,
+  commands, starting a thread, removing a reply reference, ticking a task and
+  joining wait for the connection ("Files send once you’re back online"),
+  dimmed with a tooltip saying they're "available when you’re back online";
+  Reply, Copy and Quote work. The queue is kept with the room's draft, on this
+  device when drafts are, so a reload keeps it, and a draft with something
+  queued is never dropped to make room for others. Back online, each room's
+  go in the order they were done, one at a time; the one going can't be taken
+  back meanwhile, nor one that went once and lost its answer (its Edit and
+  Discard dim, saying it goes again as it was), and what's done there while
+  some are still to go goes after them. Each goes as one request (`id`), a message with the link previews it
+  would have had, so one the connection loses goes again as the same request,
+  which the server answers without doing it twice (§1.2): a message, reaction,
+  edit or delete done online whose connection goes before the answer joins the
+  queue too. One the server refuses stays, marked "Couldn’t send:" and the
+  server's words, with **Retry** (as a new request) and **Discard**, and the
+  rest go on; an add refused for some keeps only those; one rate limited goes
+  once the wait is over; one the server doesn't answer in time goes again as
+  the same request a few seconds later; one cut off by Disconnect waits for
+  the next connection. A reaction, edit or delete in a room read without
+  joining goes as it would have online (a message there waits to be sent once
+  joined: "Join once you’re back online"); an edit or delete of a message from
+  before a reload whose room hasn't loaded yet loads back to it first. One for
+  a room that is no longer joined (nor listed, for a reaction, edit or delete)
+  says "That room is no longer here".
+- **Search local history** searches what is here; "Load more" for a room's
+  older messages says they load once you're back online.
+- **The member list** shows everyone offline, under the one Offline heading,
+  with no last seen: no one can be seen to be online.
+
+Once connected and the open room has caught up, after a drop the page had
+shown (offline, or a way back that needed you), a pill above the composer says
+"Back online", with how many messages came meanwhile in the open room and how
+many of those waiting went ("Back online · 3 new messages · 2 sent"), for three
+seconds after the last one goes. A quiet reconnect, which said nothing, says
+nothing coming back either.
 A request that takes more than 600ms says so in a toast above the composer
 ("Leaving…"), which goes when it's done; one that fails leaves its error there
 until the next request, or until its × closes it. An error of the connection
@@ -494,6 +570,10 @@ shrinks (the composer taking another line, a reply bar, staged files, the
 typing row), the messages just above the composer stay in view, pushed up
 rather than covered: at the latest message it stays there, and scrolled back,
 the view moves with the edge. Resizing the window keeps the view where it is.
+Not while the mouse is on the messages and you aren't typing below them, such as
+when a reaction queued offline brings up the send queue: the messages stay where
+they are, so a second click lands on the same one, and follow the latest again
+once the mouse leaves them, unless you scroll meanwhile.
 
 A phone's on-screen keyboard covers the page rather than resizing it, and the
 browser pans the page to keep the field in view. While it's up, the app is

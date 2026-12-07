@@ -124,7 +124,7 @@ describe('hints', () => {
 	});
 
 	it('warns that guests only read where they do', () => {
-		expect(hint({ scheme: 'guest', guestReadOnly: true })).toMatch(/guests only read here/);
+		expect(hint({ scheme: 'guest', guestReadOnly: true })).toBe('Guests can only read. Sign in or register to post.');
 	});
 });
 

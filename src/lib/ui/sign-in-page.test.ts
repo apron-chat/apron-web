@@ -4,8 +4,8 @@ import { PasskeyPageNeeded } from '$lib/protocol/passkey-route';
 import { memoryStorage } from '$lib/test/storage';
 import metadataText from '../../../static/client-metadata.json?raw';
 import {
-	CALLBACK_PATH, CHANNEL, CLIENT_METADATA_PATH, OTHER_CLIENT_ID, PENDING_KEY, PRODUCTION_ORIGIN, RETURNED_KEY, answerFrom, appClient, authorize, finishAuthorization, findAuthorization,
-	forgetAuthorization, openSignInWindow, passkeyOnPage, passkeyPageHints, rememberAuthorization, takeReturned, type AuthorizationFinisher, type PendingAuthorization
+	CALLBACK_PATH, CHANNEL, CLIENT_METADATA_PATH, OTHER_CLIENT_ID, PENDING_KEY, PRODUCTION_ORIGIN, RETURNED_KEY, PENDING_KEPT_MS, answerFrom, appClient, authorize, finishAuthorization, findAuthorization,
+	forgetAuthorization, inSignInWindow, openSignInWindow, passkeyOnPage, passkeyPageHints, rememberAuthorization, takeReturned, type AuthorizationFinisher, type PendingAuthorization, type SignInWindowHooks
 } from './sign-in-page';
 import * as callback from './sign-in-callback';
 import { receiveCallback } from './sign-in-callback';
@@ -184,7 +184,7 @@ describe('answerFrom', () => {
 	it('gives up once the window is closed without an answer, after a moment for one sent as it closed', async () => {
 		vi.useFakeTimers();
 		const popup = { closed: false, close: vi.fn() };
-		const waiting = answerFrom(popup, 's1');
+		const waiting = answerFrom(popup, 's1', undefined, 250, () => true);
 		const failed = waiting.catch((cause: unknown) => cause);
 		popup.closed = true;
 		await vi.advanceTimersByTimeAsync(750);
@@ -192,6 +192,176 @@ describe('answerFrom', () => {
 		const cause = await failed;
 		expect(cause).toBeInstanceOf(AuthorizationError);
 		expect(cause).toMatchObject({ reason: 'closed', message: 'The sign-in window was closed before signing in finished.' });
+	});
+
+	it("keeps waiting while a window cut off by its page's opener policy reads as closed but keeps the focus, and takes its answer", async () => {
+		vi.useFakeTimers();
+		// Bluesky's sign-in page (Cross-Origin-Opener-Policy) cuts the window off: it reads as closed, and still has the focus.
+		const popup = { closed: true, close: vi.fn() };
+		let focused = false;
+		const waiting = answerFrom(popup, 's2', undefined, 250, () => focused);
+		let settled = false;
+		void waiting.then(() => { settled = true; }, () => { settled = true; });
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(settled).toBe(false);
+		// The callback page answers, then closes, handing the focus back.
+		const sender = new BroadcastChannel(CHANNEL);
+		try {
+			sender.postMessage({ state: 's2', code: 'c2' });
+			focused = true;
+			await vi.advanceTimersByTimeAsync(0);
+			vi.useRealTimers();
+			await expect(waiting).resolves.toMatchObject({ state: 's2', code: 'c2' });
+		} finally {
+			sender.close();
+		}
+	});
+
+	it('gives up on a cut-off window once the focus comes back here without an answer, and after the request expires regardless', async () => {
+		vi.useFakeTimers();
+		const popup = { closed: true, close: vi.fn() };
+		let focused = false;
+		const closedWhenFocused = answerFrom(popup, 's3', undefined, 250, () => focused).catch((cause: unknown) => cause);
+		await vi.advanceTimersByTimeAsync(5_000);
+		focused = true;
+		await vi.advanceTimersByTimeAsync(1_250);
+		expect(await closedWhenFocused).toMatchObject({ reason: 'closed' });
+
+		const expired = answerFrom(popup, 's4', undefined, 250, () => false).catch((cause: unknown) => cause);
+		await vi.advanceTimersByTimeAsync(PENDING_KEPT_MS);
+		expect(await expired).toMatchObject({ reason: 'closed' });
+	});
+});
+
+describe('a window that reads as closed (onlost)', () => {
+	it('says so once, in place of giving up, and takes an answer that comes later', async () => {
+		vi.useFakeTimers();
+		const popup = { closed: true, close: vi.fn() };
+		const onlost = vi.fn();
+		const waiting = answerFrom(popup, 's5', undefined, 250, () => true, onlost);
+		let settled = false;
+		void waiting.then(() => { settled = true; }, () => { settled = true; });
+		await vi.advanceTimersByTimeAsync(1_250);
+		expect(onlost).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(10 * 60_000);
+		expect(settled).toBe(false);
+		expect(onlost).toHaveBeenCalledOnce();
+		const sender = new BroadcastChannel(CHANNEL);
+		try {
+			sender.postMessage({ state: 's5', code: 'c5' });
+			vi.useRealTimers();
+			await expect(waiting).resolves.toMatchObject({ state: 's5', code: 'c5' });
+		} finally {
+			sender.close();
+		}
+	});
+
+	it('still gives up once the request expires', async () => {
+		vi.useFakeTimers();
+		const expired = answerFrom({ closed: true, close: vi.fn() }, 's6', undefined, 250, () => true, vi.fn()).catch((cause: unknown) => cause);
+		await vi.advanceTimersByTimeAsync(PENDING_KEPT_MS);
+		expect(await expired).toMatchObject({ reason: 'closed' });
+	});
+});
+
+describe('inSignInWindow', () => {
+	/** `run`s that each wait to be told to answer, settle or fail, or to lose their window. */
+	function runs() {
+		const calls: { popup: Window | null; signal: AbortSignal; hooks: SignInWindowHooks; answer: () => void; fail: () => void }[] = [];
+		const run = vi.fn((popup: Window | null, signal: AbortSignal, hooks: SignInWindowHooks) => new Promise<void>((resolve, reject) => {
+			calls.push({ popup, signal, hooks, answer: () => (hooks.onanswer(), resolve()), fail: () => reject(new Error('no')) });
+			signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+		}));
+		return { calls, run };
+	}
+	/** The windows `openSignInWindow` opens, in turn. */
+	function windows(...opened: Window[]) {
+		vi.stubGlobal('window', { open: vi.fn(() => opened.shift() ?? null) });
+	}
+
+	it('offers to start again where the window is lost, in a window opened then, and takes the new one’s answer', async () => {
+		const second = fakePopup();
+		windows(second);
+		const first = fakePopup();
+		const { calls, run } = runs();
+		const lost = vi.fn();
+		const done = inSignInWindow(first, new AbortController().signal, run, lost);
+		calls[0].hooks.onlost();
+		const again = lost.mock.lastCall?.[0] as () => void;
+		expect(again).toBeTypeOf('function');
+		again();
+		// The offer is taken back as it's used, and using it twice starts once.
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+		again();
+		expect(calls).toHaveLength(2);
+		expect(calls[1].popup).toBe(second);
+		// The first keeps waiting: its window may still be open.
+		expect(calls[0].signal.aborted).toBe(false);
+		calls[1].answer();
+		await expect(done).resolves.toBeUndefined();
+		expect(calls[0].signal.aborted).toBe(true);
+		expect(first.close).toHaveBeenCalled();
+		expect(second.close).not.toHaveBeenCalled();
+	});
+
+	it('takes an answer from the first window after Try again, closing the new one', async () => {
+		const second = fakePopup();
+		windows(second);
+		const { calls, run } = runs();
+		const lost = vi.fn();
+		const done = inSignInWindow(fakePopup(), new AbortController().signal, run, lost);
+		calls[0].hooks.onlost();
+		(lost.mock.lastCall?.[0] as () => void)();
+		calls[0].answer();
+		await expect(done).resolves.toBeUndefined();
+		expect(calls[1].signal.aborted).toBe(true);
+		expect(second.close).toHaveBeenCalled();
+	});
+
+	it('takes the offer back once an answer comes, before it is redeemed', async () => {
+		windows(fakePopup());
+		let redeemed = () => {};
+		let hooks: SignInWindowHooks | undefined;
+		const run = vi.fn((_popup: Window | null, _signal: AbortSignal, given: SignInWindowHooks) => ((hooks = given), new Promise<void>((resolve) => (redeemed = resolve))));
+		const lost = vi.fn();
+		const done = inSignInWindow(fakePopup(), new AbortController().signal, run, lost);
+		hooks!.onlost();
+		const again = lost.mock.lastCall?.[0] as () => void;
+		hooks!.onanswer();
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+		// A stale offer starts nothing; nor does a window lost now.
+		again();
+		hooks!.onlost();
+		expect(run).toHaveBeenCalledOnce();
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+		redeemed();
+		await expect(done).resolves.toBeUndefined();
+	});
+
+	it('gives up on a cancel or a failure, closing every window and taking back any offer', async () => {
+		const second = fakePopup();
+		windows(second);
+		const cancel = new AbortController();
+		const { calls, run } = runs();
+		const lost = vi.fn();
+		const popup = fakePopup();
+		const cancelled = inSignInWindow(popup, cancel.signal, run, lost).catch((cause: unknown) => cause);
+		calls[0].hooks.onlost();
+		(lost.mock.lastCall?.[0] as () => void)();
+		calls[1].hooks.onlost();
+		cancel.abort();
+		expect(await cancelled).toMatchObject({ name: 'AbortError' });
+		expect(popup.close).toHaveBeenCalled();
+		expect(second.close).toHaveBeenCalled();
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+
+		const failing = runs();
+		const other = fakePopup();
+		const failed = inSignInWindow(other, new AbortController().signal, failing.run, vi.fn()).catch((cause: unknown) => cause);
+		failing.calls[0].fail();
+		expect(await failed).toMatchObject({ message: 'no' });
+		expect(other.close).toHaveBeenCalled();
+		await expect(inSignInWindow(null, AbortSignal.abort(), failing.run, vi.fn())).rejects.toMatchObject({ name: 'AbortError' });
 	});
 });
 

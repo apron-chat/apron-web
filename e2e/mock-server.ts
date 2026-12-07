@@ -43,6 +43,10 @@ export type MockOptions = {
 	holdRoomList?: (send: () => void) => void;
 	/** Set by `mockServer` once the page connects: sends the page a frame, such as a live `message`. */
 	deliver?: (frame: Record<string, unknown>) => void;
+	/** Set by `mockServer` once the page connects: closes the connection, as a network going would. */
+	drop?: () => void;
+	/** Answers the messages sent (`message`, §4.4) as taken, with a new `message_id`; without it, refuses them as it does anything it doesn't know. */
+	takeMessages?: boolean;
 };
 
 /**
@@ -57,6 +61,7 @@ export type MockOptions = {
 export async function mockServer(page: Page, options: MockOptions = {}): Promise<void> {
 	await page.route(OFFSITE, (route) => route.abort());
 	let auths = 0;
+	let posted = 0;
 	await page.routeWebSocket(/.*/, (ws) => {
 		options.opened?.push(ws.url());
 		let you: Record<string, unknown> = { user_id: 'guest_1', name: 'Guest 1', status: 'online', ...options.you };
@@ -67,6 +72,7 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 		const latest = String(history.at(-1)?.log_id ?? '1');
 		const oldest = history.length ? String(history[0].log_id) : null;
 		options.deliver = (frame) => ws.send(JSON.stringify(frame));
+		options.drop = () => void ws.close();
 		const general = { room_id: 'general', title: 'General', log_id: '1', latest_log_id: latest, history_log_id: oldest, members: [{ user_id: you.user_id }, { user_id: ada.user_id }, { user_id: bob.user_id }] };
 		ws.onMessage((data) => {
 			const frame = JSON.parse(String(data));
@@ -116,9 +122,12 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 				// Idle reports (§4.5.3): taken, and kept nowhere.
 				case 'status': return reply({});
 				case 'history': return reply({ messages: frame.params?.room_id === 'general' ? history : [], more: false, latest_log_id: latest, history_log_id: oldest });
-				default:
-					if (frame.id !== undefined) ws.send(JSON.stringify({ id: frame.id, error: { code: -32601, message: `Not in the mock: ${frame.method}` } }));
+				case 'message':
+					if (!options.takeMessages || frame.params?.message_id !== undefined) break;
+					posted += 1;
+					return reply({ message_id: `m${posted}` });
 			}
+			if (frame.id !== undefined) ws.send(JSON.stringify({ id: frame.id, error: { code: -32601, message: `Not in the mock: ${frame.method}` } }));
 		});
 		ws.send(JSON.stringify({ method: 'server', params: { apron: 11, agent: 'apron-e2e-mock', auth: ['guest', 'webauthn', 'email', 'token'], signup: ['guest', 'webauthn'], ping: 60, capabilities: ['history', 'rooms', 'status'], ...options.server, ...options.servers?.[ws.url()] } }));
 	});

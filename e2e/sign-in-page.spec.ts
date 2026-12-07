@@ -90,7 +90,10 @@ test.describe('external sign-in', () => {
 		await preview.openConnect({ signIn: true });
 		const form = page.getByRole('form', { name: 'Sign in' });
 		const choices = form.getByRole('radiogroup', { name: 'Sign in with' });
-		await expect(choices.getByRole('radio')).toHaveText(['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey']);
+		// By accessible name: the stacked picker's External mark before Ethereum and Bluesky is only seen.
+		const offered = ['Guest', 'Ethereum', 'Bluesky', 'Token', 'Passkey'];
+		await expect(choices.getByRole('radio')).toHaveCount(offered.length);
+		for (const [index, name] of offered.entries()) await expect(choices.getByRole('radio').nth(index)).toHaveAccessibleName(name);
 		await choices.getByRole('radio', { name: 'Bluesky', exact: true }).click();
 		await expect(form).toContainText('Continue on the server’s sign-in page, then you’ll be redirected back here.');
 		const popup = page.waitForEvent('popup');
@@ -173,6 +176,41 @@ test.describe('external sign-in', () => {
 		await expect(form.getByRole('alert')).toHaveText('Sign-in was cancelled.');
 		await expect(form.getByTestId('external-start')).toBeEnabled();
 		expect(auths(options).some((params) => params.code)).toBe(false);
+	});
+
+	test('keeps waiting for a window that reads as closed, and offers to start again in a new one', async ({ preview, page }) => {
+		// The first request's page answers nothing: the viewer closes its window before finishing there.
+		const requests: URLSearchParams[] = [];
+		await signInPage(page.context(), requests);
+		// Routed after, so asked first.
+		await page.context().route('https://sso.test/**', (route) => {
+			if (requests.length) return route.fallback();
+			requests.push(new URL(route.request().url()).searchParams);
+			return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Sign in</title>' });
+		});
+		const options: MockOptions = {
+			server: { auth: ['guest', 'external', 'token'], labels: { external: 'Acme SSO' } }, external: { url: `${SSO}?scope=chat`, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: []
+		};
+		await preview.openRoot(options);
+		await connectAt(page, preview, 'Acme SSO');
+		let popup = page.waitForEvent('popup');
+		await page.getByTestId('external-start').click();
+		const first = await popup;
+		await first.waitForURL(/sso\.test/);
+		await first.close();
+		await page.bringToFront();
+		// Not an error: such a window may only be cut off from this page (Bluesky's), and its answer is still taken.
+		const form = page.getByRole('form', { name: 'Sign in' });
+		await expect(form).toContainText('Still waiting for the sign-in window');
+		popup = page.waitForEvent('popup');
+		await form.getByTestId('sign-in-again').click();
+		// The submit waits again: the keyboard is on Cancel, beside it.
+		await expect(form.getByRole('button', { name: 'Cancel' })).toBeFocused();
+		await (await popup).waitForEvent('close');
+		await expect(form).toHaveCount(0);
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		expect(requests).toHaveLength(2);
+		expect(requests[1].get('state')).not.toBe(requests[0].get('state'));
 	});
 
 	test('goes to the page in this tab where the browser blocks the popup, and signs in on the way back', async ({ preview, page }) => {

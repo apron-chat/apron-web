@@ -116,6 +116,11 @@ export async function until(ready: () => boolean, ms: number): Promise<void> {
 	while (!ready() && performance.now() - started < ms) await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
+/** Focus is in a field outside the timeline, such as the composer: what grows below comes of typing there. */
+function typingOutside(scroll: HTMLElement, active: Element | null): boolean {
+	return active instanceof HTMLElement && !scroll.contains(active) && (active.isContentEditable || active.matches('textarea, input'));
+}
+
 /** The timeline's last row, looked for from its end: each row is one of its children, or (a thread card) inside one. */
 function lastRow(scroll: HTMLElement): HTMLElement | undefined {
 	for (let child = scroll.lastElementChild; child; child = child.previousElementSibling) {
@@ -168,6 +173,12 @@ export class TimelineViewport {
 	 * makes the timeline anew, and watching the same row again would look through every row to find it.
 	 */
 	#latestWatch: { observer: IntersectionObserver; row: HTMLElement; pane: string | undefined } | undefined;
+	/**
+	 * Something below the timeline took or gave back room while the mouse was on the messages (`anchorBottom`): they
+	 * were left where they were rather than following the latest, and follow it again once the mouse leaves them,
+	 * unless the reader scrolls meanwhile.
+	 */
+	#heldForMouse = false;
 	/** The timeline held at its width while a side panel slides (`prepareSlide`). */
 	#heldTimeline: { scroller: HTMLElement; width: number; release: () => void } | undefined;
 	/** Long timelines paint newest-first; each chunk revealed above keeps the reader's place. */
@@ -231,6 +242,7 @@ export class TimelineViewport {
 	/** The pane went to another room or thread: it opens at the latest, its newest items first. */
 	openPane(): void {
 		this.floatingDay.hide();
+		this.#heldForMouse = false;
 		this.#stickToBottom = true;
 		this.reveal.from(this.#host.timeline.length - FIRST_PAINT_ITEMS);
 		this.#arriving = this.#host.messages.length === 0;
@@ -238,6 +250,7 @@ export class TimelineViewport {
 
 	/** You sent, or started a live message: the pane follows the latest, and stops opening at its divider. */
 	pin(): void {
+		this.#heldForMouse = false;
 		this.#stickToBottom = true;
 		this.#landing = undefined;
 	}
@@ -357,6 +370,9 @@ export class TimelineViewport {
 		// composer stays there, pushed up rather than covered: at the latest message it stays there, and scrolled back,
 		// the view moves with the edge. Before the frame paints. The window resizing (the pane's own height) is left be,
 		// but not an on-screen keyboard coming up or going down (trackKeyboard), which takes room as the composer does.
+		// Nor while the mouse is on the messages and you aren't typing below them: what changed came of what you did there
+		// (a reaction queued offline brings up the send queue), and a second click would land on another message. They
+		// follow the latest again once the mouse leaves them.
 		$effect(() => {
 			const scroll = this.#messageScroll;
 			const pane = scroll?.closest<HTMLElement>('.ap-shell-main');
@@ -365,6 +381,7 @@ export class TimelineViewport {
 			let height = scroll.clientHeight;
 			let paneHeight = pane.clientHeight;
 			let keyboardHeight = root.style.getPropertyValue('--app-height');
+			let mouseOn = false;
 			const observer = new ResizeObserver(() => {
 				const next = scroll.clientHeight;
 				const change = height - next;
@@ -374,15 +391,39 @@ export class TimelineViewport {
 				paneHeight = pane.clientHeight;
 				keyboardHeight = root.style.getPropertyValue('--app-height');
 				if (!change || (paneChanged && !keyboardChanged)) return;
+				const active = document.activeElement;
+				if (mouseOn && !keyboardChanged && !typingOutside(scroll, active)) {
+					if (this.#stickToBottom) {
+						this.#stickToBottom = false;
+						this.#heldForMouse = true;
+					}
+					return;
+				}
 				if (this.#stickToBottom) this.#scrollToLatest();
 				else scroll.scrollTop += change;
 				// A message being edited stays in view over the keyboard.
-				const active = document.activeElement;
 				if (keyboardChanged && active instanceof HTMLElement && scroll.contains(active)) active.scrollIntoView({ block: 'nearest' });
 			});
+			const enter = (event: PointerEvent) => {
+				if (event.pointerType === 'mouse') mouseOn = true;
+			};
+			const leave = () => {
+				mouseOn = false;
+				if (!this.#heldForMouse) return;
+				this.#heldForMouse = false;
+				this.#stickToBottom = true;
+				this.#scrollToLatest();
+			};
 			observer.observe(scroll);
 			observer.observe(pane);
-			return () => observer.disconnect();
+			scroll.addEventListener('pointerenter', enter);
+			scroll.addEventListener('pointerleave', leave);
+			return () => {
+				observer.disconnect();
+				scroll.removeEventListener('pointerenter', enter);
+				scroll.removeEventListener('pointerleave', leave);
+				this.#heldForMouse = false;
+			};
 		});
 
 		// Stay pinned to the latest item while the pane fills in: a room's history, its threads'
@@ -575,6 +616,8 @@ export class TimelineViewport {
 	readonly trackScroll = (): void => {
 		const scroller = this.#messageScroll;
 		if (!scroller) return;
+		// The reader scrolled while held: where they scroll to says whether the pane follows the latest.
+		this.#heldForMouse = false;
 		const pinned = this.#stickToBottom;
 		const top = scroller.scrollTop;
 		let scrolledUp = true;

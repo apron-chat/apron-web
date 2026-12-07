@@ -8,6 +8,8 @@
 	import '$lib/design/fonts.css';
 	import '../app.css';
 	import favicon from '$lib/assets/favicon.svg';
+	import faviconOffline from '$lib/assets/favicon-offline.svg';
+	import { appIcon } from '$lib/ui/app-icon.svelte';
 	import { emojiPopover, mediaViewerHost } from '$lib/components/overlays-lazy';
 	import { emojiPicker } from '$lib/ui/emoji-picker.svelte';
 	import { mediaViewer } from '$lib/ui/media-viewer.svelte';
@@ -29,7 +31,7 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" href={appIcon.offline ? faviconOffline : favicon} />
 </svelte:head>
 
 {@render children()}

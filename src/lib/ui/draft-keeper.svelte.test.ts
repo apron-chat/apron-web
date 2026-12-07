@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { memoryStorage } from '$lib/test/storage';
 import { notifyAccount } from './notify-scopes';
-import { DraftKeeper, draftServer, forgetDrafts } from './draft-keeper.svelte';
+import { DraftKeeper, draftServer, forgetDrafts, isPaneDraftKey } from './draft-keeper.svelte';
 import { PaneDrafts } from './pane-drafts.svelte';
 import { draftKeys, loadDraft } from './storage';
 
@@ -108,6 +108,57 @@ describe('DraftKeeper', () => {
 		expect(draftKeys()).toHaveLength(200);
 		expect(loadDraft(key('room0'))).toBeUndefined();
 		expect(loadDraft(key('room200'))?.draft.text).toBe('draft 200');
+	});
+
+	it('keeps what waits to send through a reload, in order, never making room with it, and finds it unopened', () => {
+		const page = visit();
+		vi.setSystemTime(1_000_000);
+		page.drafts.queue(key('general'), { kind: 'message', id: 'q1', text: 'first', at: 1 });
+		page.drafts.queue(key('general'), { kind: 'message', id: 'q2', text: 'second', at: 2, reply: 'm1', mentions: ['ada'] });
+		page.drafts.queue(key('general'), { kind: 'reactions', id: 'r1', at: 3, target: 'm1', emojis: ['👍'], was: [], about: { text: 'Hello', who: 'Ada' } });
+		page.drafts.queue(key('general'), { kind: 'members', id: 'a1', at: 4, userIds: ['bo'], names: ['Bo'], failed: 'Not allowed' });
+		page.keeper.flush();
+		expect(loadDraft(key('general'))?.draft.queued?.map((each) => each.id)).toEqual(['q1', 'q2', 'r1', 'a1']);
+		// Past the most it keeps, drafts make room, but not one with messages waiting.
+		for (let n = 0; n < 201; n++) {
+			vi.setSystemTime(2_000_000 + n);
+			page.drafts.open(key(`room${n}`));
+			type(page.drafts, `draft ${n}`);
+			page.keeper.flush();
+		}
+		expect(loadDraft(key('general'))?.draft.queued).toHaveLength(4);
+
+		// The next visit finds them without opening the room, and sends them in order.
+		const next = visit();
+		expect(next.drafts.queuedKeys).toEqual([]);
+		next.drafts.recallAll((each) => each === key('general'));
+		expect(next.drafts.queuedKeys).toEqual([key('general')]);
+		expect(next.drafts.queuedIn(key('general'))).toEqual([
+			{ kind: 'message', id: 'q1', text: 'first', at: 1 },
+			{ kind: 'message', id: 'q2', text: 'second', at: 2, reply: 'm1', mentions: ['ada'] },
+			{ kind: 'reactions', id: 'r1', at: 3, target: 'm1', emojis: ['👍'], was: [], about: { text: 'Hello', who: 'Ada' } },
+			{ kind: 'members', id: 'a1', at: 4, userIds: ['bo'], names: ['Bo'], failed: 'Not allowed' }
+		]);
+		// One that went keeps the request it went as.
+		next.drafts.replaceQueued(key('general'), { kind: 'message', id: 'q1', text: 'first', at: 1, sent: { embeds: [] } });
+		next.keeper.flush();
+		expect(loadDraft(key('general'))?.draft.queued?.[0]).toMatchObject({ sent: { embeds: [] } });
+		expect(next.drafts.unqueue(key('general'), 'q1')).toMatchObject({ text: 'first' });
+		next.drafts.open(key('general'));
+		expect(next.drafts.queued.map((each) => each.id)).toEqual(['q2', 'r1', 'a1']);
+		expect(next.drafts.unsent).toBe(false);
+		for (const id of ['q2', 'r1', 'a1']) next.drafts.unqueue(key('general'), id);
+		next.keeper.flush();
+		expect(loadDraft(key('general'))).toBeUndefined();
+	});
+
+	it('drops messages waiting to send that aren’t the account’s', () => {
+		const ada = visit();
+		ada.drafts.queue(key('general'), { kind: 'message', id: 'q1', text: 'Ada’s', at: 1 });
+		ada.keeper.flush();
+		const bob = visit(new Map([[server, account('bob')]]));
+		bob.drafts.recallAll(() => true);
+		expect(bob.drafts.queuedKeys).toEqual([]);
 	});
 
 	it('reads a draft back only for the account it was written by', () => {
@@ -342,5 +393,13 @@ describe('DraftKeeper', () => {
 	it('names the server of a draft key', () => {
 		expect(draftServer(key('general'))).toBe(server);
 		expect(draftServer('not a key')).toBeUndefined();
+	});
+});
+
+describe('isPaneDraftKey', () => {
+	it('tells a room’s own draft from the edit of its title and description kept beside it', () => {
+		expect(isPaneDraftKey(JSON.stringify(['wss://a', 'lobby']))).toBe(true);
+		expect(isPaneDraftKey(JSON.stringify(['wss://a', 'lobby', 'edit']))).toBe(false);
+		expect(isPaneDraftKey('not json')).toBe(false);
 	});
 });

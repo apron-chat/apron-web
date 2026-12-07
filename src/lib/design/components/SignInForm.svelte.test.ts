@@ -43,6 +43,14 @@ describe('SignInForm', () => {
 		expect(fields()).toEqual(['Invite code']);
 	});
 
+	it('marks every external way with the external-link icon, out of its accessible name', () => {
+		render({ schemes: ['webauthn', 'external:ethereum', 'external:bluesky', 'external', 'guest'], scheme: 'webauthn', askName: false, names: { 'external:ethereum': 'Ethereum', 'external:bluesky': 'Bluesky' } });
+		const tabs = [...document.querySelectorAll('[role="radio"]')];
+		expect(tabs.map((tab) => tab.querySelector('svg.ap-seg-kind') !== null)).toEqual([false, true, true, true, false]);
+		expect([...document.querySelectorAll('.ap-seg-kind')].every((kind) => kind.getAttribute('aria-hidden') === 'true')).toBe(true);
+		expect(tabs.map((tab) => tab.textContent)).toEqual(['Passkey', 'Ethereum', 'Bluesky', 'External', 'Guest']);
+	});
+
 	it('says where a code went: an email keeps its address, with a way to start again', () => {
 		const onrestart = vi.fn();
 		render({ scheme: 'email', email: 'ada@example.com', sent: { scheme: 'email', email: 'ada@example.com' }, onrestart });
