@@ -346,3 +346,22 @@ test('a way back that takes a while, the browser still online, shows what this d
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected', { timeout: 30_000 });
 	await expect(preview.message('Kept message 4')).toBeVisible();
 });
+
+test('a reload whose connection opens and then hears nothing shows what this device kept at once, not after the wait', async ({ preview, page }) => {
+	// Still connecting, not yet reconnecting: what this device kept shows all the same, while it waits.
+	let silent = false;
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history = Array.from({ length: 5 }, (_, n) => ({ message_id: String(10 + n), log_id: String(10 + n), room_id: 'general', from, body: { text: `Kept message ${n}` } }));
+	const options: MockOptions = { token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, history, silent: () => silent };
+	await preview.openRoot(options);
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
+
+	silent = true;
+	await page.reload();
+	// Well before the connection would be given up on (10 s).
+	await expect(preview.message('Kept message 0')).toBeVisible({ timeout: 3_000 });
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect(page.getByText('Loading messages…')).toHaveCount(0);
+	await expect(page.getByTestId('connection-status')).not.toHaveText('Connected');
+});

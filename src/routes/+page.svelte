@@ -786,16 +786,16 @@
 	/** The open thread as the pane shows it: its copy held from before (a reload) while the live one loads, as the room's. */
 	let shownThreadRoom = $derived(session.heldCopy(threadRoom) ?? threadRoom);
 	/**
-	 * The room or thread open. Not connected (`readingLocally`: offline, or a way back that takes a while), one with
-	 * nothing to show (not opened before the connection went, or held from before a reload) shows what this device
-	 * holds of it (`keptTimeline`), as it was, until the live one replaces it; one the device holds nothing of shows as
-	 * it is, empty. One derived, reading the room once: a second way to it
-	 * would have every change to the room reach what reads `paneRoom` twice.
+	 * The room or thread open. One with nothing to show yet (not opened since the connection went, held from before a
+	 * reload, or still loading) shows what this device holds of it (`keptTimeline`), as it was, until the live one
+	 * replaces it, connected or not: what's here shows at once, rather than waiting on the server. One the device holds
+	 * nothing of shows as it is, empty. One derived, reading the room once: a second way to it would have every change
+	 * to the room reach what reads `paneRoom` twice.
 	 */
 	let paneRoom = $derived.by(() => {
 		const room = activeThread ? shownThreadRoom : activeRoom;
-		if (!session.readingLocally || !client || !room || room.timeline.order.length) return room;
-		// Read again once the client brings in what this device kept, which may come after the connection went.
+		if (!client || !room || room.timeline.order.length) return room;
+		// Read again once the client brings in what this device kept, which may come after the page asked.
 		void session.keptRestores;
 		const timeline = client.keptTimeline(room.id);
 		return timeline ? { ...room, timeline } : room;
@@ -4725,7 +4725,7 @@
 	{#if searchMode && client && searchDialog.component}
 		{@const SearchDialog = searchDialog.component}
 		<SearchDialog
-			{client} mode={searchMode} keeper={sessionKeeper()} {backfill} offline={!session.ready} rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom}
+			{client} mode={searchMode} keeper={sessionKeeper()} {backfill} offline={!session.ready} noNetwork={session.offline} rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom}
 			canList={session.canManageRooms} {roomSuggestions} initial={paneRoom ? `room:#${paneRoom.id} ` : ''} note={searchNote()} keys={searchKeys}
 			onopen={openFound} onopenroom={openSwitched} kept={historySettings.title} onhistory={showHistoryPreferences} onclose={() => (searchMode = undefined)}
 		/>
