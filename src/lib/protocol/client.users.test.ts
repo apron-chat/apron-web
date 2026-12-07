@@ -73,7 +73,7 @@ describe('kept and recorded users', () => {
 		socket.receive({ method: 'message', params: { message_id: '11', log_id: '11', room_id: 'general', from: { user_id: 'guest_9', name: 'Guest 9' }, body: { text: 'as a guest' } } });
 		socket.receive({ method: 'message', params: { message_id: '12', log_id: '12', room_id: 'general', from: { user_id: 'ada', name: 'Ada' }, body: { text: 'hi' } } });
 		const logged = general().timeline.events['12'];
-		// A rename or a merge (§3.3.3): the server keeps the record under the old user_id, the client shows it as the new one's.
+		// A user_id change (§3.3.3): what this client holds stays under the old user_id, and shows as the new one's.
 		socket.receive({ method: 'user', params: { new: { user_id: 'ada', name: 'Ada' }, old: { user_id: 'guest_9', name: 'Guest 9' } } });
 		expect(sender('11')).toEqual({ user_id: 'ada', name: 'Guest 9' });
 		expect(client.message('11')?.from.user_id).toBe('ada');

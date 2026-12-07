@@ -193,9 +193,11 @@ export class ProtocolStore {
 	}
 
 	/**
-	 * A message as a timeline shows it: sent by who its sender is now. The server keeps a record under the `user_id`
-	 * that sent it through a rename or a merge (§3.3.3), so one person's messages would read as two people's, and as
-	 * not yours; a client may show them as the current ID's. What is stored, kept and exported stays as recorded.
+	 * A message as a timeline shows it: sent by who its sender is now. A `user_id` change (§3.3.3: a guest that
+	 * became an account, a rename, a merge) leaves what this client already holds under the old ID: a server that
+	 * rewrites the records says nothing of it, and a copy at a `log_id` held already is not taken (the replay rule).
+	 * Unshown, one person's messages would read as two people's, and as not yours. What is stored, kept and exported
+	 * stays as it was received.
 	 */
 	shown(record: MessageRecord): MessageRecord {
 		const current = this.senderAliases.size ? this.senderAliases.get(record.from.user_id) : undefined;
