@@ -22,6 +22,9 @@ const SLACK = {
 	startupFiles: { abs: 0, rel: 0 },
 	startupJsKB: { abs: 1, rel: 0.01 },
 	startupJsBrotliKB: { abs: 0.5, rel: 0.01 },
+	startupAppJsBrotliKB: { abs: 0.5, rel: 0.01 },
+	jsBrotliKB: { abs: 1, rel: 0.01 },
+	appJsBrotliKB: { abs: 1, rel: 0.01 },
 	jsGzipKB: { abs: 1, rel: 0.01 },
 	cssGzipKB: { abs: 0.5, rel: 0.01 },
 	domNodes: { abs: 2, rel: 0.01 },
@@ -168,7 +171,8 @@ export function changedOnly(counts, budget) {
 		}));
 	return {
 		probes: Object.fromEntries(Object.entries(counts.probes).map(([probe, metrics]) => [probe, keep(metrics, budget.probes?.[probe], Object.keys(metrics).every((m) => INTERACTION.includes(m)))])),
-		bundle: keep(counts.bundle ?? {}, budget.bundle, false)
+		bundle: keep(counts.bundle ?? {}, budget.bundle, false),
+		...(counts.production ? { production: keep(counts.production, budget.production, false) } : {})
 	};
 }
 

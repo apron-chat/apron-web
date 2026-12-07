@@ -34,21 +34,28 @@ const subscribe = vi.fn(async () => ({}));
 const cached = new Map<string, unknown>();
 const key = (request: unknown) => (typeof request === 'string' ? request : (request as { url: string }).url);
 const cache = {
-	/** Installing: the worker asks for each file as a low-priority Request; kept here by its path, as the worker looks it up. */
-	addAll: vi.fn(async (requests: Request[]) => requests.map((request) => new URL(request.url).pathname).forEach((path) => cached.set(path, `cached ${path}`))),
 	match: async (request: unknown) => cached.get(key(request)),
+	/** Installing, the worker keeps each file by its path, as it looks it up. */
 	put: vi.fn(async (request: unknown, response: unknown) => void cached.set(key(request), response))
 };
 /** An older deploy's cache, still kept for its tabs: made before this deploy's, so `caches.match` looks in it first. */
 const olderCached = new Map<string, unknown>();
+/** The caches the last deploys left, by name: what a returning visitor's worker installs from. */
+const lastDeploys = new Map<string, Map<string, unknown>>();
+const THIS_DEPLOY = 'apron-app-1700000000000';
+const deleted = vi.fn();
+/** What the server sends for a file the install asks for: the file, as it is now. */
+const serve = vi.fn(async (request: Request) => new Response(`cached ${new URL(request.url).pathname}`));
 
 beforeAll(async () => {
 	vi.stubGlobal('indexedDB', idb);
 	vi.stubGlobal('caches', {
-		open: async () => cache,
+		open: async (name: string) => (name === THIS_DEPLOY ? cache : { match: async (request: unknown) => lastDeploys.get(name)?.get(key(request)) }),
 		match: async (request: unknown) => olderCached.get(key(request)) ?? cached.get(key(request)),
-		keys: async () => []
+		keys: async () => [...lastDeploys.keys()],
+		delete: async (name: string) => deleted(name)
 	});
+	vi.stubGlobal('fetch', serve);
 	vi.stubGlobal('self', {
 		addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
 		location: { origin: 'https://apron.example' },
@@ -68,6 +75,7 @@ beforeEach(() => {
 	shown.length = 0;
 	tabs = [];
 	vi.clearAllMocks();
+	vi.stubGlobal('fetch', serve);
 });
 
 /** Dispatches an extendable event to the worker's listener, and waits for what it asked to wait for. */
@@ -236,11 +244,13 @@ describe('the service worker', () => {
 				this.priority = init?.priority;
 			}
 		});
+		vi.stubGlobal('fetch', serve);
 		await dispatch('install', {});
 		vi.stubGlobal('Request', NodeRequest);
 		// Nor what the app never loads: the link preview's image, robots.txt, and a preview build's own page.
-		const installed: Request[] = cache.addAll.mock.calls[0][0];
-		expect(installed.map((request) => request.url)).toEqual(['https://apron.example/app/_app/immutable/start.js', 'https://apron.example/app/icon-192.png', 'https://apron.example/app/']);
+		const installed = serve.mock.calls.map(([request]) => request);
+		expect(installed.map((request) => request.url).sort()).toEqual(['https://apron.example/app/', 'https://apron.example/app/_app/immutable/start.js', 'https://apron.example/app/icon-192.png']);
+		expect([...cached.keys()].sort()).toEqual(['/app/', '/app/_app/immutable/start.js', '/app/icon-192.png']);
 		// Behind whatever the page open as it installs is fetching.
 		expect(installed.map((request) => (request as Request & { priority?: string }).priority)).toEqual(['low', 'low', 'low']);
 		const font = { method: 'GET', mode: 'cors', url: 'https://apron.example/app/_app/immutable/assets/nunito-latin.abc.woff2' };
@@ -267,7 +277,7 @@ describe('the service worker', () => {
 			listeners.get('fetch')!({ request: { method: 'GET', mode: 'navigate', url: `https://apron.example${path}` }, respondWith: (promise: Promise<unknown>) => (responded = promise) });
 			return responded;
 		};
-		expect(await navigate('/app/?link=abc')).toBe('cached /app/');
+		expect(await ((await navigate('/app/?link=abc')) as Response).text()).toBe('cached /app/');
 		// A backend's file, or its live text, offline: the browser's own error, not the chat.
 		expect(navigate('/app/files/1/photo.png')).toBeUndefined();
 		expect(navigate('/app/live/x')).toBeUndefined();
@@ -276,5 +286,26 @@ describe('the service worker', () => {
 		olderCached.set('/app/archive', 'the archive reader');
 		expect(await navigate('/app/archive')).toBe('the archive reader');
 		olderCached.clear();
+	});
+
+	it('after a deploy, copies what the last deploy cached under a name its contents give, and asks for the rest by its validator', async () => {
+		const chunk = new Response('start');
+		const icon = new Response('icon', { headers: { etag: '"icon-1"' } });
+		lastDeploys.set('apron-app-1690000000000', new Map<string, unknown>([['/app/_app/immutable/start.js', chunk], ['/app/icon-192.png', icon], ['/app/', new Response('old page', { headers: { etag: '"page-1"' } })]]));
+		// The icon is the same as it was; the page changed with the deploy.
+		vi.stubGlobal('fetch', vi.fn(async (request: Request) => (request.headers.get('if-none-match') === '"icon-1"' ? new Response(null, { status: 304 }) : serve(request))));
+		await dispatch('install', {});
+		const asked = vi.mocked(fetch).mock.calls.map(([request]) => [(request as Request).url, (request as Request).headers.get('if-none-match')]);
+		expect(asked.sort()).toEqual([['https://apron.example/app/', '"page-1"'], ['https://apron.example/app/icon-192.png', '"icon-1"']]);
+		expect(cached.get('/app/_app/immutable/start.js')).toBe(chunk);
+		expect(cached.get('/app/icon-192.png')).toBe(icon);
+		expect(await (cached.get('/app/') as Response).text()).toBe('cached /app/');
+		lastDeploys.clear();
+	});
+
+	it('drops a half-filled cache when the install fails, so the next try starts afresh', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response('gone', { status: 404 })));
+		await expect(dispatch('install', {})).rejects.toThrow('404');
+		expect(deleted).toHaveBeenCalledWith(THIS_DEPLOY);
 	});
 });

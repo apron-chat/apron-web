@@ -62,11 +62,16 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
 - `startup` times how long the first messages take to show, in wall time, strictly interleaved between builds:
   `npm run qa -- startup --build .qa/base --build build`. By default a **repeat visit on a phone** (the service
   worker's cached app, 390×844, 4× CPU), as most visits to an installed app are; `--visit first` starts from an
-  empty cache, `--device desktop` loads a laptop's screen, `--net 4g|3g` throttles the network (the builds are served
-  brotli-compressed, though over HTTP/1.1, so first visits read slow), `--rtt 150` makes the in-memory server answer
+  empty cache, `--visit deploy` is a return after a deploy (the files a deploy renames, by `startup-budget`'s split,
+  come from the network; it needs builds made with this checkout's `vite.config.ts`: a copied build reads
+  its map from `<dir>.chunk-sources.json`, so copy `.svelte-kit/output/chunk-sources.json` there with it), `--device desktop` loads a
+  laptop's screen, `--net 4g|3g` throttles the network (the builds are served brotli-compressed, over HTTP/1.1 unless
+  `--http 2`; give `--http 1.1 --http 2` to compare both, each build over each), `--rtt 150` makes the in-memory server answer
   a round trip late (`PreviewKnobs.rttMs`) so waits on the server count, and `--busy` loads the busy account. Each
   `apron:*` startup mark (`src/lib/startup-marks.ts`: app, socket-open, signed-in, rooms, first-messages) is listed, so
-  a change shows where it moved the time. Timings are noisy: use 7+ runs and compare builds, not numbers.
+  a change shows where it moved the time. So are the load's `requests`, and the KB it took from the network
+  (`networkKB`) and from the service worker's cache (`cachedKB`), at each file's size as sent. Timings are noisy:
+  use 7+ runs and compare builds, not numbers.
 - `sheet` takes `{ "panels": [{ "title", "note", "before", "after", "box": [l, t, r, b], "scale" }] }`
   (paths relative to the spec; `before` optional) and renders it with real text, for a PR description.
 
@@ -83,9 +88,28 @@ request (`perf-budget` in `.github/workflows/ci.yml`), split across three runner
 APRON_PREVIEW=1 npm run build && npm run qa -- budget         # check the build in build/
 npm run qa -- budget --update --changed                        # a cost that's meant, or a gain: record what moved
 npm run build && npm run qa -- startup-budget --build build    # the JS a production build loads to start (CI too)
+npm run qa -- startup-budget --update --changed                # record what moved, and new counts
 npm run qa -- budget --out .qa/counts.json                     # also write every run's counts
 npm run qa -- budget-diff .qa/counts.json ci-counts.json       # which counts match in every run on both
 ```
+
+`startup-budget` weighs a first visit and a return after a deploy separately. Chunk names carry a hash of
+their contents, and the service worker keeps every file of the deploys a visitor has had, so a returning
+visitor fetches only the files whose names changed. A file keeps its name across deploys when it holds only
+dependencies (the build writes which chunks hold the app's own code to `.svelte-kit/output/chunk-sources.json`),
+doesn't carry the deploy's version (SvelteKit's runtime does), and names no file that changes. The app's own
+files that stand in for part of a dependency (markdown-it's, in `vite.config.ts`'s `STAND_INS`) count as the
+dependency. markdown-it and DOMPurify get a chunk of their own, so they stay cached. This is the best case, a
+deploy that changes only the app's own code: Svelte's chunk holds only the parts of Svelte the app uses, so a
+deploy whose code starts using another renames it, and every chunk that imports it (nearly all the startup JS,
+markdown-it's too, which imports the bundler's helpers from it). Its counts:
+
+| count | what it is |
+| --- | --- |
+| `startupFiles`, `startupJsKB`, `startupJsBrotliKB` | the JS a first visit loads to start: files, raw, brotli |
+| `startupAppJsBrotliKB` | the part of that a returning visitor fetches again on the first load after a deploy |
+| `jsBrotliKB` | all of the build's JS, which the service worker downloads in the background on a first visit |
+| `appJsBrotliKB` | the part of that it downloads again after each deploy |
 
 When it fails, the table names the probe and count. Find the cause with `qa perf` and `qa prof` against
 `main`, or `qa ab --base main --perf`. If the cost is the price of a feature, `--update` and commit the

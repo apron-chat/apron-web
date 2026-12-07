@@ -16,6 +16,6 @@ describe('Toasts', () => {
 		void dialog.component;
 		for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
 		flushSync();
-		expect(document.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t load that part of Apron. Check your connection, then try again.');
+		expect(document.querySelector('[role="alert"]')?.textContent).toContain('Unable to load that part of Apron. Check your connection, then try again.');
 	});
 });

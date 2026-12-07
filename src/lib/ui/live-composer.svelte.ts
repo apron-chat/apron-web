@@ -168,6 +168,6 @@ async function postAppend(chat: ChatClient, roomId: string, reply: string | unde
 	const result = await chat.send(roomId, '', 'markdown', { embeds: [{ kind: 'append' }], ...(reply ? { replyTo: reply } : {}) }).promise;
 	const embeds: unknown[] = Array.isArray(result.embeds) ? result.embeds : [];
 	const written = embeds.find((embed): embed is JsonObject => isJsonObject(embed) && embed.kind === 'append' && typeof embed.write_url === 'string');
-	if (!written) throw new Error('The server did not accept the live text');
+	if (!written) throw new Error('The server didn’t accept the live text');
 	return { messageId: result.message_id, writeUrl: written.write_url as string };
 }

@@ -174,7 +174,7 @@ describe('passkey RP IDs', () => {
 	});
 
 	it('refuses a server that asks for another domain, such as this client’s, so it cannot relay another server’s challenge', () => {
-		expect(passkeyRpIdError('login', { rpId: 'apron.chat' }, 'wss://evil.example/')).toBe('This server (evil.example) asked for a passkey for apron.chat, which is not its own.');
+		expect(passkeyRpIdError('login', { rpId: 'apron.chat' }, 'wss://evil.example/')).toBe('This server (evil.example) asked for a passkey for apron.chat, which isn’t its own.');
 		expect(passkeyRpIdError('register', { rp: { id: 'apron.chat' } }, 'wss://evil.example/')).toBeDefined();
 		// A host that only ends with the same letters is not under the domain.
 		expect(passkeyRpIdError('login', { rpId: 'apron.chat' }, 'wss://notapron.chat/')).toBeDefined();
@@ -185,7 +185,7 @@ describe('passkey RP IDs', () => {
 
 	it('takes this page’s host for options without an RP ID, as the browser does', () => {
 		vi.stubGlobal('location', { hostname: 'web.apron.chat' });
-		expect(passkeyRpIdError('login', {}, 'wss://server.apron.chat/')).toBe('This server (server.apron.chat) asked for a passkey for web.apron.chat, which is not its own.');
+		expect(passkeyRpIdError('login', {}, 'wss://server.apron.chat/')).toBe('This server (server.apron.chat) asked for a passkey for web.apron.chat, which isn’t its own.');
 		expect(passkeyRpIdError('login', {}, 'wss://web.apron.chat/ws')).toBeUndefined();
 	});
 
@@ -196,8 +196,8 @@ describe('passkey RP IDs', () => {
 		vi.stubGlobal('PublicKeyCredential', { parseCreationOptionsFromJSON: vi.fn(), parseRequestOptionsFromJSON: vi.fn() });
 		vi.stubGlobal('navigator', { credentials: { create, get } });
 		const signal = new AbortController().signal;
-		await expect(requestPasskey('login', { public_key: { challenge: 'x', rpId: 'apron.chat' } }, signal, 'wss://evil.example/')).rejects.toThrow('which is not its own');
-		await expect(requestPasskey('register', { public_key: { challenge: 'x', rp: { id: 'apron.chat' } } }, signal, 'wss://evil.example/')).rejects.toThrow('which is not its own');
+		await expect(requestPasskey('login', { public_key: { challenge: 'x', rpId: 'apron.chat' } }, signal, 'wss://evil.example/')).rejects.toThrow('which isn’t its own');
+		await expect(requestPasskey('register', { public_key: { challenge: 'x', rp: { id: 'apron.chat' } } }, signal, 'wss://evil.example/')).rejects.toThrow('which isn’t its own');
 		expect(create).not.toHaveBeenCalled();
 		expect(get).not.toHaveBeenCalled();
 	});

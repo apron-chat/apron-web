@@ -63,7 +63,11 @@ function safeExpected() {
 	}
 }
 
-/** Launches headless Chromium. */
-export function launch() {
-	return chromium.launch({ executablePath: chromiumPath() });
+/**
+ * Launches headless Chromium. `insecure` accepts any certificate, for a build served over HTTPS with a certificate
+ * made for the occasion (`serveDir`'s `http2`): a context's `ignoreHTTPSErrors` alone doesn't let a service worker
+ * install from such a host.
+ */
+export function launch({ insecure = false } = {}) {
+	return chromium.launch({ executablePath: chromiumPath(), ...(insecure ? { args: ['--ignore-certificate-errors'] } : {}) });
 }

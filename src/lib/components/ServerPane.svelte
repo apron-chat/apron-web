@@ -4,9 +4,9 @@
 	import { serverLabel, connectionStateOf, statusLabel } from '$lib/ui/connection';
 	import { preferencesOpener } from '$lib/ui/preferences.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
-	import { NARROW_MAX } from '$lib/ui/breakpoints';
 	import { placePicker } from '$lib/ui/emoji';
 	import { serverPane } from '$lib/ui/server-pane.svelte';
+	import { anchored } from '$lib/ui/anchored.svelte';
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import ServerCard from '$lib/design/components/ServerCard.svelte';
 
@@ -32,21 +32,18 @@
 
 	let box = $state<HTMLDivElement | undefined>();
 	let measured = $state(0);
-	/** Bumped on scroll and resize, so the pane follows the head. */
-	let reflowed = $state(0);
 
 	let anchor = $derived(serverPane.anchor);
-	let placement = $derived.by(() => {
-		void reflowed;
-		if (!anchor) return undefined;
-		const box = anchor.getBoundingClientRect();
-		const placed = placePicker(box, { width: innerWidth, height: innerHeight }, { width: WIDTH, height: measured || 240, rtl: getComputedStyle(anchor).direction === 'rtl' });
+	const popover = anchored(serverPane, () => box, (anchor) => {
+		const rect = anchor.getBoundingClientRect();
+		const placed = placePicker(rect, { width: innerWidth, height: innerHeight }, { width: WIDTH, height: measured || 240, rtl: getComputedStyle(anchor).direction === 'rtl' });
 		if (placed.mode !== 'popover') return placed;
 		// Under the head, its edge where the head's button starts, clear of the head's rule.
-		const head = anchor.closest('.ap-shell-sidehead')?.getBoundingClientRect() ?? box;
-		const left = Math.max(GAP, Math.min(box.left, innerWidth - WIDTH - GAP));
+		const head = anchor.closest('.ap-shell-sidehead')?.getBoundingClientRect() ?? rect;
+		const left = Math.max(GAP, Math.min(rect.left, innerWidth - WIDTH - GAP));
 		return { ...placed, top: head.bottom + GAP, left };
 	});
+	let placement = $derived(popover.placement);
 	let look = $derived(serverLook(session.server, client.url));
 	let name = $derived(look.title ?? (serverLabel(client.url) || client.url));
 	/** Its `description` (§3.1): CommonMark, sanitized as a message is. */
@@ -75,53 +72,6 @@
 		serverPane.close();
 		preferencesOpener.open('profile');
 	}
-
-	// Focus moves in when it opens, so Escape and Tab work from the keyboard.
-	$effect(() => {
-		if (anchor && box) box.focus({ preventScroll: true });
-	});
-
-	// While open: follow the head, and close on a press outside.
-	$effect(() => {
-		const current = anchor;
-		if (!current) return;
-		const outside = (event: PointerEvent) => {
-			const path = event.composedPath();
-			if ((box && path.includes(box)) || path.includes(current)) return;
-			// The sheet's dimmed page closes it on its own click, so the press reaches nothing under it.
-			if (path.some((target) => target instanceof Element && target.classList.contains('ap-popover-scrim'))) return;
-			serverPane.close();
-		};
-		const reflow = () => {
-			if (!current.isConnected || (innerWidth < NARROW_MAX) !== (placement?.mode === 'sheet')) {
-				serverPane.close();
-				return;
-			}
-			reflowed++;
-		};
-		document.addEventListener('pointerdown', outside, true);
-		addEventListener('resize', reflow);
-		addEventListener('scroll', reflow, true);
-		return () => {
-			document.removeEventListener('pointerdown', outside, true);
-			removeEventListener('resize', reflow);
-			removeEventListener('scroll', reflow, true);
-		};
-	});
-
-	function keydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		event.stopPropagation();
-		serverPane.close(true);
-	}
-
-	/** Tabbing out of the pane closes it, as a press outside does. */
-	function focusout(event: FocusEvent): void {
-		const next = event.relatedTarget;
-		if (!(next instanceof Node) || !box || box.contains(next) || anchor?.contains(next)) return;
-		serverPane.close();
-	}
 </script>
 
 {#if anchor && placement}
@@ -145,8 +95,8 @@
 		testid="server-pane"
 		bind:element={box}
 		bind:offsetHeight={measured}
-		onkeydown={keydown}
-		onfocusout={focusout}
+		onkeydown={popover.keydown}
+		onfocusout={popover.focusout}
 	/>
 {/if}
 

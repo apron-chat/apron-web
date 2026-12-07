@@ -4069,7 +4069,7 @@
 
 	function deleteMessage(event: MessageRecord): void {
 		if (!client || !session.canEdit) return;
-		if (!confirm('Delete this message? This cannot be undone.')) return;
+		if (!confirm('Delete this message? This can’t be undone.')) return;
 		change(event.room_id, { kind: 'delete', id: makeRequestId('message'), at: Date.now(), target: event.message_id, about: aboutMessage(event) }, 'Deleting message…');
 	}
 
@@ -4148,7 +4148,7 @@
 			if (result.moved) pendingOpen = { room: roomId, thread: result.room, moved: true };
 			else if (result.room === undefined) throw result.error ?? new Error('No messages were moved');
 			// The thread exists, so the dialog closes and says why nothing (or not everything) moved.
-			else feedback.error(result.error, selection.current?.denied ? 'Some messages could not be moved' : 'No messages were moved');
+			else feedback.error(result.error, selection.current?.denied ? 'Some messages couldn’t be moved' : 'No messages were moved');
 			if (result.moved && result.unadded) feedback.error(unaddedNote(result.unadded));
 			return;
 		}
@@ -4197,7 +4197,7 @@
 		if (!client || !paneRoom || !session.canEdit) return;
 		// Back to the room, everyone is there already.
 		const result = await selection.move(client, target, ownMessage, target === activeRoom?.id ? undefined : moveAuthors());
-		if (!result.moved && result.error !== undefined) feedback.error(result.error, selection.current?.denied ? 'Some messages could not be moved' : 'No messages were moved');
+		if (!result.moved && result.error !== undefined) feedback.error(result.error, selection.current?.denied ? 'Some messages couldn’t be moved' : 'No messages were moved');
 		else if (result.unadded) feedback.error(unaddedNote(result.unadded));
 	}
 

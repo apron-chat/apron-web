@@ -5,9 +5,9 @@
 	import { lastSeen, ownStatusLabel } from '$lib/ui/user-status';
 	import { minuteNow } from '$lib/ui/clock.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
-	import { NARROW_MAX } from '$lib/ui/breakpoints';
 	import { placePicker } from '$lib/ui/emoji';
 	import { profileCard } from '$lib/ui/profile-card.svelte';
+	import { anchored } from '$lib/ui/anchored.svelte';
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import ProfileCard from '$lib/design/components/ProfileCard.svelte';
 	import Avatar from '$lib/design/components/Avatar.svelte';
@@ -46,8 +46,6 @@
 
 	let box = $state<HTMLDivElement | undefined>();
 	let measured = $state(0);
-	/** Bumped on scroll and resize, so the popover follows what opened it. */
-	let reflowed = $state(0);
 	/**
 	 * Adding them to the room, opening a conversation with them, copying their ID: each on its own, as one doesn't
 	 * wait for another, and what came of it, this card's until another opens. The note is the last one used's.
@@ -57,11 +55,10 @@
 	let note = $derived(used ? tasks[used].note : undefined);
 
 	let request = $derived(profileCard.current);
-	let placement = $derived.by(() => {
-		void reflowed;
-		if (!request) return undefined;
-		return placePicker(request.anchor.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, { width: WIDTH, height: measured || 200, rtl: getComputedStyle(request.anchor).direction === 'rtl' });
-	});
+	const popover = anchored(profileCard, () => box, (anchor) =>
+		placePicker(anchor.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, { width: WIDTH, height: measured || 200, rtl: getComputedStyle(anchor).direction === 'rtl' })
+	);
+	let placement = $derived(popover.placement);
 
 	let person = $derived(request ? directory.person({ user_id: request.userId }) : undefined);
 	/** Their `status` (§4.5), when the server sends one: on the avatar and in words. An unknown one shows its value. */
@@ -105,56 +102,6 @@
 		for (const task of Object.values(tasks)) task.reset();
 		used = undefined;
 	});
-
-	// Focus moves in when it opens, so Escape and Tab work from the keyboard.
-	$effect(() => {
-		if (request && box) box.focus({ preventScroll: true });
-	});
-
-	// While open: follow what opened it, and close on a press outside.
-	$effect(() => {
-		const current = request;
-		if (!current) return;
-		// A row that presses its name (`data-presses-anchor`, a member's) counts as the name: its click toggles the card
-		// closed, so a press on it mustn't close it first, for that click to open it again.
-		const trigger = current.anchor.closest<HTMLElement>('[data-presses-anchor]') ?? current.anchor;
-		const outside = (event: PointerEvent) => {
-			const path = event.composedPath();
-			if ((box && path.includes(box)) || path.includes(trigger)) return;
-			// The sheet's dimmed page closes it on its own click, so the press reaches nothing under it.
-			if (path.some((target) => target instanceof Element && target.classList.contains('ap-popover-scrim'))) return;
-			profileCard.close();
-		};
-		const reflow = () => {
-			if (!current.anchor.isConnected || (innerWidth < NARROW_MAX) !== (placement?.mode === 'sheet')) {
-				profileCard.close();
-				return;
-			}
-			reflowed++;
-		};
-		document.addEventListener('pointerdown', outside, true);
-		addEventListener('resize', reflow);
-		addEventListener('scroll', reflow, true);
-		return () => {
-			document.removeEventListener('pointerdown', outside, true);
-			removeEventListener('resize', reflow);
-			removeEventListener('scroll', reflow, true);
-		};
-	});
-
-	function keydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		event.stopPropagation();
-		profileCard.close(true);
-	}
-
-	/** Tabbing out of the card closes it, as a press outside does. */
-	function focusout(event: FocusEvent): void {
-		const next = event.relatedTarget;
-		if (!(next instanceof Node) || !box || box.contains(next) || request?.anchor.contains(next)) return;
-		profileCard.close();
-	}
 
 	function mention(): void {
 		// Closing the card clears who it shows, so take the ID first.
@@ -239,8 +186,8 @@
 		bioTestid="profile-bio"
 		bind:element={box}
 		bind:offsetHeight={measured}
-		onkeydown={keydown}
-		onfocusout={focusout}
+		onkeydown={popover.keydown}
+		onfocusout={popover.focusout}
 		onclose={() => profileCard.close()}
 	>
 		{#snippet bioBody()}{@html bioHtml}{/snippet}

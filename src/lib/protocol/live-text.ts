@@ -104,7 +104,7 @@ export const LIVE_RETRY_MS = [1000, 2000, 4000, 8000, 15000] as const;
 /** A `GET url` the server answered with a status other than OK. */
 export class LiveTextStatusError extends Error {
 	constructor(readonly status: number) {
-		super(`The live text is not available (${status})`);
+		super(`The live text isn’t available (${status})`);
 	}
 }
 

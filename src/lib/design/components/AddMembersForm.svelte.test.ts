@@ -81,9 +81,9 @@ describe('AddMembersForm', () => {
 	});
 
 	it('says it is adding, and what went wrong', () => {
-		render({ chosen: [bob, carol], status: 'saving', error: 'Couldn’t add Carol: Denied.' });
+		render({ chosen: [bob, carol], status: 'saving', error: 'Unable to add Carol: Denied.' });
 		expect(dom.button('Adding…').disabled).toBe(true);
-		expect(dom.byRole('alert').textContent).toBe('Couldn’t add Carol: Denied.');
+		expect(dom.byRole('alert').textContent).toBe('Unable to add Carol: Denied.');
 		dom.unmount();
 		render({ people: [] });
 		expect(queryByText('No one else to add yet')).not.toBeNull();

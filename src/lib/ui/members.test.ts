@@ -20,7 +20,7 @@ describe('adding a member', () => {
 		expect(joinRoom.mock.calls).toEqual([['r1', 'bob'], ['r1', 'carol'], ['r1', 'dev']]);
 		expect(refused).toEqual([{ userId: 'carol', message: 'In too many private rooms.' }]);
 		expect(couldNotAdd([...refused, { userId: 'dev', message: 'Unknown user' }], (id) => id.toUpperCase()))
-			.toBe('Couldn’t add CAROL: In too many private rooms. Couldn’t add DEV: Unknown user.');
+			.toBe('Unable to add CAROL: In too many private rooms. Unable to add DEV: Unknown user.');
 	});
 });
 
