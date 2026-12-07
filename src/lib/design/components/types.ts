@@ -139,10 +139,12 @@ export interface PendingMark {
 export interface PendingMenuSection {
 	/** Its action's id: what choosing an item names. */
 	id: string;
-	title: string;
+	/** What it is ("Message", "Reaction"), top left; and its status ("Queued", "Retrying", "Failed"), top right. */
+	kind: string;
+	status: string;
 	detail?: string;
 	tone: PendingMark['state'];
-	/** `disabled` items are shown but can't be chosen now: `note` says why. */
+	/** `disabled` items are shown but can't be chosen now. */
 	items: readonly { command: string; label: string; danger?: boolean; disabled?: boolean }[];
 	note?: string;
 }

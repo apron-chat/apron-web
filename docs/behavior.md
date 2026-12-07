@@ -268,10 +268,10 @@ Meanwhile the page keeps everything it had:
   have gone through"). Marks show only once they fade
   in: until then they can't be focused or heard. Online, a quick confirmation
   never shows either, and what's answered but not yet in the timeline shows
-  undimmed, without a mark. Each mark is a button opening its menu, titled for
-  its action ("Edit · waiting to send", "Message · sending", "Message · trying
-  again in 12 s", "Couldn’t send · message", with the server's words if it
-  gave any): grey and orange offer **Edit** (a message back into the
+  undimmed, without a mark. Each mark is a button opening its menu: the kind of
+  action at its top left (Message, Edit, Delete, Reaction, Add member), its
+  status at its top right (Queued, Sending, Retrying, Failed, in its mark's
+  colour), then the server's words if it gave any: grey and orange offer **Edit** (a message back into the
   message box, after anything typed there; an edit's editor, from the queued
   text) and **Discard** (**Discard edit**, **Keep message** for a delete,
   **Undo reaction**, **Don’t add**), orange also **Retry now** unless the server
@@ -300,7 +300,7 @@ Meanwhile the page keeps everything it had:
   lost its answer (its menu shows Edit and Discard greyed), and what's done there while some are still to go goes after them. One
   the server failed on or didn't answer in time holds back only its own room's;
   a wait the server asked for holds back every room's, as it would refuse them
-  too: what waits in other rooms says "Rate limited for 30 s". Taking back an action that
+  too: what waits in other rooms says "Rate limited". Taking back an action that
   holds its room ends the wait. A message whose own copy arrives before the
   server's answer shows once. Each goes as one request (`id`), a message with the link
   previews it would have had, so one the connection loses goes again as the

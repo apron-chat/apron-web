@@ -3756,10 +3756,10 @@
 	function openPendingMenu(id: string, anchor: HTMLElement, ids: () => readonly string[]): void {
 		pendingMenu.toggle({
 			anchor, id,
-			sections: (now, all) => (all ? ids() : [id]).flatMap((each) => {
+			sections: (all) => (all ? ids() : [id]).flatMap((each) => {
 				const item = pending.item(each);
 				if (!item || item.landed) return [];
-				return [{ id: each, ...menuOf(item, session.ready, outbox.sending, now) }];
+				return [{ id: each, ...menuOf(item, session.ready, outbox.sending) }];
 			}),
 			choose: (each, command) => pendingCommand(each, command)
 		});

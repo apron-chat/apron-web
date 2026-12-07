@@ -10,10 +10,10 @@ export interface PendingMenuRequest extends PopoverRequest {
 	/** The action whose mark was pressed. */
 	id: string;
 	/**
-	 * Its section (`all` false: beside the mark), or one for each of its row's pending actions (`all`: a bottom sheet),
-	 * as they are at `now`: read as the menu draws, so it follows them, and closes once there are none.
+	 * Its section (`all` false: beside the mark), or one for each of its row's pending actions (`all`: a bottom sheet):
+	 * read as the menu draws, so it follows them, and closes once there are none.
 	 */
-	sections(now: number, all: boolean): readonly PendingMenuSection[];
+	sections(all: boolean): readonly PendingMenuSection[];
 	choose(id: string, command: PendingCommand): void;
 }
 

@@ -8,14 +8,13 @@
 	/**
 	 * The open pending mark's menu (`pendingMenu`): the design system's PendingMenu, fixed to the viewport so the
 	 * timeline never clips it: beside the mark on wide screens, its action alone; a bottom sheet on narrow ones, every
-	 * pending action of its row. While open it counts down a wait each second; it closes once what it showed is done.
+	 * pending action of its row. It closes once what it showed is done.
 	 */
 	const WIDTH = 280;
 
 	let box = $state<HTMLDivElement | undefined>();
 	let measured = $state(0);
 	let reflowed = $state(0);
-	let now = $state(Date.now());
 
 	let request = $derived(pendingMenu.current);
 	let placement = $derived.by(() => {
@@ -23,17 +22,10 @@
 		if (!request) return undefined;
 		return placePicker(request.anchor.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, { width: WIDTH, height: measured || 120, rtl: getComputedStyle(request.anchor).direction === 'rtl' });
 	});
-	let sections = $derived(request && placement ? request.sections(now, placement.mode === 'sheet') : []);
+	let sections = $derived(request && placement ? request.sections(placement.mode === 'sheet') : []);
 
 	$effect(() => {
 		if (request && placement && sections.length === 0) pendingMenu.close();
-	});
-
-	$effect(() => {
-		if (!request) return;
-		now = Date.now();
-		const timer = setInterval(() => (now = Date.now()), 1000);
-		return () => clearInterval(timer);
 	});
 
 	// Focus moves in when it opens, so Escape and Tab work from the keyboard.

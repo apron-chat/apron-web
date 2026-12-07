@@ -106,7 +106,7 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(tail(preview)).toHaveCount(2);
 	await expect(tail(preview).locator('.ap-msg-text')).toHaveText(['First while away', 'Second while away']);
 	await expect(tail(preview).locator('[data-testid="pending-mark"][data-state="waiting"]')).toHaveCount(2);
-	await expect(tail(preview).first().getByTestId('pending-mark')).toHaveAccessibleName('Message: waiting to send');
+	await expect(tail(preview).first().getByTestId('pending-mark')).toHaveAccessibleName('Message: queued');
 	// After the latest message, under your name, with no time.
 	const lastRow = page.getByTestId('message-list').locator('article.ap-msg').last();
 	await expect(lastRow).toContainText('Second while away');
@@ -118,7 +118,7 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 
 	// Its mark's menu: Edit takes it back into the message box; sent again, it goes after the other.
 	const menu = await openMenu(preview, tail(preview).first().getByTestId('pending-mark'));
-	await expect(menu).toContainText('Message · waiting to send');
+	await expect(menu).toContainText('MessageQueued');
 	await menu.getByRole('button', { name: 'Edit', exact: true }).click();
 	await expect(tail(preview).locator('.ap-msg-text')).toHaveText(['Second while away']);
 	await expect(preview.composer()).toHaveText('First while away');
@@ -186,7 +186,7 @@ test('offline, reactions, edits and deletes show in place as they will be, dimme
 	await row.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
 	await expect(row.getByTestId('reaction-chip')).toHaveCount(1);
 	await expect(row.getByTestId('reaction-chip')).toHaveClass(/ap-rchip-pending/);
-	await expect(row.getByTestId('pending-mark')).toHaveAccessibleName('Reaction: waiting to send');
+	await expect(row.getByTestId('pending-mark')).toHaveAccessibleName('Reaction: queued');
 
 	// An edit: its new text in place, dimmed, with its mark.
 	const mine = preview.message('Mine to edit');
@@ -197,7 +197,7 @@ test('offline, reactions, edits and deletes show in place as they will be, dimme
 	await page.keyboard.press('Enter');
 	const edited = preview.message('Mine to edit, edited away');
 	await expect(edited).toHaveClass(/ap-msg-unconfirmed/);
-	await expect(edited.getByTestId('pending-mark')).toHaveAccessibleName('Edit: waiting to send');
+	await expect(edited.getByTestId('pending-mark')).toHaveAccessibleName('Edit: queued');
 
 	// A delete: a tombstone, dimmed, with its mark; Keep message takes it back, and doing it again puts it back.
 	page.on('dialog', (dialog) => void dialog.accept());
@@ -207,7 +207,7 @@ test('offline, reactions, edits and deletes show in place as they will be, dimme
 	const tomb = page.locator(`article[data-message-id="${deleteId}"]`);
 	await expect(tomb.locator('.ap-msg-tomb')).toHaveText('Message deleted');
 	let menu = await openMenu(preview, tomb.getByTestId('pending-mark'));
-	await expect(menu).toContainText('Delete · waiting to send');
+	await expect(menu).toContainText('DeleteQueued');
 	await menu.getByRole('button', { name: 'Keep message', exact: true }).click();
 	await expect(tomb).toContainText('Mine to delete');
 	await tomb.hover();
@@ -251,8 +251,8 @@ test('a row’s marks stand side by side at the end of its text line, oldest fir
 	const shown = preview.message('Mine to change again');
 	const marks = shown.getByTestId('pending-mark');
 	await expect(marks).toHaveCount(2);
-	await expect(marks.first()).toHaveAccessibleName('Reaction: waiting to send');
-	await expect(marks.last()).toHaveAccessibleName('Edit: waiting to send');
+	await expect(marks.first()).toHaveAccessibleName('Reaction: queued');
+	await expect(marks.last()).toHaveAccessibleName('Edit: queued');
 	// Side by side on the text line, oldest first, the text wrapping short of them.
 	const [first, second] = [(await marks.first().boundingBox())!, (await marks.last().boundingBox())!];
 	expect(first.x + first.width).toBeLessThanOrEqual(second.x + 0.5);
@@ -261,7 +261,7 @@ test('a row’s marks stand side by side at the end of its text line, oldest fir
 	expect(second.x + second.width).toBeLessThanOrEqual(text.x + text.width + 0.5);
 	// Each its own: the edit's offers Edit again.
 	const menu = await openMenu(preview, marks.last());
-	await expect(menu).toContainText('Edit · waiting to send');
+	await expect(menu).toContainText('EditQueued');
 	await menu.getByRole('button', { name: 'Discard edit', exact: true }).click();
 	await expect(preview.message('Mine to change')).toBeVisible();
 	await expect(row.getByTestId('pending-mark')).toHaveCount(1);
@@ -446,7 +446,7 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	await expect(mark).toHaveAttribute('data-state', 'retrying');
 	await expect(page.getByTestId('pending-waiting')).toHaveText('1');
 	let menu = await openMenu(preview, mark);
-	await expect(menu).toContainText(/Message · trying again in \d s/);
+	await expect(menu).toContainText('MessageRetrying');
 	await expect(menu).toContainText('Oops');
 	error = { code: -32003, message: 'Too large' };
 	await menu.getByRole('button', { name: 'Retry now', exact: true }).click();
@@ -455,11 +455,11 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	await expect(page.getByTestId('pending-failed')).toHaveText('1');
 	await expect(page.getByTestId('pending-waiting')).toHaveCount(0);
 	// A screen reader hears it once, apart from the log, which doesn't read the tail out.
-	await expect(page.getByTestId('pending-refused')).toHaveText('Message: couldn’t send');
+	await expect(page.getByTestId('pending-refused')).toHaveText('Message: failed');
 	await expect(page.getByTestId('timeline-tail')).toHaveAttribute('aria-live', 'off');
 	await page.getByTestId('pending-failed').click();
 	menu = page.getByTestId('pending-menu');
-	await expect(menu).toContainText('Couldn’t send · message');
+	await expect(menu).toContainText('MessageFailed');
 	await expect(menu.getByRole('button')).toHaveText(['Retry', 'Edit', 'Discard']);
 	// Each went as the same request: one message, sent twice.
 	const ids = options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id);
@@ -485,7 +485,7 @@ test('offline, someone a message mentions waits to be added in the member list, 
 	await expect(waiting).toHaveAttribute('data-user', 'grace');
 	await expect(waiting.getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
 	const menu = await openMenu(preview, waiting.getByTestId('pending-mark'));
-	await expect(menu).toContainText('Adding Grace Hopper · waiting to send');
+	await expect(menu).toContainText('Add memberQueued');
 	await expect(menu.getByRole('button')).toHaveText(['Don’t add']);
 	await page.keyboard.press('Escape');
 

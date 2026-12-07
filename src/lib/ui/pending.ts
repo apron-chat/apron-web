@@ -40,16 +40,23 @@ export interface PendingMenuItem {
 	readonly disabled?: boolean;
 }
 
-/** A pending item's menu: its title, the server's words if it had any, what you can do, and a note if it may have gone. */
+/**
+ * A pending item's menu: its kind (top left) and status (top right), the server's words if it had any, what you can
+ * do, and a note if it may have gone.
+ */
 export interface PendingMenu {
-	readonly title: string;
+	readonly kind: string;
+	readonly status: string;
 	readonly detail?: string;
 	readonly tone: PendingState;
 	readonly items: readonly PendingMenuItem[];
 	readonly note?: string;
 }
 
-/** What a kind of action is called, in a title. */
+/** What each state is called, at the top right of a menu: the kind of action is at its top left. */
+const STATUS: Record<PendingState, string> = { waiting: 'Queued', retrying: 'Retrying', failed: 'Failed' };
+
+/** What a kind of action is called, at the top left of its menu. */
 function noun(action: QueuedAction): string {
 	switch (action.kind) {
 		case 'message':
@@ -61,7 +68,7 @@ function noun(action: QueuedAction): string {
 		case 'reactions':
 			return 'Reaction';
 		case 'members':
-			return `Adding ${action.names.join(', ') || 'people'}`;
+			return action.userIds.length > 1 ? 'Add members' : 'Add member';
 	}
 }
 
@@ -81,12 +88,6 @@ function discardLabel(action: QueuedAction): string {
 	}
 }
 
-/** Seconds, or minutes once it's more than a minute: how long a hold has left. */
-export function waitLabel(ms: number): string {
-	const seconds = Math.max(1, Math.ceil(ms / 1000));
-	return seconds < 60 ? `${seconds} s` : `${Math.ceil(seconds / 60)} min`;
-}
-
 /**
  * Whether `action` can't be taken back now (Edit, Discard): going as its request now (`sending`), or gone once with its
  * answer lost, so the server may have it and it goes again as it was. A message still waiting for its link previews
@@ -99,10 +100,11 @@ export function locked(action: QueuedAction, sending: ReadonlySet<string>): bool
 
 /**
  * The menu of `item`'s mark: `connected`, whether the connection is ready; `sending`, the ids going now (they can't be
- * taken back meanwhile); `now`, the time, for a hold's wait.
+ * taken back meanwhile).
  */
-export function pendingMenu(item: PendingItem, connected: boolean, sending: ReadonlySet<string>, now: number): PendingMenu {
+export function pendingMenu(item: PendingItem, connected: boolean, sending: ReadonlySet<string>): PendingMenu {
 	const { action, state } = item;
+	const kind = noun(action);
 	const editable = action.kind === 'message' || action.kind === 'edit';
 	const edit: PendingMenuItem = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
 	const discard: PendingMenuItem = { command: 'discard', label: discardLabel(action), danger: action.kind !== 'delete' };
@@ -110,7 +112,7 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 		// Refused, the server's words; or tried until it gave up, when it may have gone through after all.
 		const unsure = 'sent' in action && action.sent !== undefined;
 		return {
-			title: `Couldn’t send · ${noun(action).toLowerCase()}`, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard],
+			kind, status: STATUS.failed, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard],
 			...(unsure ? { note: 'May have gone through' } : {})
 		};
 	}
@@ -121,14 +123,11 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 	const mine = [...(editable ? [edit] : []), discard].map((each) => (fixed ? { ...each, disabled: true } : each));
 	if (state === 'retrying' && item.hold) {
 		const { hold } = item;
-		return {
-			title: `${noun(action)} · trying again in ${waitLabel(hold.until - now)}`, detail: hold.why, tone: 'retrying',
-			items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine]
-		};
+		return { kind, status: STATUS.retrying, detail: hold.why, tone: 'retrying', items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine] };
 	}
-	if (going && connected) return { title: `${noun(action)} · sending`, tone: 'waiting', items: mine };
-	const limit = connected && item.hold?.rateLimited ? item.hold : undefined;
-	return { title: `${noun(action)} · waiting to send`, ...(limit ? { detail: `Rate limited for ${waitLabel(limit.until - now)}` } : {}), tone: 'waiting', items: mine };
+	// Behind another room's rate limit: the server's reason is its own too.
+	const limited = connected && item.hold?.rateLimited ? { detail: item.hold.why } : {};
+	return { kind, status: going && connected ? 'Sending' : STATUS.waiting, ...limited, tone: 'waiting', items: mine };
 }
 
 /** What `unclaimedTail` reads of a room's timeline: its messages' ids, oldest first, and each one. */
@@ -176,6 +175,5 @@ export function unclaimedTail<T extends { readonly action: QueuedAction }>(tail:
 
 /** A mark's accessible name: what it is and its state, for a screen reader and its tooltip. */
 export function pendingLabel(item: PendingItem): string {
-	const what = noun(item.action);
-	return item.state === 'failed' ? `${what}: couldn’t send` : item.state === 'retrying' ? `${what}: trying again` : `${what}: waiting to send`;
+	return `${noun(item.action)}: ${STATUS[item.state].toLowerCase()}`;
 }

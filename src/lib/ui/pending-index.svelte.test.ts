@@ -51,7 +51,7 @@ describe('PendingIndex', () => {
 		expect(index.refused?.action.id).toBe('q');
 		expect(index.said).toBe('');
 		vi.advanceTimersByTime(100);
-		expect(index.said).toBe('Message: couldn’t send');
+		expect(index.said).toBe('Message: failed');
 		vi.advanceTimersByTime(10_000);
 		expect(index.said).toBe('');
 		index.close();
