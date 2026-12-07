@@ -45,6 +45,8 @@ export type MockOptions = {
 	deliver?: (frame: Record<string, unknown>) => void;
 	/** Set by `mockServer` once the page connects: closes the connection, as a network going would. */
 	drop?: () => void;
+	/** While it says so, the server can't be reached: each connection closes as soon as it opens, as with a network that has no way through. */
+	unreachable?: () => boolean;
 	/** Answers the messages sent (`message`, §4.4) as taken, with a new `message_id`; without it, refuses them as it does anything it doesn't know. */
 	takeMessages?: boolean;
 };
@@ -64,6 +66,7 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 	let posted = 0;
 	await page.routeWebSocket(/.*/, (ws) => {
 		options.opened?.push(ws.url());
+		if (options.unreachable?.()) return void ws.close();
 		let you: Record<string, unknown> = { user_id: 'guest_1', name: 'Guest 1', status: 'online', ...options.you };
 		// Complete objects, as the listing carries them: the shown status, and `seen` with a shown `offline`.
 		const ada = { user_id: 'ada', name: 'Ada', status: 'offline', seen: String(NOW.getTime() - 2 * 60 * 60 * 1000) };

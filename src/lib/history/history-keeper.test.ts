@@ -147,6 +147,9 @@ describe('HistoryKeeper', () => {
 		clients.push(client);
 		const keeper = new HistoryKeeper({ indexedDB, locks: null });
 		await keeper.restore(saved(client));
+		// The client says it has what was kept, for a page reading it before it connects (`keptTimeline`).
+		expect(client.snapshot().keptRestores).toBe(1);
+		expect(client.keptTimeline('general')?.order.length).toBeGreaterThan(0);
 		// Another tab writes a message this one never had.
 		const ghost = { message_id: '1710000000099', log_id: '1710000000099', room_id: 'general', from: { user_id: 'ada' } };
 		await writeHistory(db, { changes: [], whole: [{ room: 'general', messages: [ghost], reactions: [], memberships: [] }], rooms: [], dropped: [], meta }, new Set());

@@ -206,6 +206,11 @@ the drop stays listed: Other Rooms, Other Threads, and the room's thread cards,
 until the new connection's listings replace them, so the open room shows what
 came meanwhile without waiting on its thread listing again, and an open
 thread's reply count stays while it catches up.
+A way back that outlasts its first moments reads what the page has, as offline
+does (below), whatever the browser says of its network (a bad connection looks
+online to it): a room or thread opens as it was, or as this device kept it, and
+nothing shows as loading; one with neither says "Not available yet – Loads once
+reconnected". This holds after a reload that can't reach the server too.
 
 **Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
 and `online` events) and the connection has gone with it, the page doesn't

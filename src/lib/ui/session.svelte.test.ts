@@ -304,6 +304,38 @@ describe('SessionView with no network', () => {
 		session.dispose();
 	});
 
+	it('reads what this device holds once a way back outlasts its first moments, the browser online or not', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		expect(session.readingLocally).toBe(false);
+		// A bad connection: the browser says it's online, but the way back takes a while.
+		session.apply(dropped(Date.now()), client());
+		expect([session.offline, session.readingLocally]).toEqual([false, false]);
+		vi.advanceTimersByTime(RECONNECT_QUIET_MS);
+		expect([session.offline, session.readingLocally]).toEqual([false, true]);
+		// Back: it reads the server's again.
+		session.apply(live(), client());
+		expect(session.readingLocally).toBe(false);
+		// Offline, at once.
+		session.setNetwork(true);
+		session.apply(dropped(Date.now()), client());
+		expect([session.offline, session.readingLocally]).toEqual([true, true]);
+		session.dispose();
+	});
+
+	it('is not reading locally once disconnected on purpose', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		session.apply({ ...blankSnapshot(), status: 'offline' }, client());
+		vi.advanceTimersByTime(RECONNECT_QUIET_MS);
+		expect(session.readingLocally).toBe(false);
+		session.dispose();
+	});
+
 	it('is not offline once disconnected on purpose', () => {
 		const session = new SessionView();
 		session.apply(live(), client());

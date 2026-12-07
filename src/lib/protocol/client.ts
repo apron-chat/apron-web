@@ -339,6 +339,8 @@ export class ChatClient {
 	private preparing: Promise<void> | undefined;
 	/** Whose kept state `restore` took, until the next sign-in says whether it is theirs. */
 	private restoredUserId: string | undefined;
+	/** How many times `restore` has brought in what this device kept (`ClientSnapshot.keptRestores`). */
+	private keptRestores = 0;
 	/**
 	 * The joined rooms kept from the last connection were its whole joined set
 	 * (its `room_list` arrived): a reconnect as the same identity may then list
@@ -839,6 +841,7 @@ export class ChatClient {
 			...(this.memberChangesUnsupported ? { memberChangesUnsupported: true } : {}),
 			...(this.directory ? { directory: this.directory.map((listing) => this.withJoined(listing)) } : {}),
 			...(this.keptListings.size ? { keptListings: [...this.keptListings] } : {}),
+			...(this.keptRestores ? { keptRestores: this.keptRestores } : {}),
 			threadDirectory: Object.fromEntries([...this.threadDirectory].map(([parent, listings]) => [parent, listings.map((listing) => this.withJoined(listing))])),
 			showReconnectDivider: this.showReconnectDivider,
 			retryAfterMs: this.retryAfterRemaining(),
@@ -988,6 +991,9 @@ export class ChatClient {
 		this.keptUserId = state.complete ? state.userId : undefined;
 		this.resumingUserId = state.userId;
 		this.restoredUserId = state.userId;
+		// What reads `keptTimeline` (a page that can't reach the server) reads it again: it has what was kept now.
+		this.keptRestores++;
+		this.emit();
 		return true;
 	}
 

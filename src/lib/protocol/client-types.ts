@@ -376,6 +376,11 @@ export interface ClientSnapshot {
 	 */
 	keptListings?: string[];
 	/**
+	 * How many times what this device kept has been brought in (`ChatClient.restore`): what reads `keptTimeline`, which
+	 * isn't in the snapshot, reads it again as this changes. Absent before the first.
+	 */
+	keptRestores?: number;
+	/**
 	 * When this client received the change of each other user's shown status
 	 * from one it showed (not `offline`, not `""`) to `offline`, in epoch
 	 * milliseconds: a floor under their `seen` (§4.5.2), which a server may

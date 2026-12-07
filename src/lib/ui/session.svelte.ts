@@ -75,6 +75,7 @@ class SnapshotParts {
 	retryingSince = $state.raw<number | undefined>();
 	authBusy = $state.raw<boolean | undefined>();
 	showReconnectDivider = $state.raw(false);
+	keptRestores = $state.raw(0);
 	uploads = $state.raw<ClientSnapshot['uploads']>({});
 	limits = $state.raw<ClientSnapshot['limits']>();
 	typing = $state.raw<ClientSnapshot['typing']>([]);
@@ -127,6 +128,7 @@ class SnapshotParts {
 		this.retryingSince = next.retryingSince;
 		this.authBusy = next.authBusy;
 		this.showReconnectDivider = next.showReconnectDivider;
+		this.keptRestores = next.keptRestores ?? 0;
 		// Each made afresh with every snapshot: kept while it says the same.
 		if (!sameEntries(this.uploads, next.uploads, sameFields)) this.uploads = next.uploads;
 		if (!sameEntries(this.limits, next.limits, sameFields)) this.limits = next.limits;
@@ -161,6 +163,10 @@ export class SessionView {
 	}
 	get showReconnectDivider(): boolean {
 		return this.live.showReconnectDivider;
+	}
+	/** Changes as the client brings in what this device kept (`ClientSnapshot.keptRestores`): `keptTimeline` has more then. */
+	get keptRestores(): number {
+		return this.live.keptRestores;
 	}
 	get uploads(): ClientSnapshot['uploads'] {
 		return this.live.uploads;
@@ -243,6 +249,12 @@ export class SessionView {
 	readonly away = $derived(!this.ready && this.you !== undefined && this.live.status !== 'offline' && !this.live.held && !this.live.signInNeeded);
 	/** `offline`, as the page says it: not for a reconnect's first moments, nor while a hidden tab waits. */
 	readonly offlineShown = $derived(this.offline && !this.reconnectQuiet && !this.waitingToReconnect);
+	/**
+	 * Not connected for more than a moment: offline, or a way back past its first moments, however the network says it
+	 * is (a bad connection looks online to the browser). The page reads what this device holds then, rather than
+	 * waiting on the server: a room or thread shows the history kept of it, and nothing sits loading.
+	 */
+	readonly readingLocally = $derived(this.offline || (this.away && this.connection === 'reconnecting' && !this.reconnectQuiet && !this.waitingToReconnect));
 	/** A reconnect from a ready session that needs nobody yet: the page keeps everything as it was meanwhile. */
 	readonly reconnectingQuietly = $derived(this.connection === 'reconnecting' && !this.reconnectNeedsAttention && !this.live.held && this.lastReady !== undefined);
 	/**

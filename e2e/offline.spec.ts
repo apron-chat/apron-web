@@ -1,4 +1,5 @@
 import { DEVICES, expect, test, type Preview } from './fixtures';
+import type { MockOptions } from './mock-server';
 
 /**
  * Offline (behavior.md, "**Offline**"): with no network, the page keeps what it has to read and search, says it's offline
@@ -35,6 +36,27 @@ function posted(preview: Preview, roomId: string): Promise<string[]> {
 		const all = server.messages instanceof Map ? [...server.messages.values()] : server.messages ?? [];
 		return all.filter((message) => message.room_id === room).map((message) => message.body?.text ?? '');
 	}, roomId);
+}
+
+/** How many messages this device keeps, for every server and account. */
+function keptMessages(preview: Preview): Promise<number> {
+	return preview.page.evaluate(async () => {
+		let total = 0;
+		for (const { name } of await indexedDB.databases()) {
+			if (!name?.startsWith('apron-history:')) continue;
+			total += await new Promise<number>((resolve) => {
+				const request = indexedDB.open(name);
+				request.onsuccess = () => {
+					const db = request.result;
+					if (!db.objectStoreNames.contains('records')) { db.close(); return resolve(0); }
+					const all = db.transaction('records').objectStore('records').getAll();
+					all.onsuccess = () => { resolve(all.result.filter((row: { kind: string }) => row.kind === 'm').length); db.close(); };
+				};
+				request.onerror = () => resolve(0);
+			});
+		}
+		return total;
+	});
 }
 
 test('offline, the page says so, keeps what you can do here, and queues what you send until it is back', async ({ preview, page }) => {
@@ -296,4 +318,31 @@ test('offline, an empty thread opened before says it is empty, not that it waits
 	await expect(banner(preview)).toBeVisible();
 	await expect(page.getByText('No replies yet')).toBeVisible();
 	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
+});
+
+test('a way back that takes a while, the browser still online, shows what this device kept rather than loading', async ({ preview, page }) => {
+	// A bad connection: the browser says it's online, but the server can't be reached, so it's reconnecting, not offline.
+	let unreachable = false;
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history = Array.from({ length: 5 }, (_, n) => ({ message_id: String(10 + n), log_id: String(10 + n), room_id: 'general', from, body: { text: `Kept message ${n}` } }));
+	const options: MockOptions = { token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, history, unreachable: () => unreachable };
+	await preview.openRoot(options);
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	// Written to this device, which it does a moment after.
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
+
+	// Reloaded with no way through: the room shows its history as this device kept it, not placeholders that never fill.
+	unreachable = true;
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText(/Reconnect/);
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect(preview.message('Kept message 0')).toBeVisible();
+	await expect(page.getByText('Loading messages…')).toHaveCount(0);
+	// Not offline: the account bar says it's reconnecting, and nothing says offline.
+	await expect(banner(preview)).toHaveCount(0);
+
+	// Through again: the live room replaces it.
+	unreachable = false;
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected', { timeout: 30_000 });
+	await expect(preview.message('Kept message 4')).toBeVisible();
 });

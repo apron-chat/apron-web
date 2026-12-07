@@ -786,14 +786,17 @@
 	/** The open thread as the pane shows it: its copy held from before (a reload) while the live one loads, as the room's. */
 	let shownThreadRoom = $derived(session.heldCopy(threadRoom) ?? threadRoom);
 	/**
-	 * The room or thread open. Offline, one with nothing to show (not opened before the connection went) shows
-	 * what this device holds of it (`keptTimeline`), as it was, until the live one replaces it; one the device holds
-	 * nothing of shows as it is, empty (`unavailableOffline`). One derived, reading the room once: a second way to it
+	 * The room or thread open. Not connected (`readingLocally`: offline, or a way back that takes a while), one with
+	 * nothing to show (not opened before the connection went, or held from before a reload) shows what this device
+	 * holds of it (`keptTimeline`), as it was, until the live one replaces it; one the device holds nothing of shows as
+	 * it is, empty. One derived, reading the room once: a second way to it
 	 * would have every change to the room reach what reads `paneRoom` twice.
 	 */
 	let paneRoom = $derived.by(() => {
 		const room = activeThread ? shownThreadRoom : activeRoom;
-		if (!session.offline || !client || !room || room.timeline.order.length) return room;
+		if (!session.readingLocally || !client || !room || room.timeline.order.length) return room;
+		// Read again once the client brings in what this device kept, which may come after the connection went.
+		void session.keptRestores;
 		const timeline = client.keptTimeline(room.id);
 		return timeline ? { ...room, timeline } : room;
 	});
@@ -4554,12 +4557,16 @@
 					<TimelineDivider kind="gap" testid="reconnect-divider" />
 				{/if}
 				<!-- No messages yet: placeholders, not thread cards on their own. -->
-				{#if messages.length === 0 && session.offline && !paneRoom?.loaded}
-					<!-- Offline, with nothing of it on this device: it can't load until the network is back, so it says so. One
-					     loaded before the network went, and empty, says so instead, as online. -->
-					<EmptyState title="Not available offline" detail="Loads once you’re back online." class="ap-empty-offline" />
-				<!-- Offline nothing loads: what is here shows as it is. -->
-				{:else if (messages.length === 0 || paneHeldBack) && paneCatchingUp && !session.offline}
+				{#if messages.length === 0 && session.readingLocally && !paneRoom?.loaded}
+					<!-- Not connected, with nothing of it on this device: it can't load until the connection is back, so it says
+					     so. One loaded before the connection went, and empty, says so instead, as when connected. -->
+					{#if session.offline}
+						<EmptyState title="Not available offline" detail="Loads once you’re back online." class="ap-empty-offline" />
+					{:else}
+						<EmptyState title="Not available yet" detail="Loads once reconnected." class="ap-empty-offline" />
+					{/if}
+				<!-- Not connected, nothing loads: what is here shows as it is. -->
+				{:else if (messages.length === 0 || paneHeldBack) && paneCatchingUp && !session.readingLocally}
 					<TimelineLoading label={activeThread ? 'Loading replies…' : 'Loading messages…'} rows={activeThread ? 3 : 6} notice={historyWait ? historyNotice : undefined} />
 				{:else if timeline.length === 0 && !privateIntro}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />
