@@ -31,6 +31,13 @@ describe('reading the latest message', () => {
 		for (const [why, fields] of not) expect(readAction(reading(fields), none), why).toBeUndefined();
 	});
 
+	it('marks what a pane not connected shows read, held or kept on this device, as there is nothing else to read', () => {
+		expect(readAction(reading({ ready: false, local: true, room: { id: 'general', loaded: false } }), none)?.message).toBe('120');
+		// Still only at its latest, in view.
+		expect(readAction(reading({ ready: false, local: true, readingLatest: false }), none)).toBeUndefined();
+		expect(readAction(reading({ ready: false, local: true, visible: false }), none)).toBeUndefined();
+	});
+
 	it('leaves the notifications while nobody is looking: an unfocused window shows its own', () => {
 		expect(readAction(reading({ away: true }), none)).toEqual({ room: 'general', message: '120' });
 	});

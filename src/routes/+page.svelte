@@ -1612,7 +1612,7 @@
 	// the two together once, where after drawing each row and room was worked out again for the read.
 	$effect.pre(() => {
 		const action = readAction(
-			{ server: client?.url, room: paneRoom, last: messages[messages.length - 1]?.message_id, ready: session.ready, readingLatest, visible: presence.visible, away: presence.away },
+			{ server: client?.url, room: paneRoom, last: messages[messages.length - 1]?.message_id, ready: session.ready, local: session.readingLocally, readingLatest, visible: presence.visible, away: presence.away },
 			untrack(() => ({ pushId: accountPushId, closedThrough }))
 		);
 		if (!action) return;

@@ -456,8 +456,11 @@ export class ChatClient {
 	private readonly heldMutes = new Map<string, number | boolean>();
 	/** What the server last said of each held pause's scope: put back if it refuses the held one. */
 	private readonly underHeldMutes = new Map<string, number | true | undefined>();
-	/** The server last signed in to keeps pauses (capability `status`): one asked for while away waits for it. */
-	private statusKnown = false;
+	/**
+	 * The server frame of this server's last connection, kept through a drop (as `server` isn't): what is asked for
+	 * while away (a pause, a read cursor) goes by what it offered.
+	 */
+	private keptServer: ServerParams | undefined;
 	/**
 	 * A name to sign up with, for the pasted token it goes with: a sign-up
 	 * invite's `auth` names the account it creates, and the server may pick its
@@ -563,7 +566,7 @@ export class ChatClient {
 	/** Points the client at another server, with that server's kept session, without connecting. */
 	private switchServer(nextUrl: string): void {
 		this.serverUrl = nextUrl;
-		this.statusKnown = false;
+		this.keptServer = undefined;
 		this.dropHeldMutes();
 		this.sessionToken = undefined;
 		this.passkeyRequired = false;
@@ -2380,15 +2383,20 @@ export class ChatClient {
 			: this.authenticated
 				? (this.hasCap('status') ? this.sendMute(key, mute).catch((cause: unknown) => {
 					// Lost with the connection: it waits for the next, as one asked for while away does.
-					if (!(cause instanceof ConnectionLost) || !this.running || !this.statusKnown) throw cause;
+					if (!(cause instanceof ConnectionLost) || !this.running || !this.keepsPauses()) throw cause;
 					this.holdMute(key, mute);
 				}) : Promise.reject(new Error('Sign in to pause notifications')))
-				: this.running && this.statusKnown
+				: this.running && this.keepsPauses()
 					? Promise.resolve(this.holdMute(key, mute))
 					: Promise.reject(new Error('Not connected'));
 		// A caller that doesn't wait for the answer leaves no unhandled rejection.
 		promise.catch(() => undefined);
 		return promise;
+	}
+
+	/** The server, as its last connection offered it, keeps pauses (capability `status`). */
+	private keepsPauses(): boolean {
+		return this.keptServer?.capabilities?.includes('status') === true;
 	}
 
 	private sendMute(key: string, mute: number | boolean): Promise<void> {
@@ -2688,7 +2696,9 @@ export class ChatClient {
 	 * would be dropped by the server, so it costs a frame for nothing.
 	 */
 	markRead(roomId: string, messageId: string): void {
-		if (roomId === DEFAULT_ROOM_ID || !this.authenticated || !this.registeredSession || !this.hasCap('activity') || !isLogId(messageId)) return;
+		if (roomId === DEFAULT_ROOM_ID || !this.registeredSession || !isLogId(messageId)) return;
+		if (!this.authenticated) return this.holdReadCursor(roomId, messageId);
+		if (!this.hasCap('activity')) return;
 		const current = this.readCursor(roomId);
 		if (current !== undefined && compareLogIds(messageId, current) <= 0) return;
 		this.setReadCursor(roomId, this.you!.user_id, messageId);
@@ -2720,6 +2730,20 @@ export class ChatClient {
 			messageId,
 			timer: waiting?.timer ?? setTimeout(() => this.flushReadCursors(roomId), Math.max(0, wait))
 		});
+	}
+
+	/**
+	 * Read while not signed in (offline, or while reconnecting): the cursor waits for the next sign-in, as one that
+	 * waited out its interval does, where the server last connected to keeps read cursors.
+	 */
+	private holdReadCursor(roomId: string, messageId: string): void {
+		const server = this.keptServer;
+		if (!server?.capabilities?.includes('activity') || !serverSettings(server).read_cursors || this.withholdsRead(roomId)) return;
+		const waiting = this.readWaiting.get(roomId);
+		const sent = this.readSent.get(roomId);
+		if ((waiting && compareLogIds(messageId, waiting.messageId) <= 0) || (sent !== undefined && compareLogIds(messageId, sent) <= 0)) return;
+		if (waiting?.timer) clearTimeout(waiting.timer);
+		this.readWaiting.set(roomId, { messageId });
 	}
 
 	/** Sends the read cursors waiting, or one room's, on a signed-in connection; otherwise they wait for the next. */
@@ -2757,7 +2781,7 @@ export class ChatClient {
 
 	/** Your cursor in `roomId` stays here: Read Receipts are off, and the server would show it to the room's members. */
 	private withholdsRead(roomId: string): boolean {
-		return this.receiptsOff && this.store.room(roomId)?.private === true && serverSettings(this.server).read_receipts === 'private';
+		return this.receiptsOff && this.store.room(roomId)?.private === true && serverSettings(this.server ?? this.keptServer).read_receipts === 'private';
 	}
 
 	/** Forgets the read cursors sent and waiting, as for another account. */
@@ -3548,7 +3572,7 @@ export class ChatClient {
 		const previousPing = this.server?.ping;
 		const previousCapabilities = this.server?.capabilities ?? [];
 		this.server = server;
-		this.statusKnown = this.hasCap('status');
+		this.keptServer = server;
 		// Greeted: the socket is open and the server on it. From here pings (§1) and request timeouts watch it.
 		this.transport.greeted(previousPing !== this.server.ping);
 		// Each frame fully replaces the last (§3.1): features are worth trying again.
