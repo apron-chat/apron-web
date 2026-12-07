@@ -69,8 +69,19 @@ export function messageSnippet(target: MessageRecord, lines = 1, max = 120): str
 	return short || embedsLabel(target.body?.embeds) || 'Empty message';
 }
 
+/**
+ * Whether the message is yours: sent as your `user_id`, or as one retired into
+ * it (§3.3.3: an account renamed or merged into yours), which the server keeps
+ * logged under the old `user_id`.
+ */
 export function isOwn(event: MessageRecord, me: Identity | undefined): boolean {
-	return Boolean(me && event.from?.user_id === me.user_id);
+	const sender = event.from?.user_id;
+	return Boolean(me && sender && (sender === me.user_id || directory.isMe(sender)));
+}
+
+/** Who sent the message, as they show now: the `user_id` a retired one was replaced by (§3.3.3), else the recorded one. */
+export function senderId(event: MessageRecord): string | undefined {
+	return directory.person(event.from)?.user_id ?? event.from?.user_id;
 }
 
 /**
@@ -107,11 +118,14 @@ export function peopleIn(messages: MessageRecord[], me: Identity | undefined, me
 	const people: MentionPerson[] = [];
 	const seen = new Set<string>();
 	const listed = members && new Set(members.map((member) => member.user_id));
-	const add = (from: Identity): void => {
-		if (!from?.user_id || seen.has(from.user_id) || isSystemId(from.user_id)) return;
-		if (listed && !listed.has(from.user_id) && from.user_id !== me?.user_id) return;
+	const add = (recorded: Identity): void => {
+		if (!recorded?.user_id || isSystemId(recorded.user_id)) return;
+		// A retired `user_id` (§3.3.3) is the account that replaced it: listed once, and mentioned by its current ID.
+		const latest = directory.person(recorded) ?? recorded;
+		const from = latest.user_id === recorded.user_id ? recorded : { ...recorded, user_id: latest.user_id };
+		if (seen.has(from.user_id)) return;
+		if (listed && !listed.has(from.user_id) && !listed.has(recorded.user_id) && from.user_id !== me?.user_id) return;
 		seen.add(from.user_id);
-		const latest = directory.person(from) ?? from;
 		const origin = directory.remoteOn ? directory.remoteHost(from) : undefined;
 		const avatar = directory.avatar(from);
 		const roles = Array.isArray(latest.roles) ? latest.roles.filter((role) => typeof role === 'string') : [];

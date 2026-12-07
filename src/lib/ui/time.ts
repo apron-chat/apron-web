@@ -154,11 +154,13 @@ function sameDay(a: Date, b: Date): boolean {
 /**
  * A follower in a group: same sender as the previous message, within the
  * window. A reply never is: its quote sits above the sender's name, its spine
- * leading into their avatar.
+ * leading into their avatar. `senderOf` names the sender, by default the
+ * recorded `user_id`.
  */
-export function isGrouped(previous: MessageRecord | undefined, event: MessageRecord): boolean {
+export function isGrouped(previous: MessageRecord | undefined, event: MessageRecord, senderOf: (event: MessageRecord) => string | undefined = (message) => message.from?.user_id): boolean {
 	if (event.reply_to && !event.deleted) return false;
-	if (!previous || !previous.from?.user_id || previous.from.user_id !== event.from?.user_id) return false;
+	const sender = previous && senderOf(previous);
+	if (!previous || !sender || sender !== senderOf(event)) return false;
 	const before = eventMillis(previous);
 	const after = eventMillis(event);
 	return before !== undefined && after !== undefined && after - before < GROUP_WINDOW_MS;

@@ -9,7 +9,7 @@ import { maskSpoilers } from '$lib/protocol/spoiler';
 import { isBaseline, MembershipRun } from './membership';
 import type { Federation } from '$lib/design/components/types';
 import { directory } from './directory.svelte';
-import { isOwn, senderName, textOf } from './messages';
+import { isOwn, senderId, senderName, textOf } from './messages';
 import { dayKey, dayKeyOf, dayLabel, dayLabelOf, isGrouped } from './time';
 import { timeLikeLog } from '$lib/history/history-db';
 
@@ -491,7 +491,7 @@ export function buildRoomTimeline({ messages, threads = [], renames = [], notice
 		pushGap(event.message_id);
 		closeRun();
 		pushDate(dayKey(event), () => dayLabel(event, now));
-		items.push({ kind: 'message', key: event.message_id, event, grouped: isGrouped(previous, event) });
+		items.push({ kind: 'message', key: event.message_id, event, grouped: isGrouped(previous, event, senderId) });
 		previous = event;
 	}
 	pushGap();
