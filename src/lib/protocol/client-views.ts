@@ -222,6 +222,7 @@ export interface Permissions {
 
 /** The extension's defaults, for each key that is absent. */
 const DEFAULT_PERMISSIONS: Permissions = { write: true, add_members: false, move_any: false, move_rooms: false };
+const PERMISSION_KEYS = Object.keys(DEFAULT_PERMISSIONS) as (keyof Permissions)[];
 
 /**
  * Without the extension: what PROTOCOL.md allows. Any member may ask to add
@@ -243,8 +244,10 @@ export function yourPermissions(server: ServerParams | undefined, you: Identity 
 	if (!hasCapability(server, 'ext:permissions')) return { ...CORE_PERMISSIONS };
 	const ext = you?.ext;
 	const granted = isJsonObject(ext) && isJsonObject(ext.permissions) ? ext.permissions : {};
-	const flag = (key: keyof Permissions) => (typeof granted[key] === 'boolean' ? (granted[key] as boolean) : DEFAULT_PERMISSIONS[key]);
-	return { write: flag('write'), add_members: flag('add_members'), move_any: flag('move_any'), move_rooms: flag('move_rooms') };
+	// A loop, not a call per key: each snapshot asks (for `readOnly`).
+	const permissions = { ...DEFAULT_PERMISSIONS };
+	for (const key of PERMISSION_KEYS) if (typeof granted[key] === 'boolean') permissions[key] = granted[key] as boolean;
+	return permissions;
 }
 
 /** The longest bio (extension `ext:bio`), in characters (code points). */
