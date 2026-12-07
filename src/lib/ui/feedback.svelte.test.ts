@@ -23,6 +23,7 @@ describe('FeedbackState', () => {
 	it("puts a prefix before a refusal from the server, and leaves this client's own failures and waits as they are", () => {
 		const refused = Object.assign(new Error("reply_to refers to a message that is unknown or no longer kept"), { code: -32602 });
 		expect((refusedAs(refused, 'Message refused') as Error).message).toBe("Message refused: reply_to refers to a message that is unknown or no longer kept");
+		expect((refusedAs(refused, 'Message refused') as { code?: number }).code).toBe((refused as { code?: number }).code);
 		const unsent = new Error('Connection closed; not sent. Please retry');
 		expect(refusedAs(unsent, 'Message refused')).toBe(unsent);
 		const wait = new RateLimitError('Posting limit reached. Try again in 3m.', 'Posting limit reached', 180_000, 'write', 'message');

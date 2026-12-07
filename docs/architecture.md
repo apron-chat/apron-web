@@ -225,17 +225,23 @@ people to add: `QueuedAction` in `storage.ts`), in order, each as the request
 `id` it was queued with, marked `sent` (a message with its previews) once it
 first goes, so one the connection loses goes again as the same request;
 `client.send`, `react`, `editMessage` and `deleteMessage` take that `id`, and
-reject one lost so with `ConnectionLost`; one refused stays, `failed`; one held
-back says why and until when (`held`: a wait the server asked for, a server
-error, backing off 5 s to 5 min, or no answer in time); `sent` tells the page
-the server's answer, so a message stays shown (`landing`) until the timeline has
-it; `send-queue.ts` merges what joins the queue with what it replaces),
+reject one lost so with `ConnectionLost`; `outcome.ts`'s `outcomeOf` says, by
+error code alone, what became of one that didn't go (lost with the connection,
+unanswered, asked to wait, failed on, or refused, an unknown code included):
+one refused stays, `failed`; one held back says why and until when (`holds`, by
+room: a server error, backing off 5 s to 5 min, or no answer in time holds back
+its own room's queue; a wait the server asked for holds back every room's);
+`sent` tells the page the server's answer, so a message stays shown (`landing`)
+until the timeline has it, and one whose own copy arrives first shows once
+(`unclaimedTail`); `send-queue.ts` merges what joins the queue with what it
+replaces, a refused edit included),
 `PendingIndex` (`pending-index.svelte.ts`: derived only from the queues, the
-hold and what's landing; each action's state from `pending.ts`, grey `waiting`,
+holds and what's landing; each action's state from `pending.ts`, grey `waiting`,
 orange `retrying`, red `failed`, and its menu (`pendingMenu`); indexed where it
 shows: each message's marks, through a signal of its own so only its row
 redraws, each pane's tail of unsent messages, its adds, and each sidebar row's
-counts, a room's with its threads'; identity-stable throughout. The page
+counts, a room's with its threads', and the last action refused after it
+waited (`refused`), which a status says once; identity-stable throughout. The page
 overlays queued edits and deletes on the record a row draws (`shownRecord`),
 queued reactions on its chips (`withOwnReactions`), and draws the tail after the
 timeline's rows; `PendingMarks` (the design system's: a mark per action at the

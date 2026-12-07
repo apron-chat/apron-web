@@ -46,7 +46,7 @@
 	import { lostWithConnection, Outbox, QueueRefusal } from '$lib/ui/outbox.svelte';
 	import { makeRequestId, RequestTimeout, withOwnReactions } from '$lib/protocol/client-internals';
 	import { PendingIndex, type IndexedItem } from '$lib/ui/pending-index.svelte';
-	import { pendingLabel, pendingMenu as menuOf, type PendingCommand } from '$lib/ui/pending';
+	import { inFlight, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
 	import Check from '@lucide/svelte/icons/check';
@@ -247,6 +247,8 @@
 		switch (action.kind) {
 			case 'message': {
 				const embeds = action.sent?.embeds ?? [];
+				// Where the room was as it first went: its own copy, newer, may arrive before the answer (`unclaimedTail`).
+				if (!sentAfter.has(action.id)) sentAfter.set(action.id, session.room(roomId)?.timeline.order.at(-1) ?? '0');
 				return client.send(roomId, action.text, 'markdown', {
 					...(action.reply ? { replyTo: action.reply } : {}), ...(action.mentions ? { mentions: action.mentions } : {}),
 					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
@@ -291,12 +293,13 @@
 	}
 
 	/**
-	 * A delete, or a reaction set that only takes yours off, refused while its message is gone: what it asked is so
-	 * already, which the server may answer with a refusal.
+	 * A delete, or a reaction set that only takes yours off, refused while its message is gone; or an edit of its text
+	 * alone refused while the message reads so already: what it asked is so, which the server may answer with a refusal.
 	 */
 	function doneAlready(action: QueuedReactions | QueuedEdit | QueuedDelete): boolean {
 		const target = client?.message(action.target);
 		const gone = !target || target.deleted === true;
+		if (action.kind === 'edit') return !gone && !action.edits && target.body?.text === action.text;
 		return gone && (action.kind === 'delete' || (action.kind === 'reactions' && action.emojis.every((emoji) => action.was.includes(emoji))));
 	}
 
@@ -542,6 +545,8 @@
 	let landing = $state.raw<ReadonlyMap<string, readonly QueuedAction[]>>(new Map());
 	/** The `message_id` each landing message was given. */
 	const landingIds = new Map<string, string>();
+	/** The room's newest message as each queued message first went, by action id, until it's answered. */
+	const sentAfter = new Map<string, string>();
 	const LANDING_MAX_MS = 10_000;
 	/** How many actions queued while the connection was down have gone since it came back: what "Back online" counts. */
 	let sentQueued = $state(0);
@@ -555,6 +560,7 @@
 	/** The outbox's: `action` went, answered with `result`. */
 	function landed(key: string, action: QueuedAction, result: unknown): void {
 		if (waited.delete(action.id)) sentQueued += 1;
+		sentAfter.delete(action.id);
 		if (action.kind === 'message') {
 			const id = (result as { message_id?: unknown } | undefined)?.message_id;
 			if (typeof id !== 'string') return;
@@ -615,7 +621,7 @@
 		pending.update({
 			queues: drafts.allQueued,
 			landing,
-			hold: outbox.held,
+			holds: outbox.holds,
 			place: (key) => {
 				const [at, roomId, ...rest] = JSON.parse(key) as unknown[];
 				if (at !== server || typeof roomId !== 'string' || rest.length) return undefined;
@@ -3715,7 +3721,12 @@
 
 	/** The open pane's unsent messages, after its timeline. */
 	const NO_TAIL: readonly IndexedItem[] = [];
-	let paneTail = $derived(paneRoom ? pending.tail(draftKey(paneRoom.id)) : NO_TAIL);
+	let paneTail = $derived.by(() => {
+		if (!paneRoom) return NO_TAIL;
+		const tail = pending.tail(draftKey(paneRoom.id));
+		// One gone whose own copy came before its answer shows once, in the timeline: read only while one's in flight.
+		return tail.some(inFlight) ? unclaimedTail(tail, paneRoom.timeline, session.you?.user_id, (id) => sentAfter.get(id)) : tail;
+	});
 	/** A tail row asks nothing of the server: its menu does what can be done with it. */
 	const TAIL_CAPS: MessageCaps = { reply: false, edit: false, startThread: false, select: false, removeReply: false, react: false, link: false };
 	const NO_CHIPS: ReactionChip[] = [];
@@ -3789,7 +3800,7 @@
 				retryQueued(key, id);
 				return;
 			case 'retry-now':
-				outbox.retryNow();
+				outbox.retryNow(key);
 				return;
 			case 'discard':
 				discardQueued(key, id);
@@ -4859,9 +4870,14 @@
 					{/each}
 				{/if}
 				<!-- What you sent that the timeline doesn't have yet, yours, oldest first: after it, whatever comes meanwhile, or whatever shows in its place. -->
-				{#each paneTail as item, index (item.action.id)}
-					<TimelineMessage row={() => tailView(item, index)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
-				{/each}
+				<!-- Not read out as it's added: it is once it lands, as the log's own; a refusal is said apart, below. -->
+				{#if paneTail.length}
+					<div class="ap-timeline-tail" role="group" aria-label="Not sent yet" aria-live="off" data-testid="timeline-tail">
+						{#each paneTail as item, index (item.action.id)}
+							<TimelineMessage row={() => tailView(item, index)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
+						{/each}
+					</div>
+				{/if}
 			</div>
 
 			{#if timeline.length > 0 && !viewport.latestVisible}
@@ -4876,6 +4892,7 @@
 			<!-- Floats just above the composer, in the gap under the last message, rather than taking a line: nothing moves. -->
 			{#if (checkingShown || historyWait) && timeline.length > 0}<TimelineLoading float label={activeThread ? 'Checking for new replies…' : 'Checking for new messages…'} notice={historyWait ? historyNotice : undefined} />{/if}
 			<!-- The way back over, after the page said it was down: for a moment, and only then. -->
+			<span class="ap-sr" role="status" aria-live="polite" data-testid="pending-refused">{pending.refused ? pendingLabel(pending.refused) : ''}</span>
 			{#if backOnline && !checkingShown && !historyWait}<div class="ap-tlstatus-float"><span class="ap-tlstatus-pill" role="status" data-testid="back-online"><Check size={14} class="ap-tlstatus-done" aria-hidden="true" />{backOnline}</span></div>{/if}
 			<!-- A wait the server asked for on sending or uploads, above the composer it holds back. -->
 			{#if (sendNotice || uploadNotice) && !selection.active && !session.readOnly}

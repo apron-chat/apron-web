@@ -273,9 +273,11 @@ Meanwhile the page keeps everything it had:
   **Undo reaction**, **Don’t add**), orange also **Retry now** unless the server
   asked for the wait; red offers **Retry** (as a new request), **Edit** and
   **Discard**. On a phone the menu is a bottom sheet listing every action
-  waiting on the row. What changes the same message merges: reacting again
-  changes the one reaction (none, set back to what it was), a second edit takes
-  the first's place, a delete drops the reactions and edits waiting for it. In
+  waiting on the row. A refusal is said once to a screen reader; the tail isn't
+  read out as it's added, only as what lands in the timeline. What changes the
+  same message merges: reacting again changes the one reaction (none, set back
+  to what it was), a second edit takes the first's place (a refused one's too),
+  a delete drops the reactions and edits waiting for it, or refused. In
   the sidebar each room and thread row with something waiting has two counts
   beside its +: what goes by itself (grey, the orange ones counted with it) and
   what needs you (red); a room's include its threads'. Each takes you to the
@@ -289,14 +291,18 @@ Meanwhile the page keeps everything it had:
   are, so a reload keeps it, and a draft with something queued is never
   dropped to make room for others. Each room's go in the order they were done,
   one at a time; the one going can't be taken back meanwhile, nor one that
-  went once and lost its answer (its menu says it's sending, and offers neither
-  Edit nor Discard), and what's done there while some are still to go goes
-  after them. Each goes as one request (`id`), a message with the link
+  went once and lost its answer (its menu shows Edit and Discard greyed: "Being
+  sent: it can’t be changed now", "Sent once already, so it goes again as it
+  was"), and what's done there while some are still to go goes after them. One
+  the server failed on or didn't answer in time holds back only its own room's;
+  a wait the server asked for holds back every room's, as it would refuse them
+  too. A message whose own copy arrives before the server's answer shows once. Each goes as one request (`id`), a message with the link
   previews it would have had, so one the connection loses goes again as the
   same request, which the server answers without doing it twice (§1.2). One
   the server refuses stays, red, and the rest go on; an add refused for some
-  keeps only those. One refused because it's done already (a delete of a
-  message that's gone, or taking a reaction off one) counts as done. One cut
+  keeps only those; an answer this client doesn't know counts as refused. One
+  refused because it's done already (a delete of a message that's gone, taking
+  a reaction off one, or an edit to the text it has) counts as done. One cut
   off by Disconnect waits for the next connection. A reaction, edit or delete
   in a room read without joining goes as it would have online (a message there
   waits to be sent once joined: "Join once you’re back online"); an edit or

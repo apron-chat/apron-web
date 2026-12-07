@@ -28,10 +28,11 @@
 			{#if section.items.length}
 				<div class="ap-pendmenu-actions">
 					{#each section.items as item (item.command)}
-						<button type="button" class={['ap-btn', 'ap-btn-sm', item.danger && 'ap-btn-danger']} data-command={item.command} onclick={() => onchoose(section.id, item.command)}>{item.label}</button>
+						<button type="button" class={['ap-btn', 'ap-btn-sm', item.danger && 'ap-btn-danger']} data-command={item.command} disabled={item.disabled} onclick={() => onchoose(section.id, item.command)}>{item.label}</button>
 					{/each}
 				</div>
 			{/if}
+			{#if section.note}<div class="ap-pendmenu-note">{section.note}</div>{/if}
 		</section>
 	{/each}
 </Popover>

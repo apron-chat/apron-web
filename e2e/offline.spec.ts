@@ -455,6 +455,9 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	await expect(mark).toHaveAttribute('data-state', 'failed');
 	await expect(page.getByTestId('pending-failed')).toHaveText('1');
 	await expect(page.getByTestId('pending-waiting')).toHaveCount(0);
+	// A screen reader hears it once, apart from the log, which doesn't read the tail out.
+	await expect(page.getByTestId('pending-refused')).toHaveText('Message: couldn’t send');
+	await expect(page.getByTestId('timeline-tail')).toHaveAttribute('aria-live', 'off');
 	await page.getByTestId('pending-failed').click();
 	menu = page.getByTestId('pending-menu');
 	await expect(menu).toContainText('Couldn’t send · message');
@@ -467,4 +470,48 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	await menu.getByRole('button', { name: 'Retry', exact: true }).click();
 	await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').length).toBe(3);
 	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
+});
+
+test('offline, someone a message mentions waits to be added in the member list, dimmed and marked, and is added once back', async ({ preview, page }) => {
+	await preview.open();
+	await preview.openRoom('engineering');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	await preview.composer().click();
+	await page.keyboard.type('@grace can you look?');
+	await page.keyboard.press('Enter');
+	const list = page.getByRole('complementary', { name: 'Room member list' });
+	const waiting = list.getByTestId('pending-member');
+	await expect(waiting).toHaveCount(1);
+	await expect(waiting).toHaveAttribute('data-user', 'grace');
+	await expect(waiting.getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
+	const menu = await openMenu(preview, waiting.getByTestId('pending-mark'));
+	await expect(menu).toContainText('Adding Grace Hopper · waiting to send');
+	await expect(menu.getByRole('button')).toHaveText(['Don’t add']);
+	await page.keyboard.press('Escape');
+
+	await goOnline(preview);
+	await preview.waitForSent('room_join', (p) => p.user_id === 'grace');
+	await preview.waitForSent('message', (p) => p.body?.text === '@grace can you look?');
+	await expect(waiting).toHaveCount(0);
+	await expect(list.locator('li.ap-member[data-user="grace"]')).toBeVisible();
+});
+
+test('a room’s count includes its threads’: pressed, it opens the thread at what waits there', async ({ preview, page }) => {
+	await preview.open();
+	await preview.openThread('thread_deploy');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	const reply = preview.message('Thread replies are ordinary messages');
+	await reply.hover();
+	await reply.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
+	await expect(reply.getByTestId('pending-mark')).toHaveCount(1);
+
+	await preview.openRoom('engineering');
+	await expect(preview.message('Thread replies are ordinary messages')).toHaveCount(0);
+	const count = page.getByRole('button', { name: /^1 waiting to send in general/ });
+	await expect(count).toBeVisible();
+	await count.click();
+	await expect(page).toHaveURL(/[#&]thread=thread_deploy(&|$)/);
+	await expect(preview.message('Thread replies are ordinary messages').getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
 });

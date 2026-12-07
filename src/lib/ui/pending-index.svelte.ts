@@ -2,7 +2,7 @@
  * Everything you did that the server hasn't confirmed yet, indexed for where it shows: the marks on each message it
  * changes (edits, deletes, reactions), the unsent messages after each pane's timeline (its tail), the people waiting
  * to be added, and each sidebar row's counts. It is derived only from the panes' queues (`PaneDrafts.allQueued`, which
- * hold everything you send, connected or not), what holds the queue back (`Outbox.held`), and what was answered but
+ * hold everything you send, connected or not), what holds each queue back (`Outbox.holds`), and what was answered but
  * hasn't shown yet (`landing`). `update` takes them afresh; what it gives stays the same object while it's the same, and
  * a message's marks are read through their own signal, so a change to one message's marks redraws only its row. What
  * goes by itself is counted only once it has waited COUNT_AFTER_MS, as its mark fades in only then: `update` runs again
@@ -28,7 +28,8 @@ export interface PendingInput {
 	readonly queues: ReadonlyMap<string, readonly QueuedAction[]>;
 	/** Actions answered, by key, still to show in the timeline. */
 	readonly landing: ReadonlyMap<string, readonly QueuedAction[]>;
-	readonly hold: Hold | undefined;
+	/** What holds each key's queue back, by key (`Outbox.holds`). */
+	readonly holds: ReadonlyMap<string, Hold>;
 	/** The room `key` is for, and the room it's counted under in the sidebar (a thread's parent): undefined if it's elsewhere. */
 	place(key: string): { roomId: string; sidebarRoom: string } | undefined;
 }
@@ -72,6 +73,8 @@ export class PendingIndex {
 	adding = $state.raw<ReadonlyMap<string, readonly IndexedItem[]>>(NO_LISTS);
 	/** Each room's and thread's counts, by room id: a room's include its threads'. */
 	counts = $state.raw<Readonly<Record<string, PendingCounts>>>(NO_COUNTS);
+	/** The item refused last that had been waiting, for a screen reader to hear once: not one refused before it was seen. */
+	refused = $state.raw<IndexedItem | undefined>();
 	readonly #marks = new Map<string, Box>();
 	/** Each item last made, by action id: made again only once its action, state, or hold changes. */
 	#items = new Map<string, IndexedItem>();
@@ -118,14 +121,16 @@ export class PendingIndex {
 		/** When the next item waiting to be counted is. */
 		let next = Infinity;
 		const items = new Map<string, IndexedItem>();
+		let refused: IndexedItem | undefined;
 		const make = (key: string, roomId: string, action: QueuedAction, landed: boolean): IndexedItem => {
-			const state = landed ? 'waiting' : pendingState(action, input.hold);
-			const hold = state === 'retrying' ? input.hold : undefined;
+			const state = landed ? 'waiting' : pendingState(action, input.holds.get(key));
+			const hold = state === 'retrying' ? input.holds.get(key) : undefined;
 			const was = this.#items.get(action.id);
 			const item = was && was.action === action && was.state === state && was.hold === hold && was.key === key && Boolean(was.landed) === landed
 				? was
 				: { key, roomId, action, state, ...(hold ? { hold } : {}), ...(landed ? { landed } : {}) };
 			items.set(action.id, item);
+			if (state === 'failed' && was && was.state !== 'failed') refused = item;
 			return item;
 		};
 		const marks = new Map<string, IndexedItem[]>();
@@ -161,6 +166,7 @@ export class PendingIndex {
 		for (const [key, actions] of input.queues) add(key, actions, false);
 		this.#items = items;
 		this.#seen = seen;
+		if (refused) this.refused = refused;
 		this.dispose();
 		if (next !== Infinity) this.#timer = setTimeout(() => this.update(input), next - now);
 		this.#order = order.sort((a, b) => a.item.action.at - b.item.action.at);

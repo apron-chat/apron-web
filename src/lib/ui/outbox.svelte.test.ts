@@ -186,12 +186,12 @@ describe('Outbox', () => {
 		await settle();
 		sends[0].reject(new RateLimitError('Slow down', 'Slow down', Date.now() + 2000));
 		await settle();
-		expect(outbox.held).toMatchObject({ id: 'q1', rateLimited: true, until: Date.now() + 2000 });
-		outbox.retryNow();
+		expect(outbox.holds.get('lobby')).toMatchObject({ id: 'q1', rateLimited: true, until: Date.now() + 2000 });
+		outbox.retryNow('lobby');
 		await settle();
 		expect(sends).toHaveLength(1);
 		await vi.advanceTimersByTimeAsync(2000);
-		expect(outbox.held).toBeUndefined();
+		expect(outbox.holds.size).toBe(0);
 		expect(sends).toHaveLength(2);
 	});
 
@@ -203,20 +203,61 @@ describe('Outbox', () => {
 		const internal = () => Object.assign(new Error('Oops'), { code: -32603 });
 		sends[0].reject(internal());
 		await settle();
-		expect(outbox.held).toMatchObject({ id: 'q1', rateLimited: false, until: Date.now() + INTERNAL_AGAIN_MS });
+		expect(outbox.holds.get('lobby')).toMatchObject({ id: 'q1', rateLimited: false, until: Date.now() + INTERNAL_AGAIN_MS });
 		expect(drafts.queuedIn('lobby')[0].failed).toBeUndefined();
 		await vi.advanceTimersByTimeAsync(INTERNAL_AGAIN_MS);
 		expect(sends.map((each) => each.message.id)).toEqual(['q1', 'q1']);
 		sends[1].reject(internal());
 		await settle();
-		expect(outbox.held?.until).toBe(Date.now() + 2 * INTERNAL_AGAIN_MS);
-		outbox.retryNow();
+		expect(outbox.holds.get('lobby')?.until).toBe(Date.now() + 2 * INTERNAL_AGAIN_MS);
+		outbox.retryNow('lobby');
 		await settle();
-		expect(outbox.held).toBeUndefined();
+		expect(outbox.holds.size).toBe(0);
 		expect(sends).toHaveLength(3);
 		sends[2].resolve();
 		await settle();
 		expect(drafts.queuedKeys).toEqual([]);
+	});
+
+	it('holds back only the room the server failed on, or didn’t answer in time: the others go on', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('l1'));
+		drafts.queue('lobby', message('l2'));
+		drafts.queue('kitchen', message('k1'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(Object.assign(new Error('Oops'), { code: -32603 }));
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1']);
+		sends[1].reject(new RequestTimeout('message'));
+		await settle();
+		expect([...outbox.holds.keys()]).toEqual(['lobby', 'kitchen']);
+		// A room's own Retry now ends only its wait.
+		outbox.retryNow('kitchen');
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1', 'k1']);
+		expect([...outbox.holds.keys()]).toEqual(['lobby']);
+		sends[2].resolve();
+		await vi.advanceTimersByTimeAsync(INTERNAL_AGAIN_MS);
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1', 'k1', 'l1']);
+	});
+
+	it('holds back every room while the server asks to wait', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('l1'));
+		drafts.queue('kitchen', message('k1'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(new RateLimitError('Slow down', 'Slow down', Date.now() + 2000));
+		await settle();
+		outbox.flush();
+		await settle();
+		expect(sends).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'l1']);
+		sends[1].resolve();
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'l1', 'k1']);
 	});
 
 	it('tells the host what went, with the server’s answer', async () => {

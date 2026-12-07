@@ -15,7 +15,8 @@ export function refusedAs(cause: unknown, prefix: string): unknown {
 	if (!(cause instanceof Error) || cause instanceof RateLimitError) return cause;
 	const code = (cause as { code?: unknown }).code;
 	if (typeof code !== 'number' || code === INTERNAL_ERROR) return cause;
-	return new Error(`${prefix}: ${cause.message}`);
+	// Its code kept: what it was refused for is told by that alone (`outcomeOf`).
+	return Object.assign(new Error(`${prefix}: ${cause.message}`), { code });
 }
 
 /** How long a request may take before the toast admits it is still pending. */

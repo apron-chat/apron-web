@@ -142,7 +142,9 @@ export interface PendingMenuSection {
 	title: string;
 	detail?: string;
 	tone: PendingMark['state'];
-	items: readonly { command: string; label: string; danger?: boolean }[];
+	/** `disabled` items are shown but can't be chosen now: `note` says why. */
+	items: readonly { command: string; label: string; danger?: boolean; disabled?: boolean }[];
+	note?: string;
 }
 
 /** One button of a MessageActions toolbar. A new field goes in DockedActions' FIELDS too (a type error until it does). */

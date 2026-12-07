@@ -4,7 +4,7 @@ import type { QueuedAction } from './storage';
 
 const about = { text: 'Hello', who: 'Ada' };
 const input = (queues: Record<string, QueuedAction[]>, extra: Partial<PendingInput> = {}): PendingInput => ({
-	queues: new Map(Object.entries(queues)), landing: new Map(), hold: undefined,
+	queues: new Map(Object.entries(queues)), landing: new Map(), holds: new Map(),
 	place: (key) => (key === 'elsewhere' ? undefined : { roomId: key, sidebarRoom: key.startsWith('thread') ? 'lobby' : key }), ...extra
 });
 
@@ -34,6 +34,15 @@ describe('PendingIndex', () => {
 		expect(index.targets).toEqual(new Set(['m1']));
 	});
 
+	it('says once what was refused after it waited, not what was refused before it was seen', () => {
+		const index = made();
+		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi' };
+		index.update(input({ lobby: [{ ...message, id: 'old', failed: 'No' }, message] }));
+		expect(index.refused).toBeUndefined();
+		index.update(input({ lobby: [{ ...message, id: 'old', failed: 'No' }, { ...message, failed: 'No' }] }));
+		expect(index.refused?.action.id).toBe('q');
+	});
+
 	it('counts a thread’s under its room too, apart from what needs you; finds the oldest of each', () => {
 		const index = made();
 		const failed: QueuedAction = { kind: 'message', id: 'f', at: 3, text: 'no', failed: 'Too long' };
@@ -50,7 +59,7 @@ describe('PendingIndex', () => {
 		const index = made();
 		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi' };
 		const went: QueuedAction = { kind: 'message', id: 'w', at: 1, text: 'went' };
-		counted(index, input({ lobby: [message] }, { hold: { id: 'q', until: 1, why: 'x', rateLimited: false }, landing: new Map([['lobby', [went]]]) }));
+		counted(index, input({ lobby: [message] }, { holds: new Map([['lobby', { id: 'q', until: 1, why: 'x', rateLimited: false }]]), landing: new Map([['lobby', [went]]]) }));
 		expect(index.tail('lobby').map((each) => [each.action.id, each.state, each.landed ?? false])).toEqual([['w', 'waiting', true], ['q', 'retrying', false]]);
 		expect(index.counts).toEqual({ lobby: { waiting: 1, failed: 0 } });
 	});

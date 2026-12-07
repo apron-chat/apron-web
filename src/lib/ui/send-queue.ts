@@ -1,9 +1,10 @@
 /**
  * How an action joins a room's queue (`PaneDrafts.updateQueue`): each kind of action that replaces what it changes
  * merges with the one still waiting for the same message, so the queue holds what will be done, not every step to it.
- * A reaction set back to what it was leaves nothing; a second edit takes the place of the first; a delete drops what
- * waited to change the message. One that has gone once (`sent`, whose answer may be lost) or was refused (`failed`)
- * stands as it is: what follows it goes after it. Messages and adding members only ever go on the end.
+ * A reaction set back to what it was leaves nothing; a second edit takes the place of the first, one refused too; a
+ * delete drops what waited to change the message, or was refused. One that has gone once (`sent`, whose answer may be
+ * lost) stands as it is, and so does a refused reaction set, which what follows isn't built on (`queuedReactions`):
+ * what follows it goes after it. Messages and adding members only ever go on the end.
  */
 import type { EmbedEdits } from '$lib/protocol/client-types';
 import type { QueuedAction, QueuedEdit, QueuedReactions } from './storage';
@@ -60,8 +61,8 @@ export function joinQueue(queue: readonly QueuedAction[], action: QueuedAction):
 		case 'edit':
 			return joinEdit(queue, action);
 		case 'delete':
-			// Nothing waits to change what's gone: only what went already stands.
-			return [...queue.filter((each) => !(waiting(each) && (each.kind === 'reactions' || each.kind === 'edit') && each.target === action.target)), action];
+			// Nothing waits to change what's gone, nor needs you to: only what went already stands.
+			return [...queue.filter((each) => !(canTakeBack(each) && (each.kind === 'reactions' || each.kind === 'edit') && each.target === action.target)), action];
 		default:
 			return [...queue, action];
 	}
@@ -76,7 +77,8 @@ function joinReactions(queue: readonly QueuedAction[], action: QueuedReactions):
 }
 
 function joinEdit(queue: readonly QueuedAction[], action: QueuedEdit): QueuedAction[] {
-	const at = queue.findLastIndex((each) => each.kind === 'edit' && each.target === action.target && waiting(each));
+	// One refused is taken over too: editing again starts from its text (`queuedEdit`), so this one says all it did.
+	const at = queue.findLastIndex((each) => each.kind === 'edit' && each.target === action.target && canTakeBack(each));
 	if (at === -1) return [...queue, action];
 	const earlier = queue[at] as QueuedEdit;
 	const edits = mergeEdits(earlier.edits, action.edits);
