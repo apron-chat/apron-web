@@ -83,6 +83,10 @@ surprised that nobody told them. If neither, leave it out.
 Aim for 3–8 entries a week; a week that shipped many features can have more.
 -->
 
+## Week of 2026-12-07
+
+- **Fixed:** A guest who could only read, in a browser that can't use passkeys, was told posting needs a passkey and offered no way to sign in, even on a server that also signs in with email, Ethereum or Bluesky. The bar in place of the composer now says "You’re reading as a guest. Sign in to post." with Sign in every time. ([#349](https://github.com/apron-chat/apron-web/pull/349))
+
 ## Week of 2026-11-30
 
 - **New feature:** A long draft lost to one slip can be brought back, on a phone too, where there's no Ctrl+Z: when one change takes 8 or more words out of what you're writing or editing, such as a key typed over a select-all, a bar by the field says how many words were removed (in a description's editor, at the field's foot, clear of the formatting buttons), and Restore puts them back, mentions and all. Restore offers back what it replaced in turn, unless that's only a word or two, and the bar stays with its room or thread, showing again when you come back, until you press its × or send. ([#328](https://github.com/apron-chat/apron-web/pull/328), [#330](https://github.com/apron-chat/apron-web/pull/330))
