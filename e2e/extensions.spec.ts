@@ -91,7 +91,8 @@ test.describe('the server frame: title, description and avatar (§3.1), and the 
 
 test.describe('ext:permissions and ext:settings', () => {
 	test.describe('a guest who may not write', () => {
-		test.use({ knobs: { seed: 'rich', permissions: { write: false } } });
+		// A server with a way to sign in besides Guest (its sign-in page), so the bar offers Sign in.
+		test.use({ knobs: { seed: 'rich', permissions: { write: false }, server: { auth: ['guest', 'external'] } } });
 
 		test('reads, with sign-in offered in place of the composer and no reactions or joins; copies a selection, with nothing to move it to; reads a room it hasn’t joined by its link, and its threads', async ({ preview, page, context }) => {
 			await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -99,7 +100,7 @@ test.describe('ext:permissions and ext:settings', () => {
 
 			await test.step('reads, with sign-in offered in place of the composer, and no reactions or joins', async () => {
 				const bar = page.locator('.ap-composer-readonly');
-				await expect(bar).toContainText('You’re reading as a guest');
+				await expect(bar).toContainText('You’re reading as a guest. Sign in to post.');
 				await expect(bar.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
 				await expect(preview.composer()).toHaveCount(0);
 				const welcome = page.locator(`article[data-message-id="${WELCOME}"]`);
@@ -142,6 +143,17 @@ test.describe('ext:permissions and ext:settings', () => {
 				await expect(thread).toHaveAttribute('aria-current', 'page');
 				expect(await preview.sent('room_join')).toEqual([]);
 			});
+		});
+	});
+
+	test.describe('a guest who may not write, on a server with no other way in', () => {
+		test.use({ knobs: { permissions: { write: false } } });
+
+		test('says to sign in, but offers no Sign in that would lead nowhere', async ({ preview, page }) => {
+			await preview.open();
+			const bar = page.locator('.ap-composer-readonly');
+			await expect(bar).toContainText('You’re reading as a guest. Sign in to post.');
+			await expect(bar.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0);
 		});
 	});
 

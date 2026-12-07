@@ -2207,10 +2207,13 @@ warns too when refused, without the token.
 
 A server may let someone only read, such as its guests, and says so in their
 `you` with `write: false` ([EXT.md §7](../EXT.md#7-extpermissions)). Signed in
-as a guest there, the composer gives way to a bar saying so with a **Sign in**
-button (it opens the sign-in panel on Passkey); signed in to an account, or as
-a guest on a server whose `auth` offers only `guest` (nothing would lift it,
-as on `/archive`), the bar only says so. Replying, reacting, editing, moving and deleting messages,
+as a guest there, the composer gives way to a bar saying "You’re reading as a
+guest. Sign in to post." with a **Sign in** button where the server offers a
+way to sign in that this browser can use: it opens the sign-in panel on that
+way, a passkey first (where guests can start one), else email, else the
+server's sign-in page. Signed in to an account, or as a guest with no such
+way (a server whose `auth` offers only `guest`, as on `/archive`, or only
+passkeys in a browser that can't use them), the bar only says so. Replying, reacting, editing, moving and deleting messages,
 starting threads, editing rooms and threads, adding or removing members, and
 Join and Leave are hidden; a room picked under Other Rooms opens to read
 through its history without joining it, as it does for anyone, and Other Threads

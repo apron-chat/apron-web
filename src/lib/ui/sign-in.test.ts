@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { chooseView, EXTERNAL_OPTION_PREFIX, MAX_EXTERNAL_OPTIONS, expandExternal, externalOptions, firstScheme, passkeyChoice, readsOnly, schemeName, schemeNames, signedInScheme, passkeyMode, signInHint, signInView, signOutThen, unusableMessage, usableSchemes, versionWarning, type SignInInput } from './sign-in';
+import { chooseView, EXTERNAL_OPTION_PREFIX, MAX_EXTERNAL_OPTIONS, expandExternal, externalOptions, firstScheme, passkeyChoice, readsOnly, schemeName, schemeNames, signedInScheme, signInScheme, passkeyMode, signInHint, signInView, signOutThen, unusableMessage, usableSchemes, versionWarning, type SignInInput } from './sign-in';
 
 /** Connected to the server in the form as a guest, with passkeys that both sign in and sign up. */
 const guestHere: SignInInput = {
@@ -257,5 +257,23 @@ describe('the ways external goes (ext:auth_external)', () => {
 		expect(expandExternal(['external', 'guest'], { external: 'chat.example', guest: 'Guest' }, options).schemes).toEqual(['external:passkey', 'external:ethereum', 'external:bluesky', 'guest']);
 		expect(expandExternal(['webauthn', 'guest'], names, options).schemes).toEqual(['webauthn', 'guest']);
 		expect(expandExternal(['webauthn', 'external'], names, undefined).schemes).toEqual(['webauthn', 'external']);
+	});
+});
+
+describe('signInScheme', () => {
+	const server = (auth: string[], signup: string[] = []) => ({ auth, signup });
+	it('asks for a passkey first where guests start its ceremony, else email, then the server\'s page', () => {
+		expect(signInScheme(server(['webauthn', 'token', 'guest']))).toBe('webauthn');
+		expect(signInScheme(server(['webauthn', 'email']))).toBe('email');
+		expect(signInScheme(server(['guest', 'email']))).toBe('email');
+		expect(signInScheme(server(['token', 'external', 'guest']))).toBe('external');
+		expect(signInScheme(server(['token', 'guest'], ['email']))).toBe('email');
+	});
+	it('skips a passkey this browser can\'t use, and offers no way in where none is left (a token is one you\'re given)', () => {
+		expect(signInScheme(server(['webauthn', 'token', 'external', 'guest']), 'No passkeys here.')).toBe('external');
+		expect(signInScheme(server(['webauthn', 'email', 'guest']), 'No passkeys here.')).toBe('email');
+		expect(signInScheme(server(['webauthn', 'token', 'guest']), 'No passkeys here.')).toBeUndefined();
+		expect(signInScheme(server(['guest']))).toBeUndefined();
+		expect(signInScheme(undefined)).toBeUndefined();
 	});
 });
