@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, roomPickerDialog, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
+	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, profileCardHost, reactorsPopover, roomPickerDialog, roomPicks, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fromAction, type Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { pushState, replaceState } from '$app/navigation';
@@ -98,6 +98,7 @@
 	import PanelToggle from '$lib/design/components/PanelToggle.svelte';
 	import { ViewKeeper } from '$lib/ui/view-keeper';
 	import type { HistoryKeeper } from '$lib/history/history-keeper';
+	import type * as RoomPicks from '$lib/ui/room-picks';
 	import { takeKeeper } from '$lib/history/startup';
 	import { takeEarlyConnection } from '$lib/protocol/early-connection';
 	import { startServer } from '$lib/ui/start-server';
@@ -141,7 +142,7 @@
 	import { arrivalAlerts, type Alerts } from '$lib/ui/alerts';
 	import { readAction, readElsewhere, readFurthest } from '$lib/ui/read-action';
 	import { createdRoom, createdThread, moveCheck, type PendingJoin, type PendingThread } from '$lib/ui/created';
-	import { canMoveElsewhere, canMoveThread } from '$lib/ui/move-targets';
+	import { canMoveThread, inPrivate } from '$lib/ui/move-targets';
 	import { messageOf, Task } from '$lib/ui/task.svelte';
 	import { accountServer, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, webPushAccount, webPushPreference, webPushSupported, type InstallPromptEvent } from '$lib/ui/web-push';
 
@@ -589,9 +590,9 @@
 	let editingId = $state<string | undefined>();
 	/**
 	 * The room picker is open (`RoomPickerDialog`): for where the open thread moves (Move thread to…, §4.2.4), or the
-	 * picked messages (Other room…, §4.4).
+	 * picked messages (§4.4), with what it's for (`$lib/ui/room-picks`) and what a pick does.
 	 */
-	let picker = $state<{ kind: 'thread'; thread: string; parent: string } | { kind: 'messages'; source: string } | undefined>();
+	let picker = $state<{ preset: RoomPicks.RoomPick; onpick: (roomId: string) => void } | undefined>();
 	/** The Edit form for the open room or thread (its title and description). */
 	/** Search is open (`SearchDialog`), at its rooms and threads or at its messages. */
 	let searchMode = $state<'rooms' | 'messages' | undefined>();
@@ -4241,15 +4242,27 @@
 		else if (result.unadded) feedback.error(unaddedNote(result.unadded));
 	}
 
-	/** Other room…: the picker, for any other room or thread the picked messages can move to. */
+	/**
+	 * Opens the room picker, with a preset made from `$lib/ui/room-picks` (`make`), which loads with the picker: at once
+	 * once it has.
+	 */
+	function openPicker(make: (picks: typeof RoomPicks) => RoomPicks.RoomPick, onpick: (roomId: string) => void): void {
+		void roomPicks.component;
+		void roomPicks.whenLoaded().then((picks) => (picker = { preset: make(picks), onpick }));
+	}
+
+	/** Other room…: the picker, for any other room or thread the picked messages can move to, from the pane's room's threads. */
 	function askMoveSelection(): void {
-		if (paneRoom) picker = { kind: 'messages', source: paneRoom.id };
+		const pane = paneRoom?.id;
+		const room = activeRoom && { id: activeRoom.id, title: activeRoom.title };
+		if (pane !== undefined && room) openPicker((picks) => picks.moveMessages(pane, room, placedRoom), (roomId) => void moveSelection(roomId));
 	}
 
 	/** Move thread to…: the picker, for the room the open thread moves to. */
 	function askMoveThread(): void {
+		const thread = activeThread;
 		const parent = threadRoom?.parentRoomId;
-		if (activeThread && parent !== undefined) picker = { kind: 'thread', thread: activeThread, parent };
+		if (thread && parent !== undefined) openPicker((picks) => picks.moveThread(parent), (roomId) => moveThread(thread, roomId));
 	}
 
 	/**
@@ -4713,7 +4726,7 @@
 					{@const SelectionBar = selectionBar.component}
 					<SelectionBar
 						{selection} threads={canMoveSelection ? selectThreads : []} parentRoom={canMoveSelection && activeThread ? activeRoom.id : undefined} canCreateThread={canMoveSelection && canStartThreads}
-						onmove={(room) => moveSelection(room)} onother={canMoveSelection && paneRoom && canMoveElsewhere(paneRoom, placedRoom) ? askMoveSelection : undefined} onnewthread={newThreadFromSelection} onfill={() => selection.fillBetween(selectableOrder)} oncopy={copySelectionLog}
+						onmove={(room) => moveSelection(room)} onother={canMoveSelection && paneRoom && !inPrivate(paneRoom, placedRoom) ? askMoveSelection : undefined} onnewthread={newThreadFromSelection} onfill={() => selection.fillBetween(selectableOrder)} oncopy={copySelectionLog}
 						oncancel={() => { selection.cancel(); composer?.focus(); }}
 					/>
 				{/if}
@@ -4800,11 +4813,10 @@
 	{#if picker && client && roomPickerDialog.component}
 		{@const asked = picker}
 		{@const RoomPickerDialog = roomPickerDialog.component}
-		{#key asked.kind}
+		{#key asked}
 			<RoomPickerDialog
-				{client} moving={asked} byId={placedRoom}
-				rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom} canList={session.canManageRooms}
-				onpick={(roomId) => (asked.kind === 'thread' ? moveThread(asked.thread, roomId) : void moveSelection(roomId))} onclose={() => (picker = undefined)} testid="room-picker"
+				{client} preset={asked.preset} rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom}
+				canList={session.canManageRooms} {roomSuggestions} onpick={asked.onpick} onclose={() => (picker = undefined)} testid="room-picker"
 			/>
 		{/key}
 	{/if}

@@ -11,7 +11,7 @@ const listing = (id: string, title: string, parentRoomId?: string, latestLogId?:
 	...(parentRoomId ? { parentRoomId } : {}), ...(latestLogId ? { latestLogId } : {})
 });
 
-function setup(rooms: RoomSnapshot[], records: RoomRecord[] = [], pick: Pick<RoomFinderHost, 'eligible' | 'stored'> = {}) {
+function setup(rooms: RoomSnapshot[], records: RoomRecord[] = [], pick: Pick<RoomFinderHost, 'eligible' | 'stored' | 'pinned'> = {}) {
 	const state = $state({ query: '', active: true, canList: true, threadsListed: {} as Record<string, RoomListing[]>, unread: {} as Record<string, number> });
 	let settle!: () => void;
 	const listRooms = vi.fn(() => new Promise<RoomListing[]>((resolve) => (settle = () => resolve([]))));
@@ -98,6 +98,30 @@ describe('RoomFinder', () => {
 		flushSync();
 		expect(listRooms).toHaveBeenCalledTimes(2);
 		expect(finder.foot).toEqual({ note: 'Listing General’s other threads…' });
+		stop();
+	});
+
+	it('lists a pinned room first while room: names it, under no heading, by its own name, as long as the words match it', () => {
+		const { state, finder, stop } = setup(rooms, [], { pinned: { id: 'general', label: 'Back to General', detail: 'Back to the room' } });
+		state.query = 'room:#general ';
+		flushSync();
+		expect(finder.results.map((result) => result.id)).toEqual(['general', 't1']);
+		expect(finder.results[0]).toMatchObject({ label: 'Back to General', detail: 'Back to the room', joined: true });
+		expect(finder.results[0].group).toBeUndefined();
+		expect(finder.results[0].thread).toBeUndefined();
+		state.query = 'room:#general dep';
+		flushSync();
+		expect(finder.results.map((result) => result.id)).toEqual(['t1']);
+		state.query = 'room:#general gen';
+		flushSync();
+		expect(finder.results.map((result) => result.id)).toEqual(['general']);
+		// Not while it finds every room, nor another room's threads.
+		state.query = '';
+		flushSync();
+		expect(finder.results.filter((result) => result.label !== undefined)).toEqual([]);
+		state.query = 'room:#random ';
+		flushSync();
+		expect(finder.results).toEqual([]);
 		stop();
 	});
 
