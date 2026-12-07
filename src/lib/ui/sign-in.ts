@@ -394,7 +394,7 @@ export function signInHint(input: Pick<SignInInput, 'scheme' | 'use' | 'register
 	// The way chosen, and whether it signs in or makes an account, are the server's page's to say.
 	if (input.scheme === 'external') return 'Continue on the server’s sign-in page, then you’ll be redirected back here.';
 	if (input.scheme === 'token') return 'Signs in with a token the server gave you. If it’s an invite, add your name for the account it creates.';
-	return input.guestReadOnly ? 'No token needed, but guests only read here: sign in with a passkey to post.' : 'No token needed; the server picks a guest identity.';
+	return input.guestReadOnly ? 'Guests can only read. Sign in or register to post.' : 'No token needed; the server picks a guest identity.';
 }
 
 /**
