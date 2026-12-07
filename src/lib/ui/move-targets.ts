@@ -8,7 +8,7 @@ import type { Permissions } from '$lib/protocol/client-views';
 import type { KnownRoom } from './room-search';
 
 /** A room or thread as the page holds it, for whether it's private or under a private room. */
-type Placed = { id: string; parentRoomId?: string; private?: boolean };
+export type Placed = { id: string; parentRoomId?: string; private?: boolean };
 
 /** Whether `room` is private, or under a private room at any depth, by what `byId` knows of the rooms above it. */
 export function inPrivate(room: Placed | undefined, byId: (id: string) => Placed | undefined): boolean {

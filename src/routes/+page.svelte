@@ -141,7 +141,7 @@
 	import { arrivalAlerts, type Alerts } from '$lib/ui/alerts';
 	import { readAction, readElsewhere, readFurthest } from '$lib/ui/read-action';
 	import { createdRoom, createdThread, moveCheck, type PendingJoin, type PendingThread } from '$lib/ui/created';
-	import { canMoveElsewhere, canMoveThread, messageDestination, threadDestination } from '$lib/ui/move-targets';
+	import { canMoveElsewhere, canMoveThread } from '$lib/ui/move-targets';
 	import { messageOf, Task } from '$lib/ui/task.svelte';
 	import { accountServer, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, webPushAccount, webPushPreference, webPushSupported, type InstallPromptEvent } from '$lib/ui/web-push';
 
@@ -4800,19 +4800,13 @@
 	{#if picker && client && roomPickerDialog.component}
 		{@const asked = picker}
 		{@const RoomPickerDialog = roomPickerDialog.component}
-		{#if asked.kind === 'thread'}
+		{#key asked.kind}
 			<RoomPickerDialog
-				{client} title="Move thread to" note="Rooms that aren’t private. The thread keeps its members and replies." placeholder="A room" empty="No other room to move it to."
+				{client} moving={asked} byId={placedRoom}
 				rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom} canList={session.canManageRooms}
-				eligible={threadDestination(asked.parent)} onpick={(roomId) => moveThread(asked.thread, roomId)} onclose={() => (picker = undefined)} testid="room-picker"
+				onpick={(roomId) => (asked.kind === 'thread' ? moveThread(asked.thread, roomId) : void moveSelection(roomId))} onclose={() => (picker = undefined)} testid="room-picker"
 			/>
-		{:else}
-			<RoomPickerDialog
-				{client} title="Move messages to" note="Rooms and threads that aren’t private." placeholder="A room or thread, room:#name for its threads" empty="No other room or thread to move them to."
-				rooms={session.rooms} listed={snapshot.directory} threadsListed={snapshot.threadDirectory} unread={unread.byRoom} mentions={mentions.byRoom} canList={session.canManageRooms}
-				eligible={messageDestination(asked.source, placedRoom)} onpick={(roomId) => void moveSelection(roomId)} onclose={() => (picker = undefined)} testid="room-picker"
-			/>
-		{/if}
+		{/key}
 	{/if}
 	{#if commands.shown && commandReference.component}
 		{@const CommandReferenceDialog = commandReference.component}
