@@ -5,7 +5,7 @@
 	"chromium": "156.0.8078.4",
 	"probes": {
 		"load": {
-			"requests": 22,
+			"requests": 23,
 			"startupJsKB": 1037.9,
 			"domNodes": 547,
 			"layouts": 10,
@@ -14,7 +14,7 @@
 			"heapMB": 8.4
 		},
 		"load-busy": {
-			"requests": 20,
+			"requests": 21,
 			"startupJsKB": 1010.5,
 			"domNodes": 1163,
 			"layouts": 13,
@@ -23,7 +23,7 @@
 			"heapMB": 10.9
 		},
 		"load-phone": {
-			"requests": 22,
+			"requests": 23,
 			"startupJsKB": 1037.9,
 			"domNodes": 548,
 			"layouts": 10,
@@ -32,7 +32,7 @@
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
-			"requests": 20,
+			"requests": 21,
 			"startupJsKB": 1010.5,
 			"domNodes": 1164,
 			"layouts": 9,
@@ -111,11 +111,11 @@
 		"cssGzipKB": 34.3
 	},
 	"production": {
-		"startupFiles": 13,
+		"startupFiles": 14,
 		"startupJsKB": 946,
 		"startupJsBrotliKB": 261.5,
-		"startupAppJsBrotliKB": 242.4,
+		"startupAppJsBrotliKB": 219.2,
 		"jsBrotliKB": 531.4,
-		"appJsBrotliKB": 319.7
+		"appJsBrotliKB": 296.6
 	}
 }

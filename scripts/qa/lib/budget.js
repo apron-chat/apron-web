@@ -171,7 +171,8 @@ export function changedOnly(counts, budget) {
 		}));
 	return {
 		probes: Object.fromEntries(Object.entries(counts.probes).map(([probe, metrics]) => [probe, keep(metrics, budget.probes?.[probe], Object.keys(metrics).every((m) => INTERACTION.includes(m)))])),
-		bundle: keep(counts.bundle ?? {}, budget.bundle, false)
+		bundle: keep(counts.bundle ?? {}, budget.bundle, false),
+		...(counts.production ? { production: keep(counts.production, budget.production, false) } : {})
 	};
 }
 

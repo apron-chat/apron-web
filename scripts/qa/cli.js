@@ -50,7 +50,7 @@ const HELP = `npm run qa -- <command> [options]
                          visitor fetches again after a deploy (the rest stays in the service worker's cache);
                          and all of the build's JS, and its part that changes with a deploy. Against
                          perf-budget.json's production row. No browser: CI runs it after its build. --update
-                         rewrites that row.
+                         rewrites that row (--changed: only counts that moved past their slack, and new ones).
   budget-diff <a.json> <b.json>
                          Two files written by budget --out, side by side: which counts match in every run.
   prof --url A --url B   CPU-profile page load; biggest per-function changes. [--runs 6] [--cpu 4]
@@ -240,15 +240,16 @@ async function main() {
 			const later = split.files.filter((f) => !files.includes(f.file));
 			console.log(`${later.length} more files, loaded on demand (the service worker installs them all): ${later.filter((f) => !f.kept).length} fetched again after a deploy, ${later.filter((f) => f.kept).length} kept\n`);
 			if (o.update) {
-				writeProduction(path, counts);
-				console.log(`wrote the production row of ${relative(process.cwd(), path)}`);
+				// --changed: only what moved past its slack, or is new, takes this build's count.
+				writeProduction(path, o.changed ? changedOnly({ probes: {}, production: counts }, readBudget(path)).production : counts);
+				console.log(`wrote the production row of ${relative(process.cwd(), path)}${o.changed ? ' (only the counts that moved past their slack, and new ones)' : ''}`);
 				return 0;
 			}
 			const rows = compareBudget({ probes: {}, production: counts }, readBudget(path));
 			console.log(formatBudget(rows));
 			const over = rows.filter((r) => r.status === 'over');
-			if (over.length) console.log(`\n${over.length} over budget. If that cost is meant, run \`npm run qa -- startup-budget --update\` and commit scripts/qa/perf-budget.json with the change.`);
-			else if (rows.some((r) => r.status === 'under' || r.status === 'new')) console.log('\nSome counts are new or well under budget: `npm run qa -- startup-budget --update` records them.');
+			if (over.length) console.log(`\n${over.length} over budget. If that cost is meant, run \`npm run qa -- startup-budget --update --changed\` and commit scripts/qa/perf-budget.json with the change.`);
+			else if (rows.some((r) => r.status === 'under' || r.status === 'new')) console.log('\nSome counts are new or well under budget: `npm run qa -- startup-budget --update --changed` records them.');
 			return over.length || rows.some((r) => r.status === 'new') ? 1 : 0;
 		}
 		case 'budget-diff': {

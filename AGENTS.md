@@ -31,7 +31,7 @@ npm test && npm run check && npm run e2e && npm run qa -- budget --build build
   - Effects that read layout (`scrollHeight`, `getComputedStyle`, `getBoundingClientRect`) force a layout each time they run. Run them only when what they measure can have changed.
 - **CSS:** avoid `:has()` on large subtrees; a class set from state is cheaper. Keep `prefers-reduced-motion` rules specific enough to win.
 - **Startup:** new code loads with the app unless it is imported on demand (`src/lib/components/lazy.ts`). Watch `startupJsKB` in the budget.
-  - CI also checks the JS a production build loads to start (`npm run build && npm run qa -- startup-budget --build build`); `--update` it only for an intended cost or a real saving.
+  - CI also checks the JS a production build loads to start (`npm run build && npm run qa -- startup-budget --build build`); `--update --changed` it only for an intended cost or a real saving.
   - When you change what loads on demand or what the first screen draws, run `npx playwright test -c e2e/playwright.config.ts e2e/startup.spec.ts` (code held back until it arrives, and the first painted frame).
   - To time startup, compare builds with `npm run qa -- startup --build <before> --build build --rtt 150` (a phone's repeat visit by default; see `scripts/qa/README.md`).
 - **Proposing optimizations and tradeoffs:** a speed-up must not change what users see or do.

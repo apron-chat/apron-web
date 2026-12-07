@@ -83,6 +83,7 @@ request (`perf-budget` in `.github/workflows/ci.yml`), split across three runner
 APRON_PREVIEW=1 npm run build && npm run qa -- budget         # check the build in build/
 npm run qa -- budget --update --changed                        # a cost that's meant, or a gain: record what moved
 npm run build && npm run qa -- startup-budget --build build    # the JS a production build loads to start (CI too)
+npm run qa -- startup-budget --update --changed                # record what moved, and new counts
 npm run qa -- budget --out .qa/counts.json                     # also write every run's counts
 npm run qa -- budget-diff .qa/counts.json ci-counts.json       # which counts match in every run on both
 ```
@@ -91,7 +92,9 @@ npm run qa -- budget-diff .qa/counts.json ci-counts.json       # which counts ma
 their contents, and the service worker keeps every file of the deploys a visitor has had, so a returning
 visitor fetches only the files whose names changed. A file keeps its name across deploys when it holds only
 dependencies (the build writes which chunks hold the app's own code to `.svelte-kit/output/chunk-sources.json`),
-doesn't carry the deploy's version (SvelteKit's runtime does), and names no file that changes. Its counts:
+doesn't carry the deploy's version (SvelteKit's runtime does), and names no file that changes. The app's own
+files that stand in for part of a dependency (markdown-it's, in `vite.config.ts`'s `STAND_INS`) count as the
+dependency. markdown-it and DOMPurify get a chunk of their own, so they stay cached. Its counts:
 
 | count | what it is |
 | --- | --- |
