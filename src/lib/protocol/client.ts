@@ -791,7 +791,7 @@ export class ChatClient {
 					...(record?.private === true ? { private: true } : {}),
 					...(this.roomMutedUntil(room.id) !== undefined ? { mutedUntil: this.roomMutedUntil(room.id) } : {}),
 					...(this.store.firstRoomLogId(room.id) !== undefined ? { firstRecordLogId: this.store.firstRoomLogId(room.id) } : {}),
-					...(thread && this.store.movedInLogId(room.id) !== undefined ? { movedInLogId: this.store.movedInLogId(room.id) } : {}),
+					...(thread && this.store.movedIn.has(room.id) ? { movedInLogId: this.store.movedIn.get(room.id) } : {}),
 					...(typeof record?.description === 'string' && record.description ? { description: record.description } : {}),
 					...(record && isJsonObject(record.ext) ? { ext: record.ext } : {}),
 					...(renames.length ? { renames } : {}),
@@ -2070,10 +2070,11 @@ export class ChatClient {
 	 * other rooms' threads, and a thread not shown goes into its new room's listing, with what was known of it.
 	 */
 	private installRoom(record: RoomRecord): void {
-		const before = this.store.room(record.room_id)?.parent_room_id;
+		const parent = record.parent_room_id;
+		// Only a thread moves: a top-level room's record isn't looked up for one.
+		const before = parent === undefined ? undefined : this.store.room(record.room_id)?.parent_room_id;
 		if (!this.store.putRoom(record)) return;
 		this.settleSave(this.pendingRoomSaves, record.room_id, roomClientFields(record));
-		const parent = record.parent_room_id;
 		if (parent === undefined || before === undefined || before === parent) return;
 		const carried = this.unlistThread(record.room_id, parent);
 		this.forgetListings(before);
@@ -2922,7 +2923,7 @@ export class ChatClient {
 					this.installRoom(record);
 				}
 				const first = this.store.firstRoomLogId(record.room_id);
-				const movedIn = this.store.movedInLogId(record.room_id);
+				const movedIn = this.store.movedIn.get(record.room_id);
 				listed[key].push({
 					id: record.room_id,
 					title: roomTitle(record.room_id, record),
@@ -4488,7 +4489,7 @@ export class ChatClient {
 	/** A listing of a room not joined, from its record and delivery fields. */
 	private unjoinedListing(record: RoomRecord, delivery: RoomDelivery, members: Identity[]): RoomListing {
 		const first = this.store.firstRoomLogId(record.room_id);
-		const movedIn = this.store.movedInLogId(record.room_id);
+		const movedIn = this.store.movedIn.get(record.room_id);
 		return {
 			id: record.room_id,
 			title: roomTitle(record.room_id, record),

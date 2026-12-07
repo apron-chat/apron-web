@@ -107,18 +107,22 @@ describe('room records', () => {
 		const record = (logId: string, parent: string, title = 'Deploy') => ({ room_id: '104', log_id: logId, parent_room_id: parent, title });
 		store.putRoom(record('106', 'ops'));
 		// Only the move's record seen: nothing says it moved.
-		expect(store.movedInLogId('104')).toBeUndefined();
+		expect(store.movedIn.get('104')).toBeUndefined();
 		// Its creation under general arrives later, from the thread's history: the move is at 106.
 		expect(store.putRoom(record('104', 'general'))).toBe(false);
-		expect(store.movedInLogId('104')).toBe('106');
+		expect(store.movedIn.get('104')).toBe('106');
 		// An edit after it leaves it there; a move back is a move too.
 		store.putRoom(record('108', 'ops', 'Deploys'));
-		expect(store.movedInLogId('104')).toBe('106');
+		expect(store.movedIn.get('104')).toBe('106');
 		store.putRoom(record('110', 'general', 'Deploys'));
-		expect(store.movedInLogId('104')).toBe('110');
+		expect(store.movedIn.get('104')).toBe('110');
 		expect(store.room('104')?.parent_room_id).toBe('general');
+		// Another thread's records, all under one room, move nothing.
+		store.putRoom({ room_id: '105', log_id: '105', parent_room_id: 'ops', title: 'A' });
+		store.putRoom({ room_id: '105', log_id: '107', parent_room_id: 'ops', title: 'B' });
+		expect(store.movedIn.has('105')).toBe(false);
 		store.clear();
-		expect(store.movedInLogId('104')).toBeUndefined();
+		expect(store.movedIn.get('104')).toBeUndefined();
 	});
 });
 
