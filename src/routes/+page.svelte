@@ -592,7 +592,7 @@
 	 * The room picker is open (`RoomPickerDialog`): for where the open thread moves (Move thread to…, §4.2.4), or the
 	 * picked messages (Move to…, §4.4), with what it's for (`$lib/ui/room-picks`) and what a pick does.
 	 */
-	let picker = $state<{ preset: RoomPicks.RoomPick; onpick: (roomId: string) => void } | undefined>();
+	let picker = $state.raw<{ preset: RoomPicks.RoomPick; onpick: (roomId: string) => void } | undefined>();
 	/** The Edit form for the open room or thread (its title and description). */
 	/** Search is open (`SearchDialog`), at its rooms and threads or at its messages. */
 	let searchMode = $state<'rooms' | 'messages' | undefined>();
