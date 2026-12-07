@@ -1568,7 +1568,7 @@ the error.
 In a thread, the ⋯ menu also offers **Move thread to…** (§4.2.4), after **Edit thread**: only for a thread that
 isn't private and isn't under a private room, and only where the server grants `move_rooms`
 ([EXT.md §7](../EXT.md#7-extpermissions)) or lacks `ext:permissions`. It opens the room picker: search's rooms
-(found and drawn the same way), narrowed to the rooms the thread can move into, the top-level rooms you can see
+(found and drawn the same way, each named by its title), narrowed to the rooms the thread can move into, the top-level rooms you can see
 (joined, open, or listed to join) that aren't private, but its own. Picking one saves the thread with that
 `parent_room_id`. It keeps its `room_id`, members and replies, and the pane goes with it, under its new room, in place
 of the destination it was at; anyone with it open follows it there too. Its card moves to the new room's feed, where
@@ -1588,10 +1588,14 @@ scrolled back through too) and catching up only on what came since, rather than 
 
 With the `edit` capability, several messages move at a time: shift-click a
 message (or press `x` on it, or pick **Select** from its More menu) to enter select mode, shift-click another to fill the range, and the
-selection bar replaces the composer with the count, **Move to thread** (or, in a
-thread, back to the room; and **Other room…**, which picks any other room or thread that isn't private
-and isn't under a private room from the room picker, offered only where the messages aren't in a private
-room themselves), **New thread** (with the `rooms` capability) and Cancel. A
+selection bar replaces the composer with the count, **Move to…**, **New thread** (with the `rooms`
+capability) and Cancel. **Move to…** opens the room picker (search's rooms and threads, found and drawn the
+same way, with search's field) at the threads of the pane's room: the field starts as `room:#room_id `, and
+the room's threads are listed, those you haven't joined too as the server lists them, but the one the
+messages are in. From a thread the room itself comes first, named "Back to" and its title, where they go
+back to. Backspace there takes the filter away, to find every room and thread the messages can go to: any
+but theirs that isn't private and isn't under a private room; from a private room, or a thread of one, only
+that room and its threads. `room:` suggestions and → on a room go to a room's threads, as in search. A
 move is a save of the message with the destination's `room_id`, one request per
 message. Anyone's messages can be picked, and the server decides whose you may
 move: your own, and anyone's where the server grants `move_any`
