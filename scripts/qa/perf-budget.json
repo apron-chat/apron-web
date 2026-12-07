@@ -46,8 +46,8 @@
 			"calls": 85806
 		},
 		"send-message-busy": {
-			"layouts": 38,
-			"styleRecalcs": 17,
+			"layouts": 35,
+			"styleRecalcs": 13,
 			"calls": 296597
 		},
 		"sidebar-collapse": {
@@ -107,12 +107,12 @@
 		}
 	},
 	"bundle": {
-		"jsGzipKB": 660.3,
+		"jsGzipKB": 667.7,
 		"cssGzipKB": 34.3
 	},
 	"production": {
 		"startupFiles": 13,
-		"startupJsKB": 955.6,
-		"startupJsBrotliKB": 263.8
+		"startupJsKB": 964.9,
+		"startupJsBrotliKB": 266.8
 	}
 }
