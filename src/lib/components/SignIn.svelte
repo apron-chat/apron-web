@@ -10,7 +10,7 @@
 	 * read-only bar, a session held for a sign-in) lands here, so there is
 	 * one flow to keep right.
 	 */
-	import { onDestroy, untrack, type Snippet } from 'svelte';
+	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { normalizeWebSocketUrl, type ChatClient } from '$lib/protocol/client';
 	import { offeredSchemes, serverLabel, passkeyMessage, schemeUse } from '$lib/ui/connection';
 	import { greetings } from '$lib/ui/greetings.svelte';
@@ -304,6 +304,9 @@
 		event.preventDefault();
 		if (pageAgain) {
 			pageAgain();
+			// The submit waits again: the keyboard goes on to Cancel, beside it.
+			const form = event.currentTarget as HTMLFormElement;
+			void tick().then(() => form.querySelector<HTMLButtonElement>('.ap-connect-actions button:not([type="submit"])')?.focus());
 			return;
 		}
 		error = '';
@@ -546,8 +549,8 @@
 		if (guestName !== undefined) client.setDisplayName('');
 		try {
 			const { externalOnPage, inSignInWindow } = await import('$lib/ui/sign-in-page');
-			await inSignInWindow(popup, abort.signal, (popup, signal, onlost) => externalOnPage(client, url, { scheme: 'external', kind: 'sign-in' }, {
-				popup, signal, onlost, ...(prefer === undefined ? {} : { prefer }), beforeSwitch: () => (switching ? onconnect() : onsignout()())
+			await inSignInWindow(popup, abort.signal, (popup, signal, hooks) => externalOnPage(client, url, { scheme: 'external', kind: 'sign-in' }, {
+				popup, signal, ...hooks, ...(prefer === undefined ? {} : { prefer }), beforeSwitch: () => (switching ? onconnect() : onsignout()())
 			}), offerAgain);
 			// What the account is called from here on, for the form and the next visit.
 			const kept = client.snapshot().you?.name;
@@ -557,6 +560,8 @@
 			}
 			finish();
 		} catch (cause) {
+			// A window opened before what runs the page could load.
+			popup?.close();
 			// Still the guest it was: it keeps its name.
 			if (guestName?.trim()) client.setDisplayName(guestName);
 			error = abort.signal.aborted ? 'Cancelled.' : signInPageError(cause, 'Unable to start signing in');
@@ -709,7 +714,7 @@
 			const popup = opened === undefined ? openSignInWindow() : opened;
 			try {
 				const { inSignInWindow, passkeyOnPage } = await import('$lib/ui/sign-in-page');
-				await inSignInWindow(popup, abort.signal, (popup, signal, onlost) => passkeyOnPage(client, needed, { popup, ...(name ? { name } : {}), signal, onlost }), offerAgain);
+				await inSignInWindow(popup, abort.signal, (popup, signal, hooks) => passkeyOnPage(client, needed, { popup, ...(name ? { name } : {}), signal, ...hooks }), offerAgain);
 			} catch (cause) {
 				popup?.close();
 				throw cause;

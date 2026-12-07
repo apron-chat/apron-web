@@ -109,11 +109,11 @@ export function forgetAuthorization(state: string, now = Date.now()): void {
  * closed window, or an answer that isn't this request's; aborting `signal`
  * closes the window. `hints` go along in the page's URL (`AuthorizationHints`).
  * With `onlost`, a window that reads as closed doesn't end the wait (see
- * `answerFrom`).
+ * `answerFrom`); `onanswer` is called as the answer comes, before it's redeemed.
  */
 export async function authorize(
 	external: External, server: string, purpose: AuthorizationPurpose,
-	options: { popup: Window | null; name?: string; signal?: AbortSignal; hints?: AuthorizationHints; location?: Pick<Location, 'origin' | 'assign'>; onlost?: () => void }
+	options: { popup: Window | null; name?: string; signal?: AbortSignal; hints?: AuthorizationHints; location?: Pick<Location, 'origin' | 'assign'> } & Partial<SignInWindowHooks>
 ): Promise<CodeRedemption> {
 	const { popup } = options;
 	const location = options.location ?? window.location;
@@ -136,7 +136,9 @@ export async function authorize(
 	}
 	try {
 		popup.location.href = request.url;
-		return redemption(request, await answerFrom(popup, request.state, options.signal, undefined, undefined, options.onlost));
+		const response = await answerFrom(popup, request.state, options.signal, undefined, undefined, options.onlost);
+		options.onanswer?.();
+		return redemption(request, response);
 	} finally {
 		forgetAuthorization(request.state);
 	}
@@ -197,52 +199,78 @@ export function answerFrom(
 	});
 }
 
+/** What `inSignInWindow` hands each attempt, for `authorize`'s options: says when its window reads as closed, and when its answer came. */
+export interface SignInWindowHooks {
+	onlost: () => void;
+	onanswer: () => void;
+}
+
 /**
  * Runs `run` (which signs in on a server's page with `authorize`) in `popup`,
  * from `openSignInWindow`, until it settles or `cancel` aborts. Where the
  * window reads as closed while this page has the focus, it may still be open,
  * cut off from this one by its page's opener policy, so the wait goes on
  * (`answerFrom`'s `onlost`) and `lost` is handed a way to start again: called
- * from a tap, it gives up this attempt and runs `run` again in a window it
- * opens then, while the tap allows one. `lost(undefined)` once that offer
- * stands no more. The window of an attempt that fails is closed.
+ * from a tap, it runs `run` again in a window it opens then, while the tap
+ * allows one. The attempts before it keep waiting too, as their windows may
+ * still be open: the first answer to come is the one used, and the others
+ * stop, their windows closed. `lost(undefined)` once that offer stands no
+ * more: an answer came, or it's over. The first attempt to fail ends it all.
  */
-export async function inSignInWindow(
+export function inSignInWindow(
 	popup: Window | null, cancel: AbortSignal,
-	run: (popup: Window | null, signal: AbortSignal, onlost: () => void) => Promise<void>,
+	run: (popup: Window | null, signal: AbortSignal, hooks: SignInWindowHooks) => Promise<void>,
 	lost: (again: (() => void) | undefined) => void
 ): Promise<void> {
-	for (;;) {
-		const attempt = new AbortController();
-		const stop = () => attempt.abort(cancel.reason);
-		cancel.addEventListener('abort', stop, { once: true });
-		let again: Window | null | undefined;
-		let retrying = false;
-		const offer = () => lost(() => {
-			if (retrying || attempt.signal.aborted) return;
-			retrying = true;
+	return new Promise((resolve, reject) => {
+		const attempts: AbortController[] = [];
+		let answered: AbortController | undefined;
+		let over = false;
+		const end = (settle: () => void) => {
+			if (over) return;
+			over = true;
+			cancel.removeEventListener('abort', cancelled);
 			lost(undefined);
-			attempt.abort();
-			again = openSignInWindow();
-		});
-		try {
-			if (cancel.aborted) stop();
-			await run(popup, attempt.signal, offer);
-			// Its answer came as a new window opened: that one isn't needed.
-			again?.close();
-			return;
-		} catch (cause) {
-			popup?.close();
-			if (!retrying || cancel.aborted) {
-				again?.close();
-				throw cause;
-			}
-			popup = again ?? null;
-		} finally {
-			cancel.removeEventListener('abort', stop);
-			if (!retrying) lost(undefined);
-		}
-	}
+			for (const attempt of attempts) attempt.abort(cancel.reason);
+			settle();
+		};
+		const cancelled = () => end(() => reject(cancel.reason));
+		const start = (popup: Window | null) => {
+			const attempt = new AbortController();
+			attempts.push(attempt);
+			const hooks: SignInWindowHooks = {
+				onlost: () => {
+					if (over || answered) return;
+					let used = false;
+					lost(() => {
+						if (used || over || answered) return;
+						used = true;
+						lost(undefined);
+						start(openSignInWindow());
+					});
+				},
+				onanswer: () => {
+					if (over || answered) return;
+					answered = attempt;
+					lost(undefined);
+					// The others' windows aren't needed now.
+					for (const other of attempts) if (other !== attempt) other.abort();
+				}
+			};
+			run(popup, attempt.signal, hooks).then(
+				() => end(resolve),
+				(cause: unknown) => {
+					popup?.close();
+					// One stopped for another's answer: that one settles it.
+					if (attempt.signal.aborted && answered && answered !== attempt) return;
+					end(() => reject(cause));
+				}
+			);
+		};
+		if (cancel.aborted) return reject(cancel.reason);
+		cancel.addEventListener('abort', cancelled, { once: true });
+		start(popup);
+	});
 }
 
 /**
@@ -280,7 +308,7 @@ export function takeReturned(now = Date.now()): { pending: PendingAuthorization;
  */
 export async function externalOnPage(
 	chat: AuthorizationFinisher & { beginExternal(url: string, prefer?: string): Promise<External>; beginExternalAddition(prefer?: string): Promise<External> }, server: string, purpose: Extract<AuthorizationPurpose, { scheme: 'external' }>,
-	options: { popup: Window | null; name?: string; signal?: AbortSignal; beforeSwitch?: () => void; prefer?: string; onlost?: () => void }
+	options: { popup: Window | null; name?: string; signal?: AbortSignal; beforeSwitch?: () => void; prefer?: string } & Partial<SignInWindowHooks>
 ): Promise<void> {
 	let external: External;
 	try {
@@ -327,7 +355,7 @@ export async function finishAuthorization(
  * RP ID to ask for first (`passkeyPageHints`).
  */
 export async function passkeyOnPage(
-	chat: AuthorizationFinisher, needed: PasskeyPageNeeded, options: { popup: Window | null; name?: string; signal?: AbortSignal; onlost?: () => void }
+	chat: AuthorizationFinisher, needed: PasskeyPageNeeded, options: { popup: Window | null; name?: string; signal?: AbortSignal } & Partial<SignInWindowHooks>
 ): Promise<void> {
 	const purpose: AuthorizationPurpose = { scheme: 'webauthn', action: needed.action, ...(needed.account !== undefined ? { account: needed.account } : {}) };
 	const server = chat.url;

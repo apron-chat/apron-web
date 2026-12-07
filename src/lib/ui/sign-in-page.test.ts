@@ -5,7 +5,7 @@ import { memoryStorage } from '$lib/test/storage';
 import metadataText from '../../../static/client-metadata.json?raw';
 import {
 	CALLBACK_PATH, CHANNEL, CLIENT_METADATA_PATH, OTHER_CLIENT_ID, PENDING_KEY, PRODUCTION_ORIGIN, RETURNED_KEY, PENDING_KEPT_MS, answerFrom, appClient, authorize, finishAuthorization, findAuthorization,
-	forgetAuthorization, inSignInWindow, openSignInWindow, passkeyOnPage, passkeyPageHints, rememberAuthorization, takeReturned, type AuthorizationFinisher, type PendingAuthorization
+	forgetAuthorization, inSignInWindow, openSignInWindow, passkeyOnPage, passkeyPageHints, rememberAuthorization, takeReturned, type AuthorizationFinisher, type PendingAuthorization, type SignInWindowHooks
 } from './sign-in-page';
 import * as callback from './sign-in-callback';
 import { receiveCallback } from './sign-in-callback';
@@ -265,81 +265,103 @@ describe('a window that reads as closed (onlost)', () => {
 });
 
 describe('inSignInWindow', () => {
-	/** `run`s that each wait to be told to settle, or to lose their window. */
+	/** `run`s that each wait to be told to answer, settle or fail, or to lose their window. */
 	function runs() {
-		const calls: { popup: Window | null; signal: AbortSignal; onlost: () => void; settle: (ok: boolean) => void }[] = [];
-		const run = vi.fn((popup: Window | null, signal: AbortSignal, onlost: () => void) => new Promise<void>((resolve, reject) => {
-			calls.push({ popup, signal, onlost, settle: (ok) => (ok ? resolve() : reject(new Error('no'))) });
+		const calls: { popup: Window | null; signal: AbortSignal; hooks: SignInWindowHooks; answer: () => void; fail: () => void }[] = [];
+		const run = vi.fn((popup: Window | null, signal: AbortSignal, hooks: SignInWindowHooks) => new Promise<void>((resolve, reject) => {
+			calls.push({ popup, signal, hooks, answer: () => (hooks.onanswer(), resolve()), fail: () => reject(new Error('no')) });
 			signal.addEventListener('abort', () => reject(signal.reason), { once: true });
 		}));
 		return { calls, run };
 	}
+	/** The windows `openSignInWindow` opens, in turn. */
+	function windows(...opened: Window[]) {
+		vi.stubGlobal('window', { open: vi.fn(() => opened.shift() ?? null) });
+	}
 
-	it('offers to start again where the window is lost, in a window opened then, and takes that one’s answer', async () => {
+	it('offers to start again where the window is lost, in a window opened then, and takes the new one’s answer', async () => {
 		const second = fakePopup();
-		vi.stubGlobal('window', { open: vi.fn(() => second) });
+		windows(second);
 		const first = fakePopup();
 		const { calls, run } = runs();
 		const lost = vi.fn();
 		const done = inSignInWindow(first, new AbortController().signal, run, lost);
-		await vi.waitFor(() => expect(calls).toHaveLength(1));
-		calls[0].onlost();
-		const again = lost.mock.calls.at(-1)?.[0] as () => void;
+		calls[0].hooks.onlost();
+		const again = lost.mock.lastCall?.[0] as () => void;
 		expect(again).toBeTypeOf('function');
 		again();
 		// The offer is taken back as it's used, and using it twice starts once.
 		expect(lost).toHaveBeenLastCalledWith(undefined);
 		again();
-		await vi.waitFor(() => expect(calls).toHaveLength(2));
+		expect(calls).toHaveLength(2);
+		expect(calls[1].popup).toBe(second);
+		// The first keeps waiting: its window may still be open.
+		expect(calls[0].signal.aborted).toBe(false);
+		calls[1].answer();
+		await expect(done).resolves.toBeUndefined();
 		expect(calls[0].signal.aborted).toBe(true);
 		expect(first.close).toHaveBeenCalled();
-		expect(calls[1].popup).toBe(second);
-		calls[1].settle(true);
-		await expect(done).resolves.toBeUndefined();
 		expect(second.close).not.toHaveBeenCalled();
 	});
 
-	it('closes the new window where the first answer came as it opened', async () => {
+	it('takes an answer from the first window after Try again, closing the new one', async () => {
 		const second = fakePopup();
-		vi.stubGlobal('window', { open: vi.fn(() => second) });
-		let finish = () => {};
-		let lostOnce = () => {};
-		const run = vi.fn((_popup: Window | null, _signal: AbortSignal, onlost: () => void) => {
-			lostOnce = onlost;
-			// Already redeeming its answer: giving up the wait doesn't stop it.
-			return new Promise<void>((resolve) => (finish = resolve));
-		});
-		let again: (() => void) | undefined;
-		const done = inSignInWindow(fakePopup(), new AbortController().signal, run, (offer) => (again = offer ?? again));
-		await vi.waitFor(() => expect(run).toHaveBeenCalledOnce());
-		lostOnce();
-		again!();
-		finish();
+		windows(second);
+		const { calls, run } = runs();
+		const lost = vi.fn();
+		const done = inSignInWindow(fakePopup(), new AbortController().signal, run, lost);
+		calls[0].hooks.onlost();
+		(lost.mock.lastCall?.[0] as () => void)();
+		calls[0].answer();
 		await expect(done).resolves.toBeUndefined();
-		expect(run).toHaveBeenCalledOnce();
+		expect(calls[1].signal.aborted).toBe(true);
 		expect(second.close).toHaveBeenCalled();
 	});
 
-	it('gives up on a cancel or a failure, closing its window and taking back any offer', async () => {
+	it('takes the offer back once an answer comes, before it is redeemed', async () => {
+		windows(fakePopup());
+		let redeemed = () => {};
+		let hooks: SignInWindowHooks | undefined;
+		const run = vi.fn((_popup: Window | null, _signal: AbortSignal, given: SignInWindowHooks) => ((hooks = given), new Promise<void>((resolve) => (redeemed = resolve))));
+		const lost = vi.fn();
+		const done = inSignInWindow(fakePopup(), new AbortController().signal, run, lost);
+		hooks!.onlost();
+		const again = lost.mock.lastCall?.[0] as () => void;
+		hooks!.onanswer();
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+		// A stale offer starts nothing; nor does a window lost now.
+		again();
+		hooks!.onlost();
+		expect(run).toHaveBeenCalledOnce();
+		expect(lost).toHaveBeenLastCalledWith(undefined);
+		redeemed();
+		await expect(done).resolves.toBeUndefined();
+	});
+
+	it('gives up on a cancel or a failure, closing every window and taking back any offer', async () => {
+		const second = fakePopup();
+		windows(second);
 		const cancel = new AbortController();
 		const { calls, run } = runs();
 		const lost = vi.fn();
 		const popup = fakePopup();
 		const cancelled = inSignInWindow(popup, cancel.signal, run, lost).catch((cause: unknown) => cause);
-		await vi.waitFor(() => expect(calls).toHaveLength(1));
-		calls[0].onlost();
+		calls[0].hooks.onlost();
+		(lost.mock.lastCall?.[0] as () => void)();
+		calls[1].hooks.onlost();
 		cancel.abort();
 		expect(await cancelled).toMatchObject({ name: 'AbortError' });
 		expect(popup.close).toHaveBeenCalled();
+		expect(second.close).toHaveBeenCalled();
 		expect(lost).toHaveBeenLastCalledWith(undefined);
 
 		const failing = runs();
 		const other = fakePopup();
 		const failed = inSignInWindow(other, new AbortController().signal, failing.run, vi.fn()).catch((cause: unknown) => cause);
-		await vi.waitFor(() => expect(failing.calls).toHaveLength(1));
-		failing.calls[0].settle(false);
+		failing.calls[0].fail();
 		expect(await failed).toMatchObject({ message: 'no' });
 		expect(other.close).toHaveBeenCalled();
+		await expect(inSignInWindow(null, AbortSignal.abort(), failing.run, vi.fn())).rejects.toMatchObject({ name: 'AbortError' });
 	});
 });
 

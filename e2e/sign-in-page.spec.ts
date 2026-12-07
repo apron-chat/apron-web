@@ -204,6 +204,8 @@ test.describe('external sign-in', () => {
 		await expect(form).toContainText('Still waiting for the sign-in window');
 		popup = page.waitForEvent('popup');
 		await form.getByTestId('sign-in-again').click();
+		// The submit waits again: the keyboard is on Cancel, beside it.
+		await expect(form.getByRole('button', { name: 'Cancel' })).toBeFocused();
 		await (await popup).waitForEvent('close');
 		await expect(form).toHaveCount(0);
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
