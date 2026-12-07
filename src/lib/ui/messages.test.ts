@@ -1,9 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import type { Identity, MessageRecord } from '$lib/protocol/types';
-import { directory } from './directory.svelte';
-import { avatarHue, isOwn, mayMove, mentionsMe, mentionsOf, messageSnippet, ownBy, peopleIn, plainTextOf } from './messages';
-import { blankSnapshot } from './session.svelte';
-import { isGrouped } from './time';
+import { describe, expect, it } from 'vitest';
+import type { MessageRecord } from '$lib/protocol/types';
+import { avatarHue, mayMove, mentionsMe, mentionsOf, messageSnippet, plainTextOf } from './messages';
 
 describe('avatarHue', () => {
 	it('gives each user_id one stable hue and spreads different IDs apart, even ones a character apart', () => {
@@ -60,43 +57,5 @@ describe('messageSnippet', () => {
 	it('quotes a plain message as written', () => {
 		expect(messageSnippet(event({ text: 'Tabulated `log₁₀`, **as typed**' }))).toBe('Tabulated `log₁₀`, **as typed**');
 		expect(messageSnippet(markdown(''))).toBe('Empty message');
-	});
-});
-
-describe('a user_id retired into another (§3.3.3: a rename, or an account merged into another)', () => {
-	const bo: Identity = { user_id: 'bo', name: 'Bo' };
-	const posted = (from: string, id: string): MessageRecord => ({ message_id: id, log_id: id, room_id: 'general', from: { user_id: from, name: from === 'ann' ? 'Ann' : 'Bo' }, body: { text: 'hi' } });
-	const signedInAs = (you: Identity) => directory.apply({ ...blankSnapshot(), authenticated: true, you, users: { bo, cy: { user_id: 'cy', name: 'Cy' } }, recordedUsers: {}, userAliases: { ann: 'bo' } }, undefined);
-	afterEach(() => directory.forget());
-
-	it('counts its messages as yours when it was retired into you', () => {
-		signedInAs(bo);
-		expect(isOwn(posted('ann', '10'), bo)).toBe(true);
-		expect(isOwn(posted('bo', '11'), bo)).toBe(true);
-		expect(isOwn(posted('cy', '12'), bo)).toBe(false);
-		// The same over many messages, as unread counts and read positions ask.
-		const own = ownBy(bo);
-		expect(['ann', 'bo', 'cy'].map((from, index) => own(posted(from, `${10 + index}`)))).toEqual([true, true, false]);
-		expect(ownBy(undefined)(posted('bo', '11'))).toBe(false);
-		expect(mayMove(posted('ann', '10'), bo)).toBe(true);
-		// Never by a mention of yourself: your own messages don't ping you.
-		expect(mentionsMe({ ...posted('ann', '10'), body: { text: 'hi', mentions: ['bo'] } }, bo)).toBe(false);
-	});
-
-	it('groups its messages with those of the account that replaced it', () => {
-		signedInAs({ user_id: 'cy', name: 'Cy' });
-		expect(isGrouped(posted('ann', '10'), posted('bo', '11'), directory.aliases)).toBe(true);
-		expect(isGrouped(posted('bo', '10'), posted('ann', '11'), directory.aliases)).toBe(true);
-		expect(isGrouped(posted('ann', '10'), posted('bo', '11'))).toBe(false);
-		expect(isGrouped(posted('cy', '10'), posted('bo', '11'), directory.aliases)).toBe(false);
-	});
-
-	it('lists the account once to mention, by its current user_id', () => {
-		const cy = { user_id: 'cy', name: 'Cy' };
-		signedInAs(cy);
-		const people = peopleIn([posted('bo', '11'), posted('ann', '10')], cy);
-		expect(people.map((person) => person.id)).toEqual(['bo', 'cy']);
-		// A member list that still names the old ID lets it through, as the account it is now.
-		expect(peopleIn([posted('ann', '10')], cy, [{ user_id: 'ann' }]).map((person) => person.id)).toEqual(['bo', 'cy']);
 	});
 });

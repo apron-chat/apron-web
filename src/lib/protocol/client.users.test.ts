@@ -66,6 +66,32 @@ describe('kept and recorded users', () => {
 		expect(snapshot.userAliases.bob).toBeUndefined();
 	});
 
+	it("shows a message under its sender's current user_id, and keeps its record as the server logged it", async () => {
+		await connect();
+		const general = () => snapshot.rooms.find((room) => room.id === 'general')!;
+		const sender = (id: string) => general().timeline.events[id]?.from;
+		socket.receive({ method: 'message', params: { message_id: '11', log_id: '11', room_id: 'general', from: { user_id: 'guest_9', name: 'Guest 9' }, body: { text: 'as a guest' } } });
+		socket.receive({ method: 'message', params: { message_id: '12', log_id: '12', room_id: 'general', from: { user_id: 'ada', name: 'Ada' }, body: { text: 'hi' } } });
+		const logged = general().timeline.events['12'];
+		// A rename or a merge (§3.3.3): the server keeps the record under the old user_id, the client shows it as the new one's.
+		socket.receive({ method: 'user', params: { new: { user_id: 'ada', name: 'Ada' }, old: { user_id: 'guest_9', name: 'Guest 9' } } });
+		expect(sender('11')).toEqual({ user_id: 'ada', name: 'Guest 9' });
+		expect(client.message('11')?.from.user_id).toBe('ada');
+		expect(client.recorded(client.message('11')!).from.user_id).toBe('guest_9');
+		// Its own sender's messages are the same objects; a shown one stays the same object through later rebuilds.
+		expect(general().timeline.events['12']).toBe(logged);
+		const shown = general().timeline.events['11'];
+		socket.receive({ method: 'message', params: { message_id: '13', log_id: '13', room_id: 'general', from: { user_id: 'bob', name: 'Bob' }, body: { text: 'hello' } } });
+		expect(general().timeline.events['11']).toBe(shown);
+		// Through a further change, both show as the current ID, and so does a record logged under a retired ID that comes later.
+		socket.receive({ method: 'user', params: { new: { user_id: 'ada_l', name: 'Ada' }, old: { user_id: 'ada', name: 'Ada' } } });
+		expect([sender('11')?.user_id, sender('12')?.user_id, sender('13')?.user_id]).toEqual(['ada_l', 'ada_l', 'bob']);
+		socket.receive({ method: 'message', params: { message_id: '11', log_id: '14', room_id: 'general', from: { user_id: 'guest_9', name: 'Guest 9' }, body: { text: 'edited' } } });
+		expect(sender('11')?.user_id).toBe('ada_l');
+		// What is stored, kept and exported is as the server logged it.
+		expect(client.storedRecords('general').messages.map((message) => message.from.user_id)).toEqual(['ada', 'bob', 'guest_9']);
+	});
+
 	it('forgets a removed user (new of {}) with what they sent, reacted and joined, and unlinks a user_id retired into them', async () => {
 		await connect();
 		// Two users show as Ada L; one of them was a guest before, and posted as one.
@@ -80,6 +106,7 @@ describe('kept and recorded users', () => {
 		socket.receive({ method: 'activity', params: { room_id: 'general', from: { user_id: 'ada' }, typing: 5 } });
 		const general = () => snapshot.rooms.find((room) => room.id === 'general')!;
 		expect(general().timeline.order).toEqual(['11', '12', '13']);
+		expect(general().timeline.events['11'].from.user_id).toBe('ada');
 		expect(snapshot.typing.map((typing) => typing.from.user_id)).toEqual(['ada']);
 
 		socket.receive({ method: 'user', params: { new: {}, old: { user_id: 'ada' } } });
@@ -89,6 +116,7 @@ describe('kept and recorded users', () => {
 		expect(snapshot.typing).toEqual([]);
 		// What the guest posted stays, as the server keeps it, and shows as the guest again.
 		expect(userIn(snapshot, { user_id: 'guest_9', name: 'Guest 9' })).toEqual({ user_id: 'guest_9', name: 'Guest 9' });
+		expect(general().timeline.events['11'].from.user_id).toBe('guest_9');
 		// Their message goes with the reactions on it; their reaction elsewhere goes, others' stay.
 		expect(general().timeline.order).toEqual(['11', '13']);
 		expect(general().timeline.reactions['13']?.map((reaction) => reaction.emoji)).toEqual(['🎉']);

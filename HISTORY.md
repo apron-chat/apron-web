@@ -86,7 +86,7 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 ## Week of 2026-12-07
 
 - **Fixed:** A guest who could only read, in a browser that can't use passkeys, saw the bar in place of the composer say posting needs a passkey, with no Sign in, even on a server that also signs in with email, Ethereum or Bluesky. It now says "You’re reading as a guest. Sign in to post." with Sign in wherever there's a way in this browser can use, and Sign in opens on that way rather than on Guest. ([#349](https://github.com/apron-chat/apron-web/pull/349))
-- **Fixed:** Messages you sent before a server renamed your account or merged another of yours into it (/rename, /merge-accounts) count as yours: they no longer show as unread, notify you or ping you with their mentions, and you can edit and move them. They group with your newer messages as one person's, and the mention picker lists a renamed or merged account once, by its current ID, instead of again under the old one, which mentioned an ID no longer in use. ([#351](https://github.com/apron-chat/apron-web/pull/351))
+- **Fixed:** Messages an account posted before a server renamed it or merged it into another now count as that person's own instead of someone else's: your merged-in posts no longer show as unread, notify you or ping you when they mention you, and you can edit and move them, and they group with the person's newer messages. Thread participants, the member list, search by user and the mention picker list the person once, by their current ID, where the picker also offered the old one, which mentioned no one. ([#351](https://github.com/apron-chat/apron-web/pull/351))
 
 ## Week of 2026-11-30
 

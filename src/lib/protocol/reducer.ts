@@ -154,6 +154,12 @@ export class ProtocolStore {
 	private readonly membershipLogs = new Map<string, MembershipLog>();
 	private touched = new Set<string>();
 	private readonly observers = new Set<(change: StoreChange) => void>();
+	/** Retired `user_id`s by the current one that replaced each (§3.3.3), as the client keeps them (`aliasSenders`). */
+	private senderAliases: ReadonlyMap<string, string> = new Map();
+	/** Each message a timeline shows under its sender's current `user_id` (`shown`): the same object while that holds. */
+	private readonly shownAs = new WeakMap<MessageRecord, MessageRecord>();
+	/** The record each of those shows (`recorded`). */
+	private readonly recordOf = new WeakMap<MessageRecord, MessageRecord>();
 
 	/** Calls `listener` with each change to the stored records, as it is made, until the returned function is called. */
 	observe(listener: (change: StoreChange) => void): () => void {
@@ -176,6 +182,40 @@ export class ProtocolStore {
 
 	message(messageId: string): MessageRecord | undefined {
 		return this.messageRecords.get(messageId);
+	}
+
+	/**
+	 * Shows messages under their senders' current `user_id`s, by `aliases` (retired IDs by the current one that
+	 * replaced each, one step from it), which the caller keeps current, calling `sendersRetired` as it changes.
+	 */
+	aliasSenders(aliases: ReadonlyMap<string, string>): void {
+		this.senderAliases = aliases;
+	}
+
+	/**
+	 * A message as a timeline shows it: sent by who its sender is now. The server keeps a record under the `user_id`
+	 * that sent it through a rename or a merge (§3.3.3), so one person's messages would read as two people's, and as
+	 * not yours; a client may show them as the current ID's. What is stored, kept and exported stays as recorded.
+	 */
+	shown(record: MessageRecord): MessageRecord {
+		const current = this.senderAliases.size ? this.senderAliases.get(record.from.user_id) : undefined;
+		if (current === undefined) return record;
+		const kept = this.shownAs.get(record);
+		if (kept?.from.user_id === current) return kept;
+		const shown = { ...record, from: { ...record.from, user_id: current } };
+		this.shownAs.set(record, shown);
+		this.recordOf.set(shown, record);
+		return shown;
+	}
+
+	/** The record a message `shown` shows, as the server logged it; any other message is its own. */
+	recorded(message: MessageRecord): MessageRecord {
+		return this.recordOf.get(message) ?? message;
+	}
+
+	/** `userIds` were retired, or now show as another (`aliasSenders`): the rooms with their messages show them again. */
+	sendersRetired(userIds: ReadonlySet<string>): void {
+		for (const message of this.messageRecords.values()) if (userIds.has(message.from.user_id)) this.touched.add(message.room_id);
 	}
 
 	/** Every room that has a stored record, at least one message homed in it, or known members. */
@@ -526,8 +566,10 @@ export class ProtocolStore {
 		const events: Record<string, MessageRecord> = Object.create(null);
 		const reactions: Record<string, ReactionSummary[]> = Object.create(null);
 		const order = this.messageIdsIn(roomId);
+		const aliased = this.senderAliases.size > 0;
 		for (const id of order) {
-			events[id] = this.messageRecords.get(id)!;
+			const record = this.messageRecords.get(id)!;
+			events[id] = aliased ? this.shown(record) : record;
 			const summary = this.reactions(id, you);
 			if (summary) reactions[id] = summary;
 		}

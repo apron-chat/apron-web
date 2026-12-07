@@ -66,7 +66,6 @@ export function messageLog(messages: readonly MessageRecord[], options: MessageL
 	let previous: MessageRecord | undefined;
 	let previousReacted = false;
 	let lastDay: string | undefined;
-	const aliases = directory.aliases;
 	for (const event of byId.values()) {
 		const day = dayKeyOf(event.message_id);
 		const newDay = Boolean(day) && day !== lastDay;
@@ -74,7 +73,7 @@ export function messageLog(messages: readonly MessageRecord[], options: MessageL
 		const omitted = previous ? (position.get(event.message_id) ?? 0) - (position.get(previous.message_id) ?? Infinity) - 1 : 0;
 		if (omitted > 0) runs.push(`_(${omitted === 1 ? '1 message' : `${omitted} messages`} omitted)_`);
 		// A message after a reacted one heads its own quote too, so the reactions read as that one's alone.
-		if (!runs.length || !isGrouped(previous, event, aliases) || newDay || reacted || previousReacted || omitted > 0) {
+		if (!runs.length || !isGrouped(previous, event) || newDay || reacted || previousReacted || omitted > 0) {
 			// The first date carries its year whenever it is; later ones only when it isn't `now`'s.
 			const date = newDay ? dayOf(event.message_id, lastDay === undefined ? undefined : now) : '';
 			const when = [date, idTime(event.message_id)].filter(Boolean).join(' at ');

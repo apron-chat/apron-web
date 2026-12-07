@@ -504,6 +504,7 @@ export class ChatClient {
 	) {
 		// A server is known by its normalized address (§1): its kept session too.
 		this.serverUrl = addressOf(serverUrl);
+		this.store.aliasSenders(this.userAliases);
 		this.historyStart = historyStart;
 		this.historyQueue = new HistoryQueue({
 			send: (params, allowBeforeAuth) => this.enqueueRequest('history', params, { visible: false, allowBeforeAuth }),
@@ -857,7 +858,16 @@ export class ChatClient {
 	 * during a recovery.
 	 */
 	message(messageId: string): MessageRecord | undefined {
-		return this.store.message(messageId);
+		const record = this.store.message(messageId);
+		return record && this.store.shown(record);
+	}
+
+	/**
+	 * A message a timeline or `message` gives, as the server logged it: those show their sender's current `user_id`
+	 * (§3.3.3), where the record keeps the one that sent it.
+	 */
+	recorded(message: MessageRecord): MessageRecord {
+		return this.store.recorded(message);
 	}
 
 	/** The stored room record, visible or not. */
@@ -3992,7 +4002,13 @@ export class ChatClient {
 	 */
 	private removeUser(userId: string): void {
 		if (userId === this.you?.user_id) return;
-		for (const [retired, current] of [...this.userAliases]) if (current === userId) this.userAliases.delete(retired);
+		const unaliased = new Set<string>();
+		for (const [retired, current] of [...this.userAliases]) {
+			if (current !== userId) continue;
+			this.userAliases.delete(retired);
+			unaliased.add(retired);
+		}
+		if (unaliased.size) this.store.sendersRetired(unaliased);
 		this.users.delete(userId);
 		this.recordedUsers.delete(userId);
 		this.sawOffline.delete(userId);
@@ -4147,9 +4163,16 @@ export class ChatClient {
 	 * `next`, current again (a user changing back), is no one's alias.
 	 */
 	private retireUserId(old: string, next: string): void {
+		const moved = new Set([old, next]);
 		this.userAliases.delete(next);
-		for (const [retired, current] of this.userAliases) if (current === old) this.userAliases.set(retired, next);
+		for (const [retired, current] of this.userAliases) {
+			if (current !== old) continue;
+			this.userAliases.set(retired, next);
+			moved.add(retired);
+		}
 		this.userAliases.set(old, next);
+		// Their messages show as sent by `next` (`ProtocolStore.shown`); those of `next`, current again, as its own.
+		this.store.sendersRetired(moved);
 		// The same person, so when this page saw them go offline goes with them.
 		const saw = this.sawOffline.get(old);
 		if (saw !== undefined) {

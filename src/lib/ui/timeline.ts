@@ -487,12 +487,11 @@ export function buildRoomTimeline({ messages, threads = [], renames = [], notice
 		}
 		while (notice < gapNotices.length) pushNotice(gapNotices[notice++]);
 	};
-	const aliases = directory.aliases;
 	for (const event of messages) {
 		pushGap(event.message_id);
 		closeRun();
 		pushDate(dayKey(event), () => dayLabel(event, now));
-		items.push({ kind: 'message', key: event.message_id, event, grouped: isGrouped(previous, event, aliases) });
+		items.push({ kind: 'message', key: event.message_id, event, grouped: isGrouped(previous, event) });
 		previous = event;
 	}
 	pushGap();

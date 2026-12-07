@@ -1,7 +1,7 @@
 import type { RoomSnapshot } from '$lib/protocol/client';
 import { compareLogIds } from '$lib/protocol/reducer';
 import type { Identity, MessageRecord } from '$lib/protocol/types';
-import { ownBy } from './messages';
+import { isOwn } from './messages';
 
 /** Detects genuinely new, non-own messages without re-alerting on room history or edits. */
 export class IncomingMessageTracker {
@@ -16,7 +16,6 @@ export class IncomingMessageTracker {
 	observe(rooms: RoomSnapshot[], me: Identity | undefined): MessageRecord[] {
 		const incoming: MessageRecord[] = [];
 		if (!me) return incoming;
-		const own = ownBy(me);
 		for (const room of rooms) {
 			let shown = this.shown.get(room.id);
 			if (!shown) {
@@ -33,7 +32,7 @@ export class IncomingMessageTracker {
 				if (shown.has(id)) continue;
 				shown.add(id);
 				const event = room.timeline.events[id];
-				if (!event || event.deleted || own(event)) continue;
+				if (!event || event.deleted || isOwn(event, me)) continue;
 				if (watermark !== undefined && compareLogIds(event.log_id, watermark) <= 0) continue;
 				incoming.push(event);
 			}
