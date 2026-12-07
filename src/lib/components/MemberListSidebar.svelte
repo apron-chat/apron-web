@@ -1,5 +1,4 @@
 <script lang="ts">
-	import type { PendingMark } from '$lib/design/components/types';
 	import type { ChatClient, RoomSnapshot } from '$lib/protocol/client';
 	import { isSystemId, type Identity } from '$lib/protocol/types';
 	import type { SessionView } from '$lib/ui/session.svelte';
@@ -46,15 +45,12 @@
 		 * the first screen draws. Nobody can see, find or reach them while it's shut.
 		 */
 		drawRows?: boolean;
-		/** People you added who aren't in yet, with their marks (`PendingIndex.adding`), and what a mark opens. */
-		adding?: readonly { user_id: string; name: string; marks: readonly PendingMark[] }[];
-		onpending?: (id: string, anchor: HTMLElement) => void;
 	}
 	/** No other servers' users or links in the room (`remote`), or no extension. */
 	const NO_REMOTE: { local: Identity[]; users: Identity[]; links: Identity[] } = { local: [], users: [], links: [] };
 	const NO_WRITES: ReadonlyMap<string, string> = new Map();
 
-	let { drawRows = true, client, session, room, open, canChange, canAdd, canMessage = false, onnamed, onopenroom, adding, onpending }: Props = $props();
+	let { drawRows = true, client, session, room, open, canChange, canAdd, canMessage = false, onnamed, onopenroom }: Props = $props();
 
 	/**
 	 * Each member's `status` (§4.5) as kept: yours is the one you chose, as the profile bar shows it. Resuming after a
@@ -233,8 +229,6 @@
 	onadd={changing && canAdd ? openAdd : undefined}
 	busy={task.busy}
 	note={task.note}
-	{adding}
-	{onpending}
 	remark={session.snapshot.memberChangesUnsupported && canChange ? 'This server doesn’t let members add or remove others.' : undefined}
 >
 	{#snippet avatar(member)}<Avatar name={member.name ?? member.user_id} hue={hueOf(member.user_id)} src={member.avatar} size="sm" status={member.status} statusLabel={member.statusLabel} remote={member.origin} />{/snippet}

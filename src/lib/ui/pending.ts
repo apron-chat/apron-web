@@ -36,8 +36,6 @@ export interface PendingMenuItem {
 	readonly command: PendingCommand;
 	readonly label: string;
 	readonly danger?: boolean;
-	/** Shown, but not to be chosen now. */
-	readonly disabled?: boolean;
 }
 
 /**
@@ -67,8 +65,6 @@ function noun(action: QueuedAction): string {
 			return 'Delete';
 		case 'reactions':
 			return 'Reaction';
-		case 'members':
-			return action.userIds.length > 1 ? 'Add members' : 'Add member';
 	}
 }
 
@@ -83,19 +79,7 @@ function discardLabel(action: QueuedAction): string {
 			return 'Keep message';
 		case 'reactions':
 			return 'Undo reaction';
-		case 'members':
-			return 'Don’t add';
 	}
-}
-
-/**
- * Whether `action` can't be taken back now (Edit, Discard): going as its request now (`sending`), or gone once with its
- * answer lost, so the server may have it and it goes again as it was. A message still waiting for its link previews
- * hasn't gone yet: taken back then, it doesn't.
- */
-export function locked(action: QueuedAction, sending: ReadonlySet<string>): boolean {
-	// The others are marked gone once (`sent`) as they go; an add of people never is, so it's locked while it goes.
-	return !canTakeBack(action) || (action.kind === 'members' && action.failed === undefined && sending.has(action.id));
 }
 
 /**
@@ -116,11 +100,10 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 			...(unsure ? { note: 'May have gone through' } : {})
 		};
 	}
-	// Going now, or gone once already, its answer lost: the server may have it, so it goes again as it is. Edit and
-	// Discard are shown, not to be chosen, so the menu looks the same.
+	// Going now, or gone once already, its answer lost (`canTakeBack`): the server may have it, so it goes again as it
+	// is, with nothing to take back. A message still waiting for its link previews hasn't gone: it can be.
 	const going = sending.has(action.id);
-	const fixed = locked(action, sending);
-	const mine = [...(editable ? [edit] : []), discard].map((each) => (fixed ? { ...each, disabled: true } : each));
+	const mine = canTakeBack(action) ? [...(editable ? [edit] : []), discard] : [];
 	if (state === 'retrying' && item.hold) {
 		const { hold } = item;
 		return { kind, status: STATUS.retrying, detail: hold.why, tone: 'retrying', items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine] };

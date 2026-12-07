@@ -252,9 +252,7 @@ Meanwhile the page keeps everything it had:
   shows where it will be, as it will be, until the server confirms it. A
   message shows after the timeline, under your name with no time, whatever
   arrives meanwhile, until the timeline has it; an edit shows its new text in
-  place; a delete shows "Message deleted"; a reaction shows on its chip; an add
-  of whom a message mentions (queued before it when the line over the composer
-  is ticked) shows them in the member list after the rest. After half a second
+  place; a delete shows "Message deleted"; a reaction shows on its chip. After half a second
   without a confirmation, what's unconfirmed dims slightly (only that part: the
   new text, the tombstone, the chip, the row), and a mark for each action waiting
   on the row sits at the end of its text line, oldest first, side by side, in
@@ -269,12 +267,12 @@ Meanwhile the page keeps everything it had:
   in: until then they can't be focused or heard. Online, a quick confirmation
   never shows either, and what's answered but not yet in the timeline shows
   undimmed, without a mark. Each mark is a button opening its menu: the kind of
-  action at its top left (Message, Edit, Delete, Reaction, Add member), its
+  action at its top left (Message, Edit, Delete, Reaction), its
   status at its top right (Queued, Sending, Retrying, Failed, in its mark's
   colour), then the server's words if it gave any: grey and orange offer **Edit** (a message back into the
   message box, after anything typed there; an edit's editor, from the queued
   text) and **Discard** (**Discard edit**, **Keep message** for a delete,
-  **Undo reaction**, **Don’t add**), orange also **Retry now** unless the server
+  **Undo reaction**), orange also **Retry now** unless the server
   asked for the wait; red offers **Retry** (as a new request), **Edit** and
   **Discard**. On a phone the menu is a bottom sheet listing every action
   waiting on the row. A refusal is said once to a screen reader; the tail isn't
@@ -282,13 +280,14 @@ Meanwhile the page keeps everything it had:
   same message merges: reacting again changes the one reaction (none, set back
   to what it was), a second edit takes the first's place (a refused one's too),
   a delete drops the reactions and edits waiting for it, or refused. In
-  the sidebar each room and thread row with something waiting has two counts
-  beside its +: what goes by itself (grey, the orange ones counted with it) and
-  what needs you (red); a room's include its threads'. Each takes you to the
-  oldest of its kind, in the order done: a message at the end of its pane, an
-  add to the member list, a change to its message (its thread opened for it);
-  the red one opens that one's menu too. Files, commands, starting a thread,
-  removing a reply reference, ticking a task and joining wait for the
+  the sidebar each room and thread row with something that needs you has a
+  red count beside its +; a room's includes its threads'. It takes you to the
+  oldest, in the order done (a message at the end of its pane, a change on its
+  message, its thread opened for it), and opens its menu. What goes by itself
+  isn't counted. Files, commands, starting a thread,
+  removing a reply reference, ticking a task, joining, and a message that
+  would add whom it mentions (the line over the composer, ticked: "Add people
+  once you’re back online") wait for the
   connection ("Files send once you’re back online"), dimmed with a tooltip
   saying they're "available when you’re back online"; Reply, Copy and Quote
   work. The queue is kept with the room's draft, on this device when drafts
@@ -297,7 +296,7 @@ Meanwhile the page keeps everything it had:
   one at a time, rooms side by side, so a message waiting for its link
   previews holds up no other room; the one going can't be taken back meanwhile
   (a message still waiting for its previews can), nor one that went once and
-  lost its answer (its menu shows Edit and Discard greyed), and what's done there while some are still to go goes after them. One
+  lost its answer (its menu offers neither Edit nor Discard), and what's done there while some are still to go goes after them. One
   the server failed on or didn't answer in time holds back only its own room's;
   a wait the server asked for holds back every room's, as it would refuse them
   too: what waits in other rooms says "Rate limited". Taking back an action that
@@ -305,10 +304,8 @@ Meanwhile the page keeps everything it had:
   server's answer shows once. Each goes as one request (`id`), a message with the link
   previews it would have had, so one the connection loses goes again as the
   same request, which the server answers without doing it twice (§1.2). One
-  the server refuses stays, red, and the rest go on; an add refused for some
-  keeps only those; an answer this client doesn't know counts as refused. One
-  refused because it's done already (a delete of a message that's gone, taking
-  a reaction off one, or an edit to the text it has) counts as done. One cut
+  the server refuses stays, red, and the rest go on; an answer this client
+  doesn't know counts as refused. One cut
   off by Disconnect waits for the next connection. A reaction, edit or delete
   in a room read without joining goes as it would have online (a message there
   waits to be sent once joined: "Join once you’re back online"); an edit or

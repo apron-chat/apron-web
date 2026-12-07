@@ -243,8 +243,8 @@ replaces, a refused edit included),
 holds and what's landing; each action's state from `pending.ts`, grey `waiting`,
 orange `retrying`, red `failed`, and its menu (`pendingMenu`); indexed where it
 shows: each message's marks, through a signal of its own so only its row
-redraws, each pane's tail of unsent messages, its adds, and each sidebar row's
-counts, a room's with its threads', and the last action refused after it
+redraws, each pane's tail of unsent messages, and each sidebar row's count of
+what needs you, a room's with its threads', and the last action refused after it
 waited (`refused`), which a status says once; identity-stable throughout. The page
 overlays queued edits and deletes on the record a row draws (`shownRecord`),
 queued reactions on its chips (`withOwnReactions`), and draws the tail after the

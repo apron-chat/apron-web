@@ -1102,10 +1102,6 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* Offline members (§4.5) recede, badges and all; their ring and name still read. */
 .ap-member-offline .ap-member-who { color: var(--ink-muted); }
 .ap-member-offline .ap-avatar, .ap-member-offline .ap-roles { opacity: var(--opacity-dim); }
-.ap-member-pending { cursor: default; }
-.ap-member-pending .ap-member-who { cursor: default; animation: ap-pending-ink var(--duration-fast) ease 0.5s both; }
-.ap-member-pending .ap-avatar { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
-.ap-member-pending .ap-marks { position: static; margin-inline-start: auto; }
 /* As in a message's header, roles first: the name truncates to --ap-name-min before the badges compact (see Name rows);
    a handle, there to tell two people apart, gives way last. */
 .ap-member-name { display: flex; align-items: baseline; flex: 0 1e12 auto; min-width: 0; }
@@ -1200,13 +1196,11 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-room-active .ap-room-count { color: var(--ink); }
 /* A row's pending counts (PendingCounts): beside its + in a room row, before its Leave in a thread row; the row's
    button keeps their room at its end (--ap-pend-room, one or two counts). */
-.ap-pendcounts { display: inline-flex; align-items: center; gap: 2px; }
-.ap-pendcount { display: inline-flex; align-items: center; justify-content: center; gap: 2px; inline-size: 40px; block-size: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-sm); line-height: var(--leading-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
-.ap-pendcount:hover { background: var(--hover-inset); color: var(--ink); }
+.ap-pendcounts { display: inline-flex; align-items: center; }
+.ap-pendcount { display: inline-flex; align-items: center; justify-content: center; gap: 2px; inline-size: 40px; block-size: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--danger); font: inherit; font-size: var(--text-sm); line-height: var(--leading-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
+.ap-pendcount:hover { background: var(--hover-inset); }
 .ap-pendcount:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
-.ap-pendcount-failed, .ap-pendcount-failed:hover { color: var(--danger); }
 :is(.ap-roomstart, .ap-roomrow):has(.ap-pendcount) { --ap-pend-room: calc(40px + 2px); }
-:is(.ap-roomstart, .ap-roomrow):has(.ap-pendcount + .ap-pendcount) { --ap-pend-room: calc(80px + 4px); }
 .ap-roomrow > .ap-pendcounts { position: absolute; top: 50%; inset-inline-end: var(--space-1); transform: translateY(-50%); }
 .ap-roomrow:has(> .ap-pendcounts) .ap-room { padding-inline-end: calc(var(--ap-pend-room) + var(--space-2)); }
 .ap-roomrow:is(:hover, :focus-within):has(.ap-room-exit) > .ap-pendcounts { inset-inline-end: calc(var(--control-sm) + var(--space-2)); }

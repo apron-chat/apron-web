@@ -38,14 +38,6 @@ export const AGAIN_TRIES = 5;
  */
 export type Hold = { id: string; until: number; why: string; rateLimited: boolean };
 
-/** The server refused part of a queued action: `left` is what's still to do, for Retry. */
-export class QueueRefusal extends Error {
-	constructor(message: string, readonly left: QueuedAction) {
-		super(message);
-		this.name = 'QueueRefusal';
-	}
-}
-
 /** What the outbox sends with, and where its queue is. */
 export interface OutboxHost {
 	/** The keys with actions queued, and each key's, oldest first (`PaneDrafts`). */
@@ -214,7 +206,7 @@ export class Outbox {
 			sending = { ...action, sent: { embeds } };
 			// From here it is this request, whatever happens to the connection.
 			this.host.replaceQueued(key, sending);
-		} else if (action.kind !== 'message' && action.kind !== 'members' && !action.sent) {
+		} else if (action.kind !== 'message' && !action.sent) {
 			sending = { ...action, sent: true };
 			this.host.replaceQueued(key, sending);
 		}
@@ -228,7 +220,7 @@ export class Outbox {
 			if (outcome.kind === 'refused') {
 				this.#tries.delete(action.id);
 				// Refused, so not done: it no longer counts as gone once.
-				const { sent: _sent, ...refused } = (cause instanceof QueueRefusal ? cause.left : sending) as QueuedAction & { sent?: unknown };
+				const { sent: _sent, ...refused } = sending as QueuedAction & { sent?: unknown };
 				this.host.replaceQueued(key, { ...refused, failed: outcome.why } as QueuedAction, action.id);
 				return true;
 			}

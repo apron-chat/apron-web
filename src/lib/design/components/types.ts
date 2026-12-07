@@ -144,8 +144,7 @@ export interface PendingMenuSection {
 	status: string;
 	detail?: string;
 	tone: PendingMark['state'];
-	/** `disabled` items are shown but can't be chosen now. */
-	items: readonly { command: string; label: string; danger?: boolean; disabled?: boolean }[];
+	items: readonly { command: string; label: string; danger?: boolean }[];
 	note?: string;
 }
 

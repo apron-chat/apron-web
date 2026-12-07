@@ -788,7 +788,7 @@ export type QueuedAbout = { text: string; who?: string };
  * own (§1.2), kept so that one sent once already, whose answer the connection took with it, goes again as the same
  * request and the server doesn't do it twice. `failed`: the server refused it, and it waits for Retry or Discard.
  */
-export type QueuedAction = QueuedMessage | QueuedReactions | QueuedEdit | QueuedDelete | QueuedMembers;
+export type QueuedAction = QueuedMessage | QueuedReactions | QueuedEdit | QueuedDelete;
 type QueuedBase = { id: string; at: number; failed?: string };
 
 /** A message. `editors`: it shares its text with whom it mentions. */
@@ -803,8 +803,6 @@ export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; 
 export type QueuedEdit = QueuedBase & { kind: 'edit'; target: string; text: string; mentions?: string[]; edits?: EmbedEdits; about: QueuedAbout; sent?: true };
 /** `target` deleted. */
 export type QueuedDelete = QueuedBase & { kind: 'delete'; target: string; about: QueuedAbout; sent?: true };
-/** People added to the room before the message after it, which mentions them (the line over the composer). */
-export type QueuedMembers = QueuedBase & { kind: 'members'; userIds: string[]; names: string[] };
 
 /** What was kept of a queued action, if it reads as one. */
 function queuedAction(value: unknown): QueuedAction | undefined {
@@ -835,10 +833,6 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 		}
 		case 'delete':
 			return target && about ? { ...base, kind: 'delete', target, about, ...sent } : undefined;
-		case 'members': {
-			const userIds = strings(value.userIds);
-			return userIds.length ? { ...base, kind: 'members', userIds, names: strings(value.names) } : undefined;
-		}
 	}
 	return undefined;
 }

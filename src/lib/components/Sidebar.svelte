@@ -50,10 +50,10 @@
 		mentions: Record<string, number>;
 		/** Messages from others that landed in rooms and threads you weren't reading. */
 		unread: Record<string, number>;
-		/** Your actions not yet confirmed, by room and thread (a room's with its threads'): `PendingIndex.counts`. */
-		pending?: Readonly<Record<string, { waiting: number; failed: number }>>;
-		/** A pending count was pressed: go to the oldest of its kind in that room or thread (`failed`: that needs you). */
-		onpending?: (roomId: string, failed: boolean) => void;
+		/** How many of your actions couldn't send, by room and thread (a room's with its threads'): `PendingIndex.counts`. */
+		pending?: Readonly<Record<string, number>>;
+		/** A pending count was pressed: go to the oldest that couldn't send in that room or thread. */
+		onpending?: (roomId: string) => void;
 		displayName: string;
 		passkeyUnavailable?: string;
 		notificationsEnabled: boolean;
@@ -338,7 +338,7 @@
 	<!-- What's new in the room itself (its threads show their own): none while you're reading it. The Private list says it's private: no lock there. -->
 	<RoomItem
 		room={room.id} name={room.title} title={room.untitled ? room.id : undefined} private={faces ? false : room.private} federation={federated[room.id]} {faces} muted={room.mutedUntil !== undefined} active={current}
-		unread={current ? 0 : (unread[room.id] ?? 0)} mentions={current ? 0 : (mentions[room.id] ?? 0)} unreadTestid="room-unread" pending={pending[room.id]} onpending={onpending && ((failed) => onpending(room.id, failed))} loading={room.recovering && !session.reconnectQuiet} keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+		unread={current ? 0 : (unread[room.id] ?? 0)} mentions={current ? 0 : (mentions[room.id] ?? 0)} unreadTestid="room-unread" pending={pending[room.id]} onpending={onpending && (() => onpending(room.id))} loading={room.recovering && !session.reconnectQuiet} keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
 		onselect={() => pickRoom(room, current)} onnewthread={active && canCreateRoom ? () => onnewthread(room) : undefined} newThreadTestid="create-thread"
 		onexpand={active && isFolded ? () => foldThreads(room.id, false) : undefined} expandTestid="expand-threads"
 	/>

@@ -43,11 +43,10 @@
 	import OfflineBanner from '$lib/components/OfflineBanner.svelte';
 	import { watchNetwork } from '$lib/ui/network';
 	import { appIcon } from '$lib/ui/app-icon.svelte';
-	import { lostWithConnection, Outbox, QueueRefusal } from '$lib/ui/outbox.svelte';
+	import { lostWithConnection, Outbox } from '$lib/ui/outbox.svelte';
 	import { makeRequestId, RequestTimeout, withOwnReactions } from '$lib/protocol/client-internals';
 	import { PendingIndex, type IndexedItem } from '$lib/ui/pending-index.svelte';
-	import { inFlight, locked as isLocked, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
-	import { outcomeOf } from '$lib/ui/outcome';
+	import { inFlight, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
 	import { Landing } from '$lib/ui/landing.svelte';
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
@@ -84,13 +83,13 @@
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
-	import { queuedEdit, queuedReactions, reappliedReactions } from '$lib/ui/send-queue';
+	import { canTakeBack, queuedEdit, queuedReactions, reappliedReactions } from '$lib/ui/send-queue';
 	import { MessageSelection, type MoveAuthors } from '$lib/ui/selection.svelte';
 	import { SessionView } from '$lib/ui/session.svelte';
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
 	import { NARROW_MAX, WIDE_MIN } from '$lib/ui/breakpoints';
 	import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
-	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedMembers, type QueuedMessage, type QueuedReactions, type RecentServer } from '$lib/ui/storage';
+	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedMessage, type QueuedReactions, type RecentServer } from '$lib/ui/storage';
 	import TimelineLoading from '$lib/design/components/TimelineLoading.svelte';
 	import RateLimitNotice from '$lib/design/components/RateLimitNotice.svelte';
 	import SystemLine from '$lib/design/components/SystemLine.svelte';
@@ -215,8 +214,8 @@
 			const [server, roomId, ...rest] = JSON.parse(key) as unknown[];
 			if (!client || server !== client.url || typeof roomId !== 'string' || rest.length) return 'elsewhere';
 			const room = session.rooms.find((each) => each.id === roomId);
-			// A message, or people to add, only where you're in: one read without joining can't be posted to offline.
-			if (action.kind === 'message' || action.kind === 'members') return room?.joined ? { room: roomId } : 'gone';
+			// A message only where you're in: one read without joining can't be posted to offline.
+			if (action.kind === 'message') return room?.joined ? { room: roomId } : 'gone';
 			// A reaction, edit or delete names its message: in a room read without joining (seen again if it isn't open on
 			// this connection), it goes as it would have online. A room not listed or kept is gone.
 			return room || client.viewRoom(roomId) ? { room: roomId } : 'gone';
@@ -235,13 +234,10 @@
 	const OUTBOX_PREVIEWS = ' outbox';
 	/**
 	 * Does a queued action (`outbox`), as request `action.id`, settling with the server's answer; a refusal reads as the
-	 * action's own, as online. One refused because it's done already (a delete of a message that's gone, or a reaction
-	 * taken off one) counts as done.
+	 * action's own, as online.
 	 */
 	async function sendQueued(roomId: string, action: QueuedAction): Promise<unknown> {
 		if (!client) throw new ConnectionLost('Not connected', false);
-		/** Whether `cause` is a refusal (`outcomeOf`): not lost with the connection, a wait, or the server failing. */
-		const refusal = (cause: unknown) => outcomeOf(cause, session.ready).kind === 'refused';
 		switch (action.kind) {
 			case 'message': {
 				const embeds = action.sent?.embeds ?? [];
@@ -265,48 +261,8 @@
 					// Loaded back to the room's start without it: a delete of it is done.
 					if (action.kind === 'delete' && !client.message(action.target)) return {};
 				}
-				try {
-					return await changeRequest(client, action).promise;
-				} catch (cause) {
-					// Its menu's title says what was refused; its detail is the server's words.
-					if (refusal(cause) && doneAlready(action)) return {};
-					throw cause;
-				}
-			case 'members': {
-				const refusals = [];
-				// Those in already (added before the connection went, say) aren't added again.
-				const here = new Set(session.room(roomId)?.members?.map((member) => member.user_id));
-				for (const userId of action.userIds) {
-					if (here.has(userId)) continue;
-					try {
-						await client.joinRoom(roomId, userId).promise;
-					} catch (cause) {
-						// Not refused (lost, a wait, the server failing): the whole add goes again, but for those in by then.
-						if (!refusal(cause)) throw cause;
-						refusals.push({ userId, message: cause instanceof Error ? cause.message : 'Unable to add them' });
-					}
-				}
-				// Those added stay added: Retry adds only the rest.
-				if (refusals.length) throw new QueueRefusal(couldNotAdd(refusals, (userId) => directory.name({ user_id: userId })), onlyAdding(action, refusals.map(({ userId }) => userId)));
-			}
+				return changeRequest(client, action).promise;
 		}
-	}
-
-	/**
-	 * A delete, or a reaction set that only takes yours off, refused while its message is gone; or an edit of its text
-	 * alone refused while the message reads so already: what it asked is so, which the server may answer with a refusal.
-	 */
-	function doneAlready(action: QueuedReactions | QueuedEdit | QueuedDelete): boolean {
-		const target = client?.message(action.target);
-		const gone = !target || target.deleted === true;
-		if (action.kind === 'edit') return !gone && !action.edits && target.body?.text === action.text;
-		return gone && (action.kind === 'delete' || (action.kind === 'reactions' && action.emojis.every((emoji) => action.was.includes(emoji))));
-	}
-
-	/** A queued add of people narrowed to `userIds`: what is left to do. */
-	function onlyAdding(action: QueuedMembers, userIds: readonly string[]): QueuedMembers {
-		const at = action.userIds.flatMap((userId, index) => (userIds.includes(userId) ? [index] : []));
-		return { ...action, userIds: at.map((index) => action.userIds[index]), names: at.map((index) => action.names[index] ?? action.userIds[index]) };
 	}
 
 	/** The request a reaction, an edit or a delete makes, as request `action.id`. */
@@ -571,10 +527,6 @@
 	/** Everything not confirmed yet, where it shows: each row's marks, the pane's tail, the sidebar's counts. */
 	const pending = new PendingIndex();
 	$effect(() => () => pending.close());
-	/**
-	 * What a screen reader hears of the last refusal, once: emptied first, so the same words again are heard again, and
-	 * after a while, so they aren't read with the page later.
-	 */
 	/**
 	 * Where each key with something pending is (its room, and the room it's counted under in the sidebar): the same
 	 * object while it is, so a message in one of those rooms doesn't run the index again.
@@ -2977,10 +2929,10 @@
 	 */
 	/**
 	 * A message goes through the room's queue, connected or not: the composer empties, and it shows after the
-	 * timeline, as yours, until the timeline has it (`pending`'s tail). It goes in its turn once connected (`outbox`),
-	 * after an add of whom it mentions who isn't here, when the line over the composer is ticked. Only a message: files and
-	 * commands wait in the composer, as they need the server there and then; so does a first post in a room read
-	 * without joining, which joins it. `asked` and `added` as `sendMessage`'s, but who's `added` is yet to be.
+	 * timeline, as yours, until the timeline has it (`pending`'s tail). It goes in its turn once connected (`outbox`).
+	 * Only a message: files and commands wait in the composer, as they need the server there and then; so does a first
+	 * post in a room read without joining, which joins it, and one that adds whom it mentions (the line over the
+	 * composer, ticked). `asked` and `added` as `sendMessage`'s.
 	 */
 	function queueMessage(asked: boolean, added: readonly string[], editors?: boolean, connected = false): void {
 		const room = paneRoom;
@@ -3000,12 +2952,14 @@
 			feedback.error('Join once you’re back online');
 			return;
 		}
-		// Connected, whom it mentions was added first (`addMentionedFirst`): nothing to queue for them.
-		const adding = connected ? [] : asked ? [...added] : mentionedToAdd(drafts.text);
-		if (editors === undefined && askEditors(room, drafts.text, adding)) return;
+		// Connected, whom it mentions was added first (`addMentionedFirst`). Not connected, adding them waits with the draft.
+		if (!connected && (asked ? added.length : mentionedToAdd(drafts.text).length)) {
+			feedback.error('Add people once you’re back online');
+			return;
+		}
+		if (editors === undefined && askEditors(room, drafts.text, [])) return;
 		const key = draftKey(room.id);
-		if (adding.length) drafts.queue(key, { kind: 'members', id: makeRequestId('message'), at: Date.now(), userIds: adding, names: adding.map((userId) => directory.name({ user_id: userId })) });
-		const mentions = [...new Set([...composerMentions, ...adding, ...(connected ? added : [])])];
+		const mentions = [...new Set([...composerMentions, ...(connected ? added : [])])];
 		drafts.queue(key, {
 			kind: 'message', id: makeRequestId('message'), text: action.text, ...(drafts.reply ? { reply: drafts.reply } : {}), ...(mentions.length ? { mentions } : {}),
 			...(drafts.dismissed.length ? { dismissed: drafts.dismissed } : {}), ...(editors ? { editors: true } : {}), at: Date.now()
@@ -3028,7 +2982,7 @@
 	function editQueued(key: string, id: string): void {
 		if (key !== drafts.current) return;
 		const action = drafts.queuedIn(key).find((each) => each.id === id);
-		if (action?.kind !== 'message' || isLocked(action, outbox.sending)) return;
+		if (action?.kind !== 'message' || !canTakeBack(action)) return;
 		const message = drafts.unqueue(key, id) as QueuedMessage;
 		outbox.taken(key, id);
 		handoff.forget(id);
@@ -3041,7 +2995,7 @@
 
 	function discardQueued(key: string, id: string): void {
 		const action = drafts.queuedIn(key).find((each) => each.id === id);
-		if (!action || isLocked(action, outbox.sending)) return;
+		if (!action || !canTakeBack(action)) return;
 		drafts.unqueue(key, id);
 		outbox.taken(key, id);
 		handoff.forget(id);
@@ -3738,20 +3692,6 @@
 		return shown;
 	}
 
-	/** Who the open pane's queued adds would add, not in yet: dimmed rows in its member list, each with its add's mark. */
-	let paneAdding = $derived.by(() => {
-		const items = paneRoom ? pending.adding.get(draftKey(paneRoom.id)) : undefined;
-		if (!items?.length) return undefined;
-		const here = new Set(paneRoom?.members?.map((member) => member.user_id));
-		return items.flatMap((item) => {
-			const action = item.action as QueuedMembers;
-			let marks = itemMarks.get(item);
-			if (!marks) itemMarks.set(item, (marks = [{ id: action.id, state: item.state, label: pendingLabel(item) }]));
-			const shown = marks;
-			return action.userIds.flatMap((userId, at) => (here.has(userId) ? [] : [{ user_id: userId, name: action.names[at] ?? userId, marks: shown }]));
-		});
-	});
-
 	/** A pending mark's menu, beside it, for the row whose marks they are (`ids`): a sheet lists them all. */
 	function openPendingMenu(id: string, anchor: HTMLElement, ids: () => readonly string[]): void {
 		pendingMenu.toggle({
@@ -3958,22 +3898,19 @@
 	}
 
 	/**
-	 * A sidebar row's pending count: to the oldest of its kind there (`failed`: one that needs you, whose menu then
-	 * opens), in the order they were done. A message is at the end of its pane, after the timeline; an add, in the
-	 * member list; a change, on its message, its thread opened for it.
+	 * A sidebar row's pending count: to the oldest there that couldn't send, in the order they were done, and its menu.
+	 * A message is at the end of its pane, after the timeline; a change, on its message, its thread opened for it.
 	 */
-	async function jumpToPending(roomId: string, failed: boolean): Promise<void> {
-		const item = pending.oldest(roomId, failed);
+	async function jumpToPending(roomId: string): Promise<void> {
+		const item = pending.oldest(roomId);
 		if (!item) return;
 		const { action } = item;
 		const parent = session.room(item.roomId)?.parentRoomId;
-		if (action.kind === 'message' || action.kind === 'members') {
+		if (action.kind === 'message') {
 			openDestination(parent ?? item.roomId, parent ? item.roomId : undefined);
 			await tick();
-			if (action.kind === 'members' && !memberListOpen) toggleMemberList();
-			else viewport.jumpToLatest();
+			viewport.jumpToLatest();
 		} else if (!(await jumpToMessage(action.target))) return;
-		if (!failed) return;
 		await tick();
 		const mark = document.querySelector<HTMLElement>(`[data-pending-id="${CSS.escape(action.id)}"]`);
 		if (mark) openPendingMenu(action.id, mark, () => ('target' in action ? pending.marks(action.target).map((each) => each.action.id) : [action.id]));
@@ -4696,7 +4633,7 @@
 	{#snippet sideToggle()}<PanelToggle side="left" panel="rooms" open={!sidebar.collapsed} ontoggle={() => sidebar.toggle()} />{/snippet}
 	{#snippet side()}
 		<Sidebar
-			drawRooms={sideDrawn} client={client!} {session} {people} {roomSuggestions} {backendLabel} serverLook={currentLook} serverAddress={client?.url} account={addedAccount} order={roomOrder} threads={listedThreads} {activeThread} mentions={mentions.byRoom} unread={unread.byRoom} pending={pending.counts} onpending={(roomId, failed) => void jumpToPending(roomId, failed)} bind:displayName {passkeyUnavailable}
+			drawRooms={sideDrawn} client={client!} {session} {people} {roomSuggestions} {backendLabel} serverLook={currentLook} serverAddress={client?.url} account={addedAccount} order={roomOrder} threads={listedThreads} {activeThread} mentions={mentions.byRoom} unread={unread.byRoom} pending={pending.counts} onpending={(roomId) => void jumpToPending(roomId)} bind:displayName {passkeyUnavailable}
 			notificationsEnabled={notificationsActive} notificationsSupported={notificationState !== 'unsupported'} notificationPermission={notificationState} notifyScopes={notifyScopes} onnotifications={toggleNotifications} onnotifyscopes={setNotifyScopes} ontestnotifications={testNotifications}
 			webPush={webPushPreference({ key: webPushKey(session.server), accountKey: webPushServerKey, supported: webPushAvailable, homeScreen: !webPushAvailable && needsHomeScreen(), active: webPushActive, heldBy: webPushHeldBy, offered: webPushOffered, installable: canOfferInstall(installPrompt), error: webPushError, status: webPushStatus })} onwebpush={pushHere} oninstallapp={installApp}
 			pause={canPause ? { ...(pausedUntil !== undefined && isPaused(pausedUntil) ? { until: pausedUntil } : {}) } : undefined} onpause={pauseNotifications} onresume={() => client?.setMute(false) ?? Promise.resolve()}
@@ -4947,7 +4884,7 @@
 		{/if}
 	{/snippet}
 	{#snippet members()}
-		<MemberListSidebar {client} {session} room={paneRoom} open={memberListOpen} drawRows={memberRowsDrawn} canChange={canChangeMembers} canAdd={canAddMembers} canMessage={canStartPrivate} onnamed={(roomId) => arrivals.mine(roomId)} onopenroom={openPrivateRoom} adding={paneAdding} onpending={(id, anchor) => openPendingMenu(id, anchor, () => [id])} />
+		<MemberListSidebar {client} {session} room={paneRoom} open={memberListOpen} drawRows={memberRowsDrawn} canChange={canChangeMembers} canAdd={canAddMembers} canMessage={canStartPrivate} onnamed={(roomId) => arrivals.mine(roomId)} onopenroom={openPrivateRoom} />
 	{/snippet}
 	<!--
 		Outside the conversation pane, which a phone hides while the room list shows: a modal there doesn't render,

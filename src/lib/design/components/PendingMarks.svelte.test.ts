@@ -23,14 +23,11 @@ describe('PendingMarks', () => {
 });
 
 describe('PendingCounts', () => {
-	it('shows what goes by itself and what needs you, apart, each taking you to its oldest; nothing at zero', () => {
-		const onwaiting = vi.fn();
-		const onfailed = vi.fn();
-		render(PendingCounts, { waiting: 3, failed: 1, label: 'general', onwaiting, onfailed });
-		expect(button('3 waiting to send in general: show the oldest').textContent).toBe('3');
-		button('1 couldn’t send in general: show the oldest').click();
-		expect(onfailed).toHaveBeenCalledOnce();
-		expect(onwaiting).not.toHaveBeenCalled();
+	it('shows what needs you, taking you to the oldest; nothing at zero', () => {
+		const onopen = vi.fn();
+		render(PendingCounts, { failed: 3, label: 'general', onopen });
+		button('3 couldn’t send in general: show the oldest').click();
+		expect(onopen).toHaveBeenCalledOnce();
 		unmount();
 		render(PendingCounts, { label: 'general' });
 		expect(document.querySelector('.ap-pendcounts')).toBeNull();

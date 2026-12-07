@@ -27,20 +27,15 @@ describe('pendingMenu', () => {
 		expect(commands(offline({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: [], about }))).toEqual(['discard:Undo reaction']);
 	});
 
-	it('takes nothing back that went once or is going now: the server may have it', () => {
+	it('offers nothing to take back that went once or is going now: the server may have it', () => {
 		const sent = pendingMenu(item({ kind: 'delete', id: 'a', at: 0, target: 'm', about, sent: true }), true, NONE);
-		expect(sent).toMatchObject({ items: [{ command: 'discard', disabled: true }] });
-		expect(sent.note).toBeUndefined();
+		expect(sent).toMatchObject({ kind: 'Delete', status: 'Queued', items: [] });
 		const going = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] } }), true, new Set(['a']));
-		expect(going).toMatchObject({ kind: 'Message', status: 'Sending' });
-		expect(going.items.map((each) => [each.command, each.disabled])).toEqual([['edit', true], ['discard', true]]);
+		expect(going).toMatchObject({ kind: 'Message', status: 'Sending', items: [] });
 		// Still waiting for its link previews, it hasn't gone: taken back then, it doesn't.
 		const previewing = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi' }), true, new Set(['a']));
 		expect(previewing).toMatchObject({ status: 'Sending' });
-		expect(previewing.items.some((each) => each.disabled)).toBe(false);
-		// An add of people is never marked gone once: it's locked while it goes.
-		const adding = pendingMenu(item({ kind: 'members', id: 'a', at: 0, userIds: ['u'], names: ['Bo'] }), true, new Set(['a']));
-		expect(adding).toMatchObject({ kind: 'Add member', status: 'Sending', items: [{ command: 'discard', disabled: true }] });
+		expect(commands(previewing)).toEqual(['edit:Edit', 'discard:Discard']);
 	});
 
 	it('says it tries again, with the server’s words, and Retry now unless the server asked for the wait', () => {

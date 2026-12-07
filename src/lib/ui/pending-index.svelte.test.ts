@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COUNT_AFTER_MS, PendingIndex, type PendingInput } from './pending-index.svelte';
+import { PendingIndex, type PendingInput } from './pending-index.svelte';
 import type { QueuedAction } from './storage';
 
 const about = { text: 'Hello', who: 'Ada' };
@@ -11,26 +11,17 @@ const input = (queues: Record<string, QueuedAction[]>, extra: Partial<PendingInp
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-/** An index on the fake timers' clock. */
-const made = () => new PendingIndex(() => Date.now());
-
-/** Updates `index`, then lets what goes by itself wait long enough to be counted. */
-function counted(index: PendingIndex, given: PendingInput): void {
-	index.update(given);
-	vi.advanceTimersByTime(COUNT_AFTER_MS);
-}
+const made = () => new PendingIndex();
 
 describe('PendingIndex', () => {
-	it('puts each action where it shows: marks on the message it changes, messages in the tail, adds by pane', () => {
+	it('puts each action where it shows: marks on the message it changes, messages in the tail', () => {
 		const index = made();
 		const edit: QueuedAction = { kind: 'edit', id: 'e', at: 1, target: 'm1', text: 'x', about };
 		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi' };
-		const members: QueuedAction = { kind: 'members', id: 'a', at: 0, userIds: ['u'], names: ['Bo'] };
-		index.update(input({ lobby: [members, edit, message], elsewhere: [{ kind: 'message', id: 'z', at: 0, text: 'no' }] }));
+		index.update(input({ lobby: [edit, message], elsewhere: [{ kind: 'message', id: 'z', at: 0, text: 'no' }] }));
 		expect(index.marks('m1').map((each) => each.action)).toEqual([edit]);
 		expect(index.marks('m2')).toEqual([]);
 		expect(index.tail('lobby').map((each) => each.action)).toEqual([message]);
-		expect(index.adding.get('lobby')?.map((each) => each.action)).toEqual([members]);
 		expect(index.targets).toEqual(new Set(['m1']));
 	});
 
@@ -57,32 +48,32 @@ describe('PendingIndex', () => {
 		index.close();
 	});
 
-	it('counts a thread’s under its room too, apart from what needs you; finds the oldest of each', () => {
+	it('counts what needs you, a thread’s under its room too; finds the oldest', () => {
 		const index = made();
 		const failed: QueuedAction = { kind: 'message', id: 'f', at: 3, text: 'no', failed: 'Too long' };
 		const later: QueuedAction = { kind: 'message', id: 'b', at: 5, text: 'b' };
 		const earlier: QueuedAction = { kind: 'delete', id: 'd', at: 1, target: 'm', about };
-		counted(index, input({ lobby: [failed, later], thread1: [earlier] }));
-		expect(index.counts).toEqual({ lobby: { waiting: 2, failed: 1 }, thread1: { waiting: 1, failed: 0 } });
-		expect(index.oldest('lobby', false)?.action).toBe(earlier);
-		expect(index.oldest('lobby', true)?.action).toBe(failed);
-		expect(index.oldest('thread1', true)).toBeUndefined();
+		const older: QueuedAction = { kind: 'delete', id: 'g', at: 2, target: 'm', about, failed: 'No' };
+		index.update(input({ lobby: [failed, later], thread1: [earlier, older] }));
+		expect(index.counts).toEqual({ lobby: 2, thread1: 1 });
+		expect(index.oldest('lobby')?.action).toBe(older);
+		expect(index.oldest('thread1')?.action).toBe(older);
 	});
 
 	it('shows what the hold is on as retrying; what landed shows uncounted', () => {
 		const index = made();
 		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi' };
 		const went: QueuedAction = { kind: 'message', id: 'w', at: 1, text: 'went' };
-		counted(index, input({ lobby: [message] }, { holds: new Map([['lobby', { id: 'q', until: 1, why: 'x', rateLimited: false }]]), landing: new Map([['lobby', [went]]]) }));
+		index.update(input({ lobby: [message] }, { holds: new Map([['lobby', { id: 'q', until: 1, why: 'x', rateLimited: false }]]), landing: new Map([['lobby', [went]]]) }));
 		expect(index.tail('lobby').map((each) => [each.action.id, each.state, each.landed ?? false])).toEqual([['w', 'waiting', true], ['q', 'retrying', false]]);
-		expect(index.counts).toEqual({ lobby: { waiting: 1, failed: 0 } });
+		expect(index.counts).toEqual({});
 	});
 
 	it('keeps what is the same the same object, and empties a message’s marks once they go', () => {
 		const index = made();
 		const edit: QueuedAction = { kind: 'edit', id: 'e', at: 1, target: 'm1', text: 'x', about };
-		const queues = { lobby: [edit, { kind: 'message', id: 'q', at: 2, text: 'hi' } as QueuedAction] };
-		counted(index, input(queues));
+		const queues = { lobby: [edit, { kind: 'message', id: 'q', at: 2, text: 'hi', failed: 'No' } as QueuedAction] };
+		index.update(input(queues));
 		const [marks, tails, counts, targets] = [index.marks('m1'), index.tails, index.counts, index.targets];
 		index.update(input({ lobby: [...queues.lobby] }));
 		expect(index.marks('m1')).toBe(marks);
@@ -93,22 +84,5 @@ describe('PendingIndex', () => {
 		expect(index.marks('m1')).toEqual([]);
 		expect(index.targets.size).toBe(0);
 		expect(index.counts).toEqual({});
-	});
-
-	it('counts what goes by itself only once it has waited a moment, as its mark shows only then', () => {
-		const index = made();
-		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi' };
-		const failed: QueuedAction = { kind: 'message', id: 'f', at: 1, text: 'no', failed: 'Refused' };
-		index.update(input({ lobby: [failed, message] }));
-		expect(index.counts).toEqual({ lobby: { waiting: 0, failed: 1 } });
-		vi.advanceTimersByTime(COUNT_AFTER_MS - 1);
-		expect(index.counts.lobby.waiting).toBe(0);
-		vi.advanceTimersByTime(1);
-		expect(index.counts.lobby.waiting).toBe(1);
-		// Gone before then, it's never counted.
-		index.update(input({ lobby: [failed, message, { kind: 'message', id: 'r', at: 3, text: 'quick' }] }));
-		index.update(input({ lobby: [failed, message] }));
-		vi.advanceTimersByTime(COUNT_AFTER_MS);
-		expect(index.counts.lobby.waiting).toBe(1);
 	});
 });

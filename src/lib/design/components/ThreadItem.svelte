@@ -63,9 +63,9 @@
 		/** A `data-testid` for its time, and one for its unread bubble. */
 		agoTestid?: string;
 		unreadTestid?: string;
-		/** Your actions in it not yet confirmed (`PendingCounts`), and where its buttons take you. */
-		pending?: { waiting: number; failed: number };
-		onpending?: (failed: boolean) => void;
+		/** How many of your actions in it couldn't send and need you (`PendingCounts`), and where its button takes you. */
+		pending?: number;
+		onpending?: () => void;
 		/** The row's tooltip, such as what picking an unjoined thread does. */
 		title?: string;
 		/** Classes for the row's button, added to its own. */
@@ -82,7 +82,7 @@
 	const quiet = $derived(!active && !unjoined && !unread && !mentions);
 </script>
 
-{#snippet trail()}{#if pending}<PendingCounts waiting={pending.waiting} failed={pending.failed} label={shown} onwaiting={() => onpending?.(false)} onfailed={() => onpending?.(true)} />{/if}{/snippet}
+{#snippet trail()}{#if pending}<PendingCounts failed={pending} label={shown} onopen={onpending} />{/if}{/snippet}
 {#snippet lines()}<ThreadLines {description} {latest} descriptionTestid={linesTestid && `${linesTestid}-description`} latestTestid={linesTestid && `${linesTestid}-latest`} />{/snippet}
 
 <RoomRow

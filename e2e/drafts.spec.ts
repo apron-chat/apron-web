@@ -115,7 +115,7 @@ test('signed in, what is queued offline outlasts a reload with no network, shown
 	await page.reload();
 	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
 	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText('Written offline');
-	await expect(page.getByTestId('pending-waiting')).toHaveText('1');
+	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])').getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
 
 	await page.context().setOffline(false);
 	await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.params?.body?.text)).toEqual(['Written offline']);

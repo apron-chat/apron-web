@@ -4,7 +4,7 @@
  * A reaction set back to what it was leaves nothing; a second edit takes the place of the first, one refused too; a
  * delete drops what waited to change the message, or was refused. One that has gone once (`sent`, whose answer may be
  * lost) stands as it is, and so does a refused reaction set, which what follows isn't built on (`queuedReactions`):
- * what follows it goes after it. Messages and adding members only ever go on the end.
+ * what follows it goes after it. Messages only ever go on the end.
  */
 import type { EmbedEdits } from '$lib/protocol/client-types';
 import type { QueuedAction, QueuedEdit, QueuedReactions } from './storage';

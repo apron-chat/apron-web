@@ -3,7 +3,7 @@ import { ConnectionLost } from '$lib/protocol/client';
 import { RequestTimeout } from '$lib/protocol/client-internals';
 import { RateLimitError } from '$lib/protocol/client-types';
 import type { Embed } from '$lib/protocol/types';
-import { AGAIN_TRIES, INTERNAL_AGAIN_MS, Outbox, QueueRefusal, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
+import { AGAIN_TRIES, INTERNAL_AGAIN_MS, Outbox, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
 import { PaneDrafts } from './pane-drafts.svelte';
 import type { QueuedAction, QueuedMessage } from './storage';
 
@@ -150,16 +150,6 @@ describe('Outbox', () => {
 		sends[0].resolve();
 		await settle();
 		expect(sends.map((each) => each.message.id)).toEqual(['r1', 'r2']);
-	});
-
-	it('keeps what was left of an add of people refused in part', async () => {
-		const { drafts, outbox, sends } = host();
-		drafts.queue('lobby', { kind: 'members', id: 'a1', at: 0, userIds: ['u1', 'u2'], names: ['Ada', 'Bo'] });
-		outbox.flush();
-		await settle();
-		sends[0].reject(new QueueRefusal('Couldn’t add Bo: no.', { kind: 'members', id: 'a1', at: 0, userIds: ['u2'], names: ['Bo'] }));
-		await settle();
-		expect(drafts.queuedIn('lobby')).toEqual([{ kind: 'members', id: 'a1', at: 0, userIds: ['u2'], names: ['Bo'], failed: 'Couldn’t add Bo: no.' }]);
 	});
 
 	it('waits out a rate limit, then sends again', async () => {
@@ -313,7 +303,7 @@ describe('Outbox', () => {
 
 	it('ends the wait an action held its room for once it is taken out (Discard)', async () => {
 		const { drafts, outbox, sends } = host();
-		drafts.queue('lobby', { kind: 'members', id: 'a1', at: 0, userIds: ['u1'], names: ['Ada'] });
+		drafts.queue('lobby', message('a1'));
 		drafts.queue('lobby', message('q1'));
 		outbox.flush();
 		await settle();

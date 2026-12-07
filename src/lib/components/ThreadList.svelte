@@ -19,9 +19,9 @@
 	const ACTIVE_KEPT = 5;
 
 	interface Props {
-		/** Your actions not yet confirmed, by thread (`PendingIndex.counts`), and where their buttons take you. */
-		pending?: Readonly<Record<string, { waiting: number; failed: number }>>;
-		onpending?: (threadId: string, failed: boolean) => void;
+		/** How many of your actions couldn't send, by thread (`PendingIndex.counts`), and where their buttons take you. */
+		pending?: Readonly<Record<string, number>>;
+		onpending?: (threadId: string) => void;
 		/** The room the threads belong to: its `room_id` and title. */
 		roomId: string;
 		roomTitle: string;
@@ -178,7 +178,7 @@
 		<!-- Leaving is the archive: the thread stops alerting and moves down to Other Threads, on every device. -->
 		<ThreadItem
 			thread={entry.id} name={designTitle(entry)} private={entry.private} federation={entry.federation} muted={isMuted(entry.id)} active={open}
-			unread={open ? 0 : (unread[entry.id] ?? 0)} mentions={open ? 0 : (mentions[entry.id] ?? 0)} pending={pending[entry.id]} onpending={onpending && ((failed) => onpending(entry.id, failed))}
+			unread={open ? 0 : (unread[entry.id] ?? 0)} mentions={open ? 0 : (mentions[entry.id] ?? 0)} pending={pending[entry.id]} onpending={onpending && (() => onpending(entry.id))}
 			description={threadDescriptionText(entry)} latest={threadLatest(entry)} linesTestid="thread-list" unreadTestid="thread-unread"
 			onselect={() => onthread(entry.id)} onleave={canJoin ? () => onleave(entry.id) : undefined}
 		/>

@@ -51,9 +51,8 @@ describe('joinQueue', () => {
 		expect(ids(joinQueue([refused, failed, edit('e3', 'x', { sent: true })], { kind: 'delete', id: 'd1', at: 0, target: 'm1', about }))).toEqual(['e3', 'd1']);
 	});
 
-	it('puts messages and adds of people on the end', () => {
-		const queue = joinQueue([message('q1')], { kind: 'members', id: 'a1', at: 0, userIds: ['bo'], names: ['Bo'] });
-		expect(ids(joinQueue(queue, message('q2')))).toEqual(['q1', 'a1', 'q2']);
+	it('puts messages on the end', () => {
+		expect(ids(joinQueue([message('q1')], message('q2')))).toEqual(['q1', 'q2']);
 	});
 });
 
