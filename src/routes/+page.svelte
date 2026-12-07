@@ -142,7 +142,7 @@
 	import { arrivalAlerts, type Alerts } from '$lib/ui/alerts';
 	import { readAction, readElsewhere, readFurthest } from '$lib/ui/read-action';
 	import { createdRoom, createdThread, moveCheck, type PendingJoin, type PendingThread } from '$lib/ui/created';
-	import { canMoveThread, inPrivate } from '$lib/ui/move-targets';
+	import { canMoveThread } from '$lib/ui/move-targets';
 	import { messageOf, Task } from '$lib/ui/task.svelte';
 	import { accountServer, canOfferInstall, isStandalone, keepsPushOff, needsHomeScreen, offeredTriggers, webPushAccount, webPushPreference, webPushSupported, type InstallPromptEvent } from '$lib/ui/web-push';
 
@@ -590,7 +590,7 @@
 	let editingId = $state<string | undefined>();
 	/**
 	 * The room picker is open (`RoomPickerDialog`): for where the open thread moves (Move thread to…, §4.2.4), or the
-	 * picked messages (§4.4), with what it's for (`$lib/ui/room-picks`) and what a pick does.
+	 * picked messages (Move to…, §4.4), with what it's for (`$lib/ui/room-picks`) and what a pick does.
 	 */
 	let picker = $state<{ preset: RoomPicks.RoomPick; onpick: (roomId: string) => void } | undefined>();
 	/** The Edit form for the open room or thread (its title and description). */
@@ -722,7 +722,6 @@
 	// Kept entry by entry while each says the same (`steady`), as the timeline's items are: not state, only what was last worked out.
 	let lastThreads: ThreadEntry[] = [];
 	let threads = $derived((lastThreads = steady(lastThreads, threadEntries(threadSource.rooms, activeRoom?.id, threadSource.directory))));
-	let joinedThreads = $derived(threads.filter((entry) => entry.joined));
 	/** The sidebar lists joined threads, and a thread open without joining while it is open. */
 	let listedThreads = $derived(threads.filter((entry) => entry.joined || entry.id === activeThread));
 	/** The open thread, joined or read without joining; the client holds either as a room. */
@@ -1152,7 +1151,6 @@
 	/** Picked messages move with `message` requests (capability `edit`), which a reader who may not write makes none of. */
 	// Moving asks the server, and can't wait in the queue: only connected (Copy works whatever the connection).
 	let canMoveSelection = $derived(session.canEdit && !session.readOnly && canCompose);
-	let selectThreads = $derived(joinedThreads.filter((entry) => entry.id !== activeThread));
 	/** New threads hang off a top-level room; this client keeps threads one level deep. */
 	let canStartThreads = $derived(session.canManageRooms && !session.readOnly && Boolean(activeRoom) && activeRoom?.parentRoomId === undefined);
 	/** Editing the open room's or thread's title and description (capability `rooms`); the server decides who may. */
@@ -4230,13 +4228,13 @@
 	}
 
 	/**
-	 * Moves the selection to a thread or back to the room (capability `edit`).
+	 * Moves the selection to the room or thread Move to… picked (capability `edit`).
 	 * The destination leaves the pane as it is.
 	 */
 	async function moveSelection(target: string): Promise<void> {
 		if (!client || !paneRoom || !session.canEdit) return;
-		// Back to the room, everyone is there already; into another room (Other room…), no one is added. Into a thread,
-		// the authors come too.
+		// Back to the room, everyone is there already; into another room, no one is added. Into a thread, the authors
+		// come too.
 		const result = await selection.move(client, target, ownMessage, target === activeRoom?.id || placedRoom(target)?.parentRoomId === undefined ? undefined : moveAuthors());
 		if (!result.moved && result.error !== undefined) feedback.error(result.error, selection.current?.denied ? 'Some messages couldn’t be moved' : 'No messages were moved');
 		else if (result.unadded) feedback.error(unaddedNote(result.unadded));
@@ -4251,7 +4249,10 @@
 		void roomPicks.whenLoaded().then((picks) => (picker = { preset: make(picks), onpick }));
 	}
 
-	/** Other room…: the picker, for any other room or thread the picked messages can move to, from the pane's room's threads. */
+	/**
+	 * Move to…: the picker, for the room or thread the picked messages move to (`moveMessages`), starting at the pane's
+	 * room's threads, and from a thread with the room first.
+	 */
 	function askMoveSelection(): void {
 		const pane = paneRoom?.id;
 		const room = activeRoom && { id: activeRoom.id, title: activeRoom.title };
@@ -4341,12 +4342,10 @@
 			feedback.error(unmovable);
 			return;
 		}
-		selection.menuOpen = false;
 		const first = selection.earliest(messages.map((event) => event.message_id));
 		askNewThread({ title: threadTitleFor(first !== undefined ? resolveMessage(first) : undefined), description: '', moving: selection.ids.length });
 	}
 
-	/** Escape leaves select mode, as it leaves the thread menu. */
 	/**
 	 * Files pasted while focus is outside any field (on the timeline, say)
 	 * attach to the draft, as they would pasted into the composer.
@@ -4447,10 +4446,6 @@
 		}
 		// Escape in a dialog (the NewThreadDialog, the keyboard shortcuts) closes it and keeps the selection.
 		if (event.key !== 'Escape' || !selection.active || newThread || modalOpen()) return;
-		if (selection.menuOpen) {
-			selection.menuOpen = false;
-			return;
-		}
 		selection.cancel();
 		composer?.focus();
 	}
@@ -4725,8 +4720,8 @@
 				{#if selectionBar.component}
 					{@const SelectionBar = selectionBar.component}
 					<SelectionBar
-						{selection} threads={canMoveSelection ? selectThreads : []} parentRoom={canMoveSelection && activeThread ? activeRoom.id : undefined} canCreateThread={canMoveSelection && canStartThreads}
-						onmove={(room) => moveSelection(room)} onother={canMoveSelection && paneRoom && !inPrivate(paneRoom, placedRoom) ? askMoveSelection : undefined} onnewthread={newThreadFromSelection} onfill={() => selection.fillBetween(selectableOrder)} oncopy={copySelectionLog}
+						{selection} onmove={canMoveSelection ? askMoveSelection : undefined} canCreateThread={canMoveSelection && canStartThreads}
+						onnewthread={newThreadFromSelection} onfill={() => selection.fillBetween(selectableOrder)} oncopy={copySelectionLog}
 						oncancel={() => { selection.cancel(); composer?.focus(); }}
 					/>
 				{/if}

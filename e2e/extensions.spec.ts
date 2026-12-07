@@ -37,7 +37,6 @@ async function pickAndMoveToNewThread(preview: Preview, id: string): Promise<voi
 	await preview.page.locator(`article[data-message-id="${id}"]`).click({ modifiers: ['Shift'] });
 	const bar = preview.page.getByTestId('selection-bar');
 	await expect(bar).toContainText('1 message selected');
-	await bar.getByRole('button', { name: 'Move to thread ▾', exact: true }).click();
 	await preview.page.getByTestId('new-thread').click();
 }
 
