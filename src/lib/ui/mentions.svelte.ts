@@ -1,7 +1,7 @@
 import type { RoomSnapshot } from '$lib/protocol/client';
 import { compareLogIds, type TimelineState } from '$lib/protocol/reducer';
 import type { Identity, MessageRecord } from '$lib/protocol/types';
-import { isOwn, mentionsMe } from './messages';
+import { mentionsMe, ownBy } from './messages';
 import { sameCounts } from './unread.svelte';
 
 /** How long the mention pulse stays on a row; the animation itself runs once. */
@@ -52,6 +52,7 @@ export class MentionTracker {
 	observe(rooms: RoomSnapshot[], me: Identity | undefined, pane: string | undefined, latestVisible: boolean, readThrough: (room: RoomSnapshot) => string | undefined = (room) => room.readMessageId): MessageRecord[] {
 		const arrived: MessageRecord[] = [];
 		if (!me) return arrived;
+		const own = ownBy(me);
 		const before: Record<string, number> = {};
 		for (const room of rooms) {
 			let shown = this.shown.get(room.id);
@@ -79,7 +80,7 @@ export class MentionTracker {
 				if (room.id !== pane) this.live = { ...this.live, [room.id]: (this.live[room.id] ?? 0) + 1 };
 				else if (!latestVisible && !this.unseen.includes(id)) this.unseen = [...this.unseen, id];
 			}
-			const count = room.id === pane ? 0 : this.mentionsBefore(room, me, watermark, readThrough(room));
+			const count = room.id === pane ? 0 : this.mentionsBefore(room, me, own, watermark, readThrough(room));
 			if (count > 0) before[room.id] = count;
 		}
 		if (!sameCounts(this.unreadBefore, before)) this.unreadBefore = before;
@@ -92,7 +93,7 @@ export class MentionTracker {
 	 * closed. Counted again only when the timeline, the read position or the
 	 * watermark change. Threads count once opened (see `UnreadTracker.unreadBefore`).
 	 */
-	private mentionsBefore(room: RoomSnapshot, me: Identity, watermark: string | undefined, read: string | undefined): number {
+	private mentionsBefore(room: RoomSnapshot, me: Identity, own: (event: MessageRecord) => boolean, watermark: string | undefined, read: string | undefined): number {
 		if (!room.joined || watermark === undefined || read === undefined) return 0;
 		const kept = this.before.get(room.id);
 		if (kept && kept.timeline === room.timeline && kept.watermark === watermark && kept.read === read) return kept.count;
@@ -100,7 +101,7 @@ export class MentionTracker {
 		for (const id of room.timeline.order) {
 			if (compareLogIds(id, watermark) > 0 || compareLogIds(id, read) <= 0) continue;
 			const event = room.timeline.events[id];
-			if (event && !event.deleted && !isOwn(event, me) && mentionsMe(event, me)) count++;
+			if (event && !event.deleted && !own(event) && mentionsMe(event, me)) count++;
 		}
 		this.before.set(room.id, { timeline: room.timeline, watermark, read, count });
 		return count;

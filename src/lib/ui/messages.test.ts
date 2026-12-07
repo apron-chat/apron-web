@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Identity, MessageRecord } from '$lib/protocol/types';
 import { directory } from './directory.svelte';
-import { avatarHue, isOwn, mayMove, mentionsMe, mentionsOf, messageSnippet, peopleIn, plainTextOf } from './messages';
+import { avatarHue, isOwn, mayMove, mentionsMe, mentionsOf, messageSnippet, ownBy, peopleIn, plainTextOf } from './messages';
 import { blankSnapshot } from './session.svelte';
 import { isGrouped } from './time';
 
@@ -74,6 +74,10 @@ describe('a user_id retired into another (§3.3.3: a rename, or an account merge
 		expect(isOwn(posted('ann', '10'), bo)).toBe(true);
 		expect(isOwn(posted('bo', '11'), bo)).toBe(true);
 		expect(isOwn(posted('cy', '12'), bo)).toBe(false);
+		// The same over many messages, as unread counts and read positions ask.
+		const own = ownBy(bo);
+		expect(['ann', 'bo', 'cy'].map((from, index) => own(posted(from, `${10 + index}`)))).toEqual([true, true, false]);
+		expect(ownBy(undefined)(posted('bo', '11'))).toBe(false);
 		expect(mayMove(posted('ann', '10'), bo)).toBe(true);
 		// Never by a mention of yourself: your own messages don't ping you.
 		expect(mentionsMe({ ...posted('ann', '10'), body: { text: 'hi', mentions: ['bo'] } }, bo)).toBe(false);

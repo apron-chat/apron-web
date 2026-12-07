@@ -75,7 +75,7 @@
 	import { ReadPositions } from '$lib/ui/read-positions';
 	import { RoomOrder } from '$lib/ui/room-order.svelte';
 	import { mayEditText, SHARED_TEXT } from '$lib/protocol/editors';
-	import { embedsOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
+	import { embedsOf, isOwn, mayMove, mentionsMe, mentionsOf, ownBy, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
@@ -195,6 +195,11 @@
 	const unread = new UnreadTracker();
 	/** How far you have read each room and thread, kept for the account (or this server's guests) on this device. */
 	const readPositions = new ReadPositions(() => notifyKey);
+	/** `readPositions.through` for each room in turn, as an observer over every room asks it: whose messages are yours is worked out once. */
+	function readThroughAll(me: Identity | undefined): (room: RoomSnapshot) => string | undefined {
+		const own = ownBy(me);
+		return (room) => readPositions.through(room, me, false, own);
+	}
 	const presence = new PagePresence();
 	/** Each pane's unsent draft, kept on this device so a reload doesn't lose it, unless local history is turned off. */
 	const draftKeeper = new DraftKeeper(() => historySettings.retention !== 'off', draftOwner);
@@ -1437,7 +1442,7 @@
 	// they're chosen on this device), and while you're away they notify. Never from a held view (`arrivalAlerts`).
 	$effect(() => {
 		const alerts = arrivalAlerts(
-			{ held: session.showingHeld, rooms: session.rooms, you: session.you, pane: paneRoom?.id, latestVisible: viewport.latestVisible && paneShown, readThrough: syncsReads ? (room) => readPositions.through(room, session.you) : () => undefined },
+			{ held: session.showingHeld, rooms: session.rooms, you: session.you, pane: paneRoom?.id, latestVisible: viewport.latestVisible && paneShown, readThrough: syncsReads ? readThroughAll(session.you) : () => undefined },
 			{ mentions, messages: incomingMessages },
 			{
 				offerable: untrack(() => !notifyOffer && !installOffer && offersNotifications({ chosen: notificationsChoiceMade, active: notificationsActive, permission: notificationState, silenced })),
@@ -1460,7 +1465,7 @@
 	$effect(() => {
 		if (session.showingHeld) return;
 		const me = session.you;
-		unread.observe(session.rooms, me, paneRoom?.id, readingLatest && presence.visible, (room) => readPositions.through(room, me), syncsReads);
+		unread.observe(session.rooms, me, paneRoom?.id, readingLatest && presence.visible, readThroughAll(me), syncsReads);
 	});
 
 	// On a phone, a while after the session is up, offer to add Apron to the Home Screen: once, until answered. Not

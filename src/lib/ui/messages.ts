@@ -76,8 +76,26 @@ export function messageSnippet(target: MessageRecord, lines = 1, max = 120): str
  */
 export function isOwn(event: MessageRecord, me: Identity | undefined): boolean {
 	const sender = event.from?.user_id;
-	if (!me || !sender) return false;
+	if (!me || sender === undefined) return false;
 	return sender === me.user_id || directory.aliases[sender] === me.user_id;
+}
+
+/**
+ * `isOwn` for many messages, so a loop over a timeline costs a call a message:
+ * who retired into you is read once, and only once someone else's message
+ * comes up (until then, what it would say can't change the answer).
+ */
+export function ownBy(me: Identity | undefined): (event: MessageRecord) => boolean {
+	if (!me) return () => false;
+	const you = me.user_id;
+	let aliases: Readonly<Record<string, string>> | undefined;
+	return (event) => {
+		const sender = event.from?.user_id;
+		if (sender === undefined) return false;
+		if (sender === you) return true;
+		aliases ??= directory.aliases;
+		return aliases[sender] === you;
+	};
 }
 
 /**
@@ -100,8 +118,8 @@ export function mentionsOf(event: MessageRecord): string[] {
  * never because its text happens to name you. Your own messages never ping you.
  */
 export function mentionsMe(event: MessageRecord, me: Identity | undefined): boolean {
-	if (!me || isOwn(event, me) || event.deleted) return false;
-	return mentionsOf(event).some((id) => id === me.user_id || directory.isMe(id));
+	if (!me || event.deleted) return false;
+	return mentionsOf(event).some((id) => id === me.user_id || directory.isMe(id)) && !isOwn(event, me);
 }
 
 /**
@@ -114,14 +132,16 @@ export function peopleIn(messages: MessageRecord[], me: Identity | undefined, me
 	const people: MentionPerson[] = [];
 	const seen = new Set<string>();
 	const listed = members && new Set(members.map((member) => member.user_id));
+	const aliases = directory.aliases;
 	const add = (recorded: Identity): void => {
-		if (!recorded?.user_id || isSystemId(recorded.user_id)) return;
+		if (!recorded?.user_id) return;
 		// A retired `user_id` (§3.3.3) is the account that replaced it: listed once, and mentioned by its current ID.
-		const latest = directory.person(recorded) ?? recorded;
-		const from = latest.user_id === recorded.user_id ? recorded : { ...recorded, user_id: latest.user_id };
-		if (seen.has(from.user_id)) return;
-		if (listed && !listed.has(from.user_id) && !listed.has(recorded.user_id) && from.user_id !== me?.user_id) return;
-		seen.add(from.user_id);
+		const id = aliases[recorded.user_id] ?? recorded.user_id;
+		if (seen.has(id) || isSystemId(id)) return;
+		if (listed && !listed.has(id) && !listed.has(recorded.user_id) && id !== me?.user_id) return;
+		seen.add(id);
+		const from = id === recorded.user_id ? recorded : { ...recorded, user_id: id };
+		const latest = directory.person(from) ?? from;
 		const origin = directory.remoteOn ? directory.remoteHost(from) : undefined;
 		const avatar = directory.avatar(from);
 		const roles = Array.isArray(latest.roles) ? latest.roles.filter((role) => typeof role === 'string') : [];

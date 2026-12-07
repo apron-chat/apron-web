@@ -68,6 +68,8 @@ class Directory {
 	 */
 	account = $state<string | undefined>();
 	private users = $state.raw<Users>({ users: {}, recordedUsers: {}, userAliases: {} });
+	/** `users.userAliases`, tracked on its own: what reads only who a retired ID is now draws again only when that changes, not with each user. */
+	private userAliases = $state.raw<Readonly<Record<string, string>>>({});
 	/**
 	 * Whether the server shows other servers' users and rooms as its own (`ext:remote`), tracked: for what decides from
 	 * it alone whether to read more, such as a list of rooms, so it reads them once the extension shows up. Set only by
@@ -153,6 +155,7 @@ class Directory {
 		if (!sameEntries(current.users, snapshot.users) || !sameEntries(current.recordedUsers, snapshot.recordedUsers) || !sameEntries(current.userAliases, snapshot.userAliases)) {
 			this.users = { users: snapshot.users, recordedUsers: snapshot.recordedUsers, userAliases: snapshot.userAliases };
 		}
+		if (!sameEntries(this.userAliases, snapshot.userAliases)) this.userAliases = snapshot.userAliases;
 		const sawOffline = snapshot.sawOffline ?? {};
 		if (!sameEntries(this.sawOffline, sawOffline)) this.sawOffline = sawOffline;
 		const beforeResume = snapshot.statusesBeforeResume ?? {};
@@ -197,6 +200,7 @@ class Directory {
 		this.you = undefined;
 		this.account = undefined;
 		this.users = { users: {}, recordedUsers: {}, userAliases: {} };
+		this.userAliases = {};
 		this.remoteUsers = this.remoteOn = false;
 		this.remoteFrame = undefined;
 		this.federations.clear();
@@ -357,7 +361,7 @@ class Directory {
 	 * step from a current ID: one lookup gives who a recorded ID shows as.
 	 */
 	get aliases(): Readonly<Record<string, string>> {
-		return this.users.userAliases;
+		return this.userAliases;
 	}
 
 	isMe(userId: string): boolean {

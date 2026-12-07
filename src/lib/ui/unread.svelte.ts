@@ -1,7 +1,7 @@
 import type { RoomSnapshot } from '$lib/protocol/client';
 import { compareLogIds, type TimelineState } from '$lib/protocol/reducer';
-import type { Identity } from '$lib/protocol/types';
-import { isOwn } from './messages';
+import type { Identity, MessageRecord } from '$lib/protocol/types';
+import { ownBy } from './messages';
 
 /**
  * Messages from others you haven't read yet, across every room and thread:
@@ -72,6 +72,7 @@ export class UnreadTracker {
 	observe(rooms: RoomSnapshot[], me: Identity | undefined, pane: string | undefined, reading: boolean, readThrough: (room: RoomSnapshot) => string | undefined = (room) => room.readMessageId, history = true): void {
 		if (!me) return;
 		const next: Record<string, number> = {};
+		const own = ownBy(me);
 		for (const room of rooms) {
 			let shown = this.shown.get(room.id);
 			if (!shown) {
@@ -106,7 +107,7 @@ export class UnreadTracker {
 				if (arrivals.includes(id)) continue;
 				if (watermark !== undefined && compareLogIds(id, watermark) <= 0) continue;
 				const event = room.timeline.events[id];
-				if (event && !isOwn(event, me)) arrivals.push(id);
+				if (event && !own(event)) arrivals.push(id);
 			}
 			const read = readThrough(room);
 			arrivals = room.id === pane && reading ? [] : arrivals.filter((id) => {
@@ -114,7 +115,7 @@ export class UnreadTracker {
 				return event !== undefined && !event.deleted && (read === undefined || compareLogIds(id, read) > 0);
 			});
 			this.arrivals.set(room.id, arrivals);
-			const count = arrivals.length + (!history || (room.id === pane && reading) ? 0 : this.unreadBefore(room, me, watermark, read));
+			const count = arrivals.length + (!history || (room.id === pane && reading) ? 0 : this.unreadBefore(room, own, watermark, read));
 			if (count > 0) next[room.id] = count;
 		}
 		if (!sameCounts(this.byRoom, next)) this.byRoom = next;
@@ -129,7 +130,7 @@ export class UnreadTracker {
 	 * added you to): what came while the page was closed. Counted again only
 	 * when the timeline, the read position or the bounds change.
 	 */
-	private unreadBefore(room: RoomSnapshot, me: Identity, watermark: string | undefined, read: string | undefined): number {
+	private unreadBefore(room: RoomSnapshot, own: (event: MessageRecord) => boolean, watermark: string | undefined, read: string | undefined): number {
 		// TODO: A thread loads only when opened (`loadsOnOpen`), so what came there while the page was closed isn't
 		// counted until then; nor is more than a room's newest page. One `history` request without `room_id` after
 		// reconnect (§4.3), which pages the log of every joined room, threads included, would bring it all to count.
@@ -141,7 +142,7 @@ export class UnreadTracker {
 		for (const id of room.timeline.order) {
 			if (compareLogIds(id, watermark) > 0 || compareLogIds(id, read) <= 0 || (floor !== undefined && compareLogIds(id, floor) <= 0)) continue;
 			const event = room.timeline.events[id];
-			if (event && !event.deleted && !isOwn(event, me)) count++;
+			if (event && !event.deleted && !own(event)) count++;
 		}
 		this.before.set(room.id, { timeline: room.timeline, watermark, read, ...(floor !== undefined ? { floor } : {}), count });
 		return count;
