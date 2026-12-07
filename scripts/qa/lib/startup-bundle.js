@@ -93,6 +93,8 @@ export function cacheSplit(buildDir) {
 		}
 	}
 	return {
-		files: files.map((f) => ({ file: f.file, ...measure(join(buildDir, f.file)), kept: !changes.has(basename(f.file)) }))
+		files: files.map((f) => ({ file: f.file, ...measure(join(buildDir, f.file)), kept: !changes.has(basename(f.file)) })),
+		/** The names of every file a deploy renames, stylesheets included. */
+		changing: [...changes]
 	};
 }
