@@ -53,6 +53,14 @@ describe('pendingMenu', () => {
 		expect(menu).toMatchObject({ status: 'Queued', detail: 'Rate limited' });
 	});
 
+	it('shows a line of what it does: its text without markdown, the text it deletes, the reactions and their message', () => {
+		const line = (action: QueuedAction) => pendingMenu(item(action), false, NONE).preview;
+		expect(line({ kind: 'message', id: 'a', at: 0, text: 'Ship **it**\n\nnow' })).toBe('Ship it now');
+		expect(line({ kind: 'edit', id: 'a', at: 0, target: 'm', text: 'Fixed', about })).toBe('Fixed');
+		expect(line({ kind: 'delete', id: 'a', at: 0, target: 'm', about })).toBe('Hello');
+		expect(line({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: ['❤️'], about })).toBe('👍 −❤️ · Hello');
+	});
+
 	it('asks you once it was refused: Retry, Edit, Discard', () => {
 		const menu = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', failed: 'Too long' }, 'failed'), true, NONE);
 		expect(menu).toMatchObject({ kind: 'Message', status: 'Failed', detail: 'Too long', tone: 'failed' });

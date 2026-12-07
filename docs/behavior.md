@@ -269,7 +269,8 @@ Meanwhile the page keeps everything it had:
   undimmed, without a mark. Each mark is a button opening its menu: the kind of
   action at its top left (Message, Edit, Delete, Reaction), its
   status at its top right (Queued, Sending, Retrying, Failed, in its mark's
-  colour), then the server's words if it gave any: grey and orange offer **Edit** (a message back into the
+  colour), a line of what it does (its text, the text it deletes, or the
+  reaction and its message), then the server's words if it gave any: grey and orange offer **Edit** (a message back into the
   message box, after anything typed there; an edit's editor, from the queued
   text) and **Discard** (**Discard edit**, **Keep message** for a delete,
   **Undo reaction**), orange also **Retry now** unless the server

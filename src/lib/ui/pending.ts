@@ -8,6 +8,7 @@
  *   again by itself; Retry now, unless the server asked for the wait.
  * - `failed` (red): refused: it waits for you (Retry, Edit, Discard).
  */
+import { markdownText } from '$lib/protocol/markdown';
 import type { Hold } from './outbox.svelte';
 import { canTakeBack } from './send-queue';
 import type { QueuedAction } from './storage';
@@ -39,12 +40,13 @@ export interface PendingMenuItem {
 }
 
 /**
- * A pending item's menu: its kind (top left) and status (top right), the server's words if it had any, what you can
- * do, and a note if it may have gone.
+ * A pending item's menu: its kind (top left) and status (top right), a line of what it does, the server's words if it
+ * had any, what you can do, and a note if it may have gone.
  */
 export interface PendingMenu {
 	readonly kind: string;
 	readonly status: string;
+	readonly preview: string;
 	readonly detail?: string;
 	readonly tone: PendingState;
 	readonly items: readonly PendingMenuItem[];
@@ -65,6 +67,25 @@ function noun(action: QueuedAction): string {
 			return 'Delete';
 		case 'reactions':
 			return 'Reaction';
+	}
+}
+
+/** Text on one line, and no longer than a menu line shows. */
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 200);
+
+/** A line of what `action` does: its text, the text it deletes, or the reactions it changes and on what. */
+function previewOf(action: QueuedAction): string {
+	switch (action.kind) {
+		case 'message':
+		case 'edit':
+			return oneLine(markdownText(action.text));
+		case 'delete':
+			return oneLine(action.about.text);
+		case 'reactions': {
+			const added = action.emojis.filter((emoji) => !action.was.includes(emoji));
+			const removed = action.was.filter((emoji) => !action.emojis.includes(emoji)).map((emoji) => `−${emoji}`);
+			return [[...added, ...removed].join(' '), oneLine(action.about.text)].filter(Boolean).join(' · ');
+		}
 	}
 }
 
@@ -89,6 +110,7 @@ function discardLabel(action: QueuedAction): string {
 export function pendingMenu(item: PendingItem, connected: boolean, sending: ReadonlySet<string>): PendingMenu {
 	const { action, state } = item;
 	const kind = noun(action);
+	const preview = previewOf(action);
 	const editable = action.kind === 'message' || action.kind === 'edit';
 	const edit: PendingMenuItem = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
 	const discard: PendingMenuItem = { command: 'discard', label: discardLabel(action), danger: action.kind !== 'delete' };
@@ -96,7 +118,7 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 		// Refused, the server's words; or tried until it gave up, when it may have gone through after all.
 		const unsure = 'sent' in action && action.sent !== undefined;
 		return {
-			kind, status: STATUS.failed, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard],
+			kind, status: STATUS.failed, preview, detail: action.failed, tone: 'failed', items: [{ command: 'retry', label: 'Retry' }, ...(editable ? [edit] : []), discard],
 			...(unsure ? { note: 'May have gone through' } : {})
 		};
 	}
@@ -106,11 +128,11 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 	const mine = canTakeBack(action) ? [...(editable ? [edit] : []), discard] : [];
 	if (state === 'retrying' && item.hold) {
 		const { hold } = item;
-		return { kind, status: STATUS.retrying, detail: hold.why, tone: 'retrying', items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine] };
+		return { kind, status: STATUS.retrying, preview, detail: hold.why, tone: 'retrying', items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine] };
 	}
 	// Behind another room's rate limit: the server's reason is its own too.
 	const limited = connected && item.hold?.rateLimited ? { detail: item.hold.why } : {};
-	return { kind, status: going && connected ? 'Sending' : STATUS.waiting, ...limited, tone: 'waiting', items: mine };
+	return { kind, status: going && connected ? 'Sending' : STATUS.waiting, preview, ...limited, tone: 'waiting', items: mine };
 }
 
 /** What `unclaimedTail` reads of a room's timeline: its messages' ids, oldest first, and each one. */

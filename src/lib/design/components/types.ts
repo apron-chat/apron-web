@@ -142,6 +142,8 @@ export interface PendingMenuSection {
 	/** What it is ("Message", "Reaction"), top left; and its status ("Queued", "Retrying", "Failed"), top right. */
 	kind: string;
 	status: string;
+	/** One line of what it does, cut short to fit: its text, or the reaction and its message. */
+	preview?: string;
 	detail?: string;
 	tone: PendingMark['state'];
 	items: readonly { command: string; label: string; danger?: boolean }[];

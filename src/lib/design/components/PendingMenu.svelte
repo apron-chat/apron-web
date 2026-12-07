@@ -24,6 +24,7 @@
 	{#each sections as section (section.id)}
 		<section class={['ap-pendmenu-section', `ap-pendmenu-${section.tone}`]} data-state={section.tone}>
 			<div class="ap-pendmenu-head"><span class="ap-pendmenu-kind">{section.kind}</span><span class="ap-pendmenu-status">{section.status}</span></div>
+			{#if section.preview}<div class="ap-pendmenu-preview" title={section.preview}>{section.preview}</div>{/if}
 			{#if section.detail}<div class="ap-pendmenu-detail">{section.detail}</div>{/if}
 			{#if section.items.length}
 				<div class="ap-pendmenu-actions">
