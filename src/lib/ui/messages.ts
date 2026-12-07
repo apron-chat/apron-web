@@ -76,12 +76,8 @@ export function messageSnippet(target: MessageRecord, lines = 1, max = 120): str
  */
 export function isOwn(event: MessageRecord, me: Identity | undefined): boolean {
 	const sender = event.from?.user_id;
-	return Boolean(me && sender && (sender === me.user_id || directory.isMe(sender)));
-}
-
-/** Who sent the message, as they show now: the `user_id` a retired one was replaced by (§3.3.3), else the recorded one. */
-export function senderId(event: MessageRecord): string | undefined {
-	return directory.person(event.from)?.user_id ?? event.from?.user_id;
+	if (!me || !sender) return false;
+	return sender === me.user_id || directory.aliases[sender] === me.user_id;
 }
 
 /**

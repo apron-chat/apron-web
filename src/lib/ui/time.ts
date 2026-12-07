@@ -154,13 +154,14 @@ function sameDay(a: Date, b: Date): boolean {
 /**
  * A follower in a group: same sender as the previous message, within the
  * window. A reply never is: its quote sits above the sender's name, its spine
- * leading into their avatar. `senderOf` names the sender, by default the
- * recorded `user_id`.
+ * leading into their avatar. With `aliases` (retired `user_id`s by the one
+ * that replaced each, §3.3.3), a sender is who they show as now.
  */
-export function isGrouped(previous: MessageRecord | undefined, event: MessageRecord, senderOf: (event: MessageRecord) => string | undefined = (message) => message.from?.user_id): boolean {
+export function isGrouped(previous: MessageRecord | undefined, event: MessageRecord, aliases?: Readonly<Record<string, string>>): boolean {
 	if (event.reply_to && !event.deleted) return false;
-	const sender = previous && senderOf(previous);
-	if (!previous || !sender || sender !== senderOf(event)) return false;
+	const earlier = previous?.from?.user_id;
+	const later = event.from?.user_id;
+	if (!previous || !earlier || !later || (aliases?.[earlier] ?? earlier) !== (aliases?.[later] ?? later)) return false;
 	const before = eventMillis(previous);
 	const after = eventMillis(event);
 	return before !== undefined && after !== undefined && after - before < GROUP_WINDOW_MS;

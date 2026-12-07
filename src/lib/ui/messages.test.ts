@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Identity, MessageRecord } from '$lib/protocol/types';
 import { directory } from './directory.svelte';
-import { avatarHue, isOwn, mayMove, mentionsMe, mentionsOf, messageSnippet, peopleIn, plainTextOf, senderId } from './messages';
+import { avatarHue, isOwn, mayMove, mentionsMe, mentionsOf, messageSnippet, peopleIn, plainTextOf } from './messages';
 import { blankSnapshot } from './session.svelte';
 import { isGrouped } from './time';
 
@@ -81,10 +81,10 @@ describe('a user_id retired into another (§3.3.3: a rename, or an account merge
 
 	it('groups its messages with those of the account that replaced it', () => {
 		signedInAs({ user_id: 'cy', name: 'Cy' });
-		expect(senderId(posted('ann', '10'))).toBe('bo');
-		expect(isGrouped(posted('ann', '10'), posted('bo', '11'), senderId)).toBe(true);
+		expect(isGrouped(posted('ann', '10'), posted('bo', '11'), directory.aliases)).toBe(true);
+		expect(isGrouped(posted('bo', '10'), posted('ann', '11'), directory.aliases)).toBe(true);
 		expect(isGrouped(posted('ann', '10'), posted('bo', '11'))).toBe(false);
-		expect(isGrouped(posted('cy', '10'), posted('bo', '11'), senderId)).toBe(false);
+		expect(isGrouped(posted('cy', '10'), posted('bo', '11'), directory.aliases)).toBe(false);
 	});
 
 	it('lists the account once to mention, by its current user_id', () => {

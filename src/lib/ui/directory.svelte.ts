@@ -351,6 +351,15 @@ class Directory {
 		return Object.values(this.users.users);
 	}
 
+	/**
+	 * Retired `user_id`s by the one that replaced each (§3.3.3: a guest that
+	 * became an account, a rename, an account merged into another), each one
+	 * step from a current ID: one lookup gives who a recorded ID shows as.
+	 */
+	get aliases(): Readonly<Record<string, string>> {
+		return this.users.userAliases;
+	}
+
 	isMe(userId: string): boolean {
 		return this.you !== undefined && userIn(this.users, { user_id: userId }).user_id === this.you.user_id;
 	}
