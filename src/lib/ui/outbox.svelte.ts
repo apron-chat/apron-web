@@ -57,8 +57,12 @@ export interface OutboxHost {
 	 * `gone`, a room of this server no longer listed (left, or removed).
 	 */
 	placeOf(key: string, action: QueuedAction): { room: string } | 'elsewhere' | 'gone';
-	/** The link previews a message would go with, as they'd be sent online: once they've had a moment to arrive. */
-	previews(message: QueuedMessage): Promise<Embed[]>;
+	/**
+	 * The link previews a message would go with, as they'd be sent online: once they've had a moment to arrive. Given at
+	 * once when none is on its way, so the message goes in the same task as it was queued (before the composer's typing
+	 * stops, which it ends by itself).
+	 */
+	previews(message: QueuedMessage): Embed[] | Promise<Embed[]>;
 	/** Does `action` in `roomId`, as request `action.id`: settles once the server has answered, with its result. */
 	send(roomId: string, action: QueuedAction): Promise<unknown>;
 	/** `action` went, answered with `result`, and is off the queue: what's waiting for it to land may follow it. */
@@ -163,7 +167,8 @@ export class Outbox {
 		this.sending = action.id;
 		let sending = action;
 		if (action.kind === 'message' && !action.sent) {
-			const embeds = await this.host.previews(action);
+			const previews = this.host.previews(action);
+			const embeds = Array.isArray(previews) ? previews : await previews;
 			// Taken back meanwhile (Edit, Discard): nothing to send.
 			if (!this.host.queuedIn(key).some((each) => each.id === action.id)) return true;
 			if (!this.host.ready()) return false;

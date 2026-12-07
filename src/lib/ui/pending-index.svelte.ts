@@ -4,11 +4,16 @@
  * to be added, and each sidebar row's counts. It is derived only from the panes' queues (`PaneDrafts.allQueued`, which
  * hold everything you send, connected or not), what holds the queue back (`Outbox.held`), and what was answered but
  * hasn't shown yet (`landing`). `update` takes them afresh; what it gives stays the same object while it's the same, and
- * a message's marks are read through their own signal, so a change to one message's marks redraws only its row.
+ * a message's marks are read through their own signal, so a change to one message's marks redraws only its row. What
+ * goes by itself is counted only once it has waited COUNT_AFTER_MS, as its mark fades in only then: `update` runs again
+ * by itself for it.
  */
 import type { Hold } from './outbox.svelte';
 import { pendingState, type PendingItem } from './pending';
 import type { QueuedAction } from './storage';
+
+/** How long what goes by itself waits before the sidebar counts it: what's confirmed at once is never counted, as it never shows a mark. */
+export const COUNT_AFTER_MS = 500;
 
 /** A sidebar row's counts: what goes by itself (`waiting`, grey and orange) and what needs you (`failed`, red). */
 export type PendingCounts = { readonly waiting: number; readonly failed: number };
@@ -72,6 +77,17 @@ export class PendingIndex {
 	#items = new Map<string, IndexedItem>();
 	/** What's still to go, in the order it was taken, with the sidebar room it counts under. */
 	#order: { item: IndexedItem; sidebarRoom: string }[] = [];
+	/** When each action still to go was first seen, by `clock`: its count waits COUNT_AFTER_MS from then. */
+	#seen = new Map<string, number>();
+	#timer: ReturnType<typeof setTimeout> | undefined;
+
+	/** `clock`: a monotonic time in ms. */
+	constructor(private readonly clock: () => number = () => performance.now()) {}
+
+	dispose(): void {
+		clearTimeout(this.#timer);
+		this.#timer = undefined;
+	}
 
 	/** The pending items changing `messageId`, oldest first. */
 	marks(messageId: string): readonly IndexedItem[] {
@@ -97,6 +113,10 @@ export class PendingIndex {
 	}
 
 	update(input: PendingInput): void {
+		const now = this.clock();
+		const seen = new Map<string, number>();
+		/** When the next item waiting to be counted is. */
+		let next = Infinity;
 		const items = new Map<string, IndexedItem>();
 		const make = (key: string, roomId: string, action: QueuedAction, landed: boolean): IndexedItem => {
 			const state = landed ? 'waiting' : pendingState(action, input.hold);
@@ -123,6 +143,12 @@ export class PendingIndex {
 				else marks.set(action.target, [...(marks.get(action.target) ?? []), item]);
 				if (landed) continue;
 				order.push({ item, sidebarRoom: place.sidebarRoom });
+				const since = this.#seen.get(action.id) ?? now;
+				seen.set(action.id, since);
+				if (item.state === 'waiting' && now - since < COUNT_AFTER_MS) {
+					next = Math.min(next, since + COUNT_AFTER_MS);
+					continue;
+				}
 				for (const room of new Set([place.roomId, place.sidebarRoom])) {
 					const count = (counts[room] ??= { waiting: 0, failed: 0 });
 					if (item.state === 'failed') count.failed += 1;
@@ -134,6 +160,9 @@ export class PendingIndex {
 		for (const [key, actions] of input.landing) add(key, actions, true);
 		for (const [key, actions] of input.queues) add(key, actions, false);
 		this.#items = items;
+		this.#seen = seen;
+		this.dispose();
+		if (next !== Infinity) this.#timer = setTimeout(() => this.update(input), next - now);
 		this.#order = order.sort((a, b) => a.item.action.at - b.item.action.at);
 		this.tails = steadyLists(this.tails, tails);
 		this.adding = steadyLists(this.adding, adding);

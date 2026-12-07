@@ -222,11 +222,12 @@
 			// this connection), it goes as it would have online. A room not listed or kept is gone.
 			return room || client.viewRoom(roomId) ? { room: roomId } : 'gone';
 		},
-		previews: async (message) => {
-			const previews = linkPreviews.settle(message.text, message.dismissed ?? [], PREVIEW_WAIT_MS);
+		previews: (message) => {
+			const dismissed = message.dismissed ?? [];
+			const previews = linkPreviews.settle(message.text, dismissed, PREVIEW_WAIT_MS);
 			// Not waited for once the page is put away or hidden (`releasePreviewWaits`), as one sent at once isn't.
-			if (previews) await awaitPreviews(OUTBOX_PREVIEWS, previews, undefined);
-			return linkPreviews.embeds(message.text, message.dismissed ?? []);
+			if (!previews) return linkPreviews.embeds(message.text, dismissed);
+			return awaitPreviews(OUTBOX_PREVIEWS, previews, undefined).then(() => linkPreviews.embeds(message.text, dismissed));
 		},
 		send: (roomId, action) => sendQueued(roomId, action),
 		sent: (key, action, result) => landed(key, action, result)
@@ -608,6 +609,7 @@
 
 	/** Everything not confirmed yet, where it shows: each row's marks, the pane's tail, the sidebar's counts. */
 	const pending = new PendingIndex();
+	$effect(() => () => pending.dispose());
 	$effect.pre(() => {
 		const server = client?.url;
 		pending.update({
@@ -3036,10 +3038,11 @@
 		});
 		forgetAddMentioned(room.id);
 		clearComposer(room.id);
+		// Sent first, a message ends your typing by itself, with no word of its own.
+		outbox.flush();
 		stopTyping();
 		composer?.focus();
 		viewport.pin();
-		outbox.flush();
 	}
 
 	/** What the composer's text reads as, for the queue. */

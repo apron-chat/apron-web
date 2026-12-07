@@ -6,49 +6,49 @@
 	"probes": {
 		"load": {
 			"requests": 22,
-			"startupJsKB": 1037.9,
+			"startupJsKB": 1054.7,
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 181320,
+			"calls": 183396,
 			"heapMB": 8.4
 		},
 		"load-busy": {
 			"requests": 20,
-			"startupJsKB": 1010.5,
+			"startupJsKB": 1027.3,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
-			"calls": 1356450,
+			"calls": 1382174,
 			"heapMB": 10.9
 		},
 		"load-phone": {
 			"requests": 22,
-			"startupJsKB": 1037.9,
+			"startupJsKB": 1054.7,
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
-			"calls": 155353,
+			"calls": 157288,
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
 			"requests": 20,
-			"startupJsKB": 1010.5,
+			"startupJsKB": 1027.3,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
-			"calls": 1015160,
+			"calls": 1040028,
 			"heapMB": 10.6
 		},
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 81765
+			"calls": 85806
 		},
 		"send-message-busy": {
 			"layouts": 38,
-			"styleRecalcs": 13,
-			"calls": 256309
+			"styleRecalcs": 17,
+			"calls": 296597
 		},
 		"sidebar-collapse": {
 			"layouts": 3,
@@ -68,7 +68,7 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 62925
+			"calls": 64176
 		},
 		"open-preferences": {
 			"layouts": 3,
@@ -83,12 +83,12 @@
 		"type-composer-role": {
 			"layouts": 46,
 			"styleRecalcs": 1,
-			"calls": 29062
+			"calls": 29246
 		},
 		"type-composer": {
 			"layouts": 36,
 			"styleRecalcs": 6,
-			"calls": 28266
+			"calls": 28429
 		},
 		"hover-messages": {
 			"layouts": 6,

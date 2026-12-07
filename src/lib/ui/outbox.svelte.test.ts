@@ -55,6 +55,13 @@ describe('Outbox', () => {
 		expect(outbox.sending).toBeUndefined();
 	});
 
+	it('sends a message with no previews on their way at once, as it is queued', () => {
+		const { drafts, outbox, sends } = host({ previews: () => [] });
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		expect(sends.map((each) => each.message.id)).toEqual(['q1']);
+	});
+
 	it('waits for the connection, and stops when it goes, sending the one it lost again as the same request', async () => {
 		const { drafts, outbox, sends, state } = host({ ready: false });
 		drafts.queue('lobby', message('q1'));
