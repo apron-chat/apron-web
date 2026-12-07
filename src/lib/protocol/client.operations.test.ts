@@ -431,6 +431,16 @@ describe('moves and reactions', () => {
 		expect(client.reactions('100')).toBeUndefined();
 	});
 
+	it('still knows your reactions through a drop, while the held timeline shows them', async () => {
+		await connect();
+		socket.receive({ method: 'message', params: message('100') });
+		socket.receive({ method: 'reactions', params: { log_id: '101', message_id: '100', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['👍', '🎉'] }] } });
+		expect(client.ownReactions('100')).toEqual(['👍', '🎉']);
+		socket.drop();
+		await settle();
+		expect(client.ownReactions('100')).toEqual(['👍', '🎉']);
+	});
+
 	it('keeps a pending reaction intent through the broadcast of an earlier set, or a result before its broadcast', async () => {
 		await connect();
 		socket.receive({ method: 'message', params: message('100') });

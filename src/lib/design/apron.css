@@ -652,6 +652,8 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-status-ok { background: var(--ok); }
 .ap-status-warn { background: var(--warn); }
 .ap-status-danger { background: var(--danger); }
+/* Offline (no network): nothing is wrong here, so no coloured dot; a muted cloud says it. */
+.ap-status-icon { flex: none; color: var(--ink-muted); }
 
 /* RateLimitNotice — a StatusBanner for a request the server refused for a while (`retry_after`): a ring in place of the dot
    that empties as the wait runs out (a clock for a wait of an hour or more), and the time left, which doesn't shift as it counts. */
@@ -691,6 +693,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 
 /* MessageActions — floating toolbar on message hover/focus */
 .ap-actions { display: inline-flex; gap: var(--space-0_5); padding: 3px; background: var(--bg-200); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-float); }
+.ap-actions-btn[aria-disabled="true"] { opacity: var(--opacity-disabled); cursor: default; }
 .ap-actions-btn { font: inherit; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 500; min-width: var(--control-md); height: var(--control-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); cursor: pointer; }
 .ap-actions-btn:hover { background: var(--hover); color: var(--ink); }
 .ap-actions-danger:hover { color: var(--danger); }
@@ -949,6 +952,20 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 }
 /* In the main pane: a StatusBanner under the header, and who is typing, in a row kept while nobody is so nothing moves. */
 .ap-shell-banner { padding: var(--space-2) var(--space-4) 0; }
+/*
+ * Offline, or a reconnect that needs you: a pill as wide as its words, centred on the header's bottom edge, over the
+ * header and what's under it (the description), so it takes no room of its own and reads as a quiet status rather
+ * than a warning across the pane. Over the header (--z-head), under the menus it opens. A phone's header has no room
+ * beside its title: there it's a row of its own above the header, the pane's first.
+ */
+.ap-connection-pill { position: absolute; inset-inline: 0; top: var(--header-h); z-index: calc(var(--z-head) + 1); height: 0; padding: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+.ap-connection-pill .ap-status { pointer-events: auto; box-shadow: var(--shadow-float); }
+@container (max-width: 560px) {
+	.ap-connection-pill { position: static; order: -1; height: auto; }
+	.ap-connection-pill .ap-status { flex: 1; justify-content: center; padding-block: var(--space-1); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+}
+.ap-connection-pill .ap-status { min-width: 0; }
+.ap-connection-pill .ap-status-text { flex: none; min-width: 0; }
 /* An ask that holds back Send, such as to add who a message mentions: above the composer at any width, pointing at it. */
 .ap-shell-ask:not(:empty) { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
 .ap-mention-outside { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: var(--space-1_5) var(--space-2); padding-block: var(--space-1_5); padding-inline: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-200); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
@@ -959,6 +976,30 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-pref-check.ap-mention-outside-add { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: 16px minmax(0, 1fr); grid-template-columns: subgrid; align-items: center; margin: 0; color: var(--ink); font-size: var(--text-sm); line-height: var(--leading-sm); }
 /* Waits the server asked for (RateLimitNotice) on what the composer sends, just above it. */
 .ap-shell-waits { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
+/* QueuedMessages — what was sent while not connected, above the composer, each waiting its turn to go. */
+.ap-queue { margin: var(--space-2) var(--space-4) 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg-200); overflow: hidden; }
+.ap-queue-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.ap-queue-head p { flex: 1; min-width: 0; margin: 0; }
+.ap-queue-toggle { flex: none; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.ap-queue-toggle:hover { text-decoration: underline; }
+.ap-queue-list { margin: 0; padding: 0; list-style: none; }
+.ap-queue-list-open { max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
+.ap-queue-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.ap-queue-row + .ap-queue-row { border-top: 1px solid var(--line); }
+.ap-queue-icon { flex: none; color: var(--ink-muted); }
+.ap-queue-alert { flex: none; color: var(--danger); }
+.ap-queue-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ap-queue-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ap-queue-kind { margin-right: var(--space-2); color: var(--ink-muted); font-weight: 500; }
+.ap-queue-quote { color: var(--ink-muted); }
+/* Kept focusable while it can't be used (the one going, or gone once), so its tooltip says why. */
+.ap-queue-row .ap-iconbtn[aria-disabled='true'] { cursor: default; opacity: var(--opacity-disabled); background: none; }
+.ap-emojikey { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5em; margin-right: var(--space-1); padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--bg-100); }
+.ap-emojikey img { height: 1.1em; }
+.ap-emojikey-removed { text-decoration: line-through; opacity: var(--opacity-dim); }
+.ap-queue-failed { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--danger); font-size: var(--text-sm); line-height: var(--leading-sm); }
+.ap-queue-spin { flex: none; width: 12px; height: 12px; box-sizing: border-box; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, var(--ink-muted) 35%, transparent); border-top-color: var(--accent); animation: ap-spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ap-queue-spin { animation-duration: 2.4s; } }
 .ap-typing.ap-shell-typing { min-height: 20px; padding-top: var(--space-1); }
 /* Wide screens give the member list a column of its own, there while it's shut too, at 0, so it can slide. */
 @media (min-width: 960px) {
@@ -1147,6 +1188,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* A thread read without joining: how many messages it has, once loaded. A room whose history is loading: a …. */
 .ap-room-count { flex: none; font-size: var(--text-sm); line-height: var(--leading-ui); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .ap-room-active .ap-room-count { color: var(--ink); }
+.ap-room-queued { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 .ap-room-loading { flex: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 /* The open room's row: a + that starts a thread in it, always shown, and while its threads are folded to those with news a "…" pill before it that shows them all; the row makes room for them. */
 .ap-roomstart { position: relative; }
@@ -1218,6 +1260,12 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 
 /* ProfileBar — your identity on the active backend, pinned to the bottom of the sidebar */
 .ap-profile { position: relative; flex: none; display: flex; align-items: center; gap: var(--space-1); height: calc(var(--header-h) + var(--corner-clear)); box-sizing: border-box; padding: var(--space-1) var(--space-2) calc(var(--space-1) + var(--corner-clear)); box-shadow: inset 0 1px var(--line); background: var(--bg-000); }
+/* No network: the bar's ground dims as the offline banner's does, and the offline symbol takes the avatar's place. */
+/* Offline's ground, which a reconnect shares: the connection's state on one shade. */
+.ap-profile-offline, .ap-profile-away, .ap-connection-pill .ap-status { background: var(--bg-offline); }
+/* Full ink on offline's ground: muted, it would fall short of 4.5:1 there in light. */
+.ap-profile-offline .ap-profile-sub, .ap-profile-away .ap-profile-sub { color: var(--ink); }
+.ap-profile-offline-icon { display: grid; place-items: center; flex: none; background: var(--bg-200); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line); }
 .ap-profile-me { font: inherit; display: flex; align-items: center; gap: var(--space-2); flex: 1; min-width: 0; height: 100%; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); text-align: start; cursor: pointer; }
 .ap-profile-me:hover { background: var(--hover); }
 .ap-profile-open { background: var(--pressed); }
@@ -1883,6 +1931,7 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 .ap-tlstatus-act { flex-direction: column; align-items: center; gap: var(--space-3); }
 .ap-tlstatus-act > :not(.ap-tlstatus-pill) { pointer-events: auto; }
 .ap-tlstatus-act .ap-tlstatus-pill { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.ap-tlstatus-done { flex: none; color: var(--ok); }
 .ap-tlstatus-spin { width: 12px; height: 12px; box-sizing: border-box; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, var(--ink-muted) 35%, transparent); border-top-color: var(--accent); animation: ap-spin .8s linear infinite; }
 @keyframes ap-spin { to { transform: rotate(360deg); } }
 .ap-tlstatus-float { position: relative; height: 0; z-index: var(--z-float); pointer-events: none; }

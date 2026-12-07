@@ -35,6 +35,7 @@ describe('media loads only through the gate', () => {
 			'lib/design/components/ConnectPage.svelte',
 			'lib/design/components/EmbedCard.svelte',
 			'lib/design/components/EmbedUpload.svelte',
+			'lib/design/components/EmojiKey.svelte',
 			'lib/design/components/MediaViewer.svelte',
 			'lib/design/components/MentionPicker.svelte',
 			'lib/design/components/ReactionBar.svelte',

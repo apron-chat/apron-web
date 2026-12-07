@@ -6,16 +6,16 @@
 	"probes": {
 		"load": {
 			"requests": 22,
-			"startupJsKB": 1012.6,
+			"startupJsKB": 1037.9,
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 179823,
+			"calls": 181320,
 			"heapMB": 8.4
 		},
 		"load-busy": {
 			"requests": 20,
-			"startupJsKB": 985.2,
+			"startupJsKB": 1010.5,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
@@ -24,16 +24,16 @@
 		},
 		"load-phone": {
 			"requests": 22,
-			"startupJsKB": 1012.6,
+			"startupJsKB": 1037.9,
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
-			"calls": 153422,
+			"calls": 155353,
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
 			"requests": 20,
-			"startupJsKB": 985.2,
+			"startupJsKB": 1010.5,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
@@ -43,7 +43,7 @@
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 81267
+			"calls": 81765
 		},
 		"send-message-busy": {
 			"layouts": 38,
@@ -53,17 +53,17 @@
 		"sidebar-collapse": {
 			"layouts": 3,
 			"styleRecalcs": 5,
-			"calls": 3850
+			"calls": 3876
 		},
 		"member-list-hide": {
 			"layouts": 1,
 			"styleRecalcs": 5,
-			"calls": 1152
+			"calls": 1175
 		},
 		"member-list-overlay-open": {
 			"layouts": 0,
 			"styleRecalcs": 4,
-			"calls": 448
+			"calls": 473
 		},
 		"open-thread": {
 			"layouts": 4,
@@ -73,27 +73,27 @@
 		"open-preferences": {
 			"layouts": 3,
 			"styleRecalcs": 9,
-			"calls": 4674
+			"calls": 4703
 		},
 		"scroll-timeline": {
 			"layouts": 6,
 			"styleRecalcs": 6,
-			"calls": 5971
+			"calls": 6039
 		},
 		"type-composer-role": {
 			"layouts": 46,
 			"styleRecalcs": 1,
-			"calls": 28468
+			"calls": 29062
 		},
 		"type-composer": {
 			"layouts": 36,
 			"styleRecalcs": 6,
-			"calls": 27858
+			"calls": 28266
 		},
 		"hover-messages": {
 			"layouts": 6,
 			"styleRecalcs": 10,
-			"calls": 6523
+			"calls": 6603
 		},
 		"hover-toolbar": {
 			"layouts": 0,
@@ -103,16 +103,16 @@
 		"message-menu": {
 			"layouts": 4,
 			"styleRecalcs": 11,
-			"calls": 3017
+			"calls": 3050
 		}
 	},
 	"bundle": {
-		"jsGzipKB": 653.7,
-		"cssGzipKB": 33.6
+		"jsGzipKB": 660.3,
+		"cssGzipKB": 34.3
 	},
 	"production": {
 		"startupFiles": 13,
-		"startupJsKB": 923.3,
-		"startupJsBrotliKB": 256.2
+		"startupJsKB": 946,
+		"startupJsBrotliKB": 261.5
 	}
 }

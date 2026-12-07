@@ -476,6 +476,11 @@ export interface SendOptions {
 	mentions?: string[];
 	/** Extension data (§4.12), sent only to a server with capability `ext`. */
 	ext?: JsonObject;
+	/**
+	 * The request's `id`, for a message sent again with the same params as before (§1.2): one whose answer a lost
+	 * connection took, which the server, having it already, answers without posting it twice. A new one without.
+	 */
+	requestId?: string;
 }
 
 /**

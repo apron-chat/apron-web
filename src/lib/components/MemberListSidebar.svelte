@@ -60,6 +60,9 @@
 	function statusOf(person: Identity): string | undefined {
 		return directory.statusBeforeResume(person) ?? directory.status(person);
 	}
+	/** No network: no one can be seen to be online, so everyone shows offline, with no last seen to tell. */
+	const everyoneOffline = (): string => 'offline';
+	let shownStatus = $derived(session.offlineShown ? everyoneOffline : statusOf);
 	/**
 	 * The room's members, and whether the server has statuses: each the same value across snapshots until it
 	 * changes (the client keeps the members' array), unlike `room` and the capabilities, which are new with every
@@ -68,7 +71,7 @@
 	let roomMembers = $derived(room?.members);
 	let hasStatus = $derived(session.capabilities.status);
 	/** By status (online, idle, dnd, unknown, offline, then none), and by name within each. */
-	let members = $derived(byStatus([...(roomMembers ?? [])].sort(byName), statusOf));
+	let members = $derived(byStatus([...(roomMembers ?? [])].sort(byName), shownStatus));
 	/**
 	 * Other servers' users (`ext:remote`) apart from the rest, and the links they write through, which the list leaves
 	 * out (the room's header says which servers it's shared with): none without the extension, which reads nothing more.
@@ -90,10 +93,10 @@
 	 * they are neither online nor offline. No links: no one to talk to.
 	 */
 	let sections = $derived.by(() => {
-		if (remote === NO_REMOTE) return memberSections(members, statusOf, hasStatus);
+		if (remote === NO_REMOTE) return memberSections(members, shownStatus, hasStatus);
 		const { local, users } = remote;
 		return [
-			...memberSections(local, statusOf, hasStatus),
+			...memberSections(local, shownStatus, hasStatus),
 			...(users.length ? [{ key: 'remote', label: 'Remote', people: byLastWrote([...users].sort(byName), wrote) }] : [])
 		];
 	});
@@ -139,10 +142,10 @@
 				you: me
 			};
 		}
-		const status = statusOf(member);
+		const status = shownStatus(member);
 		// `seen` (§4.5.2) only while they show offline, never yours: in the row's tooltip, after "Offline". Redone each minute.
 		// Only as the row shows them: one still shown as before a resume (`statusOf`) isn't offline yet here.
-		const seen = status === 'offline' ? directory.seen(member) : undefined;
+		const seen = status === 'offline' && shownStatus === statusOf ? directory.seen(member) : undefined;
 		const last = seen === undefined ? undefined : lastSeen(seen, minuteNow());
 		return {
 			user_id: member.user_id,
