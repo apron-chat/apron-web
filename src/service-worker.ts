@@ -6,6 +6,7 @@ import { base, build, files, prerendered, version } from '$service-worker';
 import { setAppBadge, type BadgeNavigator } from '$lib/ui/notifications';
 import { loadEnabledPushIds, loadShownMarks, markRegisterAgain, markShown } from '$lib/ui/push-store';
 import { loadRoomTitles } from '$lib/ui/push-titles';
+import { precache } from '$lib/ui/sw-precache';
 import { anyWindowVisible, appWindows, askTab, handleClick, handlePush, handleSubscriptionChange, isNewerMessage } from '$lib/ui/sw-handlers';
 
 /**
@@ -44,21 +45,50 @@ const NOT_THE_APPS = new Set([
 const ASSETS = new Set([...build, ...files, ...prerendered].filter((path) => !path.endsWith('/_app/version.json') && !isFont(path) && !NOT_THE_APPS.has(path)));
 
 sw.addEventListener('install', (event) => {
-	// Take over right away: older tabs keep finding their files in the older caches. Low priority: the page open as this
-	// installs (a first visit, or a deploy) fetches its own chunks, avatars and images first, rather than queued behind these.
-	event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([...ASSETS].map((path) => new Request(new URL(path, sw.location.origin), { priority: 'low' })))).then(() => sw.skipWaiting()));
+	event.waitUntil((async () => {
+		const cache = await caches.open(CACHE);
+		const older = await Promise.all((await olderCaches()).map((key) => caches.open(key)));
+		const url = (path: string) => new URL(path, sw.location.origin);
+		try {
+			// Only what this deploy changed comes from the network (see `precache`): a returning visitor already has the
+			// rest. Low priority: the page open as this installs (a first visit, or a deploy) fetches its own chunks,
+			// avatars and images first, rather than queued behind these.
+			await precache(ASSETS, {
+				immutable: (path) => path.startsWith(`${base}/_app/immutable/`),
+				previous: async (path) => {
+					for (const kept of older) {
+						const response = await kept.match(url(path));
+						if (response) return response;
+					}
+					return undefined;
+				},
+				fetch: (path, headers) => fetch(new Request(url(path), { priority: 'low', headers })),
+				put: (path, response) => cache.put(url(path), response)
+			});
+		} catch (error) {
+			// A cache left half filled would pass for this deploy's: the next try starts afresh.
+			await caches.delete(CACHE);
+			throw error;
+		}
+		// Take over right away: older tabs keep finding their files in the older caches.
+		await sw.skipWaiting();
+	})());
 });
 
 sw.addEventListener('activate', (event) => {
 	event.waitUntil((async () => {
-		// Deploy versions are timestamps: newest first, drop all but the last few.
-		const older = (await caches.keys())
-			.filter((key) => key.startsWith(PREFIX) && key !== CACHE)
-			.sort((a, b) => Number(b.slice(PREFIX.length)) - Number(a.slice(PREFIX.length)));
-		await Promise.all(older.slice(KEEP - 1).map((key) => caches.delete(key)));
+		// Drop all but the last few deploys.
+		await Promise.all((await olderCaches()).slice(KEEP - 1).map((key) => caches.delete(key)));
 		await sw.clients.claim();
 	})());
 });
+
+/** The caches older deploys left, newest first: deploy versions are timestamps. */
+async function olderCaches(): Promise<string[]> {
+	return (await caches.keys())
+		.filter((key) => key.startsWith(PREFIX) && key !== CACHE)
+		.sort((a, b) => Number(b.slice(PREFIX.length)) - Number(a.slice(PREFIX.length)));
+}
 
 sw.addEventListener('fetch', (event) => {
 	const request = event.request;
