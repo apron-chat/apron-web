@@ -48,7 +48,6 @@ sw.addEventListener('install', (event) => {
 	event.waitUntil((async () => {
 		const cache = await caches.open(CACHE);
 		const older = await Promise.all((await olderCaches()).map((key) => caches.open(key)));
-		const url = (path: string) => new URL(path, sw.location.origin);
 		try {
 			// Only what this deploy changed comes from the network (see `precache`): a returning visitor already has the
 			// rest. Low priority: the page open as this installs (a first visit, or a deploy) fetches its own chunks,
@@ -57,13 +56,13 @@ sw.addEventListener('install', (event) => {
 				immutable: (path) => path.startsWith(`${base}/_app/immutable/`),
 				previous: async (path) => {
 					for (const kept of older) {
-						const response = await kept.match(url(path));
+						const response = await kept.match(path);
 						if (response) return response;
 					}
 					return undefined;
 				},
-				fetch: (path, headers) => fetch(new Request(url(path), { priority: 'low', headers })),
-				put: (path, response) => cache.put(url(path), response)
+				fetch: (path, headers) => fetch(new Request(new URL(path, sw.location.origin), { priority: 'low', headers })),
+				put: (path, response) => cache.put(path, response)
 			});
 		} catch (error) {
 			// A cache left half filled would pass for this deploy's: the next try starts afresh.
