@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import AutocompletePicker from './AutocompletePicker.svelte';
+	import FilterSuggestions from './FilterSuggestions.svelte';
 	import SearchPanel from '$lib/design/components/SearchPanel.svelte';
 	import type { SearchMode, SearchResult } from '$lib/design/components/types';
 	import { times } from '$lib/design/components/util';
@@ -11,10 +11,11 @@
 	import { directory } from '$lib/ui/directory.svelte';
 	import { MessageSearch } from '$lib/ui/message-search.svelte';
 	import { plainTextOf, senderName } from '$lib/ui/messages';
-	import { searchRooms, type RoomSuggestion } from '$lib/ui/room-autocomplete';
+	import { FilterField } from '$lib/ui/filter-field.svelte';
+	import type { RoomSuggestion } from '$lib/ui/room-autocomplete';
 	import { RoomFinder } from '$lib/ui/room-finder.svelte';
 	import { searchKey } from '$lib/ui/search-keys';
-	import { filterAtCaret, parseQuery, searchPeople, snippet, withFilterValue } from '$lib/ui/search';
+	import { parseQuery, snippet } from '$lib/ui/search';
 	import { dayLabelOf } from '$lib/ui/time';
 
 	/**
@@ -116,78 +117,20 @@
 		mode = to;
 	}
 
-	// --- Suggesting a filter's value, as the composer suggests a mention ---
+	// --- The field's filters: `user:` and `room:` suggestions, and → and Backspace to a room's threads and back ---
 
-	/** The `user:` or `room:` value the caret is in; rooms are found by `room:` alone. */
-	let at = $derived.by(() => {
-		const value = filterAtCaret(query, caret);
-		return value?.kind === 'users' && mode === 'rooms' ? undefined : value;
-	});
-	/** Everyone met, but the system identities, as the composer's `@` lists them. */
-	let peopleFound = $derived(at?.kind === 'users' ? searchPeople(Object.values(users).filter((user) => !isSystemId(user.user_id)).map((user) => ({ id: user.user_id, name: user.name, avatar: directory.avatar(user) })), at.typed) : []);
-	// Finding rooms, `room:` names a room whose threads are searched: a thread has none.
-	let roomsFound = $derived(at?.kind === 'rooms' ? searchRooms(mode === 'rooms' ? roomSuggestions.filter((room) => finder.byId.get(room.id)?.parentRoomId === undefined) : roomSuggestions, at.typed) : []);
-	let suggested = $derived(at?.kind === 'users' ? peopleFound.length : roomsFound.length);
-	/** The query as it was when Escape put the suggestions away: they come back once it changes. */
-	let dismissed = $state<string | undefined>();
-	let suggesting = $derived(at !== undefined && suggested > 0 && dismissed !== query);
-	/** The suggestion the keyboard is on. */
-	let picking = $state(0);
 	const pickerId = $props.id();
-
-	// What's typed of the value changed: the keyboard goes back to the first suggestion.
-	$effect(() => {
-		void at?.start;
-		void at?.typed;
-		picking = 0;
+	const filters = new FilterField({
+		get query() { return query; },
+		set query(value) { query = value; },
+		get caret() { return caret; },
+		get rooms() { return mode === 'rooms'; },
+		// Everyone met, but the system identities, as the composer's `@` lists them.
+		people: () => Object.values(users).filter((user) => !isSystemId(user.user_id)).map((user) => ({ id: user.user_id, name: user.name, avatar: directory.avatar(user) })),
+		get roomSuggestions() { return roomSuggestions; },
+		get byId() { return finder.byId; },
+		place: (at) => void panel?.place(at)
 	});
-
-	/**
-	 * The field's keys. While suggestions show: ↑ ↓ move, Enter or Tab takes one, Escape puts them away. Finding rooms,
-	 * → at the end of the field on a room searches its threads (`room:#id `), and Backspace there takes that away again.
-	 */
-	function fieldKey(event: KeyboardEvent, active: string | undefined): boolean {
-		if (suggesting) {
-			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-				picking = event.key === 'ArrowDown' ? Math.min(picking + 1, suggested - 1) : Math.max(picking - 1, 0);
-			} else if (event.key === 'Enter' || event.key === 'Tab') {
-				take(picking);
-			} else if (event.key === 'Escape') {
-				dismissed = query;
-			} else {
-				return false;
-			}
-			event.preventDefault();
-			return true;
-		}
-		if (mode !== 'rooms' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
-		const field = event.target as HTMLInputElement;
-		const atEnd = field.selectionStart === query.length && field.selectionEnd === query.length;
-		if (event.key === 'ArrowRight' && atEnd && active !== undefined) {
-			const room = finder.byId.get(active);
-			if (!room || room.parentRoomId !== undefined) return false;
-			event.preventDefault();
-			query = `room:#${room.id} `;
-			void panel?.place(query.length);
-			return true;
-		}
-		if (event.key === 'Backspace' && atEnd && /^room:(?:#?\S+|"[^"]*") $/i.test(query)) {
-			event.preventDefault();
-			query = '';
-			void panel?.place(0);
-			return true;
-		}
-		return false;
-	}
-
-	/** Puts the suggestion at `index` in as the filter's value: `@user_id` or `#room_id`. */
-	function take(index: number): void {
-		const id = at?.kind === 'users' ? peopleFound[index]?.id : roomsFound[index]?.id;
-		if (!at || id === undefined) return;
-		const next = withFilterValue(query, at, `${at.kind === 'users' ? '@' : '#'}${id}`);
-		query = next.query;
-		void panel?.place(next.caret);
-	}
 
 	// --- Results ---
 
@@ -229,7 +172,7 @@
 
 <SearchPanel
 	bind:this={panel} bind:open bind:query bind:caret bind:mode {modes} kind={mode}
-	onfieldkey={fieldKey} suggesting={suggesting ? { list: pickerId, option: `${pickerId}-${picking}` } : undefined}
+	onfieldkey={(event, active) => filters.key(event, active)} suggesting={filters.shown(pickerId)}
 	results={mode === 'rooms' ? finder.results : messageResults} searching={mode === 'messages' && messages.searching}
 	more={mode === 'rooms' ? (finder.found?.total ?? 0) > finder.results.length : messages.more}
 	note={mode === 'rooms' ? undefined : note}
@@ -237,11 +180,5 @@
 	foot={mode === 'rooms' ? finder.foot : messages.foot}
 	{kept} {onhistory} onpick={pick} {onclose} listTestid="search-results"
 >
-	{#snippet suggestions()}
-		{#if suggesting && at?.kind === 'users'}
-			<AutocompletePicker id={pickerId} query={at.typed} people={peopleFound} active={picking} testid="search-suggestions" onpick={take} onhover={(index) => (picking = index)} />
-		{:else if suggesting && at}
-			<AutocompletePicker id={pickerId} query={at.typed} rooms={roomsFound} active={picking} testid="search-suggestions" onpick={take} onhover={(index) => (picking = index)} />
-		{/if}
-	{/snippet}
+	{#snippet suggestions()}<FilterSuggestions field={filters} id={pickerId} testid="search-suggestions" />{/snippet}
 </SearchPanel>

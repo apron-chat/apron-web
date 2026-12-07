@@ -123,7 +123,7 @@ export interface RoomRecord extends JsonObject {
 	room_id: string;
 	/** Absent only from servers without capability `history`. */
 	log_id?: string;
-	/** Marks a thread; fixed at creation. */
+	/** Marks a thread; a save with another one moves it there (§4.2.4), and none ever adds or clears it. */
 	parent_room_id?: string;
 	/** Visible only to its members (§4.2.4); fixed at creation. Only `true` means private. */
 	private?: boolean;

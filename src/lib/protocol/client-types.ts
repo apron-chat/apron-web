@@ -69,7 +69,7 @@ export interface RoomSnapshot {
 	joined: boolean;
 	/** The stored room record (client fields plus `log_id`), without delivery fields. */
 	record?: RoomRecord;
-	/** Set for threads; fixed at creation. */
+	/** Set for threads; a move to another room changes it (§4.2.4). */
 	parentRoomId?: string;
 	/**
 	 * The server keeps the room private (§4.2.4): only its members see it.
@@ -85,6 +85,8 @@ export interface RoomSnapshot {
 	 * stays put in its parent's feed while edits give the record new `log_id`s.
 	 */
 	firstRecordLogId?: string;
+	/** For a thread seen to move (§4.2.4): the `log_id` of its latest move, where its card goes in its new room's feed. */
+	movedInLogId?: string;
 	/** Extension data from the room record (§4.12). */
 	ext?: JsonObject;
 	/** Title changes seen in the room's log, ascending (absent when none). */
@@ -177,6 +179,7 @@ export interface RoomListing {
 	record: RoomRecord;
 	/** As in `RoomSnapshot`. */
 	firstRecordLogId?: string;
+	movedInLogId?: string;
 	parentRoomId?: string;
 	latestLogId?: string;
 	historyLogId?: string | null;
@@ -524,14 +527,24 @@ export interface CreateRoomOptions {
 	ext?: JsonObject;
 }
 
+/** Why a move (`RoomPatch.parentRoomId`) rejects when the server answered but the thread's record kept its old parent. */
+export const THREAD_NOT_MOVED = 'The server didn’t move the thread';
+
 /**
  * Changes to a room's client fields, which `room_set` merges (§4.2.4). Absent
  * keys keep the room's value; `null` or `""` clears `title` or `description`.
- * `parent_room_id` and `private` are fixed at creation.
+ * `private` is fixed at creation, and a save never adds or clears
+ * `parent_room_id`: only a thread's changes, which moves it.
  */
 export interface RoomPatch {
 	title?: string | null;
 	description?: string | null;
+	/**
+	 * Moves a thread into this room (§4.2.4): sent as `parent_room_id` only when
+	 * it differs from the thread's. A server that doesn't move it refuses; one
+	 * that ignored it is caught by the echoed record, and the save rejects.
+	 */
+	parentRoomId?: string;
 	/**
 	 * `ext` keys to change: each replaces its value, a key with an empty value
 	 * (`""`, `[]`, `{}`) is removed, and keys left out stay (§4.12). Sent only

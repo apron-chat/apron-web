@@ -147,6 +147,10 @@ export class ProtocolStore {
 	private readonly roomRecords = new Map<string, RoomRecord>();
 	/** Every logged room record's title by `log_id`, per room, superseded or not: what renames are read from. */
 	private readonly roomTitles = new Map<string, Map<string, string>>();
+	/** Every logged room record's `parent_room_id` (`""` for none) by `log_id`, per room, superseded or not. */
+	private readonly roomParents = new Map<string, Map<string, string>>();
+	/** Where a thread last moved into its room (§4.2.4), per room: `movedIn`, which this changes. */
+	private readonly moves = new Map<string, string>();
 	private readonly messageRecords = new Map<string, MessageRecord>();
 	private readonly reactionSets = new Map<string, Map<string, ReactionSet>>();
 	private readonly homes = new Map<string, Set<string>>();
@@ -243,6 +247,7 @@ export class ProtocolStore {
 			if (!titles.has(record.log_id)) {
 				titles.set(record.log_id, record.title ?? '');
 				this.touched.add(record.room_id);
+				this.noteParent(record.room_id, record.log_id, typeof record.parent_room_id === 'string' ? record.parent_room_id : '');
 			}
 		}
 		const current = this.roomRecords.get(record.room_id);
@@ -254,6 +259,31 @@ export class ProtocolStore {
 		this.changed({ kind: 'room', record });
 		return true;
 	}
+
+	/** Notes a record's parent, and where the room last moved by the records seen: one whose parent differs from the one before it. */
+	private noteParent(roomId: string, logId: string, parent: string): void {
+		let parents = this.roomParents.get(roomId);
+		if (!parents) this.roomParents.set(roomId, (parents = new Map()));
+		// Until a room moves, every record seen has the same parent: one more like them moves nothing.
+		const same = !this.moves.has(roomId) && (parents.size === 0 || parents.values().next().value === parent);
+		parents.set(logId, parent);
+		if (same) return;
+		let previous: string | undefined;
+		let moved: string | undefined;
+		for (const [at, value] of [...parents].sort(([a], [b]) => compareLogIds(a, b))) {
+			if (previous !== undefined && value !== previous) moved = at;
+			previous = value;
+		}
+		if (moved === undefined) this.moves.delete(roomId);
+		else this.moves.set(roomId, moved);
+	}
+
+	/**
+	 * By room: the `log_id` of the record that last moved the thread to another room (§4.2.4), among the records seen,
+	 * where its card goes in its room's feed, as the move is logged there (§4.3.1). No entry when no move was seen. A
+	 * map rather than a method, as each snapshot looks up every thread in it.
+	 */
+	readonly movedIn: ReadonlyMap<string, string> = this.moves;
 
 	/**
 	 * The least `log_id` of the room's records seen: its creation when that
@@ -481,6 +511,8 @@ export class ProtocolStore {
 		for (const roomId of this.roomIds()) this.touched.add(roomId);
 		this.roomRecords.clear();
 		this.roomTitles.clear();
+		this.roomParents.clear();
+		this.moves.clear();
 		this.messageRecords.clear();
 		this.reactionSets.clear();
 		this.homes.clear();

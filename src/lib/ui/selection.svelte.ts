@@ -64,7 +64,6 @@ export const NOT_MOVABLE = 'You can only move your own messages, so none were mo
  */
 export class MessageSelection {
 	current = $state.raw<Selection | undefined>();
-	menuOpen = $state(false);
 	readonly ids = $derived(this.current?.ids ?? []);
 	readonly active = $derived(this.current !== undefined);
 
@@ -123,7 +122,6 @@ export class MessageSelection {
 	 */
 	leave(): void {
 		this.current = undefined;
-		this.menuOpen = false;
 	}
 
 	/**
@@ -157,10 +155,7 @@ export class MessageSelection {
 	async #move(client: ChatClient, room: string, own: (id: string) => boolean, authors: MoveAuthors | undefined, current: Selection, shown: boolean): Promise<MoveResult> {
 		const ids = current.ids;
 		const saving: Selection = { ...current, saving: true, denied: undefined };
-		if (shown) {
-			this.current = saving;
-			this.menuOpen = false;
-		}
+		if (shown) this.current = saving;
 		const probe = ids.find((id) => !own(id));
 		if (probe !== undefined) {
 			try {
@@ -214,7 +209,6 @@ export class MessageSelection {
 		if (unmovable) return { moved: false, error: unmovable };
 		const saving: Selection = { ...current, saving: true, denied: undefined };
 		this.current = saving;
-		this.menuOpen = false;
 		let room: string | undefined;
 		try {
 			const result = await client.createRoom({ parentRoomId: options.parentRoomId, title: options.title, ...(options.description ? { description: options.description } : {}) }).promise;

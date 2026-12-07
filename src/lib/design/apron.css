@@ -1966,7 +1966,6 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 .ap-selbar-actions { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-2); margin-inline-start: auto; min-width: 0; max-width: 100%; }
 .ap-selbar-actions > * { white-space: nowrap; }
 .ap-selbar-status { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-muted); }
-.ap-selbar-pick { position: relative; }
 .ap-menu { position: absolute; inset-inline-end: 0; bottom: calc(100% + var(--space-1)); z-index: var(--z-menu); min-width: 200px; }
 /* ContextMenu: a menu at a point, fixed to the viewport (its place set where it opens) and over everything fixed there,
    as a popover is: the member list's overlay on narrow screens too; a choice that takes something away in the danger
@@ -1975,9 +1974,6 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 .ap-menu-at:focus { outline: none; }
 .ap-menu-item-danger { color: var(--danger); }
 .ap-selbar-denied { color: var(--danger); }
-/* Every thread of the room is a destination: keep a long list on screen and scrollable. */
-.ap-selbar-pick .ap-menu { max-height: min(320px, 50dvh); overflow-y: auto; max-width: calc(100vw - var(--space-8)); }
-.ap-selbar-pick .ap-menu-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 /* ReadOnlyBar — stands in for the composer while a guest only reads: why, and Sign in */
 .ap-composer-readonly { align-items: center; }
 .ap-composer-readonly-text { flex: 1; margin: 0; padding: 3px var(--space-1); font-size: var(--text-field); line-height: var(--leading-field); color: var(--ink-muted); }

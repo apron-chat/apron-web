@@ -235,7 +235,7 @@ Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/
 ## 7. `ext:permissions`
 
 Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_permissions.md):
-`you.ext.permissions`, an object `{write?, add_members?, move_any?}`.
+`you.ext.permissions`, an object `{write?, add_members?, move_any?, move_rooms?}`.
 
 ### 7.1 apron-web
 
@@ -244,8 +244,8 @@ Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/
   its default: `write` on, the others off. So does every key when
   `permissions` isn't an object, such as an older server's list of names.
 - Without the extension, apron-web offers what PROTOCOL.md allows: it
-  writes, offers adding members in any room (§4.2.2), and offers to move
-  only your own messages. The server decides: a `denied` add shows its
+  writes, offers adding members in any room (§4.2.2) and moving threads
+  (§4.2.4), and offers to move only your own messages. The server decides: a `denied` add shows its
   reason where it was asked, and an `unsupported` one stops the offer.
 - With `write: false`, apron-web only reads: it replaces the composer with a
   note, and offers no reactions, edits, moves, deletions, joins, leaves, room
@@ -261,6 +261,8 @@ Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/
   the thread is in a private room.
 - apron-web offers to move the messages of other users only with `move_any`.
   Without it, it offers to move only your own messages.
+- apron-web offers Move thread to… only with `move_rooms`, and only for a
+  thread that isn't private and isn't under a private room.
 - apron-web shows roles as badges only. They grant nothing.
 
 ---

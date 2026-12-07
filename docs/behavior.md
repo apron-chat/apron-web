@@ -1564,6 +1564,17 @@ asking, since Join brings it back from the same list. A thread is a room of its
 own, so leaving its parent keeps it. A
 server that keeps you in a room answers `denied`, and its message shows as
 the error.
+
+In a thread, the ⋯ menu also offers **Move thread to…** (§4.2.4), after **Edit thread**: only for a thread that
+isn't private and isn't under a private room, and only where the server grants `move_rooms`
+([EXT.md §7](../EXT.md#7-extpermissions)) or lacks `ext:permissions`. It opens the room picker: search's rooms
+(found and drawn the same way, each named by its title), narrowed to the rooms the thread can move into, the top-level rooms you can see
+(joined, open, or listed to join) that aren't private, but its own. Picking one saves the thread with that
+`parent_room_id`. It keeps its `room_id`, members and replies, and the pane goes with it, under its new room, in place
+of the destination it was at; anyone with it open follows it there too. Its card moves to the new room's feed, where
+the move is logged (§4.3.1), and out of the old room's, and the lists of threads to join follow. A refusal shows
+as "Move refused: " and the server's words; a server that answers but leaves the thread where it was (one that
+doesn't know moves) gets "The server didn’t move the thread".
 **Other Rooms** in the sidebar lists, via `room_list` with
 `filter: "not_joined"`, the most active visible rooms you haven't joined, each
 with its member count. It starts open, so a newcomer sees what
@@ -1577,8 +1588,14 @@ scrolled back through too) and catching up only on what came since, rather than 
 
 With the `edit` capability, several messages move at a time: shift-click a
 message (or press `x` on it, or pick **Select** from its More menu) to enter select mode, shift-click another to fill the range, and the
-selection bar replaces the composer with the count, **Move to thread** (or, in a
-thread, back to the room), **New thread** (with the `rooms` capability) and Cancel. A
+selection bar replaces the composer with the count, **Move to…**, **New thread** (with the `rooms`
+capability) and Cancel. **Move to…** opens the room picker (search's rooms and threads, found and drawn the
+same way, with search's field) at the threads of the pane's room: the field starts as `room:#room_id `, and
+the room's threads are listed, those you haven't joined too as the server lists them, but the one the
+messages are in. From a thread the room itself comes first, named "Back to" and its title, where they go
+back to. Backspace there takes the filter away, to find every room and thread the messages can go to: any
+but theirs that isn't private and isn't under a private room; from a private room, or a thread of one, only
+that room and its threads. `room:` suggestions and → on a room go to a room's threads, as in search. A
 move is a save of the message with the destination's `room_id`, one request per
 message. Anyone's messages can be picked, and the server decides whose you may
 move: your own, and anyone's where the server grants `move_any`
@@ -1596,7 +1613,7 @@ never leaves an empty thread. If the moves fail once the thread exists, the
 dialog closes and the error says so, as for any move. Messages refused after the first (say, over a posting limit)
 stay selected and the bar says how many didn't move. A thread delivers to its
 members only, so once messages move into one (new or existing, but not back to
-the room), each of their authors who isn't in it yet is added to it (`room_join`
+the room nor into another room), each of their authors who isn't in it yet is added to it (`room_join`
 with their `user_id`, §4.2.2), where you may add people: in a private room's
 thread, or where the server grants you `add_members` (or lacks `ext:permissions`). The server
 decides each (it adds no guests); the moves stand either way, and the toast says

@@ -69,9 +69,11 @@ export function html(markup: string): Snippet {
 	return createRawSnippet(() => ({ render: () => markup }));
 }
 
-/** An element's accessible name, as far as these tests need it: `aria-label`, else its trimmed text. */
+/** An element's accessible name, as far as these tests need it: `aria-label`, else what `aria-labelledby` names, else its trimmed text. */
 export function nameOf(element: Element): string {
-	return element.getAttribute('aria-label') ?? element.textContent?.trim() ?? '';
+	const by = element.getAttribute('aria-labelledby');
+	const labelled = by?.split(/\s+/).map((id) => element.ownerDocument.getElementById(id)?.textContent?.trim() ?? '').join(' ');
+	return element.getAttribute('aria-label') ?? labelled ?? element.textContent?.trim() ?? '';
 }
 
 /**

@@ -18,6 +18,11 @@ export type PreviewRoom = {
 	messages: JsonObject[];
 	reactions: Map<string, Map<string, string[]>>;
 	log_id: number;
+	/**
+	 * The room records of thread moves in its log (§4.3.1): its own as a thread, and those of threads that moved out of
+	 * it or into it. The same record is in all three rooms' logs.
+	 */
+	moves?: JsonObject[];
 };
 
 type Person = { user_id: string; name: string; avatar?: string; roles?: string[]; status?: string; ext?: JsonObject };
@@ -71,8 +76,8 @@ interface LiveWrite {
 /** Its settings (`ext:settings`): the most private rooms one user may be a member of, so the new-conversation dialog counts. */
 export const PREVIEW_SETTINGS = { private_rooms: 5 };
 
-/** What it lets you do (`ext:permissions`): add people to any room, as the demo's member list shows. */
-export const PREVIEW_PERMISSIONS = { add_members: true };
+/** What it lets you do (`ext:permissions`): add people to any room, as the demo's member list shows, and move threads (§4.2.4). */
+export const PREVIEW_PERMISSIONS = { add_members: true, move_rooms: true };
 
 /**
  * Knobs for the browser suite (`e2e/`), read from `window.__APRON_PREVIEW__` when the page's first socket
@@ -455,6 +460,22 @@ export class MemoryProtocolServer {
 			fields.ext = { ...ext, editors };
 		}
 		this.republish(found.room, found.message, fields);
+	}
+
+	/** The room records in each room's whole log (§4.3.1), by `room_id`: for checking where a thread's move is logged. */
+	historyRooms(roomIds: string[]): Record<string, JsonObject[]> {
+		return Object.fromEntries(roomIds.map((id) => [id, (this.history({ room_id: id }).rooms as JsonObject[] | undefined) ?? []]));
+	}
+
+	/**
+	 * Answers one request as from the viewer's connection, without a socket: its reply frame. For requests a client
+	 * never sends as they are, such as a `room_set` that gives a top-level room a parent.
+	 */
+	reply(frame: { method: string; params?: JsonObject }): WireFrame | undefined {
+		let answer: WireFrame | undefined;
+		const socket: MemorySocket = { open: true, deliver: (sent) => { if (sent.id === 'reply') answer = sent; }, close: () => undefined };
+		this.receive(socket, { ...frame, id: 'reply' });
+		return answer;
 	}
 
 	/** How many requests adding others `holdJoins` holds now. */
@@ -841,7 +862,7 @@ export class MemoryProtocolServer {
 		return this.hidden(room.parent_room_id ? this.rooms.get(room.parent_room_id) : undefined);
 	}
 
-	/** A room's log (`room_id`), or without one every joined room's as one log (§4.3); messages only. */
+	/** A room's log (`room_id`), or without one every joined room's as one log (§4.3): messages, and the room records of thread moves. */
 	private history(params: JsonObject): JsonObject {
 		const joined = params.room_id === undefined ? [...this.rooms.values()].filter((candidate) => candidate.members.has('preview_guest')) : undefined;
 		const room = joined ? undefined : this.rooms.get(String(params.room_id));
@@ -851,11 +872,19 @@ export class MemoryProtocolServer {
 		const before = Number(params.before ?? Number.MAX_SAFE_INTEGER);
 		const after = Number(params.after ?? 1);
 		const limit = Math.max(1, Math.min(Number(params.limit) || 200, 200));
-		const all = rooms.flatMap((candidate) => candidate.messages)
+		// A move's record is in three rooms' logs, once in a log of all of them. Without moves, the log is the messages.
+		let moved = false;
+		const logged = rooms.flatMap((candidate) => {
+			if (!candidate.moves) return candidate.messages;
+			moved = true;
+			return [...candidate.messages, ...candidate.moves];
+		});
+		const all = (moved ? [...new Set(logged)] : logged)
 			.filter((message) => Number(message.log_id) >= after && Number(message.log_id) <= before).sort((a, b) => Number(a.log_id) - Number(b.log_id));
 		const page = hasBefore ? all.slice(-limit) : all.slice(0, limit);
 		const starts = rooms.flatMap((candidate) => (candidate.messages[0] ? [Number(candidate.messages[0].log_id)] : []));
-		return { messages: page, more: all.length > page.length, latest_log_id: String(Math.max(0, ...rooms.map((candidate) => candidate.log_id))),
+		const moves = moved ? page.filter((entry) => entry.message_id === undefined) : [];
+		return { messages: moves.length ? page.filter((entry) => entry.message_id !== undefined) : page, ...(moves.length ? { rooms: moves } : {}), more: all.length > page.length, latest_log_id: String(Math.max(0, ...rooms.map((candidate) => candidate.log_id))),
 			history_log_id: starts.length ? String(Math.min(...starts)) : null,
 			...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) };
 	}
@@ -955,7 +984,7 @@ export class MemoryProtocolServer {
 		return found;
 	}
 
-	private setRoom(socket: MemorySocket, p: JsonObject, reply: (result?: JsonObject) => void, fail: (message: string) => void): void {
+	private setRoom(socket: MemorySocket, p: JsonObject, reply: (result?: JsonObject) => void, fail: (message: string, code?: number) => void): void {
 		let room = typeof p.room_id === 'string' ? this.rooms.get(p.room_id) : undefined;
 		if (!room) {
 			const parent = typeof p.parent_room_id === 'string' ? p.parent_room_id : undefined;
@@ -967,10 +996,22 @@ export class MemoryProtocolServer {
 			const dropped = this.knobs.dropPrivate === (parent ? 'threads' : 'rooms');
 			if (!dropped && (p.private === true || (p.private === undefined && parent && this.rooms.get(parent)?.private))) room.private = true;
 		} else {
+			// A different `parent_room_id` moves the thread (§4.2.4), or the whole save is refused.
+			const from = Object.hasOwn(p, 'parent_room_id') && p.parent_room_id !== room.parent_room_id ? room.parent_room_id : undefined;
+			if (Object.hasOwn(p, 'parent_room_id') && p.parent_room_id !== room.parent_room_id) {
+				const refused = this.refuseMove(room, p.parent_room_id);
+				if (refused) return fail(refused.message, refused.code);
+			}
 			// An update merges into the client fields (§4.2.4): one left out keeps its value, and an empty one
 			// clears it. `private` is kept, and `ext` merges (§4.12). It is a new room record.
 			if (p.title !== undefined) room.title = typeof p.title === 'string' && p.title ? p.title : room.private && !room.parent_room_id ? undefined : room.room_id;
+			if (from !== undefined) room.parent_room_id = p.parent_room_id as string;
 			this.nextLog(room);
+			if (from !== undefined) {
+				if (p.description !== undefined) room.description = typeof p.description === 'string' && p.description ? p.description : undefined;
+				room.ext = mergedExt(room.ext, p.ext);
+				return this.logMove(room, from, reply);
+			}
 		}
 		if (p.description !== undefined || !p.room_id) room.description = typeof p.description === 'string' && p.description ? p.description : undefined;
 		room.ext = mergedExt(room.ext, p.ext);
@@ -978,6 +1019,54 @@ export class MemoryProtocolServer {
 		socket.deliver({ method: 'room_update', params: { joined: [record], users: this.users() } });
 		this.broadcast({ method: 'room_update', params: { updated: [this.roomRecord(room)] } }, room);
 		reply({ room_id: room.room_id, log_id: String(room.log_id) });
+	}
+
+	/**
+	 * Why moving `thread` into `target` is refused (§4.2.4), if it is: a malformed or contradictory request is
+	 * `invalid_params`, and policy (who may move, private rooms) `denied`. Who may is `move_rooms` (`ext:permissions`),
+	 * the same with the extension advertised or not.
+	 */
+	private refuseMove(thread: PreviewRoom, target: unknown): { message: string; code: number } | undefined {
+		const invalid = (message: string) => ({ message, code: -32602 });
+		const denied = (message: string) => ({ message, code: -32001 });
+		if (target === undefined || target === null || target === '') return invalid('A thread can’t stop being a thread');
+		if (typeof target !== 'string') return invalid('Parent room must be a room’s ID');
+		if (!thread.parent_room_id) return invalid('A top-level room can’t become a thread');
+		const parent = this.rooms.get(target);
+		if (!parent || this.hidden(parent)) return invalid('Unknown room');
+		for (let at: PreviewRoom | undefined = parent; at; at = at.parent_room_id ? this.rooms.get(at.parent_room_id) : undefined) {
+			if (at.room_id === thread.room_id) return invalid('A thread can’t move into itself or one of its threads');
+		}
+		const permissions = this.knobs.permissions ?? PREVIEW_PERMISSIONS;
+		if ((permissions as JsonObject).move_rooms !== true) return denied('Only moderators move threads');
+		// Only public threads move, never into or out of a private room, at any depth: who can see a thread stays the same.
+		if (thread.private) return denied('Private threads don’t move');
+		if (this.inPrivate(thread)) return denied('Threads don’t move out of private rooms');
+		if (this.inPrivate(parent)) return denied('Threads don’t move into private rooms');
+		return undefined;
+	}
+
+	/** A private room, or a thread of one (at any depth). */
+	private inPrivate(room: PreviewRoom | undefined): boolean {
+		for (let at = room; at; at = at.parent_room_id ? this.rooms.get(at.parent_room_id) : undefined) if (at.private) return true;
+		return false;
+	}
+
+	/**
+	 * A thread moved out of `from` (§4.2.4): its new room record is logged in the thread, in `from` and in its new room
+	 * (§4.3.1), and goes as `room_update` `updated` to the members of all three and to the mover, before the result.
+	 * Here every connection is the mover's.
+	 */
+	private logMove(thread: PreviewRoom, from: string, reply: (result?: JsonObject) => void): void {
+		const record = this.roomRecord(thread);
+		const { latest_log_id: _latest, history_log_id: _history, ...logged } = record;
+		for (const room of [thread, this.rooms.get(from), this.rooms.get(thread.parent_room_id!)]) {
+			if (!room) continue;
+			(room.moves ??= []).push(logged);
+			room.log_id = Math.max(room.log_id, thread.log_id);
+		}
+		for (const peer of this.sockets) peer.deliver({ method: 'room_update', params: { updated: [record] } });
+		reply({ room_id: thread.room_id, log_id: String(thread.log_id) });
 	}
 
 	private joinRoom(socket: MemorySocket, p: JsonObject, reply: (result?: JsonObject) => void, fail: (message: string, code?: number) => void): void {
@@ -1002,8 +1091,15 @@ export class MemoryProtocolServer {
 	/** A private room goes once its last member leaves (§4.2.4 leaves it to the server), its threads with it. */
 	private dropIfEmpty(room: PreviewRoom): void {
 		if (!room.private || room.members.size > 0) return;
+		const gone = new Set([room.room_id]);
 		this.rooms.delete(room.room_id);
-		for (const thread of [...this.rooms.values()]) if (thread.parent_room_id === room.room_id) this.rooms.delete(thread.room_id);
+		for (const thread of [...this.rooms.values()]) {
+			if (thread.parent_room_id !== room.room_id) continue;
+			this.rooms.delete(thread.room_id);
+			gone.add(thread.room_id);
+		}
+		// The records of a deleted room leave the other rooms' logs too (§4.3.1), or it would come back from them.
+		for (const other of this.rooms.values()) if (other.moves) other.moves = other.moves.filter((record) => !gone.has(String(record.room_id)));
 	}
 	/** Adds or removes another user (§4.2.2): a membership record in `room_update` to the room's members, before and after. */
 	private changeMember(room: PreviewRoom, userId: string, joined: boolean, reply: (result?: JsonObject) => void, fail: (message: string) => void): void {

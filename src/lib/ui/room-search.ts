@@ -97,15 +97,17 @@ export const ROOM_SEARCH_LIMIT = 50;
 /**
  * The rooms in `known` that `query` finds: joined ones first, then by how well they match (`matchTier`, the
  * description too), then the most recently active, then by title. With `room:`, only the threads of the top-level
- * rooms it names (by `room_id` or title), and with nothing typed, every room, or every thread of those.
+ * rooms it names (by `room_id` or title), and with nothing typed, every room, or every thread of those. With
+ * `eligible`, only those it takes are found, while `room:` still names any room known.
  */
-export function rankRooms(known: readonly KnownRoom[], query: RoomQuery, limit = ROOM_SEARCH_LIMIT): FoundRooms {
+export function rankRooms(known: readonly KnownRoom[], query: RoomQuery, limit = ROOM_SEARCH_LIMIT, eligible?: (room: KnownRoom) => boolean): FoundRooms {
 	const wanted = wantedOf(query.text);
 	const scope = query.rooms.length ? known.filter((room) => room.parentRoomId === undefined && query.rooms.some((value) => folded(room.id) === value || folded(room.title.trim()) === value)) : [];
 	const parents = new Set(scope.map((room) => room.id));
 	const found: Array<KnownRoom & { tier: MatchTier }> = [];
 	for (const room of known) {
 		if (query.rooms.length && (room.parentRoomId === undefined || !parents.has(room.parentRoomId))) continue;
+		if (eligible && !eligible(room)) continue;
 		const tier = matchTier(room, wanted, true);
 		if (tier !== undefined) found.push({ ...room, tier });
 	}

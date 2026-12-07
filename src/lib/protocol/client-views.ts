@@ -216,18 +216,21 @@ export interface Permissions {
 	add_members: boolean;
 	/** May move other users' messages; without it, only their own. */
 	move_any: boolean;
+	/** May move threads into other rooms (§4.2.4, a `room_set` with another `parent_room_id`); without it, Move to… isn't offered. */
+	move_rooms: boolean;
 }
 
 /** The extension's defaults, for each key that is absent. */
-const DEFAULT_PERMISSIONS: Permissions = { write: true, add_members: false, move_any: false };
+const DEFAULT_PERMISSIONS: Permissions = { write: true, add_members: false, move_any: false, move_rooms: false };
+const PERMISSION_KEYS = Object.keys(DEFAULT_PERMISSIONS) as (keyof Permissions)[];
 
 /**
  * Without the extension: what PROTOCOL.md allows. Any member may ask to add
- * others to any room (§4.2.2), and the server answers `denied` or
- * `unsupported` where it doesn't let them; moves stay with your own
- * messages.
+ * others to any room (§4.2.2), or to move a thread (§4.2.4), and the server
+ * answers `denied` or `unsupported` where it doesn't let them; message moves
+ * stay with your own messages.
  */
-const CORE_PERMISSIONS: Permissions = { write: true, add_members: true, move_any: false };
+const CORE_PERMISSIONS: Permissions = { write: true, add_members: true, move_any: false, move_rooms: true };
 
 /**
  * What the signed-in user may do that the core leaves to the server
@@ -241,8 +244,10 @@ export function yourPermissions(server: ServerParams | undefined, you: Identity 
 	if (!hasCapability(server, 'ext:permissions')) return { ...CORE_PERMISSIONS };
 	const ext = you?.ext;
 	const granted = isJsonObject(ext) && isJsonObject(ext.permissions) ? ext.permissions : {};
-	const flag = (key: keyof Permissions) => (typeof granted[key] === 'boolean' ? (granted[key] as boolean) : DEFAULT_PERMISSIONS[key]);
-	return { write: flag('write'), add_members: flag('add_members'), move_any: flag('move_any') };
+	// A loop, not a call per key: each snapshot asks (for `readOnly`).
+	const permissions = { ...DEFAULT_PERMISSIONS };
+	for (const key of PERMISSION_KEYS) if (typeof granted[key] === 'boolean') permissions[key] = granted[key] as boolean;
+	return permissions;
 }
 
 /** The longest bio (extension `ext:bio`), in characters (code points). */
