@@ -251,7 +251,9 @@ Meanwhile the page keeps everything it had:
   everything you send goes through the room's queue, connected or not, and
   shows where it will be, as it will be, until the server confirms it. A
   message shows after the timeline, under your name with no time, whatever
-  arrives meanwhile, until the timeline has it; an edit shows its new text in
+  arrives meanwhile, until the timeline has it: grouped under your last
+  message, or after the day's divider, as the timeline will show it, so it
+  lands without moving anything; an edit shows its new text in
   place; a delete shows "Message deleted"; a reaction shows on its chip. After half a second
   without a confirmation, what's unconfirmed dims slightly (only that part: the
   new text, the tombstone, the chip, the row), and a mark for each action waiting
@@ -293,7 +295,8 @@ Meanwhile the page keeps everything it had:
   the queue, online too: queued, it shows each picture as it is on this device;
   once connected it is posted and each file written, its picture showing with
   its progress along the foot until the server's copy replaces it, and its
-  mark moving onto the posted message until the last file is written. A
+  mark moving onto the posted message until the last file is written (still
+  from this device after a reload, or a write that failed and goes again). A
   write lost or cut short is retried by attaching the file again (at most 3
   times, as each starts one of your uploads; then red, "The file didn’t
   upload", with Retry for 3 more). A file the server refuses (too large, a

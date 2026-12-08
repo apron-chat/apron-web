@@ -247,9 +247,12 @@ saying there may be some) go by `sendWithFiles`, with no protocol of their own: 
 message is posted as its queued request, which the server does once (§1.2) and whose
 answer again lists each write still to be had; where it went is kept on the action
 (`posted`: the message, its upload embeds, the request), so a reload goes on from
-there and its marks move onto the posted row; a write lost, spent or expired is made
-anew by a save that attaches the file again in place of its pending embed
-(`client.reattachUploads`, which restores a tombstone), at most `REATTACH_TRIES`
+there and its marks move onto the posted row; until written, each file shows from
+this device (the page's `queuedUploads`, by the unsent row's embed id and the posted
+message's, under the client's uploads in `shownUploads`, except where its write
+failed); a write lost, spent or expired is made anew by a save that attaches the
+file again in place of its pending embed (`client.reattachUploads`, a `saveMessage`
+whose `deleted: false` restores a tombstone), at most `REATTACH_TRIES`
 times before it is `failed`; a wait on uploads (`RateLimitError.scope`) holds back
 only its room (`Hold.ownRoom`)),
 `PendingIndex` (`pending-index.svelte.ts`: derived only from the queues and the
@@ -261,7 +264,9 @@ what needs you, a room's with its threads', and what a screen reader hears of th
 last action refused after it waited (`said`); identity-stable throughout. The page
 overlays queued edits and deletes on the record a row draws (`shownRecord`),
 queued reactions on its chips (`withOwnReactions`), and draws the tail after the
-timeline's rows, in the same keyed list (`paneItems`, `itemKey`); a mark going
+timeline's rows, in the same keyed list (`paneItems`, `itemKey`), grouped
+(`isGrouped`, at the time it was sent) and after its day's divider as the
+timeline will draw it once it lands; a mark going
 now, connected, is `sending`, a spinner; `PendingMarks` (the design system's: a mark per action at the
 end of the text line, `--ap-marks` reserving their room) and `PendingMenu`
 (loaded on demand, a popover, or a bottom sheet listing the row's) show them,
@@ -302,7 +307,8 @@ and `time.ts` read messages, `connection.ts` words the connection state, and
 `room-order.svelte.ts` keeps the sidebar's top-level rooms in an order of your own (`RoomOrder`, by account under `apron.roomOrder`), which the sidebar drags rooms in (`room-drag.ts`, on demand) and moves with Alt+↑/↓,
 `storage.ts` keeps everything remembered between visits under `apron.*` keys,
 Preferences and read positions included (on this device only; nothing is synced),
-`session-cache.ts` keeps `SessionView`'s held view in IndexedDB per server, trimmed to
+`session-cache.ts` keeps `SessionView`'s held view in IndexedDB per server (opened,
+as `push-store.ts`'s and `queued-files.ts`'s are, by `idb.ts`), trimmed to
 the last day's messages (`keptView`), which the page primes `SessionView` with
 (`prime`) before the next visit's session is ready: shown as a held view, never
 fed to the unread, mention or notification trackers, and replaced room by room
