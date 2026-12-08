@@ -514,7 +514,12 @@
 	const catchingUp = (room: RoomSnapshot) => room.recovering || (room.resumed === true && room.loading);
 	/** Some room is: once none is, what waited for it goes (`placeOf`). */
 	/** The rooms catching up now, as one string: it changes as any of them is done, and only then. */
-	let catchingUpIds = $derived(session.rooms.filter(catchingUp).map((room) => room.id).join(' '));
+	let catchingUpIds = $derived.by(() => {
+		// A loop, `catchingUp` inline: it runs with each snapshot, over every room.
+		let ids = '';
+		for (const room of session.rooms) if (room.recovering || (room.resumed === true && room.loading)) ids += `${room.id} `;
+		return ids;
+	});
 
 	/** Everything not confirmed yet, where it shows: each row's marks, the pane's tail, the sidebar's counts. */
 	const pending = new PendingIndex();
