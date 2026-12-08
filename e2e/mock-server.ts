@@ -55,6 +55,8 @@ export type MockOptions = {
 	messageError?: () => { code: number; message: string; data?: unknown } | undefined;
 	/** Given, each message's answer waits until it calls `answer`, as a slow server's would. */
 	holdMessages?: (answer: () => void) => void;
+	/** Holds each `history` answer until the test calls `answer`, as a slow catch-up would. */
+	holdHistory?: (answer: () => void) => void;
 };
 
 /**
@@ -131,7 +133,14 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 				}
 				// Idle reports (§4.5.3): taken, and kept nowhere.
 				case 'status': return reply({});
-				case 'history': return reply({ messages: frame.params?.room_id === 'general' ? history : [], more: false, latest_log_id: latest, history_log_id: oldest });
+				case 'history': {
+					// From `after` on (inclusive, §4.3), when given: a catch-up asks only for what it missed.
+					const after = frame.params?.after;
+					const messages = frame.params?.room_id !== 'general' ? [] : after === undefined ? history : history.filter((each) => BigInt(each.log_id) >= BigInt(after));
+					const bounds = messages.length ? { first_log_id: String(messages[0].log_id), last_log_id: String(messages.at(-1)!.log_id) } : {};
+					const answer = () => reply({ messages, ...bounds, more: false, latest_log_id: latest, history_log_id: oldest });
+					return options.holdHistory ? options.holdHistory(answer) : answer();
+				}
 				case 'message': {
 					if (!options.takeMessages || frame.params?.message_id !== undefined) break;
 					const answer = () => {

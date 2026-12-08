@@ -265,8 +265,7 @@ Meanwhile the page keeps everything it had:
   (refused, or failed on or unanswered five times, when its menu adds "May
   have gone through"). Marks show only once they fade
   in: until then they can't be focused or heard. Online, a quick confirmation
-  never shows either, and what's answered but not yet in the timeline shows
-  undimmed, without a mark. Each mark is a button opening its menu: the kind of
+  never shows either. Each mark is a button opening its menu: the kind of
   action at its top left (Message, Edit, Delete, Reaction), its
   status at its top right (Queued, Sending, Retrying, Failed, in its mark's
   colour) and beside it a trash button, **Discard queued action**, that takes
@@ -305,7 +304,8 @@ Meanwhile the page keeps everything it had:
   holds its room ends the wait. A message whose own copy arrives before the
   server's answer shows once. Each goes as one request (`id`), a message with the link
   previews it would have had, so one the connection loses goes again as the
-  same request, which the server answers without doing it twice (§1.2). One
+  same request, which the server answers without doing it twice (§1.2): after
+  its room has caught up, which brings what it did, so it shows once answered. One
   the server refuses stays, red, and the rest go on; an answer this client
   doesn't know counts as refused. One cut
   off by Disconnect waits for the next connection. A reaction, edit or delete

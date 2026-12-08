@@ -2,8 +2,7 @@
  * Everything you did that the server hasn't confirmed yet, indexed for where it shows: the marks on each message it
  * changes (edits, deletes, reactions), the unsent messages after each pane's timeline (its tail), and each sidebar
  * row's count of what needs you. It is derived only from the panes' queues (`PaneDrafts.allQueued`, which
- * hold everything you send, connected or not), what holds each queue back (`Outbox.holds`), and what was answered but
- * hasn't shown yet (`landing`). `update` takes them afresh; what it gives stays the same object while it's the same, and
+ * hold everything you send, connected or not), and what holds each queue back (`Outbox.holds`). `update` takes them afresh; what it gives stays the same object while it's the same, and
  * a message's marks are read through their own signal, so a change to one message's marks redraws only its row.
  */
 import type { Hold } from './outbox.svelte';
@@ -14,16 +13,13 @@ import type { QueuedAction } from './storage';
 const SAY_AFTER_MS = 100;
 const SAID_MS = 10_000;
 
-/** A pending item, where it is, and whether it went already and only waits to show (`landed`): no mark of its own. */
+/** A pending item, and where it is. */
 export interface IndexedItem extends PendingItem {
 	readonly roomId: string;
-	readonly landed?: boolean;
 }
 
 export interface PendingInput {
 	readonly queues: ReadonlyMap<string, readonly QueuedAction[]>;
-	/** Actions answered, by key, still to show in the timeline. */
-	readonly landing: ReadonlyMap<string, readonly QueuedAction[]>;
 	/** What holds each key's queue back, by key (`Outbox.holds`). */
 	readonly holds: ReadonlyMap<string, Hold>;
 	/** The room `key` is for, and the room it's counted under in the sidebar (a thread's parent): undefined if it's elsewhere. */
@@ -130,14 +126,14 @@ export class PendingIndex {
 		const items = new Map<string, IndexedItem>();
 		const rateLimit = [...input.holds.values()].find((each) => each.rateLimited);
 		let refused: IndexedItem | undefined;
-		const make = (key: string, roomId: string, action: QueuedAction, landed: boolean): IndexedItem => {
-			const state = landed ? 'waiting' : pendingState(action, input.holds.get(key));
+		const make = (key: string, roomId: string, action: QueuedAction): IndexedItem => {
+			const state = pendingState(action, input.holds.get(key));
 			// Its own hold while retrying; or, waiting, a wait the server asked of every room.
-			const hold = landed ? undefined : state === 'retrying' ? input.holds.get(key) : state === 'waiting' ? rateLimit : undefined;
+			const hold = state === 'retrying' ? input.holds.get(key) : state === 'waiting' ? rateLimit : undefined;
 			const was = this.#items.get(action.id);
-			const item = was && was.action === action && was.state === state && was.hold === hold && was.key === key && Boolean(was.landed) === landed
+			const item = was && was.action === action && was.state === state && was.hold === hold && was.key === key
 				? was
-				: { key, roomId, action, state, ...(hold ? { hold } : {}), ...(landed ? { landed } : {}) };
+				: { key, roomId, action, state, ...(hold ? { hold } : {}) };
 			items.set(action.id, item);
 			if (state === 'failed' && was && was.state !== 'failed') refused = item;
 			return item;
@@ -146,21 +142,18 @@ export class PendingIndex {
 		const tails = new Map<string, IndexedItem[]>();
 		const counts: Record<string, number> = {};
 		const failed: { item: IndexedItem; sidebarRoom: string }[] = [];
-		const add = (key: string, actions: readonly QueuedAction[], landed: boolean) => {
+		for (const [key, actions] of input.queues) {
 			const place = input.place(key);
-			if (!place) return;
+			if (!place) continue;
 			for (const action of actions) {
-				const item = make(key, place.roomId, action, landed);
+				const item = make(key, place.roomId, action);
 				if (action.kind === 'message') tails.set(key, [...(tails.get(key) ?? []), item]);
 				else marks.set(action.target, [...(marks.get(action.target) ?? []), item]);
 				if (item.state !== 'failed') continue;
 				failed.push({ item, sidebarRoom: place.sidebarRoom });
 				for (const room of new Set([place.roomId, place.sidebarRoom])) counts[room] = (counts[room] ?? 0) + 1;
 			}
-		};
-		// What landed shows before what's still queued in the same pane: it went first.
-		for (const [key, actions] of input.landing) add(key, actions, true);
-		for (const [key, actions] of input.queues) add(key, actions, false);
+		}
 		this.#items = items;
 		if (refused) this.#say(refused);
 		this.#failed = failed.sort((a, b) => a.item.action.at - b.item.action.at);

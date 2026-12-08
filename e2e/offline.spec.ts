@@ -402,6 +402,63 @@ test('a reload whose connection opens and then hears nothing shows what this dev
 	await expect(page.getByTestId('connection-status')).not.toHaveText('Connected');
 });
 
+test('a reload with no network shows what this device kept: the room’s history, and its people by name', async ({ preview, page }) => {
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history = Array.from({ length: 5 }, (_, n) => ({ message_id: String(10 + n), log_id: String(10 + n), room_id: 'general', from, body: { text: `Kept message ${n}` } }));
+	await preview.openRoot({ token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, history });
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
+	// The app's files cached by its service worker, which opens it with no network.
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+
+	// With no network, connecting waits for it: what was kept shows meanwhile, not "Not available offline".
+	await page.context().setOffline(true);
+	await page.reload();
+	await expect(banner(preview)).toBeVisible();
+	await expect(preview.message('Kept message 0')).toContainText('Bob');
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
+});
+
+test('a message gone once, its answer lost with the connection, goes again once its room has caught up, so it shows throughout, once', async ({ preview, page }) => {
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history: NonNullable<MockOptions['history']> = [{ message_id: '10', log_id: '10', room_id: 'general', from, body: { text: 'Before' } }];
+	let answers = false;
+	let held: (() => void)[] | undefined;
+	const options: MockOptions = {
+		token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, takeMessages: true, sent: [], history,
+		holdMessages: (answer) => answers && answer(),
+		holdHistory: (answer) => (held ? held.push(answer) : answer())
+	};
+	await preview.openRoot(options);
+	const sends = () => options.sent!.filter((frame) => frame.method === 'message').length;
+	await preview.composer().click();
+	await page.keyboard.type('Went once');
+	await page.keyboard.press('Enter');
+	await expect.poll(sends).toBe(1);
+
+	// The server did it, but its broadcast and its answer go with the connection. Its answer to the same request
+	// again has no broadcast (§1.2): what it did comes with the room's catch-up, held here.
+	history.push({ message_id: '11', log_id: '11', room_id: 'general', from: { user_id: 'grace', name: 'Grace' }, body: { text: 'Went once' } });
+	answers = true;
+	held = [];
+	options.drop!();
+	await expect.poll(() => held!.length, { timeout: 15_000 }).toBe(1);
+	// Not sent again meanwhile, so its answer can't take it away before the room has it.
+	await page.waitForTimeout(500);
+	expect(sends()).toBe(1);
+	await expect(page.getByTestId('message-list').getByText('Went once')).toHaveCount(1);
+
+	const catchUp = held;
+	held = undefined;
+	for (const answer of catchUp) answer();
+	await expect.poll(sends).toBe(2);
+	await expect(preview.message('Went once')).toBeVisible();
+	await expect(tail(preview)).toHaveCount(0);
+	await expect(page.getByTestId('message-list').getByText('Went once')).toHaveCount(1);
+});
+
 test('offline, what needs the server there and then says so at once rather than hanging: leaving, creating a room', async ({ preview, page }) => {
 	await preview.open('#room=general');
 	await goOffline(preview);

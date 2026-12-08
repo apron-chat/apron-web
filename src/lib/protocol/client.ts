@@ -637,6 +637,8 @@ export class ChatClient {
 	start(): void {
 		if (this.running) return;
 		this.run();
+		// With no network, connecting waits for it: what was kept goes in now, so the page reads it meanwhile.
+		if (globalThis.navigator?.onLine === false) this.prepareFresh();
 		this.transport.connect();
 	}
 
@@ -3435,22 +3437,27 @@ export class ChatClient {
 	 * session starts with it.
 	 */
 	private connecting(reconnecting: boolean): void {
-		if (this.fresh && this.freshHook && !this.rooms.size && !this.retainedRooms.size) {
-			// A new session: what was kept for this server goes in before it signs in (`beforeFreshSession`),
-			// while the connection opens.
-			this.fresh = false;
-			const preparing: Promise<void> = Promise.race([
-				this.freshHook().catch(() => undefined),
-				new Promise<void>((resolve) => setTimeout(resolve, FRESH_HOOK_MS))
-			]).then(() => {
-				if (this.preparing === preparing) this.preparing = undefined;
-			});
-			this.preparing = preparing;
-		}
+		this.prepareFresh();
 		this.status = reconnecting ? 'reconnecting' : 'connecting';
 		this.error = undefined;
 		this.connectionErrored = false;
 		this.emit();
+	}
+
+	/**
+	 * A new session: what was kept for this server goes in before it signs in (`beforeFreshSession`), while the
+	 * connection opens, or as it waits for the network. Once per session.
+	 */
+	private prepareFresh(): void {
+		if (!this.fresh || !this.freshHook || this.rooms.size || this.retainedRooms.size) return;
+		this.fresh = false;
+		const preparing: Promise<void> = Promise.race([
+			this.freshHook().catch(() => undefined),
+			new Promise<void>((resolve) => setTimeout(resolve, FRESH_HOOK_MS))
+		]).then(() => {
+			if (this.preparing === preparing) this.preparing = undefined;
+		});
+		this.preparing = preparing;
 	}
 
 	/** The current socket has opened. */

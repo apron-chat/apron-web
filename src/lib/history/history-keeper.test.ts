@@ -589,6 +589,22 @@ describe('HistoryKeeper', () => {
 		expect(runs).toBe(2);
 	});
 
+	it('restores at once when started with no network, which connecting waits for', () => {
+		vi.stubGlobal('navigator', { onLine: false });
+		try {
+			const server = new MemoryProtocolServer();
+			const client = new ChatClient(URL, 'Ada', server.factory);
+			clients.push(client);
+			let runs = 0;
+			client.beforeFreshSession(async () => { runs++; });
+			client.start();
+			expect(runs).toBe(1);
+			expect(client.snapshot().status).not.toBe('connecting');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('writes nothing for a guest', async () => {
 		const server = new MemoryProtocolServer();
 		const indexedDB = new IDBFactory();

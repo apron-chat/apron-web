@@ -48,7 +48,6 @@
 	import { makeRequestId, RequestTimeout, withOwnReactions } from '$lib/protocol/client-internals';
 	import { PendingIndex, type IndexedItem } from '$lib/ui/pending-index.svelte';
 	import { inFlight, midAttempt, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
-	import { Landing } from '$lib/ui/landing.svelte';
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
 	import Check from '@lucide/svelte/icons/check';
@@ -213,8 +212,11 @@
 		ready: () => Boolean(client) && session.ready && session.roomsListed && !session.readOnly,
 		placeOf: (key, action) => {
 			const [server, roomId, ...rest] = JSON.parse(key) as unknown[];
-			if (!client || server !== client.url || typeof roomId !== 'string' || rest.length) return 'elsewhere';
+			if (!client || server !== client.url || typeof roomId !== 'string' || rest.length) return 'later';
 			const room = session.rooms.find((each) => each.id === roomId);
+			// Gone once, it may have been done, its broadcast lost with the connection: the server answers its resend
+			// without one (§1.2). It waits for the room's catch-up, which has it, so it shows once answered.
+			if (action.sent && room && catchingUp(room)) return 'later';
 			// A message only where you're in: one read without joining can't be posted to offline.
 			if (action.kind === 'message') return room?.joined ? { room: roomId } : 'gone';
 			// A reaction, edit or delete names its message: in a room read without joining (seen again if it isn't open on
@@ -230,7 +232,9 @@
 		},
 		newest: (roomId) => session.room(roomId)?.timeline.order.at(-1),
 		send: (roomId, action) => sendQueued(roomId, action),
-		sent: (key, action, result) => landed(key, action, result)
+		sent: (_key, action) => {
+			if (waited.delete(action.id)) sentQueued += 1;
+		}
 	});
 	/** What the outbox's wait for a message's previews is kept under in `previewWaits`: no room's, so no Send holds for it. */
 	const OUTBOX_PREVIEWS = ' outbox';
@@ -306,12 +310,11 @@
 			// The panes' own: a room's edit (its title and description) is kept beside them, for the room's settings.
 			untrack(() => drafts.recallAll((key) => isPaneDraftKey(key) && draftServer(key) === server));
 		}
+		// Again as the rooms' catch-up ends: what waited for it goes (`placeOf`).
+		void anyCatchingUp;
 		if (drafts.queuedKeys.length) untrack(() => outbox.flush());
 	});
-	$effect(() => () => {
-		outbox.dispose();
-		handoff.dispose();
-	});
+	$effect(() => () => outbox.dispose());
 	/** The open pane's description over it (DescriptionSheet), read or edited; an edit kept as a draft as the composer's are. */
 	const roomEdit = new RoomEdit(editDraftKey, draftKeeper);
 	// The update notice, in the layout, says when reloading would lose a draft.
@@ -497,8 +500,6 @@
 
 	let client = $state<ChatClient | undefined>();
 
-	/** What was answered but hasn't shown yet (`Landing`): meanwhile it shows as it did while it waited. */
-	const handoff = new Landing(() => client);
 	/** How many actions queued while the connection was down have gone since it came back: what "Back online" counts. */
 	let sentQueued = $state(0);
 	/** What was queued when the connection was last ready: it waited for it. */
@@ -508,21 +509,10 @@
 		untrack(() => (waited = new Set([...drafts.allQueued.values()].flatMap((queue) => queue.map((action) => action.id)))));
 	});
 
-	/** The outbox's: `action` went, answered with `result`. */
-	function landed(key: string, action: QueuedAction, result: unknown): void {
-		if (waited.delete(action.id)) sentQueued += 1;
-		handoff.landed(key, action, result);
-	}
-
-	// As the rooms with something landing change, what shows now leaves it.
-	$effect.pre(() => {
-		if (!handoff.landing.size) return;
-		for (const key of handoff.landing.keys()) {
-			const [, roomId] = JSON.parse(key) as unknown[];
-			if (typeof roomId === 'string') void session.room(roomId)?.timeline;
-		}
-		untrack(() => handoff.settle());
-	});
+	/** A room catching up after a reconnect: what it missed meanwhile is on its way. */
+	const catchingUp = (room: RoomSnapshot) => room.recovering || (room.resumed === true && room.loading);
+	/** Some room is: once none is, what waited for it goes (`placeOf`). */
+	let anyCatchingUp = $derived(session.rooms.some(catchingUp));
 
 	/** Everything not confirmed yet, where it shows: each row's marks, the pane's tail, the sidebar's counts. */
 	const pending = new PendingIndex();
@@ -535,7 +525,7 @@
 	let pendingPlaces = $derived.by((): ReadonlyMap<string, { roomId: string; sidebarRoom: string }> => {
 		const server = client?.url;
 		const places = new Map<string, { roomId: string; sidebarRoom: string }>();
-		for (const key of new Set([...drafts.allQueued.keys(), ...handoff.landing.keys()])) {
+		for (const key of drafts.allQueued.keys()) {
 			const [at, roomId, ...rest] = JSON.parse(key) as unknown[];
 			if (at !== server || typeof roomId !== 'string' || rest.length) continue;
 			places.set(key, { roomId, sidebarRoom: session.room(roomId)?.parentRoomId ?? roomId });
@@ -545,9 +535,9 @@
 		return (lastPlaces = same ? was : places);
 	});
 	$effect.pre(() => {
-		const input = { queues: drafts.allQueued, landing: handoff.landing, holds: outbox.holds, places: pendingPlaces };
+		const input = { queues: drafts.allQueued, holds: outbox.holds, places: pendingPlaces };
 		// Only what it's given: the index's own state, which it reads to keep what's alike, isn't a reason to run again.
-		untrack(() => pending.update({ queues: input.queues, landing: input.landing, holds: input.holds, place: (key) => input.places.get(key) }));
+		untrack(() => pending.update({ queues: input.queues, holds: input.holds, place: (key) => input.places.get(key) }));
 	});
 
 	// Read Receipts on this device: off, your cursor in a private room isn't sent where the server would show it.
@@ -3610,7 +3600,7 @@
 	function reactionsFor(event: MessageRecord): ReactionChip[] {
 		const room = session.room(event.room_id);
 		const summaries = room?.timeline.reactions[event.message_id];
-		// Your reactions queued, going, or answered and not yet shown, as they will be, dimmed.
+		// Your reactions queued or going, as they will be, dimmed.
 		const queued = pending.marks(event.message_id).findLast((item) => item.action.kind === 'reactions' && item.state !== 'failed')?.action as QueuedReactions | undefined;
 		const you = session.you;
 		const chips = reactionChips(queued && you ? withOwnReactions(summaries, you, queued.emojis) : summaries, you?.user_id, event.deleted === true, (user) => directory.label(user), directory.emojiImage);
@@ -3620,13 +3610,12 @@
 		return chips.map((chip) => (changed.has(chip.emoji) ? { ...chip, pending: true } : chip));
 	}
 
-	/** An item's mark: none for what's answered and only waits to show (`landed`), as it isn't waiting to send. */
-	const markOf = (item: IndexedItem): PendingMark[] => (item.landed ? [] : [{ id: item.action.id, state: item.state, label: pendingLabel(item) }]);
+	const markOf = (item: IndexedItem): PendingMark => ({ id: item.action.id, state: item.state, label: pendingLabel(item) });
 	/** A row's pending items as its marks: the same array while the items are (`PendingIndex` keeps them so). */
 	const markLists = new WeakMap<readonly IndexedItem[], readonly PendingMark[]>();
 	function marksOf(items: readonly IndexedItem[]): readonly PendingMark[] | undefined {
 		let marks = markLists.get(items);
-		if (!marks) markLists.set(items, (marks = items.flatMap(markOf)));
+		if (!marks) markLists.set(items, (marks = items.map(markOf)));
 		return marks.length ? marks : undefined;
 	}
 
@@ -3678,12 +3667,11 @@
 			};
 			tailRecords.set(action, record);
 		}
-		// Answered, only waiting for the timeline to have it (`landed`): no mark, not dimmed.
 		let marks = itemMarks.get(item);
-		if (!marks) itemMarks.set(item, (marks = markOf(item)));
+		if (!marks) itemMarks.set(item, (marks = [markOf(item)]));
 		const last = index === 0 ? messages[messages.length - 1] : undefined;
 		const grouped = index > 0 || (last !== undefined && isOwn(last, session.you) && !isSystem(last) && !last.deleted);
-		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, ...(marks.length ? { pending: marks, unconfirmed: true } : {}) }, messageContext);
+		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, pending: marks, unconfirmed: true }, messageContext);
 		let shown = tailViews.get(view);
 		if (!shown) {
 			const { id: _id, timestamp: _timestamp, time: _time, ...rest } = view;
@@ -3698,7 +3686,7 @@
 			anchor, id,
 			sections: (all) => (all ? ids() : [id]).flatMap((each) => {
 				const item = pending.item(each);
-				if (!item || item.landed) return [];
+				if (!item) return [];
 				return [{ id: each, ...menuOf(item, session.ready, outbox.sending) }];
 			}),
 			choose: (each, command) => pendingCommand(each, command)
@@ -4188,7 +4176,7 @@
 	function pendingOf(event: MessageRecord): Pick<MessageRow, 'pending' | 'unconfirmed'> {
 		const items = pending.marks(event.message_id);
 		if (!items.length) return {};
-		return { pending: marksOf(items), ...(items.some((item) => !item.landed && (item.action.kind === 'edit' || item.action.kind === 'delete')) ? { unconfirmed: true } : {}) };
+		return { pending: marksOf(items), ...(items.some((item) => item.action.kind === 'edit' || item.action.kind === 'delete') ? { unconfirmed: true } : {}) };
 	}
 
 	/** What the toolbar offers: only what the server can do, and only on messages this viewer may change. */

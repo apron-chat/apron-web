@@ -336,7 +336,7 @@ describe('Outbox', () => {
 	});
 
 	it('leaves another server’s to it, and keeps what was for a room that’s gone, saying so', async () => {
-		const { drafts, outbox, sends } = host({ place: (key) => (key === 'there' ? 'elsewhere' : key === 'left' ? 'gone' : { room: key }) });
+		const { drafts, outbox, sends } = host({ place: (key) => (key === 'there' ? 'later' : key === 'left' ? 'gone' : { room: key }) });
 		drafts.queue('there', message('q1'));
 		drafts.queue('left', message('q2'));
 		outbox.flush();

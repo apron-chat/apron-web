@@ -4,7 +4,7 @@ import type { QueuedAction } from './storage';
 
 const about = { text: 'Hello', who: 'Ada' };
 const input = (queues: Record<string, QueuedAction[]>, extra: Partial<PendingInput> = {}): PendingInput => ({
-	queues: new Map(Object.entries(queues)), landing: new Map(), holds: new Map(),
+	queues: new Map(Object.entries(queues)), holds: new Map(),
 	place: (key) => (key === 'elsewhere' ? undefined : { roomId: key, sidebarRoom: key.startsWith('thread') ? 'lobby' : key }), ...extra
 });
 
@@ -60,12 +60,11 @@ describe('PendingIndex', () => {
 		expect(index.oldest('thread1')?.action).toBe(older);
 	});
 
-	it('shows what the hold is on as retrying; what landed shows uncounted', () => {
+	it('shows what the hold is on as retrying, uncounted', () => {
 		const index = made();
 		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi' };
-		const went: QueuedAction = { kind: 'message', id: 'w', at: 1, text: 'went' };
-		index.update(input({ lobby: [message] }, { holds: new Map([['lobby', { id: 'q', until: 1, why: 'x', rateLimited: false }]]), landing: new Map([['lobby', [went]]]) }));
-		expect(index.tail('lobby').map((each) => [each.action.id, each.state, each.landed ?? false])).toEqual([['w', 'waiting', true], ['q', 'retrying', false]]);
+		index.update(input({ lobby: [message] }, { holds: new Map([['lobby', { id: 'q', until: 1, why: 'x', rateLimited: false }]]) }));
+		expect(index.tail('lobby').map((each) => [each.action.id, each.state])).toEqual([['q', 'retrying']]);
 		expect(index.counts).toEqual({});
 	});
 
