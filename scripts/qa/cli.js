@@ -43,7 +43,8 @@ const HELP = `npm run qa -- <command> [options]
                          over. --update rewrites the baseline (--changed: only counts that moved past their slack,
                          and new ones). Counts JS function calls too, and times the
                          windows on Playwright's fake clock. [--runs 3] [--cpu 4] [--only p] [--shard i/n]
-                         [--out file.json]: every run's counts, to diff between machines.
+                         [--out file.json]: every run's counts, to diff between machines. The check's
+                         report is also kept in .qa/budget/report.txt (report-<i>of<n>.txt with --shard).
   startup-budget --build <dir>
                          Check a production build (npm run build) for the JS it loads to start: the files the
                          page preloads, their count and size, raw and brotli, and the part of it a returning
@@ -226,10 +227,19 @@ async function main() {
 				return 1;
 			}
 			const rows = compareBudget(counts, budget);
-			console.log(formatBudget(rows));
 			const over = rows.filter((r) => r.status === 'over');
-			if (over.length) console.log(`\n${over.length} over budget. If that cost is meant, run \`npm run qa -- budget --update --changed\` and commit scripts/qa/perf-budget.json with the change.`);
-			else if (rows.some((r) => r.status === 'under')) console.log('\nSome counts are well under budget: `npm run qa -- budget --update --changed` locks the gain in.');
+			let verdict = '';
+			if (over.length) verdict = `${over.length} over budget:\n${over.map((r) => `  ${r.probe} ${r.metric}: ${r.value} (baseline ${r.base}, limit ${Math.round(r.limit * 10) / 10})`).join('\n')}\nIf that cost is meant, run \`npm run qa -- budget --update --changed\` and commit scripts/qa/perf-budget.json with the change.`;
+			else if (rows.some((r) => r.status === 'under')) verdict = 'Some counts are well under budget: `npm run qa -- budget --update --changed` locks the gain in.';
+			else verdict = 'Within budget.';
+			// The whole report kept, so a console cut short (piped to `tail`, or scrolled away) doesn't mean running it again.
+			const report = join(repo, '.qa/budget', count > 1 ? `report-${index}of${count}.txt` : 'report.txt');
+			mkdirSync(dirname(report), { recursive: true });
+			const header = `qa budget, ${new Date().toISOString()}: ${probes.length} probes${o.only ? ` (--only ${o.only})` : ''}, shard ${index}/${count}, ${runs} runs, build ${dir}`;
+			writeFileSync(report, `${header}\n\n${formatBudget(rows)}\n\n${verdict}\n`);
+			console.log(formatBudget(rows));
+			// Last, where `tail` sees it: the table lists the counts over budget first.
+			console.log(`\n${verdict}\nreport: ${relative(process.cwd(), report)}`);
 			return over.length ? 1 : 0;
 		}
 		case 'startup-budget': {
