@@ -131,7 +131,7 @@ export interface PendingMark {
 	/** Its action's id: what opening its menu names. */
 	id: string;
 	state: 'waiting' | 'retrying' | 'failed';
-	/** Its accessible name and tooltip, such as "Edit: waiting to send". */
+	/** Its accessible name and tooltip, such as "Edit: queued". */
 	label: string;
 }
 

@@ -106,8 +106,8 @@ export class PaneDrafts {
 		return this.#queued;
 	}
 	/**
-	 * The keys with actions waiting to send, and how many each has: what sends them once connected reads this, as do
-	 * the rooms' marks in the sidebar. A new map only as one changes.
+	 * The keys with actions waiting to send, and how many each has: what sends them once connected reads this. A new map
+	 * only as one changes, so that doesn't run again as a queued action changes in place.
 	 */
 	queueSizes = $state.raw<ReadonlyMap<string, number>>(new Map());
 	/** Every pane's queue, by key: a new map as any of them changes, for what shows them (`PendingIndex`). */

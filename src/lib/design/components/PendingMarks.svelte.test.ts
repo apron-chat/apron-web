@@ -10,14 +10,14 @@ describe('PendingMarks', () => {
 	it('is a mark per action, oldest first, each a button named for its action and state, opening its own menu', () => {
 		const onopen = vi.fn();
 		render(PendingMarks, {
-			marks: [{ id: 'a', state: 'waiting', label: 'Reaction: waiting to send' }, { id: 'b', state: 'retrying', label: 'Edit: trying again' }, { id: 'c', state: 'failed', label: 'Delete: couldn’t send' }],
+			marks: [{ id: 'a', state: 'waiting', label: 'Reaction: queued' }, { id: 'b', state: 'retrying', label: 'Edit: retrying' }, { id: 'c', state: 'failed', label: 'Delete: failed' }],
 			onopen
 		});
 		const marks = [...document.querySelectorAll<HTMLButtonElement>('.ap-mark')];
 		expect(marks.map((mark) => [mark.dataset.state, mark.getAttribute('aria-label'), mark.getAttribute('aria-haspopup')])).toEqual([
-			['waiting', 'Reaction: waiting to send', 'menu'], ['retrying', 'Edit: trying again', 'menu'], ['failed', 'Delete: couldn’t send', 'menu']
+			['waiting', 'Reaction: queued', 'menu'], ['retrying', 'Edit: retrying', 'menu'], ['failed', 'Delete: failed', 'menu']
 		]);
-		button('Edit: trying again').click();
+		button('Edit: retrying').click();
 		expect(onopen).toHaveBeenCalledWith('b', marks[1]);
 	});
 });

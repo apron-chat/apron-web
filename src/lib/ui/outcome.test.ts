@@ -21,9 +21,9 @@ describe('outcomeOf', () => {
 		expect(outcomeOf(coded(-32603, ''), true)).toEqual({ kind: 'internal', why: 'Server error' });
 	});
 
-	it('waits for you on a refusal, with its code: one it doesn’t know too', () => {
+	it('waits for you on a refusal: one it doesn’t know too', () => {
 		for (const code of [-32001, -32003, -32600, -32601, -32602, -32700, -31999, 42]) {
-			expect(outcomeOf(coded(code, 'Not allowed'), true)).toEqual({ kind: 'refused', why: 'Not allowed', code });
+			expect(outcomeOf(coded(code, 'Not allowed'), true)).toEqual({ kind: 'refused', why: 'Not allowed' });
 		}
 		expect(outcomeOf(new Error(''), true)).toEqual({ kind: 'refused', why: 'Refused' });
 		expect(outcomeOf('?', true)).toEqual({ kind: 'refused', why: 'Refused' });
