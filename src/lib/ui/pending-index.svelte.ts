@@ -124,7 +124,7 @@ export class PendingIndex {
 
 	update(input: PendingInput): void {
 		const items = new Map<string, IndexedItem>();
-		const rateLimit = [...input.holds.values()].find((each) => each.rateLimited);
+		const rateLimit = [...input.holds.values()].find((each) => each.rateLimited && !each.ownRoom);
 		let refused: IndexedItem | undefined;
 		const make = (key: string, roomId: string, action: QueuedAction): IndexedItem => {
 			const state = pendingState(action, input.holds.get(key));
@@ -147,8 +147,10 @@ export class PendingIndex {
 			if (!place) continue;
 			for (const action of actions) {
 				const item = make(key, place.roomId, action);
-				if (action.kind === 'message') tails.set(key, [...(tails.get(key) ?? []), item]);
-				else marks.set(action.target, [...(marks.get(action.target) ?? []), item]);
+				// A message after the timeline, until it's posted with its files still to write: then on its own row.
+				const target = action.kind === 'message' ? action.posted?.message : action.target;
+				if (target === undefined) tails.set(key, [...(tails.get(key) ?? []), item]);
+				else marks.set(target, [...(marks.get(target) ?? []), item]);
 				if (item.state !== 'failed') continue;
 				failed.push({ item, sidebarRoom: place.sidebarRoom });
 				for (const room of new Set([place.roomId, place.sidebarRoom])) counts[room] = (counts[room] ?? 0) + 1;

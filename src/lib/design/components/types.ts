@@ -39,6 +39,11 @@ export interface EmbedProps {
 	/** upload, sender side only: 0–1 while the HTTP write to `write_url` is in flight (§4.8.3); `failed` if it never completed, a string saying why. */
 	progress?: number;
 	failed?: boolean | string;
+	/**
+	 * upload, sender side only, while pending: the image on this device (an object URL), shown in its place until the
+	 * server's copy arrives, with `progress` along its foot while it's written.
+	 */
+	local?: { src: string; width?: number; height?: number };
 	/** upload: a detail line under the file name: what it is (size, type) on a file card without og media, or ahead of Uploading… while pending. */
 	detail?: string;
 	/**
@@ -534,6 +539,8 @@ export interface MessageUpload {
 	progress?: number;
 	/** The write failed: why, where the sender's client knows, else just that it did. */
 	failed?: string | true;
+	/** The image on this device, as an object URL, shown until the server's copy arrives. */
+	preview?: string;
 }
 
 /** One of a message's embeds (§4.8), as its row lists it. */

@@ -4,7 +4,8 @@
  *
  * - `lost`: gone with the connection; it goes again, as the same request, once connected.
  * - `timeout`: unanswered on a connection still up; it goes again, as the same request, in a moment.
- * - `rate`: the server asked to wait (`retry_after`) until `until`; going sooner is refused again, so it waits for every room.
+ * - `rate`: the server asked to wait (`retry_after`) until `until`; going sooner is refused again, so it waits for every
+ *   room (`everyRoom`), but for a wait on uploads, which holds back only its own room's.
  * - `internal`: the server failed on it (-32603), rather than refused it; it goes again, waiting longer each time.
  * - `refused`: anything else, an answer this client doesn't know included: it waits for you (Retry, Edit, Discard).
  *
@@ -20,7 +21,7 @@ export const INTERNAL_ERROR = -32603;
 export type Outcome =
 	| { readonly kind: 'lost' }
 	| { readonly kind: 'timeout' }
-	| { readonly kind: 'rate'; readonly until: number }
+	| { readonly kind: 'rate'; readonly until: number; readonly everyRoom: boolean }
 	| { readonly kind: 'internal'; readonly why: string }
 	| { readonly kind: 'refused'; readonly why: string };
 
@@ -33,7 +34,8 @@ export function lostWithConnection(cause: unknown): boolean {
 export function outcomeOf(cause: unknown, connected: boolean): Outcome {
 	if (cause instanceof RequestTimeout && connected) return { kind: 'timeout' };
 	if (lostWithConnection(cause) || !connected) return { kind: 'lost' };
-	if (cause instanceof RateLimitError) return { kind: 'rate', until: cause.retryAt };
+	// A wait on uploads holds back only what uploads: every room's messages may go meanwhile.
+	if (cause instanceof RateLimitError) return { kind: 'rate', until: cause.retryAt, everyRoom: cause.scope !== 'upload' };
 	const message = cause instanceof Error && cause.message ? cause.message : undefined;
 	if ((cause as { code?: unknown } | null | undefined)?.code === INTERNAL_ERROR) return { kind: 'internal', why: message ?? 'Server error' };
 	return { kind: 'refused', why: message ?? 'Refused' };

@@ -249,6 +249,8 @@ export interface UploadState {
 	progress?: number;
 	/** Why the write failed; the server then publishes the message without the embed. */
 	failed?: string;
+	/** The file itself on this device, as an object URL, to show while it's written: an image's. */
+	preview?: string;
 }
 
 /** A file for an upload embed, with an image's dimensions when known. */
@@ -258,6 +260,8 @@ export interface UploadFile {
 	title?: string;
 	width?: number;
 	height?: number;
+	/** The file as an object URL, shown in its place while it's written (`UploadState.preview`). */
+	preview?: string;
 }
 
 export interface PendingOperation {

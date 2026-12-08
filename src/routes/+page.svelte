@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, pendingMenuHost, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
+	import { commandReference, docViewerHost, editorsNudge, fileUpload, queuedFiles, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, pendingMenuHost, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fromAction, type Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { passkeySupportError } from '$lib/protocol/webauthn';
-	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type WebSocketFactory } from '$lib/protocol/client';
+	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type UploadState, type WebSocketFactory } from '$lib/protocol/client';
 	import { embedsLabel, serverOrigin } from '$lib/protocol/embeds';
 	import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 	import { compareLogIds } from '$lib/protocol/reducer';
@@ -89,7 +89,7 @@
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
 	import { NARROW_MAX, WIDE_MIN } from '$lib/ui/breakpoints';
 	import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
-	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedMessage, type QueuedReactions, type RecentServer } from '$lib/ui/storage';
+	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedFile, type QueuedMessage, type QueuedReactions, type RecentServer, keptQueuedFileKeys, queuedFilesKept } from '$lib/ui/storage';
 	import TimelineLoading from '$lib/design/components/TimelineLoading.svelte';
 	import RateLimitNotice from '$lib/design/components/RateLimitNotice.svelte';
 	import SystemLine from '$lib/design/components/SystemLine.svelte';
@@ -231,9 +231,11 @@
 			return awaitPreviews(OUTBOX_PREVIEWS, previews, undefined).then(() => linkPreviews.embeds(message.text, dismissed));
 		},
 		newest: (roomId) => session.room(roomId)?.timeline.order.at(-1),
-		send: (roomId, action) => sendQueued(roomId, action),
+		send: (roomId, action, key) => sendQueued(roomId, action, key),
 		sent: (_key, action) => {
 			if (waited.delete(action.id)) sentQueued += 1;
+			// Written: what kept its files here lets them go.
+			if (action.kind === 'message' && action.files?.length) dropQueuedFiles(action.files);
 		}
 	});
 	/** What the outbox's wait for a message's previews is kept under in `previewWaits`: no room's, so no Send holds for it. */
@@ -242,15 +244,22 @@
 	 * Does a queued action (`outbox`), as request `action.id`, settling with the server's answer; a refusal reads as the
 	 * action's own, as online.
 	 */
-	async function sendQueued(roomId: string, action: QueuedAction): Promise<unknown> {
+	async function sendQueued(roomId: string, action: QueuedAction, key: string): Promise<unknown> {
 		if (!client) throw new ConnectionLost('Not connected', false);
 		switch (action.kind) {
 			case 'message': {
 				const embeds = action.sent?.embeds ?? [];
-				return client.send(roomId, action.text, 'markdown', {
+				const options = {
 					...(action.reply ? { replyTo: action.reply } : {}), ...(action.mentions ? { mentions: action.mentions } : {}),
 					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
-				}).promise;
+				};
+				if (!action.files) return client.send(roomId, action.text, 'markdown', options).promise;
+				// With files: posted, then each written, going on from where it got to (`posted`, kept in its place).
+				const chat = client;
+				const { sendWithFiles } = await queuedFiles.load().catch(() => {
+					throw new RequestTimeout('message');
+				});
+				return sendWithFiles({ chat, update: (next) => drafts.replaceQueued(key, next), message: (id) => loadedMessage(chat, roomId, id) }, roomId, action, options);
 			}
 			case 'reactions':
 			case 'edit':
@@ -268,6 +277,20 @@
 				}
 				return changeRequest(client, action).promise;
 		}
+	}
+
+	/** Message `id` of `roomId`, loaded back to if it isn't loaded: undefined if it isn't there. */
+	async function loadedMessage(chat: ChatClient, roomId: string, id: string): Promise<MessageRecord | undefined> {
+		if (!chat.message(id)) {
+			const loaded = await loadBack({ rooms: [roomId], message: id, quiet: true });
+			if (loaded.end === 'cancelled' || loaded.end === 'failed') throw new RequestTimeout('message');
+		}
+		return chat.message(id);
+	}
+
+	/** Lets a queued message's files go from this device: written, or discarded. */
+	function dropQueuedFiles(files: readonly QueuedFile[]): void {
+		void queuedFiles.load().then((loaded) => loaded.dropFiles(files), () => undefined);
 	}
 
 	/** The request a reaction, an edit or a delete makes, as request `action.id`. */
@@ -300,6 +323,12 @@
 	// Connected again, with the rooms listed: what was queued here, or before a reload, goes.
 	/** The server whose kept drafts have been looked through for messages waiting to send, while it stays ready. */
 	let recalledFrom: string | undefined;
+	/** Whether the files kept for queued messages have been looked through this visit (`sweepFiles`). */
+	let swept = false;
+	/** The files every queue here names. */
+	function queuedFileKeys(): string[] {
+		return [...drafts.allQueued.values()].flat().flatMap((action) => (action.kind === 'message' ? (action.files ?? []).map((file) => file.key) : []));
+	}
 	$effect(() => {
 		if (!session.ready || !session.roomsListed || !client) {
 			recalledFrom = undefined;
@@ -310,6 +339,11 @@
 			recalledFrom = server;
 			// The panes' own: a room's edit (its title and description) is kept beside them, for the room's settings.
 			untrack(() => drafts.recallAll((key) => isPaneDraftKey(key) && draftServer(key) === server));
+			// Files kept for messages that went, or were taken back, as the page was left: let go, once.
+			if (queuedFilesKept() && !swept) {
+				swept = true;
+				untrack(() => void queuedFiles.load().then((loaded) => loaded.sweepFiles(new Set([...keptQueuedFileKeys(), ...queuedFileKeys()])), () => undefined));
+			}
 		}
 		// Again as each room's catch-up ends: what waited for it goes (`placeOf`).
 		void catchingUpIds;
@@ -2927,24 +2961,21 @@
 	/**
 	 * A message goes through the room's queue, connected or not: the composer empties, and it shows after the
 	 * timeline, as yours, until the timeline has it (`pending`'s tail). It goes in its turn once connected (`outbox`).
-	 * Only a message: files and commands wait in the composer, as they need the server there and then; so does a first
-	 * post in a room read without joining, which joins it, and one that adds whom it mentions (the line over the
-	 * composer, ticked). `asked` and `added` as `sendMessage`'s.
+	 * Its files go with it, kept on this device meanwhile (`queueFiles`). Only a message: commands wait in the composer,
+	 * as they need the server there and then; so does a first post in a room read without joining, which joins it, and
+	 * one that adds whom it mentions (the line over the composer, ticked). `asked` and `added` as `sendMessage`'s.
 	 */
 	function queueMessage(asked: boolean, added: readonly string[], editors?: boolean, connected = false): void {
 		const room = paneRoom;
 		if (!room) return;
-		if (drafts.files.length) {
-			feedback.error('Files send once you’re back online');
-			return;
-		}
-		if (!drafts.text.trim()) return;
+		const staged = drafts.files;
+		if (!drafts.text.trim() && !staged.length) return;
 		const action = composerAction(drafts.text, queueing(), [...new Set([...composerMentions, ...added])]);
 		if (action.kind !== 'message') {
 			feedback.error('Commands run once you’re back online');
 			return;
 		}
-		if (!action.text.trim()) return;
+		if (!action.text.trim() && !staged.length) return;
 		if (!room.joined && session.canManageRooms) {
 			feedback.error('Join once you’re back online');
 			return;
@@ -2958,17 +2989,72 @@
 		if (!connected && editors === undefined && askEditors(room, drafts.text, [])) return;
 		const key = draftKey(room.id);
 		const mentions = [...new Set([...composerMentions, ...(connected ? added : [])])];
-		drafts.queue(key, {
+		const message: QueuedMessage = {
 			kind: 'message', id: makeRequestId('message'), text: action.text, ...(drafts.reply ? { reply: drafts.reply } : {}), ...(mentions.length ? { mentions } : {}),
 			...(drafts.dismissed.length ? { dismissed: drafts.dismissed } : {}), ...(editors ? { editors: true } : {}), at: Date.now()
-		});
+		};
+		const draft = { text: drafts.text, reply: drafts.reply, dismissed: drafts.dismissed };
 		forgetAddMentioned(room.id);
 		clearComposer(room.id);
+		if (staged.length) {
+			queueFiles(key, message, staged, () => {
+				if (drafts.restore(key, draft.text, draft.reply, staged, draft.dismissed)) composer?.focus();
+			});
+			// Not sent at once (its files are readied first): your typing ends now.
+			if (connected) client?.sendTyping(room.id, false);
+		} else {
+			afterFiling(key, () => drafts.queue(key, message));
+		}
 		// Sent first, a message ends your typing by itself, with no word of its own.
 		outbox.flush();
 		stopTyping();
 		composer?.focus();
 		viewport.pin();
+	}
+
+	/** Each key's message whose files are being readied to queue: what's queued there after it waits for it, to go after it. */
+	const filing = new Map<string, Promise<void>>();
+
+	/** Does `then` once `key`'s files being readied are queued: at once if none are. */
+	function afterFiling(key: string, then: () => void): void {
+		const before = filing.get(key);
+		if (before) keepFiling(key, before.then(then));
+		else then();
+	}
+
+	function keepFiling(key: string, step: Promise<void>): void {
+		const done: Promise<void> = step.catch(() => undefined).finally(() => {
+			if (filing.get(key) === done) filing.delete(key);
+		});
+		filing.set(key, done);
+	}
+
+	/**
+	 * Queues `message` with the files staged for it, once they're readied (an image shrunk, as it would be online):
+	 * kept on this device until written, but only for this visit where drafts aren't kept (Retention: Don't keep). Past
+	 * QUEUED_FILES_MAX_BYTES waiting here all together, or with the code not loaded, the draft comes back (`restore`).
+	 */
+	function queueFiles(key: string, message: QueuedMessage, staged: readonly StagedFile[], restore: () => void): void {
+		keepFiling(key, (filing.get(key) ?? Promise.resolve()).then(async () => {
+			const loading = queuedFiles.load();
+			// A file that couldn't be readied was already taken off with its reason; the rest go.
+			const readied = await Promise.allSettled(staged.map(({ prepared }) => prepared));
+			const ready = readied.flatMap((result, index) => (result.status === 'fulfilled' ? [{ ...result.value, title: staged[index].title || result.value.title || result.value.file.name }] : []));
+			if (!ready.length && !message.text.trim()) return;
+			const files = await loading;
+			const waiting = [...drafts.allQueued.values()].flat().reduce((sum, each) => sum + (each.kind === 'message' ? (each.files ?? []).reduce((size, file) => size + file.size, 0) : 0), 0);
+			if (waiting + ready.reduce((sum, { file }) => sum + file.size, 0) > files.QUEUED_FILES_MAX_BYTES) {
+				feedback.error('Too much is waiting to send');
+				restore();
+				return;
+			}
+			const held = files.holdFiles(message.id, ready, draftKeeper.keeps());
+			drafts.queue(key, { ...message, files: held.files });
+			outbox.flush();
+		}).catch((cause: unknown) => {
+			feedback.error(cause, 'Unable to attach the file');
+			restore();
+		}));
 	}
 
 	/** What the composer's text reads as, for the queue. */
@@ -2984,10 +3070,20 @@
 		const message = drafts.unqueue(key, id) as QueuedMessage;
 		outbox.taken(key, id);
 		drafts.add(key, message.text, message.reply);
+		if (message.files?.length) void filesBack(key, message.files);
 		if (message.mentions?.length) composerMentions = [...new Set([...composerMentions, ...message.mentions])];
 		// The link previews it had removed stay removed.
 		if (message.dismissed?.length) drafts.dismissed = [...new Set([...drafts.dismissed, ...message.dismissed])];
 		composer?.focus();
+	}
+
+	/** A queued message's files back on `key`'s draft, as they were readied: what this device no longer has, said so. */
+	async function filesBack(key: string, files: readonly QueuedFile[]): Promise<void> {
+		const loaded = await queuedFiles.load().catch(() => undefined);
+		const back = loaded ? await loaded.filesBack(files) : [];
+		loaded?.dropFiles(files);
+		if (back.length < files.length) feedback.error('The attached file is no longer on this device');
+		drafts.stage(back.map((file): StagedFile => ({ id: `staged-${++stagedCount}`, file: file.file, prepared: Promise.resolve(file) })), key);
 	}
 
 	function discardQueued(key: string, id: string): void {
@@ -2995,6 +3091,7 @@
 		if (!action || midAttempt(action, outbox.sending)) return;
 		drafts.unqueue(key, id);
 		outbox.taken(key, id);
+		if (action.kind === 'message' && action.files?.length) dropQueuedFiles(action.files);
 	}
 
 	/** One the server refused goes again, as a new request, in its place in the queue. */
@@ -3096,7 +3193,9 @@
 			if (!asked && addMentionedFirst(paneRoom, drafts.text)) return;
 			if (editors === undefined && askEditors(paneRoom, drafts.text, added)) return;
 			forgetAddMentioned(paneRoom.id);
-			void sendFiles(added, editors);
+			// A message goes through the queue, as without files; a command takes them now, as does a first post that joins.
+			if (paneRoom.joined && composerAction(drafts.text, queueing()).kind === 'message') queueMessage(true, added, editors, true);
+			else void sendFiles(added, editors);
 			return;
 		}
 		if (!drafts.text.trim()) return;
@@ -3656,6 +3755,37 @@
 	const TAIL_CAPS: MessageCaps = { reply: false, edit: false, startThread: false, select: false, removeReply: false, react: false, link: false };
 	const NO_CHIPS: ReactionChip[] = [];
 	const tailRecords = new WeakMap<QueuedAction, MessageRecord>();
+	/** The upload embed an unsent message's file shows as, until it's posted. */
+	function queuedEmbedId(file: QueuedFile): string {
+		return `queued:${file.key}`;
+	}
+	/**
+	 * What each unsent message's files show as, by `queuedEmbedId`: an image as itself, from this device. Made as each
+	 * comes into a tail, and let go as it leaves.
+	 */
+	let queuedUploads = $state.raw<Record<string, UploadState>>({});
+	$effect(() => {
+		const files = [...pending.tails.values()].flat().flatMap(({ action }) => (action.kind === 'message' ? action.files ?? [] : []));
+		untrack(() => showQueuedFiles(files));
+	});
+	function showQueuedFiles(files: readonly QueuedFile[]): void {
+		const ids = new Set(files.map(queuedEmbedId));
+		const kept = Object.entries(queuedUploads).filter(([id]) => ids.has(id));
+		const added = files.filter((file) => !(queuedEmbedId(file) in queuedUploads));
+		if (kept.length !== Object.keys(queuedUploads).length || added.length) {
+			queuedUploads = Object.fromEntries([...kept, ...added.map((file) => [queuedEmbedId(file), { name: file.title, ...(file.width && file.height ? { width: file.width, height: file.height } : {}) }] as const)]);
+		}
+		const images = added.filter((file) => file.type.startsWith('image/'));
+		if (!images.length) return;
+		void queuedFiles.load().then(async (loaded) => {
+			for (const file of images) {
+				const preview = await loaded.previewOf(file);
+				const id = queuedEmbedId(file);
+				const was = queuedUploads[id];
+				if (preview && was && !was.preview) queuedUploads = { ...queuedUploads, [id]: { ...was, preview } };
+			}
+		}, () => undefined);
+	}
 	const itemMarks = new WeakMap<IndexedItem, readonly PendingMark[]>();
 	const tailViews = new WeakMap<MessageView, MessageView>();
 	/**
@@ -3667,7 +3797,8 @@
 		const action = item.action as QueuedMessage;
 		let record = tailRecords.get(action);
 		if (!record) {
-			const embeds = action.sent?.embeds ?? [];
+			// Its files as uploads still to write, each shown from this device (`queuedUploads`).
+			const embeds = [...(action.sent?.embeds ?? []), ...(action.files ?? []).map((file): Embed => ({ kind: 'upload', embed_id: queuedEmbedId(file), title: file.title }))];
 			record = {
 				message_id: `pending:${action.id}`, log_id: `pending:${action.id}`, room_id: item.roomId, from: session.you ?? { user_id: '' },
 				body: { text: action.text, format: 'markdown', ...(action.mentions ? { mentions: action.mentions } : {}), ...(embeds.length ? { embeds } : {}) },
@@ -3679,7 +3810,7 @@
 		if (!marks) itemMarks.set(item, (marks = [markOf(item)]));
 		const last = index === 0 ? messages[messages.length - 1] : undefined;
 		const grouped = index > 0 || (last !== undefined && isOwn(last, session.you) && !isSystem(last) && !last.deleted);
-		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, pending: marks, unconfirmed: true }, messageContext);
+		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, pending: marks, unconfirmed: true }, tailContext);
 		let shown = tailViews.get(view);
 		if (!shown) {
 			const { id: _id, timestamp: _timestamp, time: _time, ...rest } = view;
@@ -3759,6 +3890,23 @@
 		},
 		get uploads() {
 			return session.uploads;
+		},
+		get editors() {
+			return session.editors;
+		}
+	};
+
+	/** An unsent message's row reads its files' uploads from this device (`queuedUploads`), not the client's. */
+	const tailContext: MessageContext = {
+		resolve: messageContext.resolve,
+		unresolved: messageContext.unresolved,
+		linked: messageContext.linked,
+		linkedRoom: messageContext.linkedRoom,
+		get server() {
+			return client?.url;
+		},
+		get uploads() {
+			return queuedUploads;
 		},
 		get editors() {
 			return session.editors;

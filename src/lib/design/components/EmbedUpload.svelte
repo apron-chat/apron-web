@@ -1,5 +1,6 @@
 <script lang="ts">
-	/* upload (§4.8.4, writes §4.8.3): pending while url is absent; og.video / og.audio / og.image preview; else a file card,
+	/* upload (§4.8.4, writes §4.8.3): pending while url is absent (an image on the sender's device, `local`, shows as
+	   itself meanwhile, with its progress along its foot); og.video / og.audio / og.image preview; else a file card,
 	   which a plain click shows full screen where `onpreview` is given (a Markdown file). An animated image
 	   (`og.image.animated`) plays as `autoplay` says, and its corner button plays and pauses it; a click on the picture
 	   still shows it full screen, playing.
@@ -15,7 +16,7 @@
 	import type { EmbedComponentProps } from './types';
 	import { ogRatio, plainClick, safeHttp } from './util';
 
-	let { url: rawUrl, title: rawTitle, og = {}, progress, failed, detail, onview, onpreview, viewer, autoplay = true, class: className, testid }: EmbedComponentProps = $props();
+	let { url: rawUrl, title: rawTitle, og = {}, progress, failed, local, detail, onview, onpreview, viewer, autoplay = true, class: className, testid }: EmbedComponentProps = $props();
 	/**
 	 * A video fetches its poster and metadata only as it nears the screen, not every one in the history loaded
 	 * (`loading` on media: Chrome 148; others load as before). Spread, as Svelte's types don't know it on `<video>` yet.
@@ -42,7 +43,15 @@
 
 {#snippet glyph()}<span class="ap-embed-fileglyph">{#if failed}<FileX size={20} aria-hidden="true" />{:else}<FileIcon size={20} aria-hidden="true" />{/if}</span>{/snippet}
 
-{#if !url}
+{#if !url && local && !failed}
+	<figure role="status" data-testid={testid} class={['ap-embed', 'ap-embed-figure', 'ap-embed-local', className]}>
+		<span class="ap-embed-localbox">
+			<img class="ap-embed-media" src={local.src} alt="" style={ogRatio(local)} />
+			{#if pct != null}<span class="ap-embed-progress" aria-hidden="true"><i style:width="{pct}%"></i></span>{/if}
+		</span>
+		<figcaption class="ap-embed-caption">{title}{#if pct != null} · Uploading · {pct}%{/if}</figcaption>
+	</figure>
+{:else if !url}
 	<div role="status" data-testid={testid} class={['ap-embed', 'ap-embed-card', 'ap-embed-pending', failed && 'ap-embed-failed', className]}>
 		{@render glyph()}
 		<span class="ap-embed-cardtext">

@@ -2269,6 +2269,8 @@ img.ap-anim-waiting { visibility: hidden; }
 .ap-embed-pending .ap-embed-fileglyph { background: var(--bg-300); color: var(--ink-muted); }
 /* One that failed recedes, like other content that's there but won't come to anything: no longer dashed, as it waits for nothing. */
 .ap-embed-failed { border-style: solid; border-color: var(--line); opacity: var(--opacity-dim); }
+/* An image still being written, as it is on the sender's device: its progress along the picture's foot. */
+.ap-embed-localbox { position: relative; align-self: flex-start; max-width: 100%; overflow: hidden; border-radius: var(--radius-md); }
 .ap-embed-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--bg-300); }
 .ap-embed-progress i { display: block; height: 100%; background: var(--accent); }
 /* An audio clip takes the width other media may, so its scrubber is long enough to seek a voice note by */

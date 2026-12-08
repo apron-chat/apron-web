@@ -3124,30 +3124,61 @@ export class ChatClient {
 		return request.promise.then((result) => this.writeUploads(result, [{ file }]));
 	}
 
+	/**
+	 * Attaches `files` again to your message `messageId`, as new upload embeds in place of its pending ones `stale`:
+	 * an upload's write is had only from the request that made it (§4.8.3), so one whose write was lost or spent
+	 * unfinished is made anew, in a save (§4.4, §4.8.2). A tombstone (a message of files only, none of them written in
+	 * time) is saved back as `body`, with them. `sent` and `uploaded` as `sendFiles`'.
+	 */
+	reattachUploads(messageId: string, stale: readonly string[], files: UploadFile[], body: MessageBody, requestId?: string): { sent: Promise<JsonObject>; uploaded: Promise<void> } {
+		const current = this.messageBase(messageId);
+		if (!current) {
+			const missing = Promise.reject(new Error('Message has not been loaded'));
+			return { sent: missing, uploaded: missing };
+		}
+		const base: MessageBody = current.deleted !== true && isJsonObject(current.body) ? (current.body as MessageBody) : body;
+		const kept = (Array.isArray(base.embeds) ? base.embeds : []).filter((embed) => !(isJsonObject(embed) && typeof embed.embed_id === 'string' && stale.includes(embed.embed_id)));
+		const uploads: Embed[] = files.map(({ file, title = file.name }) => ({ kind: 'upload', ...(title ? { title } : {}) }));
+		const params: JsonObject = { message_id: messageId, room_id: current.room_id, body: { ...base, embeds: [...kept, ...uploads] } };
+		if (isJsonObject(current.reply_to) && typeof current.reply_to.message_id === 'string') params.reply_to = { message_id: current.reply_to.message_id };
+		const handle = this.enqueueRequest<MessageResult>('message', params, { visible: true, allowBeforeAuth: false }, requestId);
+		const { message_id: _id, ...state } = params;
+		this.trackSave(this.pendingMessageSaves, messageId, handle, state, () => this.store.message(messageId)?.log_id);
+		return { sent: handle.promise, uploaded: handle.promise.then((result) => this.writeUploads(result, files)) };
+	}
+
 	/** Writes each file to the upload embed the result lists for it, in order. */
-	private async writeUploads(result: JsonObject, files: UploadFile[]): Promise<void> {
+	private writeUploads(result: JsonObject, files: UploadFile[]): Promise<void> {
 		const written = (Array.isArray(result.embeds) ? result.embeds : [])
 			.filter((embed): embed is JsonObject => isJsonObject(embed) && embed.kind === 'upload' && typeof embed.write_url === 'string' && typeof embed.embed_id === 'string');
-		if (written.length < files.length) throw new Error('The server didn’t accept the attachment');
-		const failures: string[] = [];
-		await Promise.all(files.map(async ({ file, title, width, height }, index) => {
-			const embedId = written[index].embed_id as string;
-			const state: UploadState = { name: title || file.name || 'File', progress: 0, ...(width && height ? { width, height } : {}) };
+		if (written.length < files.length) return Promise.reject(new Error('The server didn’t accept the attachment'));
+		return this.writeFiles(files.map((file, index) => ({ ...file, embedId: written[index].embed_id as string, writeUrl: written[index].write_url as string })));
+	}
+
+	/**
+	 * Writes each file to its upload embed's `writeUrl` (§4.8.3), side by side, showing how far each has got in the
+	 * snapshot's `uploads` (and the file itself, where `preview` is given): rejects with the first failure (a
+	 * `WriteError` for the server's refusal), once all have settled.
+	 */
+	async writeFiles(files: Array<UploadFile & { embedId: string; writeUrl: string }>): Promise<void> {
+		const failures: unknown[] = [];
+		await Promise.all(files.map(async ({ file, title, width, height, preview, embedId, writeUrl }) => {
+			const state: UploadState = { name: title || file.name || 'File', progress: 0, ...(width && height ? { width, height } : {}), ...(preview ? { preview } : {}) };
 			this.uploads.set(embedId, state);
 			this.emit();
 			try {
-				await writeEmbed(written[index].write_url as string, file, (progress) => {
+				await writeEmbed(writeUrl, file, (progress) => {
 					state.progress = progress;
 					this.emit();
 				});
 				this.uploads.delete(embedId);
 			} catch (cause) {
 				state.failed = cause instanceof Error ? cause.message : 'Upload failed';
-				failures.push(state.failed);
+				failures.push(cause);
 			}
 			this.emit();
 		}));
-		if (failures.length) throw new Error(failures[0]);
+		if (failures.length) throw failures[0];
 	}
 
 	/**

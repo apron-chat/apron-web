@@ -64,6 +64,8 @@ const KEY = {
 	 * (`HistoryKeeper.forget`); never written while local history isn't kept (Retention: Don't keep).
 	 */
 	lastAccount: 'apron.lastAccount',
+	/** `'1'` while files of queued messages may be kept on this device (`$lib/ui/queued-files`): what to look through for those no queue names. */
+	queuedFiles: 'apron.queuedFiles',
 	/** The terminal embeds closed on this device (`closedTerminals`), by `terminalKey`, closed longest ago first. Deleted with the history of the accounts they were closed by. */
 	closedTerminals: 'apron.closedTerminals',
 	/**
@@ -800,13 +802,45 @@ export type QueuedMessage = QueuedBase & {
 	 * room's newest message as it first went, so its own copy, newer, shows once if it arrives before the answer.
 	 */
 	sent?: { embeds: Embed[]; since?: string };
+	/** Its attached files, kept on this device (`queued-files.ts`) until written; and where writing them has got to. */
+	files?: QueuedFile[];
+	posted?: QueuedPosting;
 };
+/**
+ * A queued message's file, as it was made ready to send (`prepareUpload`), kept under `key` on this device: its
+ * `title` is the upload embed's (§4.8.4), and with an image, its size.
+ */
+export type QueuedFile = { key: string; title: string; type: string; size: number; width?: number; height?: number };
+/**
+ * A message with files, posted: as `message`, by request `request`, at `at`, its files' upload embeds `embeds`, in
+ * order. One not yet written is attached again (`reattachUploads`) when its write can't be had any more, at most
+ * `REATTACH_TRIES` times (`reattached`).
+ */
+export type QueuedPosting = { message: string; request: string; embeds: string[]; at: number; reattached?: number };
 /** Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change. */
 export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; sent?: true };
 /** An edit of `target`'s text, with its mentions and its embeds' changes, as the editor saved it. */
 export type QueuedEdit = QueuedBase & { kind: 'edit'; target: string; text: string; mentions?: string[]; edits?: EmbedEdits; about: QueuedAbout; sent?: true };
 /** `target` deleted. */
 export type QueuedDelete = QueuedBase & { kind: 'delete'; target: string; about: QueuedAbout; sent?: true };
+
+/** A kept message's files and where writing them got to, if any read as such. */
+function queuedFiles(value: JsonObject): Pick<QueuedMessage, 'files' | 'posted'> {
+	if (!Array.isArray(value.files)) return {};
+	const files = value.files.flatMap((file): QueuedFile[] => {
+		if (!isJsonObject(file) || typeof file.key !== 'string' || typeof file.title !== 'string' || typeof file.type !== 'string' || typeof file.size !== 'number') return [];
+		const size = typeof file.width === 'number' && typeof file.height === 'number' ? { width: file.width, height: file.height } : {};
+		return [{ key: file.key, title: file.title, type: file.type, size: file.size, ...size }];
+	});
+	// One of its files unreadable: rather than go without it, it reads as not a message with files (`queuedAction`).
+	if (files.length !== value.files.length || !files.length) return { files: [] };
+	const posted = value.posted;
+	if (!isJsonObject(posted) || typeof posted.message !== 'string' || typeof posted.request !== 'string' || typeof posted.at !== 'number' || !Array.isArray(posted.embeds) || !posted.embeds.every((each) => typeof each === 'string')) return { files };
+	return {
+		files,
+		posted: { message: posted.message, request: posted.request, embeds: posted.embeds as string[], at: posted.at, ...(typeof posted.reattached === 'number' ? { reattached: posted.reattached } : {}) }
+	};
+}
 
 /** What was kept of a queued action, if it reads as one. */
 function queuedAction(value: unknown): QueuedAction | undefined {
@@ -826,7 +860,8 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 				...(mentions.length ? { mentions } : {}), ...(dismissed.length ? { dismissed } : {}), ...(value.editors === true ? { editors: true } : {}),
 				...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds)
 					? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[], ...(typeof value.sent.since === 'string' ? { since: value.sent.since } : {}) } }
-					: {})
+					: {}),
+				...queuedFiles(value)
 			};
 		}
 		case 'reactions':
@@ -925,6 +960,25 @@ export function saveDraft(key: string, draft: SavedDraft, owner: string): string
 /** Forgets the draft kept under `key`. */
 export function removeDraft(key: string): void {
 	remove(KEY.draftPrefix + key);
+}
+
+/** Whether files of queued messages may be kept on this device: once set, until a look through them finds none. */
+export function queuedFilesKept(): boolean {
+	return read(KEY.queuedFiles) === '1';
+}
+
+export function noteQueuedFilesKept(kept: boolean): void {
+	if (kept) write(KEY.queuedFiles, '1');
+	else remove(KEY.queuedFiles);
+}
+
+/** The files the messages queued in every draft kept on this device name (`QueuedFile.key`). */
+export function keptQueuedFileKeys(): Set<string> {
+	const keys = new Set<string>();
+	for (const key of draftKeys()) {
+		for (const action of loadDraft(key)?.draft.queued ?? []) if (action.kind === 'message') for (const file of action.files ?? []) keys.add(file.key);
+	}
+	return keys;
 }
 
 /** The keys of every draft kept on this device. */
