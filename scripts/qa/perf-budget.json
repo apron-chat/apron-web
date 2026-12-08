@@ -5,50 +5,50 @@
 	"chromium": "156.0.8078.4",
 	"probes": {
 		"load": {
-			"requests": 22,
-			"startupJsKB": 1054.7,
+			"requests": 23,
+			"startupJsKB": 1053.1,
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 183396,
+			"calls": 183112,
 			"heapMB": 8.4
 		},
 		"load-busy": {
-			"requests": 20,
-			"startupJsKB": 1027.3,
+			"requests": 21,
+			"startupJsKB": 1025.8,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
-			"calls": 1382174,
+			"calls": 1381754,
 			"heapMB": 10.9
 		},
 		"load-phone": {
-			"requests": 22,
-			"startupJsKB": 1054.7,
+			"requests": 23,
+			"startupJsKB": 1053.1,
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
-			"calls": 157288,
+			"calls": 157098,
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
-			"requests": 20,
-			"startupJsKB": 1027.3,
+			"requests": 21,
+			"startupJsKB": 1025.8,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
-			"calls": 1040028,
+			"calls": 1039823,
 			"heapMB": 10.6
 		},
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 85806
+			"calls": 85631
 		},
 		"send-message-busy": {
 			"layouts": 35,
 			"styleRecalcs": 13,
-			"calls": 296597
+			"calls": 295637
 		},
 		"sidebar-collapse": {
 			"layouts": 3,
@@ -68,7 +68,7 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 64176
+			"calls": 63849
 		},
 		"open-preferences": {
 			"layouts": 3,
@@ -88,7 +88,7 @@
 		"type-composer": {
 			"layouts": 36,
 			"styleRecalcs": 6,
-			"calls": 28429
+			"calls": 28410
 		},
 		"hover-messages": {
 			"layouts": 6,
@@ -107,12 +107,15 @@
 		}
 	},
 	"bundle": {
-		"jsGzipKB": 667.7,
+		"jsGzipKB": 660.3,
 		"cssGzipKB": 34.3
 	},
 	"production": {
-		"startupFiles": 13,
-		"startupJsKB": 964.9,
-		"startupJsBrotliKB": 266.8
+		"startupFiles": 14,
+		"startupJsKB": 961.2,
+		"startupJsBrotliKB": 267,
+		"startupAppJsBrotliKB": 222.8,
+		"jsBrotliKB": 531.4,
+		"appJsBrotliKB": 300.8
 	}
 }

@@ -227,7 +227,7 @@ describe('a sign-in result', () => {
 		await socket.reply('auth', { you: { user_id: ' ' } });
 		expect(snapshot.authenticated).toBe(false);
 		expect(snapshot.you).toBeUndefined();
-		expect(snapshot.error).toBe('Server authentication response did not include an identity');
+		expect(snapshot.error).toBe('The server didn’t say who you signed in as');
 	});
 });
 

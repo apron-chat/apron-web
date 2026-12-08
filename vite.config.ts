@@ -7,7 +7,12 @@ import { lucideInline } from './scripts/lucide-inline';
 
 // Node's fs, without Node's types (the app has none): only to sort the test files below.
 const fsModule = 'node:fs';
-const fs = (await import(/* @vite-ignore */ fsModule)) as { readdirSync(path: URL, options: { recursive: true }): string[]; readFileSync(path: URL | string, encoding: 'utf8'): string };
+const fs = (await import(/* @vite-ignore */ fsModule)) as {
+	readdirSync(path: URL, options: { recursive: true }): string[];
+	readFileSync(path: URL | string, encoding: 'utf8'): string;
+	mkdirSync(path: URL, options: { recursive: true }): void;
+	writeFileSync(path: URL, data: string): void;
+};
 const src = new URL('./src/', import.meta.url);
 const urlModule = 'node:url';
 const { fileURLToPath, pathToFileURL } = (await import(/* @vite-ignore */ urlModule)) as { fileURLToPath(url: URL): string; pathToFileURL(path: string): URL };
@@ -165,6 +170,34 @@ function markdownItPlainFields(): Plugin {
 }
 
 /**
+ * Which of the app's chunks hold any of its own code, for `qa startup-budget` to tell the files a returning visitor
+ * fetches again after a deploy from those they keep (`scripts/qa/lib/startup-bundle.js`): a chunk of only
+ * dependencies (Svelte's runtime, markdown-it, emoji-mart's data) keeps its name, and so its cached copy, across a
+ * deploy that changes only the app's own code, the best case: Svelte's chunk holds only the parts of Svelte the app
+ * uses (and the bundler's helpers, which markdown-it's chunk imports), so code that starts using another renames it,
+ * and markdown-it's with it. Written beside the build's output, `.svelte-kit/output/chunk-sources.json`, not into it, so
+ * it is neither deployed nor cached by the service worker: `{ "_app/immutable/chunks/X.js": true }` for one that
+ * holds the app's code, `false` for one that holds only dependencies. A file of the app's that stands in for a
+ * dependency (`standIns`, markdown-it's) counts as one: it changes as rarely.
+ */
+function chunkSources(standIns: string[]): Plugin {
+	// Build helpers the bundler adds, which change only with it.
+	const HELPERS = /^(\0vite\/preload-helper|\0commonjsHelpers|\0rolldown\/runtime|rolldown:runtime)/;
+	return {
+		name: 'apron:chunk-sources',
+		apply: 'build',
+		generateBundle(_, bundle) {
+			const chunks = Object.values(bundle).filter((file) => file.type === 'chunk' && file.fileName.startsWith('_app/immutable/'));
+			if (!chunks.length) return;
+			const own = Object.fromEntries(chunks.map((chunk) => [chunk.fileName, (chunk as { moduleIds: string[] }).moduleIds.some((id) => !id.includes('/node_modules/') && !HELPERS.test(id) && !standIns.includes(id))]));
+			const out = new URL('./.svelte-kit/output/', import.meta.url);
+			fs.mkdirSync(out, { recursive: true });
+			fs.writeFileSync(new URL('chunk-sources.json', out), `${JSON.stringify(own, null, '\t')}\n`);
+		}
+	};
+}
+
+/**
  * Each lucide icon (`@lucide/svelte/icons/<name>`) is a component of its own that passes its shape and its props on
  * to lucide's `Icon`, compiled once per icon. Here each is its shape handed to one shared component that does the
  * same, written once: its props, with its shape as `icon`, spread onto `Icon` as Svelte compiles each icon's
@@ -210,18 +243,30 @@ function lucideSharedIcon(): Plugin {
 	};
 }
 
+/** Files of the app's own that stand in for a dependency (or part of one), so ship and change with it. */
+const STAND_INS = [
+	// markdown-it always constructs linkify-it, which Apron never uses (`linkify: false`): see the stub.
+	{ find: /^linkify-it$/, replacement: fileURLToPath(new URL('lib/protocol/linkify-off.ts', src)) },
+	// markdown-it's character references and Unicode categories, from what the browser already has: see each.
+	{ find: /^entities$/, replacement: fileURLToPath(new URL('lib/protocol/entities-dom.ts', src)) },
+	{ find: /^uc\.micro$/, replacement: fileURLToPath(new URL('lib/protocol/uc-micro-native.ts', src)) }
+];
+/** markdown-it (with its own dependencies) and DOMPurify, which every message's rendering needs from the start. */
+const MARKDOWN = /[\\/]node_modules[\\/](markdown-it|mdurl|punycode\.js|dompurify)[\\/]/;
+
 export default defineConfig(({ command }) => {
 	const preview = command === 'serve' || env.APRON_PREVIEW === '1';
 	return {
 		define: { __APRON_PREVIEW__: JSON.stringify(preview) },
-		resolve: {
-			alias: [
-				// markdown-it always constructs linkify-it, which Apron never uses (`linkify: false`): see the stub.
-				{ find: /^linkify-it$/, replacement: fileURLToPath(new URL('lib/protocol/linkify-off.ts', src)) },
-				// markdown-it's character references and Unicode categories, from what the browser already has: see each.
-				{ find: /^entities$/, replacement: fileURLToPath(new URL('lib/protocol/entities-dom.ts', src)) },
-				{ find: /^uc\.micro$/, replacement: fileURLToPath(new URL('lib/protocol/uc-micro-native.ts', src)) }
-			]
+		resolve: { alias: STAND_INS },
+		build: {
+			rolldownOptions: {
+				output: {
+					// Markdown's parser and sanitizer in a chunk of their own, out of the app's code that changes with each
+					// deploy: a returning visitor keeps them cached (with the stand-ins, which change as rarely).
+					codeSplitting: { groups: [{ name: (id: string) => (MARKDOWN.test(id) || STAND_INS.some((s) => s.replacement === id) ? 'markdown' : null) }] }
+				}
+			}
 		},
 		plugins: [
 			emojiDataNativeOnly(),
@@ -232,6 +277,7 @@ export default defineConfig(({ command }) => {
 			// Before sveltekit, which compiles what this hands on: each lucide icon a component draws, as static markup.
 			lucideInline(),
 			lucideSharedIcon(),
+			chunkSources(STAND_INS.map((s) => s.replacement)),
 			sveltekit({
 				compilerOptions: {
 					runes: ({ filename }) =>

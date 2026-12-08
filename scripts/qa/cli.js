@@ -16,7 +16,7 @@ import { formatPerf, formatProfile, runPerf, runProfile, selectProbes } from './
 import { writeReport } from './lib/report.js';
 import { serveDir } from './lib/serve.js';
 import { runStartup } from './lib/startup.js';
-import { productionStartup } from './lib/startup-bundle.js';
+import { cacheSplit, productionStartup } from './lib/startup-bundle.js';
 import { renderSheet } from './lib/sheet.js';
 import { cleanShots, shoot } from './lib/shoot.js';
 import { qaDir, repoRoot, stamp } from './lib/snapshot.js';
@@ -46,17 +46,23 @@ const HELP = `npm run qa -- <command> [options]
                          [--out file.json]: every run's counts, to diff between machines.
   startup-budget --build <dir>
                          Check a production build (npm run build) for the JS it loads to start: the files the
-                         page preloads, their count and size, raw and brotli, against perf-budget.json's
-                         production row. No browser: CI runs it after its build. --update rewrites that row.
+                         page preloads, their count and size, raw and brotli, and the part of it a returning
+                         visitor fetches again after a deploy (the rest stays in the service worker's cache);
+                         and all of the build's JS, and its part that changes with a deploy. Against
+                         perf-budget.json's production row. No browser: CI runs it after its build. --update
+                         rewrites that row (--changed: only counts that moved past their slack, and new ones).
   budget-diff <a.json> <b.json>
                          Two files written by budget --out, side by side: which counts match in every run.
   prof --url A --url B   CPU-profile page load; biggest per-function changes. [--runs 6] [--cpu 4]
   startup --build A --build B
                          Time to the first messages, in wall time, strictly interleaved: a repeat visit (the
-                         service worker's cached app) or a first one, on a phone or a laptop, with the CPU and
-                         network throttled and a server round trip played; startup marks (apron:*) per step.
+                         service worker's cached app), a first one, or a return after a deploy (the files it
+                         renames from the network), on a phone or a laptop, with the CPU and network throttled
+                         and a server round trip played; startup marks (apron:*) per step; requests, and KB
+                         from the network and from the service worker's cache. Over HTTP/1.1, or HTTP/2.
                          [--url A --url B in place of --build] [--label a --label b] [--runs 7] [--cpu 4]
-                         [--visit repeat|first] [--device phone|desktop] [--net none|4g|3g] [--rtt ms] [--busy]
+                         [--visit repeat|first|deploy] [--device phone|desktop] [--net none|4g|3g] [--rtt ms] [--busy]
+                         [--http 1.1|2, repeated to compare both]
                          [--out file.json]
   sheet <spec.json>      Render hand-picked before/after panels (title, note, crop box, scale) to a PNG.
                          [--out <spec>.png]
@@ -72,7 +78,7 @@ Chromium: QA_CHROMIUM, else playwright-core's build under PLAYWRIGHT_BROWSERS_PA
 Chromium its baseline was recorded with.`;
 
 const BOOLEAN = ['perf', 'recheck', 'rebuild', 'install', 'keep', 'clean', 'all', 'help', 'check', 'update', 'calls', 'busy', 'changed'];
-const MULTI = ['url', 'label', 'build', 'suite', 'filter', 'only'];
+const MULTI = ['url', 'label', 'build', 'suite', 'filter', 'only', 'http'];
 
 async function main() {
 	const [command, ...rest] = process.argv.slice(2);
@@ -229,18 +235,26 @@ async function main() {
 		case 'startup-budget': {
 			const dir = o.build?.[0] ?? 'build';
 			const path = join(repo, 'scripts/qa/perf-budget.json');
-			const { files, counts } = productionStartup(dir);
-			console.log(`${files.length} files at startup:\n${files.map((f) => `  ${f}`).join('\n')}\n`);
+			const { files, split, counts } = productionStartup(dir);
+			const size = new Map(split.files.map((f) => [f.file, f]));
+			const kb = (n) => `${(n / 1024).toFixed(1)} KB`.padStart(9);
+			const row = (f) => `  ${kb(size.get(f)?.brotli ?? 0)}  ${size.get(f)?.kept ? 'kept   ' : 'fetched'}  ${f}`;
+			console.log(`${files.length} files at startup (brotli; after a deploy, kept from the service worker's cache or fetched again):\n${files.map(row).join('\n')}\n`);
+			const cached = Math.round((counts.startupJsBrotliKB - counts.startupAppJsBrotliKB) * 10) / 10;
+			console.log(`After a deploy that changes only the app's own code (the best case), a returning visitor's load takes ${cached} KB of its ${counts.startupJsBrotliKB} KB from the service worker's cache (${Math.round((cached / counts.startupJsBrotliKB) * 100)}%) and fetches ${counts.startupAppJsBrotliKB} KB.\n`);
+			const later = split.files.filter((f) => !files.includes(f.file));
+			console.log(`${later.length} more files, loaded on demand (the service worker installs them all): ${later.filter((f) => !f.kept).length} fetched again after a deploy, ${later.filter((f) => f.kept).length} kept\n`);
 			if (o.update) {
-				writeProduction(path, counts);
-				console.log(`wrote the production row of ${relative(process.cwd(), path)}`);
+				// --changed: only what moved past its slack, or is new, takes this build's count.
+				writeProduction(path, o.changed ? changedOnly({ probes: {}, production: counts }, readBudget(path)).production : counts);
+				console.log(`wrote the production row of ${relative(process.cwd(), path)}${o.changed ? ' (only the counts that moved past their slack, and new ones)' : ''}`);
 				return 0;
 			}
 			const rows = compareBudget({ probes: {}, production: counts }, readBudget(path));
 			console.log(formatBudget(rows));
 			const over = rows.filter((r) => r.status === 'over');
-			if (over.length) console.log(`\n${over.length} over budget. If that cost is meant, run \`npm run qa -- startup-budget --update\` and commit scripts/qa/perf-budget.json with the change.`);
-			else if (rows.some((r) => r.status === 'under' || r.status === 'new')) console.log('\nSome counts are new or well under budget: `npm run qa -- startup-budget --update` records them.');
+			if (over.length) console.log(`\n${over.length} over budget. If that cost is meant, run \`npm run qa -- startup-budget --update --changed\` and commit scripts/qa/perf-budget.json with the change.`);
+			else if (rows.some((r) => r.status === 'under' || r.status === 'new')) console.log('\nSome counts are new or well under budget: `npm run qa -- startup-budget --update --changed` records them.');
 			return over.length || rows.some((r) => r.status === 'new') ? 1 : 0;
 		}
 		case 'budget-diff': {
@@ -265,25 +279,34 @@ async function main() {
 			return 0;
 		}
 		case 'startup': {
-			const servers = await Promise.all((o.build ?? []).map((dir) => {
+			const protocols = list(o.http).length ? list(o.http) : ['1.1'];
+			if (protocols.some((p) => p !== '1.1' && p !== '2')) throw new Error('--http is 1.1 or 2 (repeat it to compare both)');
+			const visit = o.visit ?? 'repeat';
+			const builds = (o.build ?? []).map((dir) => {
 				if (!existsSync(join(dir, '__preview.html'))) throw new Error(`startup needs preview builds: no ${join(dir, '__preview.html')} (APRON_PREVIEW=1 npm run build)`);
-				return serveDir(dir, { compress: true });
-			}));
-			const urls = [...servers.map((s) => s.url), ...(o.url ?? [])];
-			if (!urls.length) throw new Error('startup needs --build or --url (twice or more to compare)');
-			const labels = o.label?.length === urls.length ? o.label : [...(o.build ?? []), ...(o.url ?? [])];
-			const browser = await launch();
+				return { dir, changing: visit === 'deploy' ? cacheSplit(dir).changing : undefined };
+			});
+			if (visit === 'deploy' && o.url?.length) throw new Error('--visit deploy needs --build: it reads which files a deploy renames from the build');
+			if (!builds.length && !o.url?.length) throw new Error('startup needs --build or --url (twice or more to compare)');
+			const names = o.label?.length === builds.length + (o.url?.length ?? 0) ? o.label : [...builds.map((b) => b.dir), ...(o.url ?? [])];
+			// Each build over each protocol asked for; a --url as it is.
+			const targets = [];
+			for (const [i, build] of builds.entries())
+				for (const p of protocols) targets.push({ build, http2: p === '2', label: protocols.length > 1 ? `${names[i]} HTTP/${p}` : names[i], changing: build.changing });
+			for (const [i, url] of (o.url ?? []).entries()) targets.push({ url, label: names[builds.length + i] });
+			const servers = await Promise.all(targets.filter((t) => t.build).map(async (t) => Object.assign(t, { server: await serveDir(t.build.dir, { compress: true, http2: t.http2 }) })));
+			const browser = await launch({ insecure: targets.some((t) => t.http2) });
 			let result;
 			try {
-				result = await runStartup({ browser, urls, labels, runs: int(o.runs, 7), cpu: int(o.cpu, 4), net: o.net ?? 'none', visit: o.visit ?? 'repeat', device: o.device ?? 'phone', rttMs: int(o.rtt, 0), busy: !!o.busy });
+				result = await runStartup({ browser, urls: targets.map((t) => t.url ?? t.server.url), labels: targets.map((t) => t.label), changing: targets.map((t) => t.changing), runs: int(o.runs, 7), cpu: int(o.cpu, 4), net: o.net ?? 'none', visit, device: o.device ?? 'phone', rttMs: int(o.rtt, 0), busy: !!o.busy });
 			} finally {
 				await browser.close();
-				await Promise.all(servers.map((s) => s.close()));
+				await Promise.all(servers.map((t) => t.server.close()));
 			}
 			const out = resolve(o.out ?? join(qaDir(repo), 'startup', `${stamp()}.json`));
 			mkdirSync(dirname(out), { recursive: true });
 			writeFileSync(out, JSON.stringify(result, null, 1));
-			console.log(`${result.visit} visit, ${result.device}, network ${result.net}${result.rttMs ? `, server round trip ${result.rttMs} ms` : ''}${result.busy ? ', busy account' : ''}; times in ms from navigation`);
+			console.log(`${result.visit} visit, ${result.device}, network ${result.net}${result.rttMs ? `, server round trip ${result.rttMs} ms` : ''}${result.busy ? ', busy account' : ''}; times in ms from navigation, sizes in KB as sent`);
 			console.log(formatPerf(result));
 			console.log(`json: ${relative(process.cwd(), out)}`);
 			return 0;

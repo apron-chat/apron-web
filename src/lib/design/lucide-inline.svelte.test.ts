@@ -77,6 +77,8 @@ describe('lucide icons inlined', () => {
 		].join('\n');
 		const out = inlineLucide(source);
 		expect(out).not.toContain('icons/bold');
+		// A number as text, so the size is in the markup Svelte clones, not set on each icon drawn.
+		expect(out).toMatch(/<svg width="18" height="18" /);
 		expect(out).toMatch(/<svg [^>]*class=\{\["lucide", \["a", on && "b"\]\]\}/);
 		expect(out).toContain('<p>Bold text</p>');
 		// Spread, and passed around as a value: left to lucide's component, its import kept.

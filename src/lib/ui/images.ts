@@ -191,7 +191,7 @@ function declared(file: Blob): string {
 function accept(file: File, limits: MediaTypes | undefined): void {
 	if (!limits) return;
 	const limit = mediaLimit(limits, declared(file));
-	if (!limit) throw new NotAcceptedError(`This server doesn't take this type of file${file.name ? ` (${file.name})` : ''}`);
+	if (!limit) throw new NotAcceptedError(`This server doesn’t take this type of file${file.name ? ` (${file.name})` : ''}`);
 	if (limit.max_bytes !== undefined && file.size > limit.max_bytes) {
 		throw new NotAcceptedError(`${file.name || 'The file'} is too large to send: this server takes ${kindOf(declared(file))} up to ${limitSize(limit.max_bytes)}`);
 	}
@@ -284,7 +284,7 @@ export async function prepareUpload(
 			if (side <= MIN_SIDE) break;
 			side = Math.max(MIN_SIDE, Math.round(side * SHRINK));
 		}
-		throw new ImageTooLargeError(`${file.name || 'The image'} couldn't be made small enough to send`);
+		throw new ImageTooLargeError(`${file.name || 'The image'} couldn’t be made small enough to send`);
 	} finally {
 		image.close?.();
 	}
@@ -305,12 +305,12 @@ export async function prepareAvatar(
 		return { file };
 	}
 	const fit = reencoding(limits, maxBytes, Math.max(...sides));
-	if (!fit.types.length) throw new NotAcceptedError("This server doesn't take avatars as WebP or JPEG");
+	if (!fit.types.length) throw new NotAcceptedError("This server doesn’t take avatars as WebP or JPEG");
 	let image: DecodedImage;
 	try {
 		image = await codec.decode(file);
 	} catch {
-		throw new Error('That file is not an image this browser can read');
+		throw new Error('That file isn’t an image this browser can read');
 	}
 	try {
 		const crop = centerSquare(image.width, image.height);
@@ -319,7 +319,7 @@ export async function prepareAvatar(
 			const blob = await encodeUnder(codec, image, crop, side, side, fit.maxBytes, fit.types);
 			if (blob) return { file: new File([blob], renamed(file.name || 'avatar', blob.type), { type: blob.type }), width: side, height: side };
 		}
-		throw new ImageTooLargeError(`The avatar couldn't be made smaller than ${limitSize(fit.maxBytes)}`);
+		throw new ImageTooLargeError(`The avatar couldn’t be made smaller than ${limitSize(fit.maxBytes)}`);
 	} finally {
 		image.close?.();
 	}
@@ -358,7 +358,7 @@ export function browserCodec(): ImageCodec | undefined {
 		async encode(image, crop, width, height, type, quality) {
 			const canvas = offscreen ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height });
 			const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
-			if (!context) throw new Error('This browser cannot resize images');
+			if (!context) throw new Error('This browser can’t resize images');
 			// JPEG has no transparency: transparent pixels would turn black.
 			if (type === 'image/jpeg') {
 				context.fillStyle = '#fff';
@@ -368,7 +368,7 @@ export function browserCodec(): ImageCodec | undefined {
 			context.drawImage(image as ImageBitmap, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
 			if (offscreen) return (canvas as OffscreenCanvas).convertToBlob({ type, quality });
 			const element = canvas as HTMLCanvasElement;
-			return new Promise<Blob>((resolve, reject) => element.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The image could not be encoded'))), type, quality));
+			return new Promise<Blob>((resolve, reject) => element.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The image couldn’t be encoded'))), type, quality));
 		}
 	};
 }

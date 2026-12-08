@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { NARROW_MAX } from '$lib/ui/breakpoints';
 	import { currentTheme, pickerColors, placePicker } from '$lib/ui/emoji';
 	import { emojiPicker, loadEmojiMart } from '$lib/ui/emoji-picker.svelte';
+	import { anchored } from '$lib/ui/anchored.svelte';
 	import { forMode } from '$lib/ui/theme-colors';
 	import { customEmoji } from '$lib/ui/custom-emoji.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
@@ -26,14 +26,12 @@
 	let box = $state<HTMLDivElement | undefined>();
 	let mount = $state<HTMLDivElement | undefined>();
 	let status = $state<'loading' | 'ready' | 'failed'>('loading');
-	/** Bumped on scroll and resize, so the popover follows its trigger. */
-	let reflowed = $state(0);
 
 	let request = $derived(emojiPicker.current);
-	let placement = $derived.by(() => {
-		void reflowed;
-		return request ? placePicker(request.anchor.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, { rtl: getComputedStyle(request.anchor).direction === 'rtl' }) : undefined;
-	});
+	const popover = anchored(emojiPicker, () => box, (anchor) =>
+		placePicker(anchor.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, { rtl: getComputedStyle(anchor).direction === 'rtl' })
+	);
+	let placement = $derived(popover.placement);
 
 	function theme(): 'light' | 'dark' {
 		return currentTheme(document.documentElement.dataset.theme, matchMedia('(prefers-color-scheme: light)').matches);
@@ -110,23 +108,9 @@
 		};
 	});
 
-	// While open: follow the trigger, close on a press outside, and follow the system theme.
+	// While open: follow the system theme.
 	$effect(() => {
-		const current = request;
-		if (!current) return;
-		const outside = (event: PointerEvent) => {
-			const path = event.composedPath();
-			if ((box && path.includes(box)) || path.includes(current.anchor)) return;
-			emojiPicker.close();
-		};
-		const reflow = () => {
-			// The trigger left the page, or the layout switched between popover and sheet: start over.
-			if (!current.anchor.isConnected || (innerWidth < NARROW_MAX) !== (placement?.mode === 'sheet')) {
-				emojiPicker.close();
-				return;
-			}
-			reflowed++;
-		};
+		if (!request) return;
 		const scheme = matchMedia('(prefers-color-scheme: light)');
 		const repaint = () => {
 			const picker = mount?.firstElementChild as PickerElement | null | undefined;
@@ -134,16 +118,8 @@
 			picker.update({ theme: theme() });
 			paint(picker);
 		};
-		document.addEventListener('pointerdown', outside, true);
-		addEventListener('resize', reflow);
-		addEventListener('scroll', reflow, true);
 		scheme.addEventListener('change', repaint);
-		return () => {
-			document.removeEventListener('pointerdown', outside, true);
-			removeEventListener('resize', reflow);
-			removeEventListener('scroll', reflow, true);
-			scheme.removeEventListener('change', repaint);
-		};
+		return () => scheme.removeEventListener('change', repaint);
 	});
 
 	/**
@@ -153,17 +129,7 @@
 	 */
 	function keydown(event: KeyboardEvent): void {
 		if (event.key !== 'Escape') return;
-		if (event.composedPath().some((node) => node instanceof Element && node.classList.contains('menu'))) return;
-		event.preventDefault();
-		event.stopPropagation();
-		emojiPicker.close(true);
-	}
-
-	/** Tabbing out of the picker closes it, as a press outside does. */
-	function focusout(event: FocusEvent): void {
-		const next = event.relatedTarget;
-		if (!(next instanceof Node) || !box || box.contains(next) || request?.anchor.contains(next)) return;
-		emojiPicker.close();
+		if (!event.composedPath().some((node) => node instanceof Element && node.classList.contains('menu'))) popover.keydown(event);
 	}
 </script>
 
@@ -180,6 +146,6 @@
 		bind:element={box}
 		bind:mount
 		onkeydowncapture={keydown}
-		onfocusout={focusout}
+		onfocusout={popover.focusout}
 	/>
 {/if}

@@ -123,7 +123,7 @@ export function writeEmbed(writeUrl: string, file: Blob, onProgress?: (progress:
 				reject(new WriteError(request.status));
 			}
 		};
-		request.onerror = () => reject(new Error('The upload did not reach the server'));
+		request.onerror = () => reject(new Error('The upload didn’t reach the server'));
 		request.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
 		signal?.addEventListener('abort', () => request.abort(), { once: true });
 		request.send(file);
@@ -140,7 +140,7 @@ export class WriteError extends Error {
 /** Only the standard meanings of a status (RFC 9110): what else a server means by one is its own. */
 function writeError(status: number): string {
 	if (status === 413) return 'The file is larger than this server accepts';
-	if (status === 415) return 'The server does not accept this type of file';
+	if (status === 415) return 'This server doesn’t take this type of file';
 	return `The server refused the upload (${status})`;
 }
 

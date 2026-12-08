@@ -234,7 +234,7 @@ export async function addMembers(client: Pick<ChatClient, 'joinRoom'>, roomId: s
 	return refused;
 }
 
-/** Who couldn't be added, by name, and the server's words why: "Couldn’t add Carol: …". */
+/** Who couldn't be added, by name, and the server's words why: "Unable to add Carol: …". */
 export function couldNotAdd(refused: readonly Refusal[], nameOf: (userId: string) => string): string {
-	return refused.map(({ userId, message }) => `Couldn’t add ${nameOf(userId)}: ${message.replace(/[.\s]+$/, '')}.`).join(' ');
+	return refused.map(({ userId, message }) => `Unable to add ${nameOf(userId)}: ${message.replace(/[.\s]+$/, '')}.`).join(' ');
 }

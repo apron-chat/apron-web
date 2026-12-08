@@ -243,7 +243,7 @@ describe('MemberListSidebar', () => {
 		dom.press(field, 'Enter');
 		flushSync();
 		await dom.submit(document.querySelector<HTMLFormElement>('dialog form')!);
-		await vi.waitFor(() => expect(dom.byRole('alert').textContent).toBe('Couldn’t add Cy: Denied.'));
+		await vi.waitFor(() => expect(dom.byRole('alert').textContent).toBe('Unable to add Cy: Denied.'));
 		expect(joinRoom.mock.calls).toEqual([['general', 'grace'], ['general', 'cy']]);
 		// Who couldn't be added stays picked, to try again; who was added is left for the timeline to say.
 		expect([...document.querySelectorAll('.ap-pick-chip-name')].map((chip) => chip.textContent)).toEqual(['Cy']);
