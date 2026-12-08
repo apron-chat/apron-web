@@ -75,12 +75,18 @@ jobs:
       - run: APRON_PREVIEW=1 npm run build
       - run: npm run qa -- budget --build build --shard ${{ matrix.shard }}/3
 
-  # The browser suite's short run (`npm run e2e:short`, about a minute): the built preview driven by Playwright, less
-  # its slowest files and the tests tagged @full, which `npm run e2e` adds before merging (see AGENTS.md). It catches
-  # what renders wrong, which unit tests and the perf budget's counts don't.
-  e2e:
+  # The browser suite's short run (`npm run e2e:short`): the built preview driven by Playwright, less its slowest files
+  # and the tests tagged @full, which `npm run e2e` adds before merging (see AGENTS.md). It catches what renders wrong,
+  # which unit tests and the perf budget's counts don't. On one 4-CPU runner it takes about 5 minutes, the whole run's
+  # longest job, so its tests are split across three runners (`--shard`), each building the preview for itself.
+  e2e-shard:
+    name: e2e (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -102,18 +108,26 @@ jobs:
         run: npx playwright-core install --with-deps chromium
       # The page's sans-serif is the system's: the suite measures layout in Inter, as a machine that has it draws it.
       - run: sudo apt-get install -y --no-install-recommends fonts-inter
-      - run: npm run e2e:short
+      - run: npm run e2e:short -- --shard ${{ matrix.shard }}/3
       # A failure's screenshot, trace and report, to look at without running it again.
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.shard }}
           path: |
             .qa/e2e/results
             .qa/e2e/report
           retention-days: 7
 
-  # The check branch protection and reviewers see: passes once every shard has.
+  # The checks reviewers see: each passes once every shard of its suite has.
+  e2e:
+    needs: e2e-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.e2e-shard.result }}" = success
+
   perf-budget:
     needs: perf-budget-shard
     if: ${{ !cancelled() }}
