@@ -794,8 +794,11 @@ type QueuedBase = { id: string; at: number; failed?: string };
 /** A message. `editors`: it shares its text with whom it mentions. */
 export type QueuedMessage = QueuedBase & {
 	kind: 'message'; text: string; reply?: string; mentions?: string[]; dismissed?: string[]; editors?: boolean;
-	/** It went once as request `id`, with these link previews: it goes again exactly so, as the same request. */
-	sent?: { embeds: Embed[] };
+	/**
+	 * It went once as request `id`, with these link previews: it goes again exactly so, as the same request. `since`: the
+	 * room's newest message as it first went, so its own copy, newer, shows once if it arrives before the answer.
+	 */
+	sent?: { embeds: Embed[]; since?: string };
 };
 /** Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change. */
 export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; sent?: true };
@@ -820,7 +823,9 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 			return {
 				...base, kind: 'message', text: value.text, ...(typeof value.reply === 'string' ? { reply: value.reply } : {}),
 				...(mentions.length ? { mentions } : {}), ...(dismissed.length ? { dismissed } : {}), ...(value.editors === true ? { editors: true } : {}),
-				...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds) ? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[] } } : {})
+				...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds)
+					? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[], ...(typeof value.sent.since === 'string' ? { since: value.sent.since } : {}) } }
+					: {})
 			};
 		}
 		case 'reactions':

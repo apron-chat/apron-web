@@ -42,10 +42,14 @@ export function queuedReactions(queue: readonly QueuedAction[], target: string):
 	return undefined;
 }
 
-/** A queued reaction set's change (what it adds and takes away against `was`) made again onto `current`: its Retry. */
+/** What a queued reaction set adds and takes away against what was there before it (`was`). */
+export function reactionDelta(action: QueuedReactions): { added: string[]; removed: string[] } {
+	return { added: action.emojis.filter((emoji) => !action.was.includes(emoji)), removed: action.was.filter((emoji) => !action.emojis.includes(emoji)) };
+}
+
+/** A queued reaction set's change made again onto `current`: its Retry. */
 export function reappliedReactions(action: QueuedReactions, current: readonly string[]): string[] {
-	const added = action.emojis.filter((emoji) => !action.was.includes(emoji));
-	const removed = action.was.filter((emoji) => !action.emojis.includes(emoji));
+	const { added, removed } = reactionDelta(action);
 	return [...current.filter((emoji) => !removed.includes(emoji) && !added.includes(emoji)), ...added];
 }
 

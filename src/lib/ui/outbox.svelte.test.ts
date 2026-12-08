@@ -3,7 +3,8 @@ import { ConnectionLost } from '$lib/protocol/client';
 import { RequestTimeout } from '$lib/protocol/client-internals';
 import { RateLimitError } from '$lib/protocol/client-types';
 import type { Embed } from '$lib/protocol/types';
-import { AGAIN_TRIES, INTERNAL_AGAIN_MS, Outbox, TIMED_OUT_AGAIN_MS, lostWithConnection, type OutboxHost } from './outbox.svelte';
+import { AGAIN_TRIES, INTERNAL_AGAIN_MS, Outbox, TIMED_OUT_AGAIN_MS, type OutboxHost } from './outbox.svelte';
+import { lostWithConnection } from './outcome';
 import { PaneDrafts } from './pane-drafts.svelte';
 import type { QueuedAction, QueuedMessage } from './storage';
 
@@ -11,6 +12,7 @@ import type { QueuedAction, QueuedMessage } from './storage';
 function host(options: { ready?: boolean; place?: OutboxHost['placeOf']; embeds?: Embed[]; previews?: OutboxHost['previews'] } = {}) {
 	const drafts = new PaneDrafts();
 	const sends: Array<{ roomId: string; message: QueuedAction; resolve: () => void; reject: (cause: unknown) => void }> = [];
+	const sent: string[] = [];
 	const state = { ready: options.ready ?? true };
 	const outbox = new Outbox({
 		queuedKeys: () => drafts.queuedKeys,
@@ -20,9 +22,11 @@ function host(options: { ready?: boolean; place?: OutboxHost['placeOf']; embeds?
 		ready: () => state.ready,
 		placeOf: options.place ?? ((key) => ({ room: key })),
 		previews: options.previews ?? (async () => options.embeds ?? []),
-		send: (roomId, message) => new Promise<void>((resolve, reject) => sends.push({ roomId, message, resolve, reject }))
+		newest: (roomId) => (roomId === 'lobby' ? '100' : undefined),
+		send: (roomId, message) => new Promise<void>((resolve, reject) => sends.push({ roomId, message, resolve, reject })),
+		sent: (_key, action) => sent.push(action.id)
 	});
-	return { drafts, outbox, sends, state };
+	return { drafts, outbox, sends, state, sent };
 }
 
 const message = (id: string, text = id): QueuedMessage => ({ kind: 'message', id, text, at: 0 });
@@ -36,22 +40,22 @@ afterEach(() => vi.useRealTimers());
 
 describe('Outbox', () => {
 	it('sends each room’s messages one at a time, in order, as the request each was queued as', async () => {
-		const { drafts, outbox, sends } = host({ embeds: [{ url: 'https://a.example/' } as Embed] });
+		const { drafts, outbox, sends, sent } = host({ embeds: [{ url: 'https://a.example/' } as Embed] });
 		drafts.queue('lobby', message('q1'));
 		drafts.queue('lobby', message('q2'));
 		outbox.flush();
 		await settle();
 		expect(sends.map((each) => each.message.id)).toEqual(['q1']);
 		expect(outbox.sending).toEqual(new Set(['q1']));
-		// Its previews are kept with it before it goes, so going again sends it the same.
-		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ sent: { embeds: [{ url: 'https://a.example/' }] } });
+		// Its previews are kept with it before it goes, so going again sends it the same; and where the room was.
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ sent: { embeds: [{ url: 'https://a.example/' }], since: '100' } });
 		sends[0].resolve();
 		await settle();
 		expect(sends.map((each) => each.message.id)).toEqual(['q1', 'q2']);
 		sends[1].resolve();
 		await settle();
 		expect(drafts.queuedKeys).toEqual([]);
-		expect(outbox.sentCount).toBe(2);
+		expect(sent).toEqual(['q1', 'q2']);
 		expect(outbox.sending.size).toBe(0);
 	});
 
@@ -63,7 +67,7 @@ describe('Outbox', () => {
 	});
 
 	it('waits for the connection, and stops when it goes, sending the one it lost again as the same request', async () => {
-		const { drafts, outbox, sends, state } = host({ ready: false });
+		const { drafts, outbox, sends, state, sent } = host({ ready: false });
 		drafts.queue('lobby', message('q1'));
 		outbox.flush();
 		await settle();
@@ -74,14 +78,14 @@ describe('Outbox', () => {
 		sends[0].reject(new ConnectionLost('Connection closed', true));
 		await settle();
 		expect(drafts.queuedIn('lobby').map((each) => each.id)).toEqual(['q1']);
-		expect(outbox.sentCount).toBe(0);
+		expect(sent).toEqual([]);
 		outbox.flush();
 		await settle();
 		expect(sends).toHaveLength(2);
 		expect(sends[1].message).toEqual(sends[0].message);
 		sends[1].resolve();
 		await settle();
-		expect(outbox.sentCount).toBe(1);
+		expect(sent).toEqual(['q1']);
 	});
 
 	it('sends one the server didn’t answer in time again in a moment, as the same request, while still connected', async () => {
@@ -322,7 +326,7 @@ describe('Outbox', () => {
 		const went: unknown[] = [];
 		const outbox = new Outbox({
 			queuedKeys: () => drafts.queuedKeys, queuedIn: (key) => drafts.queuedIn(key), replaceQueued: (key, action, id) => drafts.replaceQueued(key, action, id),
-			unqueue: (key, id) => drafts.unqueue(key, id), ready: () => true, placeOf: (key) => ({ room: key }), previews: async () => [],
+			unqueue: (key, id) => drafts.unqueue(key, id), ready: () => true, placeOf: (key) => ({ room: key }), previews: async () => [], newest: () => undefined,
 			send: async () => ({ message_id: 'm1' }), sent: (key, action, result) => went.push([key, action.id, result])
 		});
 		drafts.queue('lobby', message('q1'));

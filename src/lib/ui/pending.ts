@@ -8,12 +8,13 @@
  *   again by itself; Retry now, unless the server asked for the wait.
  * - `failed` (red): refused: it waits for you (Retry, Edit, Discard).
  */
+import type { PendingMark, PendingMenuSection } from '$lib/design/components/types';
 import { markdownText } from '$lib/protocol/markdown';
 import type { Hold } from './outbox.svelte';
-import { canTakeBack } from './send-queue';
+import { canTakeBack, reactionDelta } from './send-queue';
 import type { QueuedAction } from './storage';
 
-export type PendingState = 'waiting' | 'retrying' | 'failed';
+export type PendingState = PendingMark['state'];
 
 /** A queued action as a pending item: under `key` (its pane's draft key), and its state. */
 export interface PendingItem {
@@ -33,28 +34,8 @@ export function pendingState(action: QueuedAction, hold: Hold | undefined): Pend
 /** What a menu item does: the page carries it out on the item. */
 export type PendingCommand = 'retry' | 'retry-now' | 'edit' | 'discard';
 
-export interface PendingMenuItem {
-	readonly command: PendingCommand;
-	readonly label: string;
-}
-
-/**
- * A pending item's menu: its kind (top left) and status (top right), a line of what it does, the server's words if it
- * had any, what you can do, and a note if it may have gone.
- */
-export interface PendingMenu {
-	readonly kind: string;
-	readonly status: string;
-	readonly preview: string;
-	/** Whether it can be taken back now: the trash button in the menu's corner (Discard queued action). */
-	readonly discardable?: true;
-	/** Gone as its request, its answer not back yet (`midAttempt`): a spinner in the corner in the trash's place. */
-	readonly busy?: true;
-	readonly detail?: string;
-	readonly tone: PendingState;
-	readonly items: readonly PendingMenuItem[];
-	readonly note?: string;
-}
+/** A pending item's menu, as its section shows it (`PendingMenuSection`, without the id the page gives it). */
+export type PendingMenu = Omit<PendingMenuSection, 'id'>;
 
 /** What each state is called, at the top right of a menu: the kind of action is at its top left. */
 const STATUS: Record<PendingState, string> = { waiting: 'Queued', retrying: 'Retrying', failed: 'Failed' };
@@ -85,9 +66,8 @@ function previewOf(action: QueuedAction): string {
 		case 'delete':
 			return oneLine(action.about.text);
 		case 'reactions': {
-			const added = action.emojis.filter((emoji) => !action.was.includes(emoji));
-			const removed = action.was.filter((emoji) => !action.emojis.includes(emoji)).map((emoji) => `−${emoji}`);
-			return [[...added, ...removed].join(' '), oneLine(action.about.text)].filter(Boolean).join(' · ');
+			const { added, removed } = reactionDelta(action);
+			return [[...added, ...removed.map((emoji) => `−${emoji}`)].join(' '), oneLine(action.about.text)].filter(Boolean).join(' · ');
 		}
 	}
 }
@@ -113,7 +93,7 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 	const kind = noun(action);
 	const preview = previewOf(action);
 	const editable = action.kind === 'message' || action.kind === 'edit';
-	const edit: PendingMenuItem = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
+	const edit: PendingMenu['items'][number] = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
 	const discard = { discardable: true } as const;
 	if (state === 'failed') {
 		// Refused, the server's words; or tried until it gave up, when it may have gone through after all.
@@ -151,12 +131,12 @@ export function inFlight(item: { readonly action: QueuedAction }): boolean {
 /**
  * `tail` (a pane's unsent messages, oldest first) without each that the timeline shows already: one in flight whose own
  * copy arrived before the server's answer to it, which is when it would show twice. Its copy is yours (`me`), with its
- * text, and newer than the room's newest message when it was first sent (`since`, by action id); each copy is claimed
- * once, oldest first. `tail` itself when none is.
+ * text, and newer than the room's newest message when it was first sent (`sent.since`); each copy is claimed once,
+ * oldest first. `tail` itself when none is.
  */
-export function unclaimedTail<T extends { readonly action: QueuedAction }>(tail: readonly T[], timeline: TimelineMessages, me: string | undefined, since: (actionId: string) => string | undefined): readonly T[] {
+export function unclaimedTail<T extends { readonly action: QueuedAction }>(tail: readonly T[], timeline: TimelineMessages, me: string | undefined): readonly T[] {
 	const waiting = tail.flatMap((item) => {
-		const after = inFlight(item) ? since(item.action.id) : undefined;
+		const after = inFlight(item) && item.action.kind === 'message' ? item.action.sent?.since : undefined;
 		return after === undefined ? [] : [{ item, after: Number(after) }];
 	});
 	if (!waiting.length || me === undefined) return tail;

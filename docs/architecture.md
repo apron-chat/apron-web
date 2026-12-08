@@ -235,17 +235,18 @@ holds back its own room's queue, until it has gone `AGAIN_TRIES` times, then it
 is `failed`, kept `sent` as it may have gone through; a wait the server asked
 for holds back every room's; `taken` ends a hold whose action was taken back);
 `sent` tells the page the server's answer, which `Landing`
-(`landing.svelte.ts`) keeps shown until the store has what it did, and a
-message whose own copy arrives first shows once (`unclaimedTail`, from
-`Landing.since`); `send-queue.ts` merges what joins the queue with what it
+(`landing.svelte.ts`) keeps shown until the store has what it did (a message,
+an edit, a delete, your reactions), and a message whose own copy arrives first
+shows once (`unclaimedTail`, from `sent.since`, where the room was as it first
+went); `send-queue.ts` merges what joins the queue with what it
 replaces, a refused edit included),
 `PendingIndex` (`pending-index.svelte.ts`: derived only from the queues, the
 holds and what's landing; each action's state from `pending.ts`, grey `waiting`,
 orange `retrying`, red `failed`, and its menu (`pendingMenu`); indexed where it
 shows: each message's marks, through a signal of its own so only its row
 redraws, each pane's tail of unsent messages, and each sidebar row's count of
-what needs you, a room's with its threads', and the last action refused after it
-waited (`refused`), which a status says once; identity-stable throughout. The page
+what needs you, a room's with its threads', and what a screen reader hears of the
+last action refused after it waited (`said`); identity-stable throughout. The page
 overlays queued edits and deletes on the record a row draws (`shownRecord`),
 queued reactions on its chips (`withOwnReactions`), and draws the tail after the
 timeline's rows; `PendingMarks` (the design system's: a mark per action at the

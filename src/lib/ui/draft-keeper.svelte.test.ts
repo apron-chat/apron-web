@@ -145,7 +145,7 @@ describe('DraftKeeper', () => {
 		expect(loadDraft(key('general'))?.draft.queued?.[0]).toMatchObject({ sent: { embeds: [] } });
 		expect(next.drafts.unqueue(key('general'), 'q1')).toMatchObject({ text: 'first' });
 		next.drafts.open(key('general'));
-		expect(next.drafts.queued.map((each) => each.id)).toEqual(['q2', 'r1', 'a1']);
+		expect(next.drafts.queuedIn(key('general')).map((each) => each.id)).toEqual(['q2', 'r1', 'a1']);
 		expect(next.drafts.unsent).toBe(false);
 		for (const id of ['q2', 'r1', 'a1']) next.drafts.unqueue(key('general'), id);
 		next.keeper.flush();

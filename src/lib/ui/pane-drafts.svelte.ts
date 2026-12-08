@@ -100,11 +100,6 @@ export class PaneDrafts {
 	private readonly dismissals = new Map<string, string[]>();
 	/** Each pane's actions waiting for the connection, oldest first (`queue`): what a reload keeps of them, the store keeps. */
 	private readonly queues = new Map<string, QueuedAction[]>();
-	#queued = $state.raw<readonly QueuedAction[]>([]);
-	/** The open pane's actions waiting to send, oldest first. */
-	get queued(): readonly QueuedAction[] {
-		return this.#queued;
-	}
 	/**
 	 * The keys with actions waiting to send, and how many each has: what sends them once connected reads this. A new map
 	 * only as one changes, so that doesn't run again as a queued action changes in place.
@@ -140,7 +135,6 @@ export class PaneDrafts {
 		this.reply = key !== undefined ? this.replies.get(key) : undefined;
 		this.files = key !== undefined ? this.staged.get(key) ?? [] : [];
 		this.dismissed = key !== undefined ? this.dismissals.get(key) ?? [] : [];
-		this.#queued = key !== undefined ? this.queues.get(key) ?? [] : [];
 	}
 
 	/** `key`'s actions waiting to send, oldest first. */
@@ -190,7 +184,6 @@ export class PaneDrafts {
 	private setQueue(key: string, queue: QueuedAction[]): void {
 		if (queue.length) this.queues.set(key, queue);
 		else this.queues.delete(key);
-		if (key === this.key) this.#queued = queue;
 		this.sizesChanged();
 		this.persist(key);
 	}
@@ -321,7 +314,6 @@ export class PaneDrafts {
 			for (const key of [...map.keys()]) if (goes(key)) map.delete(key);
 		}
 		this.sizesChanged();
-		if (this.key !== undefined && goes(this.key)) this.#queued = [];
 		if (this.key === undefined || !goes(this.key)) return;
 		this.text = '';
 		this.reply = undefined;

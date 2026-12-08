@@ -37,9 +37,9 @@ describe('PendingIndex', () => {
 		const index = made();
 		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi' };
 		index.update(input({ lobby: [{ ...message, id: 'old', failed: 'No' }, message] }));
-		expect(index.refused).toBeUndefined();
+		vi.advanceTimersByTime(100);
+		expect(index.said).toBe('');
 		index.update(input({ lobby: [{ ...message, id: 'old', failed: 'No' }, { ...message, failed: 'No' }] }));
-		expect(index.refused?.action.id).toBe('q');
 		expect(index.said).toBe('');
 		vi.advanceTimersByTime(100);
 		expect(index.said).toBe('Message: failed');

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactionSummary } from '$lib/protocol/reducer';
 import type { MessageRecord } from '$lib/protocol/types';
 import { Landing, LANDING_MAX_MS } from './landing.svelte';
 import type { QueuedAction } from './storage';
@@ -9,8 +10,11 @@ const record = (id: string, extra: Partial<MessageRecord> = {}): MessageRecord =
 /** A landing over a store the test fills. */
 function made() {
 	const store = new Map<string, MessageRecord>();
-	const landing = new Landing(() => (id) => store.get(id));
-	return { store, landing };
+	/** Your own emoji on each message, as the store has them. */
+	const mine = new Map<string, string[]>();
+	const reactions = (id: string) => mine.get(id)?.map((emoji): ReactionSummary => ({ emoji, count: 1, user_ids: ['me'], users: [{ user_id: 'me' }], mine: true }));
+	const landing = new Landing(() => ({ message: (id) => store.get(id), reactions }));
+	return { store, mine, landing };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -29,16 +33,27 @@ describe('Landing', () => {
 		expect(landing.landing.size).toBe(0);
 	});
 
-	it('lands nothing that shows already: a message the timeline has, an edit the message reads, a delete done', () => {
-		const { store, landing } = made();
+	it('lands nothing that shows already: a message the timeline has, an edit the message reads, a delete done, your reactions', () => {
+		const { store, mine, landing } = made();
+		mine.set('m1', ['👍']);
 		store.set('m1', record('m1'));
 		store.set('m2', record('m2', { body: { text: 'New' } }));
 		store.set('m3', record('m3', { deleted: true }));
 		landing.landed('lobby', { kind: 'message', id: 'q1', at: 0, text: 'Hi' }, { message_id: 'm1' });
 		landing.landed('lobby', { kind: 'edit', id: 'e1', at: 0, target: 'm2', text: 'New', about }, {});
 		landing.landed('lobby', { kind: 'delete', id: 'd1', at: 0, target: 'm3', about }, {});
-		// A reaction shows on its chip, from the client's own intents: nothing waits.
 		landing.landed('lobby', { kind: 'reactions', id: 'r1', at: 0, target: 'm1', emojis: ['👍'], was: [], about }, {});
+		expect(landing.landing.size).toBe(0);
+	});
+
+	it('keeps your reactions answered before the store has them, until it does', () => {
+		const { store, mine, landing } = made();
+		store.set('m1', record('m1'));
+		mine.set('m1', ['🎉']);
+		landing.landed('lobby', { kind: 'reactions', id: 'r1', at: 0, target: 'm1', emojis: ['👍'], was: ['🎉'], about }, {});
+		expect(landing.landing.size).toBe(1);
+		mine.set('m1', ['👍']);
+		landing.settle();
 		expect(landing.landing.size).toBe(0);
 	});
 
@@ -52,18 +67,5 @@ describe('Landing', () => {
 		expect(other.landing.size).toBe(1);
 		vi.advanceTimersByTime(LANDING_MAX_MS);
 		expect(other.landing.size).toBe(0);
-	});
-
-	it('remembers where the room was as a message first went, until it is answered or taken back', () => {
-		const { landing } = made();
-		landing.going('q1', '100');
-		landing.going('q1', '105');
-		landing.going('q2', undefined);
-		expect(landing.since('q1')).toBe('100');
-		expect(landing.since('q2')).toBe('0');
-		landing.landed('lobby', { kind: 'message', id: 'q1', at: 0, text: 'Hi' }, {});
-		landing.forget('q2');
-		expect(landing.since('q1')).toBeUndefined();
-		expect(landing.since('q2')).toBeUndefined();
 	});
 });

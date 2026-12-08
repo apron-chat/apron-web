@@ -67,10 +67,8 @@ export class PendingIndex {
 	tails = $state.raw<ReadonlyMap<string, readonly IndexedItem[]>>(NO_LISTS);
 	/** How many need you (red) in each room and thread, by room id: a room's include its threads'. */
 	counts = $state.raw<Readonly<Record<string, number>>>(NO_COUNTS);
-	/** The item refused last that had been waiting, for a screen reader to hear once: not one refused before it was seen. */
-	refused = $state.raw<IndexedItem | undefined>();
 	/**
-	 * What a screen reader hears of `refused`: emptied, then said a moment later (so the same words are heard again),
+	 * What a screen reader hears of the item refused last that had been waiting (not one refused before it was seen): emptied, then said a moment later (so the same words are heard again),
 	 * then emptied after `SAID_MS`, so it isn't read out of turn.
 	 */
 	said = $state('');
@@ -164,10 +162,7 @@ export class PendingIndex {
 		for (const [key, actions] of input.landing) add(key, actions, true);
 		for (const [key, actions] of input.queues) add(key, actions, false);
 		this.#items = items;
-		if (refused) {
-			this.refused = refused;
-			this.#say(refused);
-		}
+		if (refused) this.#say(refused);
 		this.#failed = failed.sort((a, b) => a.item.action.at - b.item.action.at);
 		this.tails = steadyLists(this.tails, tails);
 		const was = this.counts;

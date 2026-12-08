@@ -79,7 +79,7 @@ describe('pendingMenu', () => {
 });
 
 describe('unclaimedTail', () => {
-	const sent = (id: string, text: string) => ({ action: { kind: 'message' as const, id, at: 0, text, sent: { embeds: [] } } });
+	const sent = (id: string, text: string, since = '100') => ({ action: { kind: 'message' as const, id, at: 0, text, sent: { embeds: [], ...(since ? { since } : {}) } } });
 	const timeline = (...records: [id: string, from: string, text: string][]) => ({
 		order: records.map(([id]) => id),
 		events: Object.fromEntries(records.map(([id, from, text]) => [id, { from: { user_id: from }, body: { text } }]))
@@ -87,16 +87,15 @@ describe('unclaimedTail', () => {
 
 	it('leaves out what arrived before its answer: yours, the same text, newer than the room was as it went', () => {
 		const tail = [sent('q1', 'hi'), sent('q2', 'hi'), { action: { kind: 'message' as const, id: 'q3', at: 0, text: 'hi' } }];
-		const since = (id: string) => (id === 'q3' ? undefined : '100');
-		expect(unclaimedTail(tail, timeline(['90', 'me', 'hi'], ['101', 'ada', 'hi']), 'me', since)).toBe(tail);
+		expect(unclaimedTail(tail, timeline(['90', 'me', 'hi'], ['101', 'ada', 'hi']), 'me')).toBe(tail);
 		// One copy is claimed once: the second of the same text still shows, and one not gone yet always does.
-		expect(unclaimedTail(tail, timeline(['90', 'me', 'hi'], ['101', 'me', 'hi']), 'me', since).map((each) => each.action.id)).toEqual(['q2', 'q3']);
-		expect(unclaimedTail(tail, timeline(['101', 'me', 'hi'], ['102', 'me', 'hi']), 'me', since).map((each) => each.action.id)).toEqual(['q3']);
-		expect(unclaimedTail(tail, timeline(['101', 'me', 'other']), 'me', since)).toBe(tail);
+		expect(unclaimedTail(tail, timeline(['90', 'me', 'hi'], ['101', 'me', 'hi']), 'me').map((each) => each.action.id)).toEqual(['q2', 'q3']);
+		expect(unclaimedTail(tail, timeline(['101', 'me', 'hi'], ['102', 'me', 'hi']), 'me').map((each) => each.action.id)).toEqual(['q3']);
+		expect(unclaimedTail(tail, timeline(['101', 'me', 'other']), 'me')).toBe(tail);
 	});
 
 	it('claims nothing for one refused, or with no record of when it went', () => {
-		const tail = [{ action: { ...sent('q1', 'hi').action, failed: 'No' } }, sent('q2', 'hi')];
-		expect(unclaimedTail(tail, timeline(['101', 'me', 'hi']), 'me', (id) => (id === 'q1' ? '100' : undefined))).toBe(tail);
+		const tail = [{ action: { ...sent('q1', 'hi').action, failed: 'No' } }, sent('q2', 'hi', '')];
+		expect(unclaimedTail(tail, timeline(['101', 'me', 'hi']), 'me')).toBe(tail);
 	});
 });

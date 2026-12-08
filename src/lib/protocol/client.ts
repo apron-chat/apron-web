@@ -127,7 +127,6 @@ import {
 	roomClientFields,
 	roomTitle,
 	sameEmojiSet,
-	withOwnReactions,
 	typingKey,
 	hasKeptSession,
 	keptSessionKey,
@@ -788,7 +787,7 @@ export class ChatClient {
 			you: this.you,
 			rooms: this.orderedRooms().map((room) => {
 				if (room.dirty && !room.recovery) {
-					room.timeline = this.shownTimeline(room.id);
+					room.timeline = this.store.timeline(room.id, this.you?.user_id);
 					room.dirty = false;
 				}
 				const record = this.store.room(room.id);
@@ -1031,32 +1030,6 @@ export class ChatClient {
 		this.joinedComplete = false;
 		this.keptUserId = undefined;
 		this.activeRoomId = undefined;
-	}
-
-	/**
-	 * A room's timeline as it shows: the store's, with your reactions requested and not yet confirmed
-	 * (`reactionIntents`) as they will be, so a reaction shows as you make it rather than after the round trip.
-	 */
-	private shownTimeline(roomId: string): TimelineState {
-		const timeline = this.store.timeline(roomId, this.you?.user_id);
-		const you = this.you;
-		if (!this.reactionIntents.size || !you) return timeline;
-		let reactions: Record<string, ReactionSummary[]> | undefined;
-		for (const [messageId, intent] of this.reactionIntents) {
-			const message = this.store.message(messageId);
-			// A tombstone shows no reactions, asked for or not.
-			if (message?.room_id !== roomId || message.deleted) continue;
-			reactions ??= Object.assign(Object.create(null) as Record<string, ReactionSummary[]>, timeline.reactions);
-			reactions[messageId] = withOwnReactions(timeline.reactions[messageId], you, intent.emojis);
-		}
-		return reactions ? { ...timeline, reactions } : timeline;
-	}
-
-	/** The room a message is in shows again (`shownTimeline`): your reactions to it changed here, not in the store. */
-	private reactionsChanged(messageId: string): void {
-		const roomId = this.store.message(messageId)?.room_id;
-		const room = roomId === undefined ? undefined : this.rooms.get(roomId);
-		if (room) room.dirty = true;
 	}
 
 	/** Your own emoji set on a message, including a requested change not yet confirmed. */
@@ -2195,9 +2168,6 @@ export class ChatClient {
 		}, requestId);
 		const intent = { requestId: request.id, emojis: [...new Set(emojis)] };
 		this.reactionIntents.set(messageId, intent);
-		// Shown at once, as it will be.
-		this.reactionsChanged(messageId);
-		this.emit();
 		// The intent stays until a broadcast of the same set, or until the result
 		// when the store already matches (a server that logged no change), or an
 		// error, or a disconnect.
@@ -2208,10 +2178,7 @@ export class ChatClient {
 			if (sameEmojiSet(stored, intent.emojis)) this.reactionIntents.delete(messageId);
 		}, () => {
 			if (this.reactionIntents.get(messageId) === intent) this.reactionIntents.delete(messageId);
-		}).finally(() => {
-			this.reactionsChanged(messageId);
-			this.emit();
-		});
+		}).finally(() => this.emit());
 		return request;
 	}
 

@@ -17,7 +17,6 @@ import type { Embed } from '$lib/protocol/types';
 import { outcomeOf } from './outcome';
 import type { QueuedAction, QueuedMessage } from './storage';
 
-export { lostWithConnection } from './outcome';
 
 /** How long a queued action the server didn't answer in time waits before it goes again, connected still. */
 export const TIMED_OUT_AGAIN_MS = 5_000;
@@ -59,6 +58,8 @@ export interface OutboxHost {
 	 * stops, which it ends by itself).
 	 */
 	previews(message: QueuedMessage): Embed[] | Promise<Embed[]>;
+	/** `roomId`'s newest message now, if any: where its timeline was as a message first went. */
+	newest(roomId: string): string | undefined;
 	/** Does `action` in `roomId`, as request `action.id`: settles once the server has answered, with its result. */
 	send(roomId: string, action: QueuedAction): Promise<unknown>;
 	/** `action` went, answered with `result`, and is off the queue: what's waiting for it to land may follow it. */
@@ -77,8 +78,6 @@ function toggled(set: ReadonlySet<string>, id: string, has: boolean): ReadonlySe
 }
 
 export class Outbox {
-	/** How many queued actions have gone this visit: what "Back online" counts. */
-	sentCount = $state(0);
 	/** The queued actions going now, one per room at most, by `id`: one gone as its request can't be taken back meanwhile. */
 	sending = $state.raw<ReadonlySet<string>>(NO_IDS);
 	/** What holds each room's queue back now, by key: the action that goes again once it's over. A rate limit holds them all. */
@@ -203,7 +202,7 @@ export class Outbox {
 			// Taken back meanwhile (Edit, Discard): nothing to send.
 			if (!this.host.queuedIn(key).some((each) => each.id === action.id)) return true;
 			if (!this.host.ready()) return false;
-			sending = { ...action, sent: { embeds } };
+			sending = { ...action, sent: { embeds, since: this.host.newest(roomId) ?? '0' } };
 			// From here it is this request, whatever happens to the connection.
 			this.host.replaceQueued(key, sending);
 		} else if (action.kind !== 'message' && !action.sent) {
@@ -239,7 +238,6 @@ export class Outbox {
 		}
 		this.#tries.delete(action.id);
 		const gone = this.host.unqueue(key, action.id);
-		this.sentCount += 1;
 		this.host.sent?.(key, gone ?? sending, result);
 		return true;
 	}

@@ -431,27 +431,6 @@ describe('moves and reactions', () => {
 		expect(client.reactions('100')).toBeUndefined();
 	});
 
-	it('shows your reaction as you make it, before the server confirms it, and as it was if refused', async () => {
-		await connect();
-		socket.receive({ method: 'message', params: message('100') });
-		socket.receive({ method: 'reactions', params: { log_id: '101', message_id: '100', room_id: 'general', reactions: [{ from: { user_id: 'bob' }, emojis: ['👍', '🎉'] }] } });
-		const shown = () => room('general').timeline.reactions['100']?.map((entry) => [entry.emoji, entry.count, entry.mine, entry.user_ids]);
-		quiet(client.toggleReaction('100', '👍'));
-		quiet(client.toggleReaction('100', '❤️'));
-		// At once: counted in on 👍, and ❤️ new, after the rest; nothing sent back yet.
-		expect(shown()).toEqual([['🎉', 1, false, ['bob']], ['👍', 2, true, ['bob', 'guest_1']], ['❤️', 1, true, ['guest_1']]]);
-		// Confirmed: the server's says the same.
-		socket.receive({ method: 'reactions', params: { log_id: '102', message_id: '100', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['👍', '❤️'] }] } });
-		await socket.reply('reactions', {});
-		expect(shown()).toEqual([['❤️', 1, true, ['guest_1']], ['🎉', 1, false, ['bob']], ['👍', 2, true, ['bob', 'guest_1']]]);
-		// Taken back, then refused: as the server has it again.
-		quiet(client.toggleReaction('100', '❤️'));
-		expect(shown()).toEqual([['🎉', 1, false, ['bob']], ['👍', 2, true, ['bob', 'guest_1']]]);
-		socket.receive({ id: socket.request('reactions').id, error: { code: -32602, message: 'No' } });
-		await settle();
-		expect(shown()).toEqual([['❤️', 1, true, ['guest_1']], ['🎉', 1, false, ['bob']], ['👍', 2, true, ['bob', 'guest_1']]]);
-	});
-
 	it('still knows your reactions through a drop, while the held timeline shows them', async () => {
 		await connect();
 		socket.receive({ method: 'message', params: message('100') });
