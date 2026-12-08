@@ -211,6 +211,12 @@ export class DraftField {
 	 * against it as the composition ends, not at each step of it, where turning kana into kanji shortens the text.
 	 */
 	private composedFrom: { parts: DraftPart[]; text: string } | undefined;
+	/**
+	 * The change on its way is a paste or a drop (`beforeinput`): it can put in more than it takes out, so it is looked at
+	 * whatever the lengths, and a loss counts every word it took out (`noteLoss`). Set at each `beforeinput`, and cleared
+	 * by the typed change that follows.
+	 */
+	private pasting = false;
 	/** The pane `lost` is kept for (`DraftHost.pane`). */
 	private lostPane: string | undefined;
 	/** The drafts kept to restore for the other panes, each shown again as the field comes back to its pane. */
@@ -466,9 +472,10 @@ export class DraftField {
 	/**
 	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more (`commit`, or a composition's end):
 	 * when it took `LOSS_MIN_WORDS` or more out, net of what it put in, the draft as it was is kept to restore, unless
-	 * the one kept already holds more.
+	 * the one kept already holds more. A paste or a drop (`pasted`) counts every word it took out: what it puts in is
+	 * other writing, not the same words retyped, so a longer paste over the draft is a loss too.
 	 */
-	private noteLoss(parts: DraftPart[], beforeParts = this.shownParts, beforeText = this.shown?.text ?? ''): void {
+	private noteLoss(parts: DraftPart[], beforeParts = this.shownParts, beforeText = this.shown?.text ?? '', pasted = false): void {
 		// In caret positions, where the caret goes back to: the published text adds a space beside a chip.
 		const before = positionText(beforeParts);
 		if (this.lost && this.lost.length >= before.length) return;
@@ -477,7 +484,7 @@ export class DraftField {
 		// A loss when the words taken out, less those put in their place, reach the cutoff (markup taken off what stays
 		// isn't one); the bar names the words taken out, as it does a restore's.
 		const words = countWords(before.slice(from, to));
-		if (words - countWords(after.slice(from, after.length - (before.length - to))) >= LOSS_MIN_WORDS) this.setLoss({ parts: beforeParts, length: before.length, text: beforeText, caret: to, words });
+		if (words >= LOSS_MIN_WORDS && (pasted || words - countWords(after.slice(from, after.length - (before.length - to))) >= LOSS_MIN_WORDS)) this.setLoss({ parts: beforeParts, length: before.length, text: beforeText, caret: to, words });
 	}
 
 	/**
@@ -601,6 +608,8 @@ export class DraftField {
 	 * keyboards often send no Backspace keydown.
 	 */
 	beforeinput = (event: InputEvent): void => {
+		const type = event.inputType;
+		this.pasting = type === 'insertFromPaste' || type === 'insertFromDrop' || type === 'insertFromPasteAsQuotation';
 		if (event.isComposing) return;
 		const forward = event.inputType === 'deleteContentForward';
 		if ((forward || event.inputType === 'deleteContentBackward') && this.deleteTask(forward)) event.preventDefault();
@@ -1018,8 +1027,11 @@ export class DraftField {
 	private commit(root: HTMLElement, parts: DraftPart[], typed: boolean, loses = typed): void {
 		const text = draftText(parts);
 		const before = this.shown?.text;
-		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths.
-		if (loses && before !== undefined && before.length - text.length >= LOSS_MIN_CHARS) this.noteLoss(parts);
+		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths; a paste,
+		// which can make the draft longer as it replaces it, is looked at whatever they are.
+		const pasted = this.pasting;
+		if (typed) this.pasting = false;
+		if (loses && before !== undefined && (before.length - text.length >= LOSS_MIN_CHARS || (pasted && before.length >= LOSS_MIN_CHARS))) this.noteLoss(parts, undefined, undefined, pasted);
 		// Back as it was, by the browser's own undo, say: there's nothing left to restore.
 		else if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
 		if (typed) this.opened = undefined;
