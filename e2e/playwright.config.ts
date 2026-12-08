@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { availableParallelism } from 'node:os';
 // The QA scripts' browser lookup: QA_CHROMIUM, else playwright-core's build under PLAYWRIGHT_BROWSERS_PATH.
 import { chromiumPath } from '../scripts/qa/lib/browser.js';
 
@@ -23,6 +24,9 @@ export default defineConfig({
 	outputDir: '../.qa/e2e/results',
 	globalSetup: './global-setup.ts',
 	fullyParallel: true,
+	// One per CPU, up to 8: Playwright's default (half the CPUs) left a 4-CPU machine, such as a CI runner, waiting on 2,
+	// and 4 take about a quarter less time there. From 16 CPUs up it is the default again.
+	workers: Math.min(availableParallelism(), 8),
 	forbidOnly: true,
 	// No retries: a flaky test is a finding, not something to paper over. `--retries 1` while investigating.
 	retries: 0,
