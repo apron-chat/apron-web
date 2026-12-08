@@ -174,7 +174,8 @@ name in the account bar says "Reconnecting…" instead, with everything kept on
 screen, and once back the pill says it's checking. A drop that stalls, or one
 that needs you, adds a pill with the status and Try Again, centred on the room
 header's bottom edge as offline's is (on a phone, a row above the header); the
-account bar keeps to "Reconnecting…". The way back says nothing at all for its first 1.5 seconds, counted
+account bar keeps to "Reconnecting…". Nothing else changes with it: the controls, who you
+are and the history this device keeps stay as they were, as offline. The way back says nothing at all for its first 1.5 seconds, counted
 from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
 back to it. Most reconnects are done by then, so they show nothing. A tab
@@ -194,10 +195,10 @@ loading show as a pill at the top of the timeline, "Loading earlier messages…"
 (or replies), over where the day floats (which steps aside meanwhile); it takes
 no space either.
 
-Through a quiet reconnect the page stays as it was (a guest who only reads
+Through a reconnect the page stays as it was, however long it takes, as offline (a guest who only reads
 keeps reading): the rooms' and member list's + buttons, the Online and Offline headings, the Private section and the
 profile bar's note stay up, and the composer still takes typing; what is sent
-meanwhile waits above it for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
+meanwhile shows in place and waits for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
 broken into dashes, its tooltip the connection's state, in place of your status
 until the connection is back. Screen readers hear it as the account bar shows it: not
 for those first moments, nor while a hidden tab waits (the status says nothing
@@ -341,7 +342,8 @@ Meanwhile the page keeps everything it had:
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
 - **The member list** shows everyone offline, under the one Offline heading,
-  with no last seen: no one can be seen to be online.
+  with no last seen: no one can be seen to be online. So does a way back that
+  has stalled.
 
 Once connected and the open room has caught up, after a drop the page had
 shown (offline, or a way back that needed you), a pill above the composer says

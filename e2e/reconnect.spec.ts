@@ -190,6 +190,9 @@ test('a way back that stalls keeps the composer, the keyboard in it, and what is
 	await expect(page.locator('.ap-connection-pill').getByRole('button', { name: 'Try Again' })).toBeVisible();
 	await expect(page.locator('.ap-profile-sub-away')).toHaveText('Reconnecting…');
 	await expect(page.locator('.ap-tlstatus')).toHaveCount(0);
+	// Nothing else changes with it, as offline: the controls stay, and the member list shows everyone offline.
+	await expect(page.getByRole('button', { name: 'Create room' })).toBeVisible();
+	await expect(page.locator('.ap-memberlist-sectionhead')).toHaveText([/^Offline/]);
 	// The field takes typing all the while, the keyboard never leaving it; what is sent waits for the connection.
 	await expect(preview.composer()).not.toHaveAttribute('contenteditable', 'false');
 	await expect(preview.composer()).toBeFocused();

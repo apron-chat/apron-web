@@ -225,7 +225,7 @@ describe('SessionView through a reconnect', () => {
 		session.dispose();
 	});
 
-	it('keeps what it showed of the session while reconnecting quietly, not once it needs someone', () => {
+	it('keeps what it showed of the session while reconnecting, stalled too, as offline', () => {
 		vi.useFakeTimers();
 		onTestFinished(() => { vi.useRealTimers(); });
 		const session = new SessionView();
@@ -239,12 +239,17 @@ describe('SessionView through a reconnect', () => {
 		expect(session.capabilities['embed:upload']).toBe(true);
 		expect(session.passkeySession).toBe(true);
 		expect(session.signInMethods).toEqual(['token']);
-		// Stalled: it says so, and stops pretending.
+		// Stalled: it says so, and keeps all the rest, so what this device keeps for the account still reads.
 		vi.advanceTimersByTime(10_000);
 		flushSync();
 		expect(session.stalled).toBe(true);
-		expect(session.steady).toBe(false);
-		expect(session.passkeySession).toBe(false);
+		expect(session.reconnectNeedsAttention).toBe(true);
+		expect(session.steady).toBe(true);
+		expect(session.passkeySession).toBe(true);
+		expect(session.signInMethods).toEqual(['token']);
+		expect(session.capabilities.status).toBe(true);
+		// Nothing that needs the server there and then is offered: it's read locally by now.
+		expect(session.reachable).toBe(false);
 		session.dispose();
 	});
 
