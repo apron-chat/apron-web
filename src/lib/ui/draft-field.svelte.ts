@@ -214,7 +214,7 @@ export class DraftField {
 	/**
 	 * The change on its way is a paste or a drop (`beforeinput`): it can put in more than it takes out, so it is looked at
 	 * whatever the lengths, and a loss counts every word it took out (`noteLoss`). Set at each `beforeinput`, and cleared
-	 * by the typed change that follows.
+	 * by the next change published (`commit`), whatever it is.
 	 */
 	private pasting = false;
 	/** The pane `lost` is kept for (`DraftHost.pane`). */
@@ -470,7 +470,8 @@ export class DraftField {
 	}
 
 	/**
-	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more (`commit`, or a composition's end):
+	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more, or a paste or a drop of any length
+	 * (`commit`, or a composition's end):
 	 * when it took `LOSS_MIN_WORDS` or more out, net of what it put in, the draft as it was is kept to restore, unless
 	 * the one kept already holds more. A paste or a drop (`pasted`) counts every word it took out: what it puts in is
 	 * other writing, not the same words retyped, so a longer paste over the draft is a loss too.
@@ -1030,10 +1031,11 @@ export class DraftField {
 		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths; a paste,
 		// which can make the draft longer as it replaces it, is looked at whatever they are.
 		const pasted = this.pasting;
-		if (typed) this.pasting = false;
-		if (loses && before !== undefined && (before.length - text.length >= LOSS_MIN_CHARS || (pasted && before.length >= LOSS_MIN_CHARS))) this.noteLoss(parts, undefined, undefined, pasted);
-		// Back as it was, by the browser's own undo, say: there's nothing left to restore.
-		else if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
+		this.pasting = false;
+		// Back as it was, by the browser's own undo, say: there's nothing left to restore. Looked at first, since undoing
+		// a longer paste shortens the draft as a loss would.
+		if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
+		else if (loses && before !== undefined && (before.length - text.length >= LOSS_MIN_CHARS || (pasted && before.length >= LOSS_MIN_CHARS))) this.noteLoss(parts, undefined, undefined, pasted);
 		if (typed) this.opened = undefined;
 		this.shownParts = parts;
 		this.shown = { field: root, text };

@@ -529,6 +529,22 @@ describe('DraftField', () => {
 		expect(f.draft.loss, 'a paste that adds to the draft takes nothing out').toBeUndefined();
 		f.lines(longer);
 		expect(f.draft.loss, 'the paste was the change before this one').toBeUndefined();
+
+		// A longer paste undone (the browser's own undo shortens the draft back to what's kept): nothing left to restore.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(longer);
+		expect(f.draft.loss).toMatchObject({ text: ten });
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'historyUndo' }));
+		f.lines(ten);
+		expect(f.draft.loss, 'undone').toBeUndefined();
+
+		// A paste that changes nothing leaves no mark on the change after it.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(ten);
+		f.lines(longer);
+		expect(f.draft.loss, 'typed, net of what it put in').toBeUndefined();
 		f.done();
 	});
 
