@@ -816,7 +816,12 @@ export type QueuedFile = { key: string; title: string; type: string; size: numbe
  * order. One not yet written is attached again (`reattachUploads`) when its write can't be had any more, at most
  * `REATTACH_TRIES` times (`reattached`).
  */
-export type QueuedPosting = { message: string; request: string; embeds: string[]; at: number; reattached?: number };
+/**
+ * Where a message with files got to: posted as `message`, by request `request`, each file's embed in order (empty for
+ * one the server didn't list), when, how often attached again, and whether a write from the request's answer was tried
+ * (`wrote`): once one was, its write is spent, and the request's answer again isn't to be trusted for another.
+ */
+export type QueuedPosting = { message: string; request: string; embeds: string[]; at: number; reattached?: number; wrote?: true };
 /** Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change. */
 export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; sent?: true };
 /** An edit of `target`'s text, with its mentions and its embeds' changes, as the editor saved it. */
@@ -838,7 +843,7 @@ function queuedFiles(value: JsonObject): Pick<QueuedMessage, 'files' | 'posted'>
 	if (!isJsonObject(posted) || typeof posted.message !== 'string' || typeof posted.request !== 'string' || typeof posted.at !== 'number' || !Array.isArray(posted.embeds) || !posted.embeds.every((each) => typeof each === 'string')) return { files };
 	return {
 		files,
-		posted: { message: posted.message, request: posted.request, embeds: posted.embeds as string[], at: posted.at, ...(typeof posted.reattached === 'number' ? { reattached: posted.reattached } : {}) }
+		posted: { message: posted.message, request: posted.request, embeds: posted.embeds as string[], at: posted.at, ...(typeof posted.reattached === 'number' ? { reattached: posted.reattached } : {}), ...(posted.wrote === true ? { wrote: true as const } : {}) }
 	};
 }
 

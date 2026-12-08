@@ -303,7 +303,9 @@ Meanwhile the page keeps everything it had:
   upload", with Retry for 3 more). A file the server refuses (too large, a
   type it doesn't take) is red with its reason. Up to 100 MB of files can wait
   on this device; past that, Send says "Too much is waiting to send" and the
-  draft stays. A posted message can't be taken back to edit, only discarded
+  draft stays while the connection is away, and connected, the file goes all
+  the same, held for the visit only. A file this device couldn't keep (no room
+  left) says "The file won’t outlast a reload" where it waits. A posted message can't be taken back to edit, only discarded
   (its files then don't arrive); one taken back to edit before it went brings
   its files back into the message box. A wait the server asks for on uploads
   holds back only that room's queue. Commands with files (`/emoji add`), a
@@ -316,7 +318,8 @@ Meanwhile the page keeps everything it had:
   saying they're "available when you’re back online"; Reply, Copy and Quote
   work. The queue is kept with the room's draft, on this device when drafts
   are (its files beside it; with Retention set to Don’t keep, neither outlasts
-  the visit), so a reload keeps it, and a draft with something queued is never
+  the visit, and clearing an account's history, turning keeping off or signing
+  out without keeping it takes its queued files off this device at once), so a reload keeps it, and a draft with something queued is never
   dropped to make room for others. Each room's go in the order they were done,
   one at a time, rooms side by side, so a message waiting for its link
   previews holds up no other room; the one going can't be taken back while its

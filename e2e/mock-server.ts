@@ -156,6 +156,23 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 					return options.holdHistory ? options.holdHistory(answer) : answer();
 				}
 				case 'message': {
+					// A save of your message (§4.4) with `echoMessages`: each new upload in it made, as a post's are.
+					if (options.takeMessages && options.echoMessages && frame.params?.message_id !== undefined) {
+						const record = options.history?.find((each) => each.message_id === frame.params.message_id) as Record<string, any> | undefined;
+						if (!record) return ws.send(JSON.stringify({ id: frame.id, error: { code: -32602, message: 'No such message' } }));
+						posted += 1;
+						const results: Array<Record<string, unknown>> = [];
+						const embeds = (Array.isArray(frame.params.body?.embeds) ? frame.params.body.embeds : []).map((embed: Record<string, unknown>, index: number) => {
+							if (embed?.kind !== 'upload' || embed.embed_id !== undefined) return embed;
+							const made = { embed_id: `u${posted}-${index}`, kind: 'upload', write_url: `${UPLOADS}/m${posted}/${index}` };
+							results.push(made);
+							return { ...embed, embed_id: made.embed_id };
+						});
+						record.body = { ...frame.params.body, embeds };
+						delete record.deleted;
+						ws.send(JSON.stringify({ method: 'message', params: record }));
+						return reply({ message_id: record.message_id, ...(results.length ? { embeds: results } : {}) });
+					}
 					if (!options.takeMessages || frame.params?.message_id !== undefined) break;
 					const answer = () => {
 						const error = options.messageError?.();

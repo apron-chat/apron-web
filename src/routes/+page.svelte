@@ -2996,7 +2996,7 @@
 		if (staged.length) {
 			queueFiles(key, message, staged, () => {
 				if (drafts.restore(key, draft.text, draft.reply, staged, draft.dismissed)) composer?.focus();
-			});
+			}, connected);
 			// Not sent at once (its files are readied first): your typing ends now.
 			if (connected) client?.sendTyping(room.id, false);
 		} else {
@@ -3039,21 +3039,34 @@
 	/**
 	 * Queues `message` with the files staged for it, once they're readied (an image shrunk, as it would be online):
 	 * kept on this device until written, but only for this visit where drafts aren't kept (Retention: Don't keep). Past
-	 * QUEUED_FILES_MAX_BYTES waiting here all together, or with the code not loaded, the draft comes back (`restore`).
+	 * QUEUED_FILES_MAX_BYTES waiting here all together, the draft comes back (`restore`) where it would wait for the
+	 * connection; `connected`, it goes all the same, kept for this visit only, as a large file sent online always was.
+	 * With the code not loaded, the draft comes back.
 	 */
-	function queueFiles(key: string, message: QueuedMessage, staged: readonly StagedFile[], restore: () => void): void {
+	function queueFiles(key: string, message: QueuedMessage, staged: readonly StagedFile[], restore: () => void, connected: boolean): void {
 		keepFiling(key, (filing.get(key) ?? Promise.resolve()).then(async () => {
 			const loading = queuedFiles.load();
 			const { ready } = await readiedFiles(staged);
 			if (!ready.length && !message.text.trim()) return;
+			// None readied (each said why): the text goes by itself.
+			if (!ready.length) {
+				drafts.queue(key, message);
+				outbox.flush();
+				return;
+			}
 			const files = await loading;
 			const waiting = [...drafts.allQueued.values()].flat().reduce((sum, each) => sum + (each.kind === 'message' ? (each.files ?? []).reduce((size, file) => size + file.size, 0) : 0), 0);
-			if (waiting + ready.reduce((sum, { file }) => sum + file.size, 0) > files.QUEUED_FILES_MAX_BYTES) {
+			const over = waiting + ready.reduce((sum, { file }) => sum + file.size, 0) > files.QUEUED_FILES_MAX_BYTES;
+			if (over && !connected) {
 				feedback.error('Too much is waiting to send');
 				restore();
 				return;
 			}
-			const held = files.holdFiles(message.id, ready, draftKeeper.keeps());
+			const held = files.holdFiles(message.id, ready, draftKeeper.keeps() && !over);
+			// Not kept after all (no room on this device): it goes if the page stays, and says so where it waits.
+			held.kept.catch(() => {
+				if (!session.ready) feedback.error('The file won’t outlast a reload');
+			});
 			drafts.queue(key, { ...message, files: held.files });
 			outbox.flush();
 		}).catch((cause: unknown) => {
@@ -3756,18 +3769,32 @@
 	const NO_TAIL: readonly IndexedItem[] = [];
 	/**
 	 * Each message that landed in place of an unsent row, by `message_id`: the key of that row (`unsentKey`), which it
-	 * keeps, so the row drawn as you sent it is the one the message is drawn in, not drawn again. Only ever added to.
+	 * keeps, so the row drawn as you sent it is the one the message is drawn in, not drawn again. `landedFrom` is the
+	 * other way round: which message holds an unsent row's key, given back if that row shows again (it failed after
+	 * all, its copy still in the timeline), so no two rows are drawn by one key.
 	 */
 	const landedAs = new Map<string, string>();
+	const landedFrom = new Map<string, string>();
 	const unsentKey = (item: IndexedItem) => `unsent:${item.action.id}`;
 	let paneTail = $derived.by(() => {
 		if (!paneRoom) return NO_TAIL;
 		const tail = pending.tail(draftKey(paneRoom.id));
 		// One gone whose own copy came before its answer shows once, in the timeline, in its row: read only while one's in flight.
-		if (!tail.some(inFlight)) return tail;
-		const claims = tailClaims(tail, paneRoom.timeline, session.you?.user_id);
-		for (const [item, id] of claims) landedAs.set(id, unsentKey(item));
-		return claims.size ? tail.filter((item) => !claims.has(item)) : tail;
+		const claims = tail.some(inFlight) ? tailClaims(tail, paneRoom.timeline, session.you?.user_id) : undefined;
+		for (const item of tail) {
+			const key = unsentKey(item);
+			const claimed = claims?.get(item);
+			const holder = landedFrom.get(key);
+			if (holder !== undefined && holder !== claimed) {
+				landedAs.delete(holder);
+				landedFrom.delete(key);
+			}
+			if (claimed !== undefined) {
+				landedAs.set(claimed, key);
+				landedFrom.set(key, claimed);
+			}
+		}
+		return claims?.size ? tail.filter((item) => !claims.has(item)) : tail;
 	});
 	/**
 	 * An unsent message as an item of the timeline, after it, grouped as the timeline will group it once it lands: the
@@ -3796,17 +3823,25 @@
 		const placeless = (item: TimelineItem) => item.kind === 'thread' && item.entry.anchor === undefined;
 		while (end > 0 && placeless(shownTimeline[end - 1])) end--;
 		let lastDay = shownTimeline.findLast((item) => item.kind === 'date')?.key;
+		// A day the list has a divider for already: one sent on it now comes after a later day (queued overnight, or
+		// left failed), so it goes on under the last day, as it will land, with no divider of its own, which would be
+		// a second with the same key.
+		const days = new Set<string>();
+		for (const item of shownTimeline) if (item.kind === 'date') days.add(item.key);
 		const items: (TimelineItem | UnsentItem)[] = shownTimeline.slice(0, end);
 		for (const item of tail) {
 			const day = dayKeyOf(String(item.action.at));
-			if (day && `date:${day}` !== lastDay) {
-				lastDay = `date:${day}`;
+			const dayKey = day ? `date:${day}` : undefined;
+			if (dayKey && dayKey !== lastDay && !days.has(dayKey)) {
+				lastDay = dayKey;
+				days.add(dayKey);
 				const label = dayLabelOf(String(item.action.at));
-				let divider = unsentDays.get(lastDay);
-				if (divider?.kind !== 'date' || divider.label !== label) unsentDays.set(lastDay, (divider = { kind: 'date', key: lastDay, label }));
+				let divider = unsentDays.get(dayKey);
+				if (divider?.kind !== 'date' || divider.label !== label) unsentDays.set(dayKey, (divider = { kind: 'date', key: dayKey, label }));
 				items.push(divider);
 			}
-			const before = items.at(-1);
+			// Grouped only on its own day: under a later one it heads a group of its own, whatever came just before.
+			const before = dayKey === undefined || dayKey === lastDay ? items.at(-1) : undefined;
 			const grouped = before?.kind === 'message'
 				? isGrouped(before.event, tailRecord(item), item.action.at)
 				: before?.kind === 'unsent' && isGrouped(tailRecord(before.item), tailRecord(item), item.action.at, before.item.action.at);

@@ -17,14 +17,18 @@ export function openStore(name: string, store: string, databases: Databases = gl
 	});
 }
 
-/** One request (`step`) on database `name`'s store `store`, in a transaction of its own: its result. */
+/**
+ * One request (`step`) on database `name`'s store `store`, in a transaction of its own: its result, once the
+ * transaction has committed. A write can still fail then (no room left for a large file), after its request succeeded.
+ */
 export async function runStore<T>(name: string, store: string, mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>, databases?: Databases): Promise<T> {
 	const db = await openStore(name, store, databases);
 	try {
 		return await new Promise<T>((resolve, reject) => {
-			const request = step(db.transaction(store, mode).objectStore(store));
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
+			const transaction = db.transaction(store, mode);
+			const request = step(transaction.objectStore(store));
+			transaction.oncomplete = () => resolve(request.result);
+			transaction.onerror = transaction.onabort = () => reject(transaction.error ?? request.error);
 		});
 	} finally {
 		db.close();

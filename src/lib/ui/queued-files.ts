@@ -33,6 +33,8 @@ const ORPHAN_MS = 5 * 60_000;
 const held = new Map<string, Blob>();
 /** Each held image's object URL, to show it in its message's place until it's written. */
 const previews = new Map<string, string>();
+/** Keys let go (`dropFiles`): a read of one still on its way is not held, nor shown, after it. */
+const dropped = new Set<string>();
 
 const run = <T>(mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => runStore(DB, STORE, mode, step);
 
@@ -60,6 +62,8 @@ async function blobOf(key: string): Promise<Blob | undefined> {
 	if (blob) return blob;
 	try {
 		const kept = (await run('readonly', (store) => store.get(key))) as { blob?: unknown } | undefined;
+		// Let go meanwhile: not held again.
+		if (dropped.has(key)) return undefined;
 		if (kept?.blob instanceof Blob) {
 			held.set(key, kept.blob);
 			return kept.blob;
@@ -76,7 +80,7 @@ export async function previewOf(file: QueuedFile): Promise<string | undefined> {
 	const made = previews.get(file.key);
 	if (made) return made;
 	const blob = await blobOf(file.key);
-	if (!blob || previews.has(file.key)) return previews.get(file.key);
+	if (!blob || previews.has(file.key) || dropped.has(file.key)) return previews.get(file.key);
 	const url = URL.createObjectURL(blob);
 	previews.set(file.key, url);
 	return url;
@@ -101,6 +105,7 @@ async function uploadFiles(files: readonly QueuedFile[]): Promise<UploadFile[] |
 /** Lets `files` go: written, discarded, or taken back into the composer (which holds them itself). */
 export function dropFiles(files: readonly QueuedFile[]): void {
 	for (const { key } of files) {
+		dropped.add(key);
 		held.delete(key);
 		const url = previews.get(key);
 		// After a moment: what showed it may still be drawn until the server's own copy replaces it.
@@ -118,15 +123,17 @@ export async function filesBack(files: readonly QueuedFile[]): Promise<UploadFil
 /**
  * Forgets the kept files no queue names (`live`, every queued file's key on this device), once old enough not to be
  * one still being saved: those of a message that went, or was taken back, as the page was left. None left, there's
- * nothing to look through next time (`queuedFilesKept`).
+ * nothing to look through next time (`queuedFilesKept`). `now`: the queues kept here were forgotten (Clear, a
+ * sign-out that doesn't keep history, Retention's Don't keep): every file they don't name goes at once, those of
+ * this visit too, which it still holds for as long as it lasts.
  */
-export async function sweepFiles(live: ReadonlySet<string>): Promise<void> {
+export async function sweepFiles(live: ReadonlySet<string>, now = false): Promise<void> {
 	try {
 		const all = (await run('readonly', (store) => store.getAllKeys())).filter((key): key is string => typeof key === 'string');
-		const old = Date.now() - ORPHAN_MS;
+		const old = now ? Infinity : Date.now() - ORPHAN_MS;
 		let left = 0;
 		for (const key of all) {
-			if (live.has(key) || held.has(key)) {
+			if (live.has(key) || (held.has(key) && !now)) {
 				left += 1;
 				continue;
 			}
@@ -189,15 +196,19 @@ export async function sendWithFiles(host: FilesHost, roomId: string, action: Que
 	};
 	/** Each file's write, where one is to be had now, by its embed. */
 	const writes = new Map<string, string>();
-	// Posted as this request, or posting it: the request again, which the server does once, gives each write still to be had.
-	if (!posted || (posted.request === action.id && posted.at > Date.now() - SAME_REQUEST_MS)) {
+	// Posted as this request, or posting it: the request again, which the server does once, gives each write still to be
+	// had. Not once a write from it was tried: that one's spent, and a server answering the request again as it first
+	// did would give it again, so what's unwritten is attached again instead.
+	if (!posted || (posted.request === action.id && !posted.wrote && posted.at > Date.now() - SAME_REQUEST_MS)) {
 		const result = await chat.send(roomId, action.text, 'markdown', { ...options, embeds: [...(options.embeds ?? []), ...uploadEmbeds(files)], requestId: action.id }).promise;
 		const listed = uploadsIn(result).slice(-files.length);
 		if (!posted) {
-			if (typeof result.message_id !== 'string' || listed.length !== files.length) throw new Error('The server didn’t accept the attachment');
-			save({ message: result.message_id, request: action.id, embeds: listed.map((each) => each.embedId), at: Date.now() });
+			if (typeof result.message_id !== 'string') throw new Error('The server didn’t accept the attachment');
+			// Posted, whatever it listed: noted first, so it's never posted again. A file it didn't list is attached again below.
+			const embeds = listed.length === files.length ? listed.map((each) => each.embedId) : files.map(() => '');
+			save({ message: result.message_id, request: action.id, embeds, at: Date.now() });
 		}
-		for (const { embedId, writeUrl } of listed) if (writeUrl) writes.set(embedId, writeUrl);
+		if (listed.length === files.length) for (const { embedId, writeUrl } of listed) if (writeUrl) writes.set(embedId, writeUrl);
 	}
 	const at = posted as QueuedPosting;
 	// What each file's embed is now: written (its `url`), to write, or to attach again.
@@ -214,13 +225,16 @@ export async function sendWithFiles(host: FilesHost, roomId: string, action: Que
 		if (writeUrl) toWrite.push({ ...files[index], embedId, writeUrl });
 		else if (!message || unwritten(message, embedId)) again.push(index);
 	});
-	if (toWrite.length) await writing(chat.writeFiles(toWrite));
+	if (toWrite.length) {
+		save({ ...(posted as QueuedPosting), wrote: true });
+		await writing(chat.writeFiles(toWrite));
+	}
 	if (!again.length) return {};
 	if (!message) message = await host.message(at.message);
 	if (!message) throw new RequestTimeout('message');
 	const tries = at.reattached ?? 0;
 	if (tries >= REATTACH_TRIES) throw new Error('The file didn’t upload');
-	save({ ...at, reattached: tries + 1 });
+	save({ ...(posted as QueuedPosting), reattached: tries + 1 });
 	// Every pending upload of it but those just written is one whose write is lost (only this tab sends its queue):
 	// left out, so the server lets it go.
 	const written = new Set(toWrite.map((each) => each.embedId));

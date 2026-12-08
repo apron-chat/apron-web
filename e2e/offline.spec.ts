@@ -672,6 +672,47 @@ test.describe('a round trip away', () => {
 	});
 });
 
+test('a message sent one day and answered the next, after the next day’s messages, waits under the last day, the timeline drawn all the while', async ({ preview, page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await preview.open('#room=general');
+	// Today's divider, from one sent now.
+	await preview.composer().click();
+	await page.keyboard.type('Before');
+	await page.keyboard.press('Enter');
+	await expect(preview.message('Before')).toBeVisible();
+	// The server holds its answer to the next, as one slow to answer, or a queue left overnight, would.
+	await page.evaluate(() => {
+		type Server = { receive: (socket: unknown, frame: { method?: string }) => void; release?: () => void };
+		const server = (window as unknown as { __apronPreview: Server }).__apronPreview;
+		const receive = Object.getPrototypeOf(server).receive.bind(server);
+		const held: Array<[unknown, { method?: string }]> = [];
+		server.receive = (socket, frame) => (frame.method === 'message' ? void held.push([socket, frame]) : receive(socket, frame));
+		server.release = () => {
+			server.receive = receive;
+			for (const [socket, frame] of held.splice(0)) receive(socket, frame);
+		};
+	});
+	await page.keyboard.type('Sent overnight');
+	await page.keyboard.press('Enter');
+	await expect(tail(preview)).toHaveCount(1);
+	// The next morning, someone else posts: the room has a day after the unsent one's.
+	const morning = NOW.getTime() + 24 * 3_600_000;
+	await page.clock.setFixedTime(morning);
+	// Dated as it's posted (the demo's own are numbered from long ago); the one held, once answered, after it.
+	const id = String(morning - 1_000);
+	await preview.post('general', 'ada', 'Next morning', { message_id: id, log_id: id });
+	await expect(preview.message('Next morning')).toBeVisible();
+	// The unsent one under the last day, as it will land, with no divider of its own; nothing thrown drawing it.
+	await expect(tail(preview)).toHaveCount(1);
+	await expect(page.getByTestId('message-list').getByText('Yesterday', { exact: true })).toHaveCount(1);
+	await expect(page.getByTestId('message-list').getByText('Today', { exact: true })).toHaveCount(1);
+	await page.evaluate(() => (window as unknown as { __apronPreview: { release: () => void } }).__apronPreview.release());
+	await expect(preview.message('Sent overnight')).toBeVisible();
+	await expect(tail(preview)).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
 test.describe('files', () => {
 	test.use({ knobs: { capabilities: ['status', 'embed:upload'] } });
 
@@ -754,13 +795,17 @@ test('signed in, a picture queued offline outlasts a reload with no network, and
 test('signed in, a picture posted but not yet written shows from this device in its message, after a reload with no network too', async ({ preview, page }) => {
 	const options: MockOptions = { takeMessages: true, echoMessages: true, sent: [], token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, server: { capabilities: ['history', 'rooms', 'status', 'embed:upload'] } };
 	await preview.openRoot(options);
+	// Each write once (§4.8.3): the first never finishes, as on a connection gone mid-way; a second to the same is spent.
 	let writable = false;
+	const tried = new Set<string>();
 	const writes: string[] = [];
 	await page.route(`${UPLOADS}/**`, (route) => {
 		const request = route.request();
 		const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-type' };
 		if (request.method() !== 'PUT') return route.fulfill({ status: 204, headers: cors });
-		if (!writable) return route.fulfill({ status: 503, headers: cors });
+		if (tried.has(request.url())) return route.fulfill({ status: 404, headers: cors });
+		tried.add(request.url());
+		if (!writable) return;
 		writes.push(request.url());
 		return route.fulfill({ status: 201, headers: cors });
 	});
@@ -770,9 +815,10 @@ test('signed in, a picture posted but not yet written shows from this device in 
 	await preview.composer().click();
 	await page.keyboard.type('Half sent');
 	await page.keyboard.press('Enter');
-	// Posted, its write failed: the message is the server's, its picture this device's until written, with its mark.
+	// Posted, its write not through: the message is the server's, its picture this device's until written, with its mark.
 	const row = page.getByTestId('message-list').locator('article[data-message-id]', { hasText: 'Half sent' });
-	await expect(row.getByTestId('pending-mark')).toHaveAttribute('data-state', 'retrying');
+	await expect(row.getByTestId('pending-mark')).toHaveAttribute('data-state', 'sending');
+	await expect.poll(() => tried.size).toBe(1);
 	await expect(row.locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
 	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(1);
 
@@ -784,8 +830,9 @@ test('signed in, a picture posted but not yet written shows from this device in 
 
 	writable = true;
 	await page.context().setOffline(false);
-	// Posted once; written once back, then off the device.
+	// Posted once; its spent write not tried again, but the picture attached again and written once, then off the device.
 	await expect.poll(() => writes.length).toBe(1);
+	expect(tried.size).toBe(2);
 	expect(options.history).toHaveLength(1);
 	await expect(row.getByTestId('pending-mark')).toHaveCount(0);
 	await expect.poll(() => keptFiles(preview)).toEqual([]);

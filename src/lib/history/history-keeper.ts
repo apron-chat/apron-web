@@ -23,7 +23,7 @@ import { clearView, clearViewOf } from '$lib/ui/session-cache';
 import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
 import { notifyAccount } from '$lib/ui/notify-scopes';
 import { forgetDrafts } from '$lib/ui/draft-keeper.svelte';
-import { forgetLastAccount } from '$lib/ui/storage';
+import { forgetLastAccount, keptQueuedFileKeys, queuedFilesKept } from '$lib/ui/storage';
 import { historyResult } from './log';
 
 /** What the keeper needs of the chat client. */
@@ -659,6 +659,8 @@ export class HistoryKeeper {
 		closedTerminals.forget(server, userId);
 		forgetLastAccount(server, userId);
 		forgetDrafts(server, server !== undefined && userId !== undefined ? notifyAccount(server, userId) : undefined);
+		// The files of the messages those drafts had queued go with them, now rather than at the next visit's sweep.
+		if (queuedFilesKept()) void import('$lib/ui/queued-files').then(({ sweepFiles }) => sweepFiles(keptQueuedFileKeys(), true), () => undefined);
 		const goes = (entry: { server: string; userId: string }) => (server === undefined || entry.server === server) && (userId === undefined || entry.userId === userId);
 		if (this.writer && goes(this.writer)) {
 			this.endWriter();

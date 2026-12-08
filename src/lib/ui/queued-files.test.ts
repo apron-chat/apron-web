@@ -68,7 +68,28 @@ describe('sendWithFiles', () => {
 		const action = queued();
 		const { host, updates } = fake({ write: () => Promise.reject(new WriteError(403)) });
 		await expect(sendWithFiles(host, 'r1', action, {})).rejects.toBeInstanceOf(RequestTimeout);
-		expect(updates.at(-1)?.posted?.message).toBe('msg1');
+		expect(updates.at(-1)?.posted).toMatchObject({ message: 'msg1', wrote: true });
+	});
+
+	it('a write from the request’s answer tried once: the next try attaches the file again, not writing to it twice', async () => {
+		// A server answering the request again as it first did would give the spent write again.
+		const base = queued();
+		const action = { ...base, posted: { message: 'msg1', request: base.id, embeds: ['e1'], at: Date.now(), wrote: true as const } };
+		const { host, chat } = fake({ message: record([{ embed_id: 'e1', kind: 'upload', title: 'shot.png' }]) });
+		await sendWithFiles(host, 'r1', action, {});
+		expect(chat.send).not.toHaveBeenCalled();
+		expect(chat.writeFiles).not.toHaveBeenCalled();
+		expect(chat.reattachUploads).toHaveBeenCalledTimes(1);
+	});
+
+	it('posted with fewer uploads listed than it had: noted as posted, never posted again, and the file attached again', async () => {
+		const action = queued();
+		const { host, chat, updates } = fake({ send: { message_id: 'msg1', embeds: [] }, message: record([]) });
+		await sendWithFiles(host, 'r1', action, {});
+		expect(chat.send).toHaveBeenCalledTimes(1);
+		expect(updates[0].posted).toMatchObject({ message: 'msg1', request: action.id, embeds: [''] });
+		expect(chat.reattachUploads).toHaveBeenCalledTimes(1);
+		expect(updates.at(-1)?.posted?.embeds).toEqual(['e2']);
 	});
 
 	it('a file the server refuses is refused', async () => {
@@ -196,6 +217,19 @@ describe('kept files', () => {
 		expect(await swept.filesBack(fresh.files)).toHaveLength(1);
 		expect(await swept.filesBack(orphan.files ?? [])).toEqual([]);
 		swept.dropFiles([...(named.files ?? []), ...fresh.files]);
+	});
+
+	it('the queues forgotten (Clear, Don’t keep), every file they don’t name goes at once, this visit’s too', async () => {
+		const named = queued('a', true);
+		const forgotten = queued('b', true);
+		await Promise.all(keeping);
+		const { sweepFiles } = await import('./queued-files');
+		await sweepFiles(new Set([named.files![0].key]), true);
+		vi.resetModules();
+		const later = await import('./queued-files');
+		expect(await later.filesBack(named.files ?? [])).toHaveLength(1);
+		expect(await later.filesBack(forgotten.files ?? [])).toEqual([]);
+		later.dropFiles(named.files ?? []);
 	});
 });
 
