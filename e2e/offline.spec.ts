@@ -513,9 +513,9 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	// Refused: red, counted in the sidebar, whose count opens its menu.
 	await expect(mark).toHaveAttribute('data-state', 'failed');
 	await expect(page.getByTestId('pending-failed')).toHaveText('1');
-	// A screen reader hears it once, apart from the log, which doesn't read the tail out.
+	// A screen reader hears it, apart from the log, which read the row out once, as it was added.
 	await expect(page.getByTestId('pending-refused')).toHaveText('Message: failed');
-	await expect(page.getByTestId('timeline-tail')).toHaveAttribute('aria-live', 'off');
+	await expect(tail(preview)).toHaveCount(1);
 	await page.getByTestId('pending-failed').click();
 	menu = page.getByTestId('pending-menu');
 	await expect(menu).toContainText('MessageFailed');
@@ -627,6 +627,31 @@ function keptFiles(preview: Preview): Promise<string[]> {
 		request.onerror = () => resolve([]);
 	}));
 }
+
+test.describe('a round trip away', () => {
+	test.use({ knobs: { capabilities: ['status'], rttMs: 800 } });
+
+	test('connected, a message shows as you send it, a spinner where its mark goes while it goes, and lands in that same row, unmoved', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await preview.composer().click();
+		// The first under your name, then one that follows it without (as tall without its time as with).
+		for (const text of ['On its way', 'And another']) {
+			await page.keyboard.type(text);
+			await page.keyboard.press('Enter');
+			const row = page.getByTestId('message-list').locator('article', { hasText: text });
+			await expect(row.getByTestId('pending-mark')).toHaveAttribute('data-state', 'sending');
+			await expect(row.getByTestId('pending-mark')).toHaveAccessibleName('Message: sending');
+			const drawn = await row.elementHandle();
+			const before = await row.boundingBox();
+			await expect(row).toHaveAttribute('data-message-id', /.+/);
+			await expect(row.getByTestId('pending-mark')).toHaveCount(0);
+			// The row it was drawn in, not one drawn again: where it was, as tall.
+			expect(await drawn!.evaluate((element) => element.isConnected && element.hasAttribute('data-message-id'))).toBe(true);
+			expect(await row.boundingBox()).toEqual(before);
+		}
+		await expect(page.getByTestId('message-list').locator('article', { hasText: 'And another' })).toHaveClass(/ap-msg-grouped/);
+	});
+});
 
 test.describe('files', () => {
 	test.use({ knobs: { capabilities: ['status', 'embed:upload'] } });

@@ -257,8 +257,10 @@ Meanwhile the page keeps everything it had:
   new text, the tombstone, the chip, the row), and a mark for each action waiting
   on the row sits at the end of its text line, oldest first, side by side, in
   the slot the edited dot uses (that slot is only for "edited" and your
-  unconfirmed actions): a grey clock while it goes by itself (not tried yet,
-  going, or waiting for the connection, a drop mid-send included); an orange
+  unconfirmed actions): a grey clock while it waits to go by itself (not tried
+  yet, or waiting for the connection, a drop mid-send included); a spinner while
+  it's going, connected, its answer not back (after 0.3 s, as Send's own spinner,
+  rather than half a second); an orange
   clock with an arrow while it waits to go again by itself (the server asked to
   wait; the server failed on it, tried again after 5 s, then 10 s, doubling; or
   it didn't answer in time, tried again after 5 s); a red ⓘ once it needs you
@@ -276,8 +278,10 @@ Meanwhile the page keeps everything it had:
   editor, from the queued text), orange **Retry now** unless the server
   asked for the wait; red offers **Retry** (as a new request if refused, as the
   same one if it may have gone through) and **Edit**. On a phone the menu is a bottom sheet listing every action
-  waiting on the row. A refusal is said once to a screen reader; the tail isn't
-  read out as it's added, only as what lands in the timeline. What changes the
+  waiting on the row. A refusal is said once to a screen reader; a message you
+  send is read out once, as its row is added: it lands in that same row, which
+  neither moves nor is drawn again (a follower is as tall without its time as
+  with it), so it isn't read out again. What changes the
   same message merges: reacting again changes the one reaction (none, set back
   to what it was), a second edit takes the first's place (a refused one's too),
   a delete drops the reactions and edits waiting for it, or refused. In

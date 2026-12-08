@@ -135,7 +135,8 @@ export interface ReactionChip {
 export interface PendingMark {
 	/** Its action's id: what opening its menu names. */
 	id: string;
-	state: 'waiting' | 'retrying' | 'failed';
+	/** `sending` is a `waiting` one going now, connected: its answer not back yet. */
+	state: 'waiting' | 'sending' | 'retrying' | 'failed';
 	/** Its accessible name and tooltip, such as "Edit: queued". */
 	label: string;
 }

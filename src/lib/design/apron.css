@@ -201,6 +201,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-msg-selected .ap-msg-check { border-color: var(--accent); background: var(--accent); }
 .ap-msg-selectable .ap-msg-hovertime { visibility: visible; }
 .ap-msg-gutter { padding-top: 2px; }
+/* A follower is as tall without its time (one not sent yet) as with it, which sits 2px down: it lands without moving. */
+.ap-msg-grouped .ap-msg-gutter { min-block-size: calc(var(--leading-body) + 2px); }
 .ap-msg-hovertime { display: block; font-size: var(--text-xs); line-height: var(--leading-body); color: var(--ink-muted); text-align: right; visibility: hidden; font-variant-numeric: tabular-nums; }
 /* Mirrored, the gutter is on the right: its time lines up against the message, on the gutter's left. */
 :where([dir='rtl']) .ap-msg-hovertime { text-align: left; }
@@ -359,6 +361,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-mark { position: relative; display: inline-grid; place-items: center; inline-size: 22px; block-size: 22px; padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--ink-muted); cursor: pointer; }
 .ap-mark::before { content: ''; position: absolute; inset: -1px; }
 .ap-mark .ap-icon { inline-size: 14px; block-size: 14px; }
+/* Going now: as soon as Send's own spinner would show (`.ap-composer-spin`), not after the queue's moment. */
+.ap-marks-going { animation-delay: 300ms; }
 .ap-mark:hover, .ap-mark:focus-visible { background: var(--hover-soft); }
 .ap-mark-retrying { color: var(--warn-mark); }
 .ap-mark-failed { color: var(--danger); }

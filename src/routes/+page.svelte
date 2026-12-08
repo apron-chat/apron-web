@@ -47,7 +47,7 @@
 	import { lostWithConnection } from '$lib/ui/outcome';
 	import { makeRequestId, RequestTimeout, withOwnReactions } from '$lib/protocol/client-internals';
 	import { PendingIndex, type IndexedItem } from '$lib/ui/pending-index.svelte';
-	import { inFlight, midAttempt, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
+	import { inFlight, midAttempt, pendingLabel, pendingMenu as menuOf, tailClaims, type PendingCommand } from '$lib/ui/pending';
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
 	import Check from '@lucide/svelte/icons/check';
@@ -3717,12 +3717,19 @@
 		return chips.map((chip) => (changed.has(chip.emoji) ? { ...chip, pending: true } : chip));
 	}
 
-	const markOf = (item: IndexedItem): PendingMark => ({ id: item.action.id, state: item.state, label: pendingLabel(item) });
-	/** A row's pending items as its marks: the same array while the items are (`PendingIndex` keeps them so). */
+	/** Whether `item` is going now, connected, its answer not back: its mark is a spinner. */
+	const going = (item: IndexedItem) => item.state === 'waiting' && session.ready && outbox.sending.has(item.action.id);
+	function markOf(item: IndexedItem): PendingMark {
+		const now = going(item);
+		return { id: item.action.id, state: now ? 'sending' : item.state, label: pendingLabel(item, now) };
+	}
+	/** `items` as marks, `was` itself while each still reads the same (`PendingIndex` keeps the items the same while they are). */
+	const stillMarks = (was: readonly PendingMark[] | undefined, items: readonly IndexedItem[]) => was?.every((mark, at) => (mark.state === 'sending') === going(items[at]));
+	/** A row's pending items as its marks: the same array while they read the same. */
 	const markLists = new WeakMap<readonly IndexedItem[], readonly PendingMark[]>();
 	function marksOf(items: readonly IndexedItem[]): readonly PendingMark[] | undefined {
 		let marks = markLists.get(items);
-		if (!marks) markLists.set(items, (marks = items.map(markOf)));
+		if (!marks || !stillMarks(marks, items)) markLists.set(items, (marks = items.map(markOf)));
 		return marks.length ? marks : undefined;
 	}
 
@@ -3745,12 +3752,42 @@
 
 	/** The open pane's unsent messages, after its timeline. */
 	const NO_TAIL: readonly IndexedItem[] = [];
+	/**
+	 * Each message that landed in place of an unsent row, by `message_id`: the key of that row (`unsentKey`), which it
+	 * keeps, so the row drawn as you sent it is the one the message is drawn in, not drawn again. Only ever added to.
+	 */
+	const landedAs = new Map<string, string>();
+	const unsentKey = (item: IndexedItem) => `unsent:${item.action.id}`;
 	let paneTail = $derived.by(() => {
 		if (!paneRoom) return NO_TAIL;
 		const tail = pending.tail(draftKey(paneRoom.id));
-		// One gone whose own copy came before its answer shows once, in the timeline: read only while one's in flight.
-		return tail.some(inFlight) ? unclaimedTail(tail, paneRoom.timeline, session.you?.user_id) : tail;
+		// One gone whose own copy came before its answer shows once, in the timeline, in its row: read only while one's in flight.
+		if (!tail.some(inFlight)) return tail;
+		const claims = tailClaims(tail, paneRoom.timeline, session.you?.user_id);
+		for (const [item, id] of claims) landedAs.set(id, unsentKey(item));
+		return claims.size ? tail.filter((item) => !claims.has(item)) : tail;
 	});
+	/** An unsent message as an item of the timeline, after it: the same object for as long as it's unsent. */
+	type UnsentItem = { kind: 'unsent'; key: string; item: IndexedItem };
+	const unsentItems = new WeakMap<IndexedItem, UnsentItem>();
+	function unsentItem(item: IndexedItem): UnsentItem {
+		let unsent = unsentItems.get(item);
+		if (!unsent) unsentItems.set(item, (unsent = { kind: 'unsent', key: unsentKey(item), item }));
+		return unsent;
+	}
+	/** What the timeline draws: its items, then the unsent messages. */
+	let paneItems = $derived.by((): readonly (TimelineItem | UnsentItem)[] => {
+		// The tail first: claiming notes the keys the timeline's messages are drawn by (`landedAs`).
+		const tail = paneTail;
+		return tail.length ? [...shownTimeline, ...tail.map(unsentItem)] : shownTimeline;
+	});
+	/**
+	 * The timeline can't show its messages yet: none here and it can't load offline, or loading (not connected, nothing
+	 * loads: what is here shows as it is).
+	 */
+	let timelineHeld = $derived((messages.length === 0 && session.readingLocally && !paneRoom?.loaded) || ((messages.length === 0 || paneHeldBack) && paneCatchingUp && !session.readingLocally));
+	/** The key a timeline item is drawn by: a message landed in place of an unsent row, that row's. */
+	const itemKey = (item: TimelineItem | UnsentItem) => (item.kind === 'message' ? (landedAs.get(item.key) ?? item.key) : item.key);
 	/** A tail row asks nothing of the server: its menu does what can be done with it. */
 	const TAIL_CAPS: MessageCaps = { reply: false, edit: false, startThread: false, select: false, removeReply: false, react: false, link: false };
 	const NO_CHIPS: ReactionChip[] = [];
@@ -3791,9 +3828,10 @@
 	/**
 	 * An unsent message's row, after the timeline: as yours will read once it's there, without a time (it has none yet),
 	 * dimmed after a moment with its mark. Not a message of the timeline: it has no `message_id`, so nothing reads it as
-	 * read, focused or linked.
+	 * read, focused or linked. Once it lands, the same row draws the message (`itemKey`), as tall without its time as with.
 	 */
-	function tailView(item: IndexedItem, index: number): MessageView {
+	function tailView(item: IndexedItem): MessageView {
+		const index = paneTail.indexOf(item);
 		const action = item.action as QueuedMessage;
 		let record = tailRecords.get(action);
 		if (!record) {
@@ -3807,7 +3845,7 @@
 			tailRecords.set(action, record);
 		}
 		let marks = itemMarks.get(item);
-		if (!marks) itemMarks.set(item, (marks = [markOf(item)]));
+		if (!marks || !stillMarks(marks, [item])) itemMarks.set(item, (marks = [markOf(item)]));
 		const last = index === 0 ? messages[messages.length - 1] : undefined;
 		const grouped = index > 0 || (last !== undefined && isOwn(last, session.you) && !isSystem(last) && !last.deleted);
 		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, pending: marks, unconfirmed: true }, tailContext);
@@ -4875,6 +4913,7 @@
 					<TimelineDivider kind="gap" testid="reconnect-divider" />
 				{/if}
 				<!-- No messages yet: placeholders, not thread cards on their own. -->
+				{#if timelineHeld}
 				{#if messages.length === 0 && session.readingLocally && !paneRoom?.loaded}
 					<!-- Not connected, with nothing of it on this device: it can't load until the connection is back, so it says
 					     so. One loaded before the connection went, and empty, says so instead, as when connected. -->
@@ -4883,9 +4922,13 @@
 					{:else}
 						<EmptyState title="Not available yet" detail="Loads once reconnected." class="ap-empty-offline" />
 					{/if}
-				<!-- Not connected, nothing loads: what is here shows as it is. -->
-				{:else if (messages.length === 0 || paneHeldBack) && paneCatchingUp && !session.readingLocally}
+				{:else}
 					<TimelineLoading label={activeThread ? 'Loading replies…' : 'Loading messages…'} rows={activeThread ? 3 : 6} notice={historyWait ? historyNotice : undefined} />
+				{/if}
+				<!-- What you sent, after it. -->
+				{#each paneTail as item (item.action.id)}
+					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
+				{/each}
 				{:else if timeline.length === 0 && !privateIntro && !paneTail.length}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />
 				{:else}
@@ -4894,7 +4937,8 @@
 					{:else if historyEndLine}
 						<TimelineDivider kind="gap" label={historyEndLine} testid="history-end" />
 					{/if}
-					{#each shownTimeline as item (item.key)}
+					<!-- Your unsent messages after it, oldest first: each one's row is the one its message lands in (`itemKey`). -->
+					{#each paneItems as item (itemKey(item))}
 						{#if item.kind === 'date'}
 							<TimelineDivider label={item.label} sticky={false} />
 						{:else if item.kind === 'thread'}
@@ -4911,12 +4955,12 @@
 						{:else if item.kind === 'gap'}
 							<TimelineDivider kind="gap" label={`${item.count.toLocaleString()} ${item.count === 1 ? 'message' : 'messages'} not shown`} action="Load history gap" onaction={gaps.reveal} testid="history-gap" />
 						{:else}
-							{@const event = item.event}
-							{#if event.message_id === viewport.newDividerAt}
+							<!-- An unsent message and the message it lands as take this one branch, so its row stays as it lands. -->
+							{#if item.kind === 'message' && item.event.message_id === viewport.newDividerAt}
 								<TimelineDivider kind="new" testid="new-divider" />
 							{/if}
 							<TimelineMessage
-								row={() => messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext)}
+								row={() => (item.kind === 'unsent' ? tailView(item.item) : messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext))}
 								on={messageHandlers}
 								testids={MESSAGE_TESTIDS}
 								editor={(view) => (view.editing && messageEditor.component ? editMessage : undefined)}
@@ -4924,15 +4968,6 @@
 							/>
 						{/if}
 					{/each}
-				{/if}
-				<!-- What you sent that the timeline doesn't have yet, yours, oldest first: after it, whatever comes meanwhile, or whatever shows in its place. -->
-				<!-- Not read out as it's added: it is once it lands, as the log's own; a refusal is said apart, below. -->
-				{#if paneTail.length}
-					<div class="ap-timeline-tail" role="group" aria-label="Not sent yet" aria-live="off" data-testid="timeline-tail">
-						{#each paneTail as item, index (item.action.id)}
-							<TimelineMessage row={() => tailView(item, index)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
-						{/each}
-					</div>
 				{/if}
 			</div>
 

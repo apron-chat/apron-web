@@ -14,7 +14,7 @@ import type { Hold } from './outbox.svelte';
 import { canTakeBack, reactionDelta } from './send-queue';
 import type { QueuedAction } from './storage';
 
-export type PendingState = PendingMark['state'];
+export type PendingState = Exclude<PendingMark['state'], 'sending'>;
 
 /** A queued action as a pending item: under `key` (its pane's draft key), and its state. */
 export interface PendingItem {
@@ -121,7 +121,7 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 	return { kind, status: going && connected ? 'Sending' : STATUS.waiting, preview, ...limited, tone: 'waiting', ...back, items: mine };
 }
 
-/** What `unclaimedTail` reads of a room's timeline: its messages' ids, oldest first, and each one. */
+/** What `tailClaims` reads of a room's timeline: its messages' ids, oldest first, and each one. */
 export interface TimelineMessages {
 	readonly order: readonly string[];
 	readonly events: Readonly<Record<string, { readonly from: { readonly user_id: string }; readonly body?: { readonly text?: string } }>>;
@@ -133,38 +133,38 @@ export function inFlight(item: { readonly action: QueuedAction }): boolean {
 }
 
 /**
- * `tail` (a pane's unsent messages, oldest first) without each that the timeline shows already: one in flight whose own
- * copy arrived before the server's answer to it, which is when it would show twice. Its copy is yours (`me`), with its
- * text, and newer than the room's newest message when it was first sent (`sent.since`); each copy is claimed once,
- * oldest first. `tail` itself when none is.
+ * Which of `tail` (a pane's unsent messages, oldest first) the timeline shows already, and as which message: each in
+ * flight whose own copy arrived before the server's answer to it, which is when it would show twice. Its copy is yours
+ * (`me`), with its text, and newer than the room's newest message when it was first sent (`sent.since`); each copy is
+ * claimed once, oldest first. Empty when none is.
  */
-export function unclaimedTail<T extends { readonly action: QueuedAction }>(tail: readonly T[], timeline: TimelineMessages, me: string | undefined): readonly T[] {
+export function tailClaims<T extends { readonly action: QueuedAction }>(tail: readonly T[], timeline: TimelineMessages, me: string | undefined): Map<T, string> {
+	const claims = new Map<T, string>();
 	const waiting = tail.flatMap((item) => {
 		const after = inFlight(item) && item.action.kind === 'message' ? item.action.sent?.since : undefined;
 		return after === undefined ? [] : [{ item, after: Number(after) }];
 	});
-	if (!waiting.length || me === undefined) return tail;
+	if (!waiting.length || me === undefined) return claims;
 	const oldest = Math.min(...waiting.map((each) => each.after));
 	// Yours, newer than the oldest send began, oldest first.
-	const copies: { id: number; text: string | undefined }[] = [];
+	const copies: { id: string; text: string | undefined }[] = [];
 	for (let at = timeline.order.length - 1; at >= 0; at--) {
 		const id = timeline.order[at];
 		if (Number(id) <= oldest) break;
 		const record = timeline.events[id];
-		if (record?.from.user_id === me) copies.unshift({ id: Number(id), text: record.body?.text });
+		if (record?.from.user_id === me) copies.unshift({ id, text: record.body?.text });
 	}
-	const claimed = new Set<T>();
 	for (const { item, after } of waiting) {
 		const text = (item.action as { text: string }).text;
-		const at = copies.findIndex((copy) => copy.id > after && copy.text === text);
+		const at = copies.findIndex((copy) => Number(copy.id) > after && copy.text === text);
 		if (at === -1) continue;
+		claims.set(item, copies[at].id);
 		copies.splice(at, 1);
-		claimed.add(item);
 	}
-	return claimed.size ? tail.filter((item) => !claimed.has(item)) : tail;
+	return claims;
 }
 
-/** A mark's accessible name: what it is and its state, for a screen reader and its tooltip. */
-export function pendingLabel(item: PendingItem): string {
-	return `${noun(item.action)}: ${STATUS[item.state].toLowerCase()}`;
+/** A mark's accessible name: what it is and its state (`going`, sending now), for a screen reader and its tooltip. */
+export function pendingLabel(item: PendingItem, going = false): string {
+	return `${noun(item.action)}: ${going ? 'sending' : STATUS[item.state].toLowerCase()}`;
 }

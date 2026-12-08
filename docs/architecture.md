@@ -237,8 +237,9 @@ for holds back every room's; `taken` ends a hold whose action was taken back);
 what's gone once waits, `later`, while its room catches up after a reconnect
 (the server answers its resend without a broadcast, §1.2, and the catch-up
 brings what it did, so it shows once answered); a message whose own copy
-arrives before its answer shows once (`unclaimedTail`, from `sent.since`, where
-the room was as it first went); `send-queue.ts` merges what joins the queue with what it
+arrives before its answer shows once, in its unsent row (`tailClaims`, from
+`sent.since`, where the room was as it first went; the page keys the message by
+that row's key, `landedAs`, so the row is the same one); `send-queue.ts` merges what joins the queue with what it
 replaces, a refused edit included; a message's files (`files`, `queued-files.ts`,
 loaded on demand: the blobs in IndexedDB `apron-outbox` keyed `<action id>/<n>`, or
 in memory only when drafts aren't kept; swept once a visit, `apron.queuedFiles`
@@ -260,7 +261,8 @@ what needs you, a room's with its threads', and what a screen reader hears of th
 last action refused after it waited (`said`); identity-stable throughout. The page
 overlays queued edits and deletes on the record a row draws (`shownRecord`),
 queued reactions on its chips (`withOwnReactions`), and draws the tail after the
-timeline's rows; `PendingMarks` (the design system's: a mark per action at the
+timeline's rows, in the same keyed list (`paneItems`, `itemKey`); a mark going
+now, connected, is `sending`, a spinner; `PendingMarks` (the design system's: a mark per action at the
 end of the text line, `--ap-marks` reserving their room) and `PendingMenu`
 (loaded on demand, a popover, or a bottom sheet listing the row's) show them,
 and `PendingCounts` the sidebar's), `MentionTracker`,
