@@ -7,8 +7,6 @@
  * service replaced the subscription since a page last registered it. The
  * titles of each account's rooms are kept here too (`push-titles.ts`).
  */
-import { openStore, runStore } from './idb';
-
 const DB = 'apron-push';
 /** The one object store, and the key of the enabled `push_id`s in it: `push-titles.ts` keeps its titles there too. */
 export const STORE = 'state';
@@ -18,9 +16,27 @@ const REGISTER_AGAIN = 'registerAgain';
 /** Groups remembered: the most recently notified. */
 const SHOWN_MAX = 200;
 
-export const open = (): Promise<IDBDatabase> => openStore(DB, STORE);
+export function open(): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const request = globalThis.indexedDB.open(DB, 1);
+		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+}
 
-export const run = <T>(mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => runStore(DB, STORE, mode, step);
+export async function run<T>(mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+	const db = await open();
+	try {
+		return await new Promise<T>((resolve, reject) => {
+			const request = step(db.transaction(STORE, mode).objectStore(STORE));
+			request.onsuccess = () => resolve(request.result);
+			request.onerror = () => reject(request.error);
+		});
+	} finally {
+		db.close();
+	}
+}
 
 /** The enabled `push_id`s as `loadEnabledPushIds` reads them: undefined when never saved, `unreadable` when the read failed. */
 export type EnabledPushIds = string[] | undefined | 'unreadable';

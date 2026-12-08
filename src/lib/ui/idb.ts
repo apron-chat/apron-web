@@ -1,6 +1,7 @@
 /**
- * What this app keeps in IndexedDB (push state, kept views, queued files), each in a database of its own holding one
- * object store, opened for each use and closed after it.
+ * The page's IndexedDB stores (kept views, queued files), each in a database of its own holding one object store,
+ * opened for each use and closed after it. `push-store.ts` opens its own the same way: it starts with the app in
+ * another chunk, and sharing this with it would add a file to fetch at startup.
  */
 
 /** Where a store is: this browser's IndexedDB, unless a caller passes another. */

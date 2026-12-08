@@ -310,7 +310,8 @@ and `time.ts` read messages, `connection.ts` words the connection state, and
 `storage.ts` keeps everything remembered between visits under `apron.*` keys,
 Preferences and read positions included (on this device only; nothing is synced),
 `session-cache.ts` keeps `SessionView`'s held view in IndexedDB per server (opened,
-as `push-store.ts`'s and `queued-files.ts`'s are, by `idb.ts`), trimmed to
+as `queued-files.ts`'s is, by `idb.ts`; `push-store.ts` opens its own, so
+the two startup chunks don't share a third), trimmed to
 the last day's messages (`keptView`), which the page primes `SessionView` with
 (`prime`) before the next visit's session is ready: shown as a held view, never
 fed to the unread, mention or notification trackers, and replaced room by room
