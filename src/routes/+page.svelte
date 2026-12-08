@@ -3814,6 +3814,9 @@
 		}
 		return end < shownTimeline.length ? [...items, ...shownTimeline.slice(end)] : items;
 	});
+	/** The unsent messages alone, as `paneItems` has them: what shows while the timeline can't. */
+	const NO_UNSENT: readonly UnsentItem[] = [];
+	let heldTail = $derived(paneTail.length ? paneItems.filter((item): item is UnsentItem => item.kind === 'unsent') : NO_UNSENT);
 	/**
 	 * The timeline can't show its messages yet: none here and it can't load offline, or loading (not connected, nothing
 	 * loads: what is here shows as it is).
@@ -4954,8 +4957,8 @@
 					<TimelineLoading label={activeThread ? 'Loading replies…' : 'Loading messages…'} rows={activeThread ? 3 : 6} notice={historyWait ? historyNotice : undefined} />
 				{/if}
 				<!-- What you sent, after it. -->
-				{#each paneItems as item (itemKey(item))}
-					{#if item.kind === 'unsent'}<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />{/if}
+				{#each heldTail as item (item.key)}
+					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
 				{/each}
 				{:else if timeline.length === 0 && !privateIntro && !paneTail.length}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />

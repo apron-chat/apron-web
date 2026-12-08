@@ -28,7 +28,7 @@
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
-			"calls": 157098,
+			"calls": 157903,
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
@@ -46,9 +46,9 @@
 			"calls": 85631
 		},
 		"send-message-busy": {
-			"layouts": 35,
-			"styleRecalcs": 13,
-			"calls": 295637
+			"layouts": 38,
+			"styleRecalcs": 19,
+			"calls": 298282
 		},
 		"sidebar-collapse": {
 			"layouts": 3,
@@ -68,7 +68,7 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 63849
+			"calls": 64358
 		},
 		"open-preferences": {
 			"layouts": 3,
@@ -116,6 +116,6 @@
 		"startupJsBrotliKB": 267,
 		"startupAppJsBrotliKB": 222.8,
 		"jsBrotliKB": 539.2,
-		"appJsBrotliKB": 300.8
+		"appJsBrotliKB": 303.9
 	}
 }

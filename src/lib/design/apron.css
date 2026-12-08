@@ -363,6 +363,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-mark .ap-icon { inline-size: 14px; block-size: 14px; }
 /* Going now: as soon as Send's own spinner would show (`.ap-composer-spin`), not after the queue's moment. */
 .ap-marks-going { animation-delay: 300ms; }
+/* A mark's spinner turns only once it can show: turning unseen, it would restyle the page each frame of every send. */
+.ap-mark .ap-spinner { animation-delay: 300ms; }
 .ap-mark:hover, .ap-mark:focus-visible { background: var(--hover-soft); }
 .ap-mark-retrying { color: var(--warn-mark); }
 .ap-mark-failed { color: var(--danger); }
