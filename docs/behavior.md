@@ -254,22 +254,22 @@ Meanwhile the page keeps everything it had:
   arrives meanwhile, until the timeline has it: grouped under your last
   message, or after the day's divider, as the timeline will show it, so it
   lands without moving anything; an edit shows its new text in
-  place; a delete shows "Message deleted"; a reaction shows on its chip. After half a second
-  without a confirmation, what's unconfirmed dims slightly (only that part: the
-  new text, the tombstone, the chip, the row), and a mark for each action waiting
+  place; a delete shows "Message deleted"; a reaction shows on its chip. Until the
+  server confirms it, what's unconfirmed is dimmed slightly from the first (only
+  that part: the new text, the tombstone, the chip, the row), and a mark for each action waiting
   on the row sits at the end of its text line, oldest first, side by side, in
   the slot the edited dot uses (that slot is only for "edited" and your
   unconfirmed actions): a grey clock while it waits to go by itself (not tried
-  yet, or waiting for the connection, a drop mid-send included); a spinner while
-  it's going, connected, its answer not back (after 0.3 s, as Send's own spinner,
-  rather than half a second); an orange
+  yet, or waiting for the connection, a drop mid-send included); a grey dashed
+  circle while it's going, connected, its answer not back; an orange
   clock with an arrow while it waits to go again by itself (the server asked to
   wait; the server failed on it, tried again after 5 s, then 10 s, doubling; or
   it didn't answer in time, tried again after 5 s); a red ⓘ once it needs you
   (refused, or failed on or unanswered five times, when its menu adds "May
-  have gone through"). Marks show only once they fade
-  in: until then they can't be focused or heard. Online, a quick confirmation
-  never shows either. Each mark is a button opening its menu: the kind of
+  have gone through"). Nothing waits on a timer or fades: what you do shows
+  dimmed and marked at once, the mark changes as its state does, and once
+  confirmed it is undimmed and unmarked together, so nothing dims after
+  showing as done. Each mark is a button opening its menu: the kind of
   action at its top left (Message, Edit, Delete, Reaction), its
   status at its top right (Queued, Sending, Retrying, Failed, in its mark's
   colour) and beside it a trash button, **Discard queued action**, that takes

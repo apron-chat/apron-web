@@ -269,7 +269,7 @@ timeline will draw it once it lands: after its day's divider, grouped by the
 item just before it as `buildRoomTimeline` groups (`isGrouped` after a message,
 at the time it was sent; never after a divider, card or line), and before the
 cards of threads with no anchor, which stay last; a mark going
-now, connected, is `sending`, a spinner; `PendingMarks` (the design system's: a mark per action at the
+now, connected, is `sending`, a dashed circle; nothing dims or shows on a timer; `PendingMarks` (the design system's: a mark per action at the
 end of the text line, `--ap-marks` reserving their room) and `PendingMenu`
 (loaded on demand, a popover, or a bottom sheet listing the row's) show them,
 and `PendingCounts` the sidebar's), `MentionTracker`,

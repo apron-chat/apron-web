@@ -632,7 +632,7 @@ function keptFiles(preview: Preview): Promise<string[]> {
 test.describe('a round trip away', () => {
 	test.use({ knobs: { capabilities: ['status'], rttMs: 800 } });
 
-	test('connected, a message shows as you send it, a spinner where its mark goes while it goes, and lands in that same row, unmoved, on a new day too', async ({ preview, page }) => {
+	test('connected, a message shows as you send it, dimmed with a sending mark from the first, and lands in that same row solid, unmoved, on a new day too', async ({ preview, page }) => {
 		await preview.open('#room=general');
 		await preview.composer().click();
 		const height = () => page.getByTestId('message-list').evaluate((list) => list.scrollHeight);
@@ -645,6 +645,9 @@ test.describe('a round trip away', () => {
 			await page.keyboard.type(text);
 			await page.keyboard.press('Enter');
 			const row = page.getByTestId('message-list').locator('article', { hasText: text });
+			// Dimmed and marked as it first shows, not after a while: nothing is put on a timer.
+			const first = await row.evaluate((element) => ({ color: getComputedStyle(element.querySelector('.ap-msg-text')!).color, mark: getComputedStyle(element.querySelector('.ap-marks')!).opacity }));
+			expect(first.mark).toBe('1');
 			await expect(row.getByTestId('pending-mark')).toHaveAttribute('data-state', 'sending');
 			await expect(row.getByTestId('pending-mark')).toHaveAccessibleName('Message: sending');
 			const drawn = await row.elementHandle();
@@ -652,6 +655,8 @@ test.describe('a round trip away', () => {
 			const tall = await height();
 			await expect(row).toHaveAttribute('data-message-id', /.+/);
 			await expect(row.getByTestId('pending-mark')).toHaveCount(0);
+			// Solid once sent: no longer the colour it showed in.
+			expect(await row.locator('.ap-msg-text').evaluate((element) => getComputedStyle(element).color)).not.toBe(first.color);
 			// The row it was drawn in, not one drawn again: where it was, as tall.
 			expect(await drawn!.evaluate((element) => element.isConnected && element.hasAttribute('data-message-id'))).toBe(true);
 			expect(await row.boundingBox()).toEqual(before);

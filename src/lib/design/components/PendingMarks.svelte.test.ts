@@ -21,13 +21,11 @@ describe('PendingMarks', () => {
 		expect(onopen).toHaveBeenCalledWith('b', marks[1]);
 	});
 
-	it('going now, a spinner, sooner while all are going', () => {
-		render(PendingMarks, { marks: [{ id: 'a', state: 'sending', label: 'Message: sending' }] });
-		expect(button('Message: sending').querySelector('.ap-spinner')).not.toBeNull();
-		expect(document.querySelector('.ap-marks')?.classList.contains('ap-marks-going')).toBe(true);
-		unmount();
+	it('going now, a still mark of its own, as at once as the others', () => {
 		render(PendingMarks, { marks: [{ id: 'a', state: 'sending', label: 'Message: sending' }, { id: 'b', state: 'waiting', label: 'Edit: queued' }] });
-		expect(document.querySelector('.ap-marks')?.classList.contains('ap-marks-going')).toBe(false);
+		expect(button('Message: sending').querySelector('svg.ap-icon')).not.toBeNull();
+		expect(button('Message: sending').querySelector('.ap-spinner')).toBeNull();
+		expect(button('Message: sending').innerHTML).not.toBe(button('Edit: queued').innerHTML);
 	});
 });
 

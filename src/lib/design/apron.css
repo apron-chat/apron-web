@@ -351,33 +351,23 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
  * Pending marks (PendingMarks): your actions on a row not yet confirmed, side by side at the end of its text line, in
  * the slot the edited dot uses — that slot is only for "edited" and your unconfirmed actions. The host reserves their
  * room (--ap-marks: count) at the end of its text block, so the text wraps short of them; the edited dot moves past
- * them to their start. They fade in after a moment (as does the dimming of what's unconfirmed), so what's confirmed
- * at once never flickers one.
+ * them to their start. They show, and what's unconfirmed is dimmed, from the moment it's done until it's confirmed,
+ * with no fade or wait either way: dimmed once and undimmed once, never dimmed after it has shown as done.
  */
 .ap-has-marks { --ap-marks-room: calc(var(--ap-marks) * 22px + var(--space-1)); }
 .ap-has-marks .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { position: relative; padding-inline-end: calc(var(--ap-marks-room) + var(--ap-edited-room, 0px)); }
 .ap-has-marks .ap-msg-edited { inset-inline-end: calc(var(--ap-marks-room) - 9px); }
-.ap-marks { position: absolute; inset-inline-end: 0; inset-block-end: calc(var(--leading-body) / 2 - 11px); display: inline-flex; flex-direction: row; font-style: normal; animation: ap-pending-in var(--duration-fast) ease 0.5s both; }
+.ap-marks { position: absolute; inset-inline-end: 0; inset-block-end: calc(var(--leading-body) / 2 - 11px); display: inline-flex; flex-direction: row; font-style: normal; }
 .ap-mark { position: relative; display: inline-grid; place-items: center; inline-size: 22px; block-size: 22px; padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--ink-muted); cursor: pointer; }
 .ap-mark::before { content: ''; position: absolute; inset: -1px; }
 .ap-mark .ap-icon { inline-size: 14px; block-size: 14px; }
-/* Going now: as soon as Send's own spinner would show (`.ap-composer-spin`), not after the queue's moment. */
-.ap-marks-going { animation-delay: 300ms; }
-/* A mark's spinner turns only once it can show: turning unseen, it would restyle the page each frame of every send. */
-.ap-mark .ap-spinner { animation-delay: 300ms; }
 .ap-mark:hover, .ap-mark:focus-visible { background: var(--hover-soft); }
 .ap-mark-retrying { color: var(--warn-mark); }
 .ap-mark-failed { color: var(--danger); }
 @media (pointer: coarse) { .ap-mark::before { inset: -10px -1px; } }
 /* Dimmed by colour, not opacity, so the marks inside the text block keep theirs. */
-.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { animation: ap-pending-ink var(--duration-fast) ease 0.5s both; }
-.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-linkcards, .ap-msg-embeds) { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
-.ap-rchip.ap-rchip-pending { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
-/* Hidden until it shows, not only transparent: before then it can't be focused, pressed or heard. */
-@keyframes ap-pending-in { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
-@keyframes ap-pending-dim { to { opacity: 0.6; } }
-@keyframes ap-pending-ink { to { color: var(--ink-muted); } }
-@media (prefers-reduced-motion: reduce) { .ap-marks, .ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb, .ap-msg-linkcards, .ap-msg-embeds), .ap-rchip.ap-rchip-pending { animation-duration: 0s; } }
+.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { color: var(--ink-muted); }
+.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-linkcards, .ap-msg-embeds), .ap-rchip.ap-rchip-pending { opacity: var(--opacity-dim); }
 :is(.ap-msg:not(.ap-msg-dismissed) .ap-msg-edited:hover, .ap-msg:focus-visible .ap-msg-edited, .ap-msg-held .ap-msg-edited) > .ap-msg-edited-pill { clip-path: inset(0 round 9px); background: var(--ap-edited-pill); }
 /* A message whose text is still arriving (an `append` embed, §4.8.5): a quiet line under what has come so far. */
 .ap-msg-writing { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }

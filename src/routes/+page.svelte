@@ -3719,7 +3719,7 @@
 		return chips.map((chip) => (changed.has(chip.emoji) ? { ...chip, pending: true } : chip));
 	}
 
-	/** Whether `item` is going now, connected, its answer not back: its mark is a spinner. */
+	/** Whether `item` is going now, connected, its answer not back: its mark is the sending one. */
 	const going = (item: IndexedItem) => item.state === 'waiting' && session.ready && outbox.sending.has(item.action.id);
 	function markOf(item: IndexedItem): PendingMark {
 		const now = going(item);
@@ -3873,7 +3873,7 @@
 	const tailViews = new WeakMap<MessageView, MessageView>();
 	/**
 	 * An unsent message's row, after the timeline: as yours will read once it's there, without a time (it has none yet),
-	 * dimmed after a moment with its mark. Not a message of the timeline: it has no `message_id`, so nothing reads it as
+	 * dimmed with its mark from the first. Not a message of the timeline: it has no `message_id`, so nothing reads it as
 	 * read, focused or linked. Once it lands, the same row draws the message (`itemKey`), as tall without its time as with.
 	 */
 	/** An unsent message's record, as it will be: the same object while it is. */
