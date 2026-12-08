@@ -3769,26 +3769,34 @@
 		for (const [item, id] of claims) landedAs.set(id, unsentKey(item));
 		return claims.size ? tail.filter((item) => !claims.has(item)) : tail;
 	});
-	/** An unsent message as an item of the timeline, after it: the same object for as long as it's unsent. */
-	type UnsentItem = { kind: 'unsent'; key: string; item: IndexedItem };
+	/**
+	 * An unsent message as an item of the timeline, after it, grouped as the timeline will group it once it lands: the
+	 * same object while it is.
+	 */
+	type UnsentItem = { kind: 'unsent'; key: string; item: IndexedItem; grouped: boolean };
 	const unsentItems = new WeakMap<IndexedItem, UnsentItem>();
-	function unsentItem(item: IndexedItem): UnsentItem {
+	function unsentItem(item: IndexedItem, grouped: boolean): UnsentItem {
 		let unsent = unsentItems.get(item);
-		if (!unsent) unsentItems.set(item, (unsent = { kind: 'unsent', key: unsentKey(item), item }));
+		if (unsent?.grouped !== grouped) unsentItems.set(item, (unsent = { kind: 'unsent', key: unsentKey(item), item, grouped }));
 		return unsent;
 	}
 	/** A day's divider before an unsent message, by its key: the same object for the same day and label. */
 	const unsentDays = new Map<string, TimelineItem>();
 	/**
-	 * What the timeline draws: its items, then the unsent messages, each after its day's divider where it's the first of
-	 * a day, as the timeline will draw it once it lands (the same key, so the same divider).
+	 * What the timeline draws: its items, then the unsent messages, as the timeline will draw each once it lands (the
+	 * same key, so the same row): after its day's divider where it's the first of a day, grouped by what comes before
+	 * it as `buildRoomTimeline` groups (`isGrouped` with a message just before it, at the time it was sent; never after
+	 * anything else), and before the cards of threads with no place among the messages, which stay last.
 	 */
 	let paneItems = $derived.by((): readonly (TimelineItem | UnsentItem)[] => {
 		// The tail first: claiming notes the keys the timeline's messages are drawn by (`landedAs`).
 		const tail = paneTail;
 		if (!tail.length) return shownTimeline;
+		let end = shownTimeline.length;
+		const placeless = (item: TimelineItem) => item.kind === 'thread' && item.entry.anchor === undefined;
+		while (end > 0 && placeless(shownTimeline[end - 1])) end--;
 		let lastDay = shownTimeline.findLast((item) => item.kind === 'date')?.key;
-		const items: (TimelineItem | UnsentItem)[] = [...shownTimeline];
+		const items: (TimelineItem | UnsentItem)[] = shownTimeline.slice(0, end);
 		for (const item of tail) {
 			const day = dayKeyOf(String(item.action.at));
 			if (day && `date:${day}` !== lastDay) {
@@ -3798,9 +3806,13 @@
 				if (divider?.kind !== 'date' || divider.label !== label) unsentDays.set(lastDay, (divider = { kind: 'date', key: lastDay, label }));
 				items.push(divider);
 			}
-			items.push(unsentItem(item));
+			const before = items.at(-1);
+			const grouped = before?.kind === 'message'
+				? isGrouped(before.event, tailRecord(item), item.action.at)
+				: before?.kind === 'unsent' && isGrouped(tailRecord(before.item), tailRecord(item), item.action.at, before.item.action.at);
+			items.push(unsentItem(item, grouped));
 		}
-		return items;
+		return end < shownTimeline.length ? [...items, ...shownTimeline.slice(end)] : items;
 	});
 	/**
 	 * The timeline can't show its messages yet: none here and it can't load offline, or loading (not connected, nothing
@@ -3877,15 +3889,8 @@
 		}
 		return record;
 	}
-	function tailView(item: IndexedItem): MessageView {
-		const index = paneTail.indexOf(item);
+	function tailView({ item, grouped }: UnsentItem): MessageView {
 		const record = tailRecord(item);
-		// Grouped as the timeline will group it once it lands (`isGrouped`), at the time it was sent, so landing moves nothing.
-		const before = index > 0 ? paneTail[index - 1] : undefined;
-		const last = messages[messages.length - 1];
-		// Not after a day's divider (`paneItems`).
-		const sameDay = dayKeyOf(String(item.action.at)) === (before ? dayKeyOf(String(before.action.at)) : last && dayKeyOf(last.message_id));
-		const grouped = sameDay && isGrouped(before ? tailRecord(before) : last, record, item.action.at, before?.action.at);
 		let marks = itemMarks.get(item);
 		if (!marks || !stillMarks(marks, [item])) itemMarks.set(item, (marks = [markOf(item)]));
 		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, pending: marks, unconfirmed: true }, messageContext);
@@ -4949,8 +4954,8 @@
 					<TimelineLoading label={activeThread ? 'Loading replies…' : 'Loading messages…'} rows={activeThread ? 3 : 6} notice={historyWait ? historyNotice : undefined} />
 				{/if}
 				<!-- What you sent, after it. -->
-				{#each paneTail as item (item.action.id)}
-					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
+				{#each paneItems as item (itemKey(item))}
+					{#if item.kind === 'unsent'}<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />{/if}
 				{/each}
 				{:else if timeline.length === 0 && !privateIntro && !paneTail.length}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />
@@ -4983,7 +4988,7 @@
 								<TimelineDivider kind="new" testid="new-divider" />
 							{/if}
 							<TimelineMessage
-								row={() => (item.kind === 'unsent' ? tailView(item.item) : messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext))}
+								row={() => (item.kind === 'unsent' ? tailView(item) : messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext))}
 								on={messageHandlers}
 								testids={MESSAGE_TESTIDS}
 								editor={(view) => (view.editing && messageEditor.component ? editMessage : undefined)}

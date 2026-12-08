@@ -632,14 +632,16 @@ function keptFiles(preview: Preview): Promise<string[]> {
 test.describe('a round trip away', () => {
 	test.use({ knobs: { capabilities: ['status'], rttMs: 800 } });
 
-	test('connected, a message shows as you send it, a spinner where its mark goes while it goes, and lands in that same row, unmoved', async ({ preview, page }) => {
+	test('connected, a message shows as you send it, a spinner where its mark goes while it goes, and lands in that same row, unmoved, on a new day too', async ({ preview, page }) => {
 		await preview.open('#room=general');
 		await preview.composer().click();
 		const height = () => page.getByTestId('message-list').evaluate((list) => list.scrollHeight);
 		// The first under your name, then one that follows it without (as tall without its time as with), then one too long
-		// after to follow it, under your name again: each as the timeline draws it once there.
-		for (const text of ['On its way', 'And another', 'Much later']) {
-			if (text === 'Much later') await page.clock.setFixedTime(NOW.getTime() + 6 * 60_000);
+		// after to follow it, under your name again, then one the next day, after that day's divider: each as the timeline
+		// draws it once there.
+		const later: Record<string, number> = { 'Much later': 6 * 60_000, 'The next day': 24 * 3_600_000 };
+		for (const text of ['On its way', 'And another', 'Much later', 'The next day']) {
+			if (later[text]) await page.clock.setFixedTime(NOW.getTime() + later[text]);
 			await page.keyboard.type(text);
 			await page.keyboard.press('Enter');
 			const row = page.getByTestId('message-list').locator('article', { hasText: text });
@@ -658,7 +660,10 @@ test.describe('a round trip away', () => {
 		}
 		await expect(page.getByTestId('message-list').locator('article', { hasText: 'And another' })).toHaveClass(/ap-msg-grouped/);
 		await expect(page.getByTestId('message-list').locator('article', { hasText: 'Much later' })).not.toHaveClass(/ap-msg-grouped/);
+		await expect(page.getByTestId('message-list').locator('article', { hasText: 'The next day' })).not.toHaveClass(/ap-msg-grouped/);
+		// The day before's messages under one divider, the new day's under its own, just before it.
 		await expect(page.getByTestId('message-list').getByText('Today', { exact: true })).toHaveCount(1);
+		await expect(page.getByTestId('message-list').getByText('Yesterday', { exact: true })).toHaveCount(1);
 	});
 });
 

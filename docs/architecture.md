@@ -264,9 +264,11 @@ what needs you, a room's with its threads', and what a screen reader hears of th
 last action refused after it waited (`said`); identity-stable throughout. The page
 overlays queued edits and deletes on the record a row draws (`shownRecord`),
 queued reactions on its chips (`withOwnReactions`), and draws the tail after the
-timeline's rows, in the same keyed list (`paneItems`, `itemKey`), grouped
-(`isGrouped`, at the time it was sent) and after its day's divider as the
-timeline will draw it once it lands; a mark going
+timeline's rows, in the same keyed list (`paneItems`, `itemKey`), as the
+timeline will draw it once it lands: after its day's divider, grouped by the
+item just before it as `buildRoomTimeline` groups (`isGrouped` after a message,
+at the time it was sent; never after a divider, card or line), and before the
+cards of threads with no anchor, which stay last; a mark going
 now, connected, is `sending`, a spinner; `PendingMarks` (the design system's: a mark per action at the
 end of the text line, `--ap-marks` reserving their room) and `PendingMenu`
 (loaded on demand, a popover, or a bottom sheet listing the row's) show them,
