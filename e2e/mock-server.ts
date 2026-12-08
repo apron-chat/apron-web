@@ -4,6 +4,9 @@ import { NOW } from '../scripts/qa/lib/helpers.js';
 /** Any URL off this machine. */
 export const OFFSITE = /^https?:\/\/(?!127\.0\.0\.1[:/]|localhost[:/])/;
 
+/** Where the scripted server's uploads are written (§4.8.3): a test routes these itself, else they're refused as offsite. */
+export const UPLOADS = 'https://uploads.e2e.invalid/write';
+
 /**
  * What a test changes about the scripted server: `server` frame fields (§3.1), fields of `you` (§3.3), and a `token`
  * its `auth` answers with, which makes the session an account's rather than a guest's. With a `token`, a guest `auth` after
@@ -49,7 +52,10 @@ export type MockOptions = {
 	unreachable?: () => boolean;
 	/** While it says so, a connection opens and then hears nothing, as on a network that lets the handshake through and no more. */
 	silent?: () => boolean;
-	/** Answers the messages sent (`message`, §4.4) as taken, with a new `message_id`; without it, refuses them as it does anything it doesn't know. */
+	/**
+	 * Answers the messages sent (`message`, §4.4) as taken, with a new `message_id`, and a write URL under `UPLOADS` for
+	 * each new upload; without it, refuses them as it does anything it doesn't know.
+	 */
 	takeMessages?: boolean;
 	/** Asked as each message is sent: an error to answer it with instead (a refusal, or the server failing on it), or none. */
 	messageError?: () => { code: number; message: string; data?: unknown } | undefined;
@@ -147,7 +153,10 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 						const error = options.messageError?.();
 						if (error) return ws.send(JSON.stringify({ id: frame.id, error }));
 						posted += 1;
-						reply({ message_id: `m${posted}` });
+						const embeds: unknown[] = Array.isArray(frame.params?.body?.embeds) ? frame.params.body.embeds : [];
+						const uploads = embeds.filter((embed) => (embed as { kind?: unknown; embed_id?: unknown } | null)?.kind === 'upload' && (embed as { embed_id?: unknown }).embed_id === undefined);
+						const results = uploads.map((_, index) => ({ embed_id: `u${posted}-${index}`, kind: 'upload', write_url: `${UPLOADS}/m${posted}/${index}` }));
+						reply({ message_id: `m${posted}`, ...(results.length ? { embeds: results } : {}) });
 					};
 					return options.holdMessages ? options.holdMessages(answer) : answer();
 				}

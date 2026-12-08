@@ -25,6 +25,25 @@ describe('PendingIndex', () => {
 		expect(index.targets).toEqual(new Set(['m1']));
 	});
 
+	it('puts a message posted with its files still to write on its own row, out of the tail', () => {
+		const index = made();
+		const message: QueuedAction = { kind: 'message', id: 'q', at: 2, text: 'hi', files: [{ key: 'q/0', title: 'a.png', type: 'image/png', size: 3 }] };
+		index.update(input({ lobby: [message] }));
+		expect(index.tail('lobby').map((each) => each.action)).toEqual([message]);
+		const posted = { ...message, posted: { message: 'm9', request: 'q', embeds: ['e1'], at: 3 } };
+		index.update(input({ lobby: [posted] }));
+		expect(index.tail('lobby')).toEqual([]);
+		expect(index.marks('m9').map((each) => each.action)).toEqual([posted]);
+	});
+
+	it('a wait on uploads holds only its own room: what waits in other rooms isn’t given it', () => {
+		const index = made();
+		const limit = { id: 'l', until: 1, why: 'Rate limited', rateLimited: true, ownRoom: true as const };
+		index.update(input({ lobby: [{ kind: 'message', id: 'l', at: 0, text: 'a' }], kitchen: [{ kind: 'message', id: 'k', at: 0, text: 'b' }] }, { holds: new Map([['lobby', limit]]) }));
+		expect(index.item('l')).toMatchObject({ state: 'retrying', hold: limit });
+		expect(index.item('k')?.hold).toBeUndefined();
+	});
+
 	it('gives what waits in other rooms the wait the server asked of every room', () => {
 		const index = made();
 		const limit = { id: 'l', until: 1, why: 'Rate limited', rateLimited: true };

@@ -208,6 +208,9 @@ function addressOf(url: string): string {
  * arrives as the notifications the request caused, which the server sends
  * before the reply (§1), though nothing here depends on that order.
  */
+/** How long a written image goes on showing from this device (`UploadState.preview`): until the server's copy comes, as a rule. */
+const WRITTEN_PREVIEW_MS = 30_000;
+
 export class ChatClient {
 	private readonly listeners = new Set<(snapshot: ClientSnapshot) => void>();
 	private readonly store = new ProtocolStore();
@@ -3171,7 +3174,18 @@ export class ChatClient {
 					state.progress = progress;
 					this.emit();
 				});
-				this.uploads.delete(embedId);
+				// Shown from this device a while yet, so it doesn't fall back to a placeholder before the server's copy
+				// comes (which shows in its place once it does).
+				if (preview) {
+					state.progress = 1;
+					setTimeout(() => {
+						if (this.uploads.get(embedId) !== state) return;
+						this.uploads.delete(embedId);
+						this.emit();
+					}, WRITTEN_PREVIEW_MS);
+				} else {
+					this.uploads.delete(embedId);
+				}
 			} catch (cause) {
 				state.failed = cause instanceof Error ? cause.message : 'Upload failed';
 				failures.push(cause);

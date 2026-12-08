@@ -1,5 +1,5 @@
 import { DEVICES, expect, test, type Preview } from './fixtures';
-import type { MockOptions } from './mock-server';
+import { UPLOADS, type MockOptions } from './mock-server';
 
 /**
  * Offline (behavior.md, "**Offline**"): with no network, the page keeps what it has to read and search, says it's offline
@@ -597,4 +597,112 @@ test('connected, a try still out shows a spinner where Discard would be; between
 	// Its wait is over with it: nothing goes again once it would have.
 	await page.waitForTimeout(5_500);
 	expect(options.sent!.filter((frame) => frame.method === 'message')).toHaveLength(1);
+});
+
+/** A picture, 1×1, as a PNG. */
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/** Pastes a picture on the timeline, as a paste of a copied image would: it's attached to the draft. */
+async function pastePicture(preview: Preview): Promise<void> {
+	await preview.page.evaluate((png) => {
+		const data = new DataTransfer();
+		data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'pixel.png', { type: 'image/png' }));
+		document.querySelector('[data-testid="message-list"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }));
+	}, PIXEL);
+	await expect(preview.page.getByTestId('staged-files')).toBeVisible();
+}
+
+/** The files this device keeps for queued messages, by key. */
+function keptFiles(preview: Preview): Promise<string[]> {
+	return preview.page.evaluate(() => new Promise<string[]>((resolve) => {
+		const request = indexedDB.open('apron-outbox');
+		request.onupgradeneeded = () => request.result.createObjectStore('files');
+		request.onsuccess = () => {
+			const keys = request.result.transaction('files').objectStore('files').getAllKeys();
+			keys.onsuccess = () => {
+				resolve(keys.result.map(String));
+				request.result.close();
+			};
+		};
+		request.onerror = () => resolve([]);
+	}));
+}
+
+test.describe('files', () => {
+	test.use({ knobs: { capabilities: ['status', 'embed:upload'] } });
+
+	test('offline, a pasted picture waits with its message, shown from this device, and goes with it once back', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await goOffline(preview);
+		await pastePicture(preview);
+		await preview.composer().click();
+		await page.keyboard.type('A picture while away');
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('staged-files')).toHaveCount(0);
+		await expect(tail(preview)).toHaveCount(1);
+		await expect(tail(preview).locator('.ap-msg-text')).toHaveText('A picture while away');
+		await expect(tail(preview).locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+		await expect(tail(preview).getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
+
+		await goOnline(preview);
+		await expect(tail(preview)).toHaveCount(0);
+		// Posted, then written: the server's copy shows in its place.
+		await expect(preview.message('A picture while away').locator('img.ap-embed-media')).toHaveAttribute('src', /^data:image\//);
+		await expect(preview.message('A picture while away').getByTestId('pending-mark')).toHaveCount(0);
+		await expect(page.getByTestId('message-list').getByText('A picture while away')).toHaveCount(1);
+	});
+
+	test('connected, a pasted picture goes through the queue too, shown from this device until the server has it', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await pastePicture(preview);
+		await preview.composer().click();
+		await page.keyboard.type('A picture now');
+		await page.keyboard.press('Enter');
+		await expect(preview.message('A picture now').locator('img.ap-embed-media')).toHaveAttribute('src', /^data:image\//);
+		await expect(tail(preview)).toHaveCount(0);
+		await expect(page.getByTestId('message-list').getByText('A picture now')).toHaveCount(1);
+	});
+});
+
+test('signed in, a picture queued offline outlasts a reload with no network, and goes once back, written once', async ({ preview, page }) => {
+	const options: MockOptions = { takeMessages: true, sent: [], token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, server: { capabilities: ['history', 'rooms', 'status', 'embed:upload'] } };
+	await preview.openRoot(options);
+	const writes: Array<{ url: string; bytes: number }> = [];
+	await page.route(`${UPLOADS}/**`, (route) => {
+		const request = route.request();
+		const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-type' };
+		if (request.method() === 'PUT') writes.push({ url: request.url(), bytes: request.postDataBuffer()?.length ?? 0 });
+		return route.fulfill({ status: request.method() === 'PUT' ? 201 : 204, headers: cors });
+	});
+	// The app's files cached by its service worker, which opens it with no network.
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await page.context().setOffline(true);
+	options.drop!();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await pastePicture(preview);
+	await preview.composer().click();
+	await page.keyboard.type('Kept picture');
+	await page.keyboard.press('Enter');
+	await expect(tail(preview).locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+	const queued = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { id: string; files?: { key: string }[] }[] }).queued ?? []));
+	await expect.poll(async () => (await queued()).flatMap((action) => action.files ?? []).length).toBe(1);
+	const [{ id, files }] = await queued();
+	await expect.poll(() => keptFiles(preview)).toEqual([files![0].key]);
+
+	// Opened again with no network: the message, and its picture, read back from this device.
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await expect(tail(preview).locator('.ap-msg-text')).toHaveText('Kept picture');
+	await expect(tail(preview).locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+
+	await page.context().setOffline(false);
+	// Posted once, as the request it was queued as, with its upload; the file written once; then off the device.
+	const messages = () => options.sent!.filter((frame) => frame.method === 'message');
+	await expect.poll(() => messages().map((frame) => [frame.id, frame.params?.body?.text])).toEqual([[id, 'Kept picture']]);
+	expect(messages()[0].params?.body?.embeds).toEqual([expect.objectContaining({ kind: 'upload' })]);
+	await expect.poll(() => writes.map((write) => write.url)).toEqual([`${UPLOADS}/m1/0`]);
+	expect(writes[0].bytes).toBeGreaterThan(0);
+	await expect.poll(queued).toEqual([]);
+	await expect.poll(() => keptFiles(preview)).toEqual([]);
 });

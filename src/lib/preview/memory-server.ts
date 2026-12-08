@@ -213,6 +213,9 @@ export class MemoryProtocolServer {
 	/** Live text (§4.8.3), by `embed_id`. */
 	private lives = new Map<string, LiveWrite>();
 	private liveSerial = 1;
+	/** Uploads waiting for their `PUT` (§4.8.3), by write token: each written once. */
+	private uploadWrites = new Map<string, { embed_id: string; message_id?: string }>();
+	private uploadSerial = 1;
 	/** Adding others held by `holdJoins`, each to answer once released. */
 	private heldJoins: Array<() => void> = [];
 
@@ -583,7 +586,8 @@ export class MemoryProtocolServer {
 	fetchLive: LiveFetch = async (url, init) => {
 		const path = url.startsWith(`${PREVIEW_ORIGIN}/`) ? url.slice(PREVIEW_ORIGIN.length) : '';
 		const method = (init.method ?? 'GET').toUpperCase();
-		const [, area, token] = /^\/(live|write)\/([^/?#]+)$/.exec(path) ?? [];
+		const [, area, token] = /^\/(live|write|upload)\/([^/?#]+)$/.exec(path) ?? [];
+		if (area === 'upload') return method === 'PUT' ? this.receiveUpload(token, init.body) : new Response('Not found', { status: 404 });
 		const live = [...this.lives.values()].find((candidate) => (area === 'live' ? candidate.read : candidate.write) === token);
 		if (!live) return new Response('Not found', { status: 404 });
 		if (area === 'write' && method === 'PUT') return this.receiveWrite(live, init.body);
@@ -627,6 +631,55 @@ export class MemoryProtocolServer {
 		}
 		this.liveEnd(live.embed_id);
 		return new Response(null, { status: 204 });
+	}
+
+	/**
+	 * A `PUT` to an upload's write URL: the message is published again with the file's `url`, and an image's `og.image`
+	 * as a data URL (the preview has no file server). Used once: a second is a 404.
+	 */
+	private async receiveUpload(token: string, body: RequestInit['body']): Promise<Response> {
+		const write = this.uploadWrites.get(token);
+		if (!write) return new Response('Not found', { status: 404 });
+		this.uploadWrites.delete(token);
+		const blob = await new Response(body ?? null).blob();
+		const found = write.message_id ? this.findMessage(write.message_id) : undefined;
+		const embeds = found && isJsonObject(found.message.body) && Array.isArray(found.message.body.embeds) ? found.message.body.embeds.filter(isJsonObject) : [];
+		const at = embeds.findIndex((embed) => embed.embed_id === write.embed_id);
+		if (!found || at === -1) return new Response('Gone', { status: 410 });
+		const title = typeof embeds[at].title === 'string' ? embeds[at].title : 'file';
+		const bytes = new Uint8Array(await blob.arrayBuffer());
+		let binary = '';
+		for (const byte of bytes) binary += String.fromCharCode(byte);
+		const og = blob.type.startsWith('image/') ? { image: { url: `data:${blob.type};base64,${btoa(binary)}`, type: blob.type } } : { type: blob.type || 'application/octet-stream' };
+		const next = [...embeds];
+		next[at] = { ...embeds[at], url: `${PREVIEW_ORIGIN}/files/${encodeURIComponent(title)}`, og };
+		this.republish(found.room, found.message, { body: { ...(found.message.body as JsonObject), embeds: next } });
+		return new Response(null, { status: 201 });
+	}
+
+	/**
+	 * A message request's uploads (§4.8.4): new ones get an `embed_id`, listed with their write URLs for the result;
+	 * kept ones (sent back by `embed_id`) get their `url` and `og` back from the records; one a save leaves out goes.
+	 */
+	private uploadEmbeds(body: JsonObject, previous: JsonObject | undefined): { body: JsonObject; results: JsonObject[]; created: string[] } {
+		const embeds = Array.isArray(body.embeds) ? body.embeds : [];
+		const before = isJsonObject(previous?.body) && Array.isArray(previous.body.embeds) ? previous.body.embeds.filter(isJsonObject) : [];
+		const results: JsonObject[] = [];
+		const created: string[] = [];
+		const next = embeds.map((embed) => {
+			if (!isJsonObject(embed) || embed.kind !== 'upload') return embed;
+			const stored = typeof embed.embed_id === 'string' ? before.find((entry) => entry.embed_id === embed.embed_id) : undefined;
+			if (stored) return { ...embed, ...(stored.url !== undefined ? { url: stored.url } : {}), ...(stored.og !== undefined ? { og: stored.og } : {}) };
+			const serial = this.uploadSerial++;
+			const embedId = `preview-upload-${serial}`;
+			const token = `${serial}${Math.random().toString(36).slice(2, 10)}`;
+			this.uploadWrites.set(token, { embed_id: embedId });
+			created.push(token);
+			results.push({ embed_id: embedId, kind: 'upload', write_url: `${PREVIEW_ORIGIN}/upload/${token}` });
+			const { url: _url, og: _og, ...given } = embed;
+			return { ...given, embed_id: embedId };
+		});
+		return { body: next.length ? { ...body, embeds: next } : body, results, created };
 	}
 
 	private newLive(kind: 'append' | 'terminal', title?: string): LiveWrite {
@@ -898,6 +951,7 @@ export class MemoryProtocolServer {
 		// Live text: new embeds get their URLs, kept ones their server-owned fields; a tombstone ends any still live.
 		const lived = isJsonObject(p.body) && !p.deleted ? this.liveEmbeds(p.body, previous?.message) : undefined;
 		if (typeof lived === 'string') return fail(lived);
+		const uploaded = lived ? this.uploadEmbeds(lived.body, previous?.message) : undefined;
 		if (p.deleted) for (const live of this.lives.values()) if (live.message_id === id && live.state !== 'ended') this.stopLive(live);
 		const reactions = new Map<string, string[]>();
 		if (typeof p.message_id === 'string') {
@@ -918,7 +972,7 @@ export class MemoryProtocolServer {
 		const ext = p.deleted ? undefined : mergedExt(kept, p.ext);
 		const record: JsonObject = {
 			message_id: id, log_id: log, room_id: room.room_id, from,
-			...(p.body && !p.deleted ? { body: lived?.body ?? p.body } : {}),
+			...(p.body && !p.deleted ? { body: uploaded?.body ?? lived?.body ?? p.body } : {}),
 			...(p.reply_to ? { reply_to: p.reply_to } : {}),
 			...(ext ? { ext } : {}),
 			...(p.deleted ? { deleted: true } : {})
@@ -926,9 +980,11 @@ export class MemoryProtocolServer {
 		if (reactions.size) room.reactions.set(id, reactions);
 		room.messages.push(record);
 		for (const live of lived?.created ?? []) live.message_id = id;
+		for (const token of uploaded?.created ?? []) this.uploadWrites.get(token)!.message_id = id;
 		this.broadcast({ method: 'message', params: record }, room);
-		// The write URLs of its new live text, for the sender alone, after the broadcast (§4.8.3).
-		reply({ message_id: id, log_id: log, ...(lived?.results.length ? { embeds: lived.results } : {}) });
+		// The write URLs of its new live text and uploads, for the sender alone, after the broadcast (§4.8.3).
+		const results = [...(lived?.results ?? []), ...(uploaded?.results ?? [])];
+		reply({ message_id: id, log_id: log, ...(results.length ? { embeds: results } : {}) });
 	}
 
 	private react(socket: MemorySocket, p: JsonObject, reply: (result?: JsonObject) => void, fail: (message: string) => void): void {

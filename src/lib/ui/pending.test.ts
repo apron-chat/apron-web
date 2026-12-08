@@ -28,6 +28,12 @@ describe('pendingMenu', () => {
 		expect(commands(offline({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: [], about }))).toEqual(['discard']);
 	});
 
+	it('names a message’s files after its text', () => {
+		const files = [{ key: 'a/0', title: 'shot.png', type: 'image/png', size: 3 }, { key: 'a/1', title: 'notes.txt', type: 'text/plain', size: 3 }];
+		expect(pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'look', files }), false, NONE).preview).toBe('look · shot.png, notes.txt');
+		expect(pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: '', files }), false, NONE).preview).toBe('shot.png, notes.txt');
+	});
+
 	it('lets one gone once be discarded between tries, not edited; while a try is out, a spinner instead', () => {
 		const sent = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] } }), true, NONE);
 		expect(sent).toMatchObject({ kind: 'Message', status: 'Queued', items: [], discardable: true });
