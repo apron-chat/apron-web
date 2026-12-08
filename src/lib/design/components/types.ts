@@ -146,6 +146,8 @@ export interface PendingMenuSection {
 	preview?: string;
 	/** Whether it can be taken back: a trash button in its corner (Discard queued action), chosen as `discard`. */
 	discardable?: boolean;
+	/** Its request is out, its answer not back: a spinner in the corner, where the trash would be. */
+	busy?: boolean;
 	detail?: string;
 	tone: PendingMark['state'];
 	items: readonly { command: string; label: string }[];

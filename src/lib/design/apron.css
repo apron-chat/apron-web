@@ -1449,7 +1449,10 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-pendmenu-section { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-pendmenu-section + .ap-pendmenu-section { border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .ap-pendmenu-head { display: flex; align-items: center; gap: var(--space-2); }
-.ap-pendmenu-discard { width: var(--control-sm); height: var(--control-sm); margin-block: calc((var(--leading-ui) - var(--control-sm)) / 2); margin-inline-end: calc(var(--space-1) * -1); }
+.ap-pendmenu-busy { display: grid; place-items: center; color: var(--ink-muted); }
+.ap-pendmenu-busy::after { content: ''; width: 14px; height: 14px; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: ap-spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ap-pendmenu-busy::after { animation-duration: 2.4s; } }
+:is(.ap-pendmenu-discard, .ap-pendmenu-busy) { width: var(--control-sm); height: var(--control-sm); margin-block: calc((var(--leading-ui) - var(--control-sm)) / 2); margin-inline-end: calc(var(--space-1) * -1); }
 .ap-pendmenu-kind { font-weight: 600; }
 .ap-pendmenu-status { margin-inline-start: auto; color: var(--ap-tone, var(--ink-muted)); font-size: var(--text-sm); font-weight: 600; }
 .ap-pendmenu-retrying .ap-pendmenu-status { --ap-tone: var(--warn-mark); }

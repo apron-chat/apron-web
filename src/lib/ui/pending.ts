@@ -48,6 +48,8 @@ export interface PendingMenu {
 	readonly preview: string;
 	/** Whether it can be taken back now: the trash button in the menu's corner (Discard queued action). */
 	readonly discardable?: true;
+	/** Gone as its request, its answer not back yet (`midAttempt`): a spinner in the corner in the trash's place. */
+	readonly busy?: true;
 	readonly detail?: string;
 	readonly tone: PendingState;
 	readonly items: readonly PendingMenuItem[];
@@ -95,6 +97,14 @@ const errorLine = (why: string) => `Error: ${why}`;
 
 
 /**
+ * Whether `action` is going now (`sending`, the ids going) as its request, its answer not back: it can't be taken back
+ * until it is. One still waiting for its link previews hasn't gone; between tries it can be, the server perhaps having it.
+ */
+export function midAttempt(action: QueuedAction, sending: ReadonlySet<string>): boolean {
+	return sending.has(action.id) && !canTakeBack(action);
+}
+
+/**
  * The menu of `item`'s mark: `connected`, whether the connection is ready; `sending`, the ids going now (they can't be
  * taken back meanwhile).
  */
@@ -113,12 +123,11 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 			...(unsure ? { note: 'May have gone through' } : {})
 		};
 	}
-	// Going now, or gone once already, its answer lost (`canTakeBack`): the server may have it, so it goes again as it
-	// is, with nothing to take back. A message still waiting for its link previews hasn't gone: it can be.
+	// Gone once already, its answer lost (`canTakeBack`): the server may have it, so it goes again as it is, not edited.
+	// It can still be discarded between tries; not while a try is out (`midAttempt`), which a spinner shows instead.
 	const going = sending.has(action.id);
-	const takeBack = canTakeBack(action);
-	const mine = takeBack && editable ? [edit] : [];
-	const back = takeBack ? discard : {};
+	const mine = canTakeBack(action) && editable ? [edit] : [];
+	const back = midAttempt(action, sending) ? ({ busy: true } as const) : discard;
 	if (state === 'retrying' && item.hold) {
 		const { hold } = item;
 		return { kind, status: STATUS.retrying, preview, detail: errorLine(hold.why), tone: 'retrying', ...back, items: [...(hold.rateLimited ? [] : [{ command: 'retry-now' as const, label: 'Retry now' }]), ...mine] };

@@ -28,12 +28,14 @@ describe('pendingMenu', () => {
 		expect(commands(offline({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: [], about }))).toEqual(['discard']);
 	});
 
-	it('offers nothing to take back that went once or is going now: the server may have it', () => {
-		const sent = pendingMenu(item({ kind: 'delete', id: 'a', at: 0, target: 'm', about, sent: true }), true, NONE);
-		expect(sent).toMatchObject({ kind: 'Delete', status: 'Queued', items: [] });
-		expect(sent.discardable).toBeUndefined();
+	it('lets one gone once be discarded between tries, not edited; while a try is out, a spinner instead', () => {
+		const sent = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] } }), true, NONE);
+		expect(sent).toMatchObject({ kind: 'Message', status: 'Queued', items: [], discardable: true });
+		expect(sent.busy).toBeUndefined();
+		const retrying = pendingMenu(item({ kind: 'delete', id: 'a', at: 0, target: 'm', about, sent: true }, 'retrying', { id: 'a', until: 0, why: 'No answer', rateLimited: false }), true, NONE);
+		expect(commands(retrying)).toEqual(['retry-now:Retry now', 'discard']);
 		const going = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [] } }), true, new Set(['a']));
-		expect(going).toMatchObject({ kind: 'Message', status: 'Sending', items: [] });
+		expect(going).toMatchObject({ kind: 'Message', status: 'Sending', items: [], busy: true });
 		expect(going.discardable).toBeUndefined();
 		// Still waiting for its link previews, it hasn't gone: taken back then, it doesn't.
 		const previewing = pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'hi' }), true, new Set(['a']));

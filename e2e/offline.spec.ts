@@ -490,8 +490,9 @@ test('connected, a message the server keeps failing on waits for you after five 
 	for (let tries = 1; tries < 5; tries++) {
 		await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').length).toBe(tries);
 		const menu = await openMenu(preview, mark);
-		// Gone once with no answer: nothing to take back, as the server may have it.
-		await expect(menu.getByRole('button')).toHaveText(['Retry now']);
+		// Gone once with no answer, the server may have it: not to edit, but it can be discarded between tries.
+		await expect(menu.locator('.ap-pendmenu-actions button')).toHaveText(['Retry now']);
+		await expect(menu.getByRole('button', { name: 'Discard queued action', exact: true })).toBeVisible();
 		await menu.getByRole('button', { name: 'Retry now', exact: true }).click();
 	}
 	await expect(mark).toHaveAttribute('data-state', 'failed');
@@ -502,4 +503,31 @@ test('connected, a message the server keeps failing on waits for you after five 
 	await expect(tail(preview)).toHaveCount(0);
 	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
 	expect(new Set(options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id)).size).toBe(1);
+});
+
+test('connected, a try still out shows a spinner where Discard would be; between tries Discard takes it out and it goes no more', async ({ preview, page }) => {
+	let held: (() => void) | undefined;
+	const options: MockOptions = { takeMessages: true, sent: [], messageError: () => ({ code: -32603, message: 'Database busy' }) };
+	await preview.openRoot(options);
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	options.holdMessages = (answer) => (held = answer);
+	await preview.composer().click();
+	await page.keyboard.type('Deploying the fix now');
+	await page.keyboard.press('Enter');
+	await expect.poll(() => held !== undefined).toBe(true);
+	const mark = tail(preview).getByTestId('pending-mark');
+	let menu = await openMenu(preview, mark);
+	await expect(menu).toContainText('MessageSending');
+	await expect(menu.locator('.ap-pendmenu-busy')).toBeVisible();
+	await expect(menu.getByRole('button', { name: 'Discard queued action', exact: true })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	held!();
+	await expect(mark).toHaveAttribute('data-state', 'retrying');
+	menu = await openMenu(preview, mark);
+	await expect(menu.locator('.ap-pendmenu-busy')).toHaveCount(0);
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
+	await expect(tail(preview)).toHaveCount(0);
+	// Its wait is over with it: nothing goes again once it would have.
+	await page.waitForTimeout(5_500);
+	expect(options.sent!.filter((frame) => frame.method === 'message')).toHaveLength(1);
 });

@@ -20,8 +20,9 @@ function goneOnce(action: QueuedAction): boolean {
 }
 
 /**
- * Whether Edit or Discard may take it back from the queue: not one that has gone once and not been refused, which the
- * server may have done already, so it goes again as it was (the same request, not done twice).
+ * Whether it may be changed in the queue (Edit, or merged with what follows): not one that has gone once and not been
+ * refused, which the server may have done already, so it goes again as it was (the same request, not done twice).
+ * Discard may take that one out between tries (`midAttempt`).
  */
 export function canTakeBack(action: QueuedAction): boolean {
 	return action.failed !== undefined || !goneOnce(action);

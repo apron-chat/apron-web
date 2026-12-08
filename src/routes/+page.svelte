@@ -46,7 +46,7 @@
 	import { lostWithConnection, Outbox } from '$lib/ui/outbox.svelte';
 	import { makeRequestId, RequestTimeout, withOwnReactions } from '$lib/protocol/client-internals';
 	import { PendingIndex, type IndexedItem } from '$lib/ui/pending-index.svelte';
-	import { inFlight, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
+	import { inFlight, midAttempt, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
 	import { Landing } from '$lib/ui/landing.svelte';
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
@@ -2995,7 +2995,7 @@
 
 	function discardQueued(key: string, id: string): void {
 		const action = drafts.queuedIn(key).find((each) => each.id === id);
-		if (!action || !canTakeBack(action)) return;
+		if (!action || midAttempt(action, outbox.sending)) return;
 		drafts.unqueue(key, id);
 		outbox.taken(key, id);
 		handoff.forget(id);

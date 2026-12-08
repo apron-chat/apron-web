@@ -53,6 +53,8 @@ export type MockOptions = {
 	takeMessages?: boolean;
 	/** Asked as each message is sent: an error to answer it with instead (a refusal, or the server failing on it), or none. */
 	messageError?: () => { code: number; message: string; data?: unknown } | undefined;
+	/** Given, each message's answer waits until it calls `answer`, as a slow server's would. */
+	holdMessages?: (answer: () => void) => void;
 };
 
 /**
@@ -131,11 +133,14 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 				case 'status': return reply({});
 				case 'history': return reply({ messages: frame.params?.room_id === 'general' ? history : [], more: false, latest_log_id: latest, history_log_id: oldest });
 				case 'message': {
-					const error = options.messageError?.();
-					if (error) return ws.send(JSON.stringify({ id: frame.id, error }));
 					if (!options.takeMessages || frame.params?.message_id !== undefined) break;
-					posted += 1;
-					return reply({ message_id: `m${posted}` });
+					const answer = () => {
+						const error = options.messageError?.();
+						if (error) return ws.send(JSON.stringify({ id: frame.id, error }));
+						posted += 1;
+						reply({ message_id: `m${posted}` });
+					};
+					return options.holdMessages ? options.holdMessages(answer) : answer();
 				}
 			}
 			if (frame.id !== undefined) ws.send(JSON.stringify({ id: frame.id, error: { code: -32601, message: `Not in the mock: ${frame.method}` } }));
