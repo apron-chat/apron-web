@@ -285,14 +285,30 @@ Meanwhile the page keeps everything it had:
   red count beside its +; a room's includes its threads'. It takes you to the
   oldest, in the order done (a message at the end of its pane, a change on its
   message, its thread opened for it), and opens its menu. What goes by itself
-  isn't counted. Files, commands, starting a thread,
+  isn't counted. A message's files (a pasted picture, say) go with it through
+  the queue, online too: queued, it shows each picture as it is on this device;
+  once connected it is posted and each file written, its picture showing with
+  its progress along the foot until the server's copy replaces it, and its
+  mark moving onto the posted message until the last file is written. A
+  write lost or cut short is retried by attaching the file again (at most 3
+  times, as each starts one of your uploads; then red, "The file didn’t
+  upload", with Retry for 3 more). A file the server refuses (too large, a
+  type it doesn't take) is red with its reason. Up to 100 MB of files can wait
+  on this device; past that, Send says "Too much is waiting to send" and the
+  draft stays. A posted message can't be taken back to edit, only discarded
+  (its files then don't arrive); one taken back to edit before it went brings
+  its files back into the message box. A wait the server asks for on uploads
+  holds back only that room's queue. Commands with files (`/emoji add`), a
+  first post that joins the room, and typing live still send at once.
+  Commands, starting a thread,
   removing a reply reference, ticking a task, joining, and a message that
   would add whom it mentions (the line over the composer, ticked: "Add people
   once you’re back online") wait for the
-  connection ("Files send once you’re back online"), dimmed with a tooltip
+  connection, dimmed with a tooltip
   saying they're "available when you’re back online"; Reply, Copy and Quote
   work. The queue is kept with the room's draft, on this device when drafts
-  are, so a reload keeps it, and a draft with something queued is never
+  are (its files beside it; with Retention set to Don’t keep, neither outlasts
+  the visit), so a reload keeps it, and a draft with something queued is never
   dropped to make room for others. Each room's go in the order they were done,
   one at a time, rooms side by side, so a message waiting for its link
   previews holds up no other room; the one going can't be taken back while its
