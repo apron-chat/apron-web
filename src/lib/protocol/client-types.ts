@@ -507,7 +507,8 @@ export interface MessagePatch {
 	 * to a server with capability `ext`.
 	 */
 	ext?: JsonObject;
-	deleted?: true;
+	/** `true` replaces it with a tombstone; `false` saves a tombstone back with `body` (a tombstone otherwise stays one). */
+	deleted?: boolean;
 }
 
 /**

@@ -4,7 +4,7 @@ import type { ChatClient } from '$lib/protocol/client';
 import { RequestTimeout } from '$lib/protocol/client-internals';
 import { WriteError } from '$lib/protocol/embeds';
 import type { JsonObject, MessageRecord } from '$lib/protocol/types';
-import { dropFiles, filesBack, holdFiles, REATTACH_TRIES, sendWithFiles, sweepFiles, type FilesHost } from './queued-files';
+import { dropFiles, filesBack, holdFiles, REATTACH_TRIES, sendWithFiles, type FilesHost } from './queued-files';
 import type { QueuedMessage } from './storage';
 
 let count = 0;

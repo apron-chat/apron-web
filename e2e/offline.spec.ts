@@ -1,4 +1,5 @@
 import { DEVICES, expect, test, type Preview } from './fixtures';
+import { NOW } from '../scripts/qa/lib/helpers.js';
 import { UPLOADS, type MockOptions } from './mock-server';
 
 /**
@@ -634,8 +635,11 @@ test.describe('a round trip away', () => {
 	test('connected, a message shows as you send it, a spinner where its mark goes while it goes, and lands in that same row, unmoved', async ({ preview, page }) => {
 		await preview.open('#room=general');
 		await preview.composer().click();
-		// The first under your name, then one that follows it without (as tall without its time as with).
-		for (const text of ['On its way', 'And another']) {
+		const height = () => page.getByTestId('message-list').evaluate((list) => list.scrollHeight);
+		// The first under your name, then one that follows it without (as tall without its time as with), then one too long
+		// after to follow it, under your name again: each as the timeline draws it once there.
+		for (const text of ['On its way', 'And another', 'Much later']) {
+			if (text === 'Much later') await page.clock.setFixedTime(NOW.getTime() + 6 * 60_000);
 			await page.keyboard.type(text);
 			await page.keyboard.press('Enter');
 			const row = page.getByTestId('message-list').locator('article', { hasText: text });
@@ -643,13 +647,18 @@ test.describe('a round trip away', () => {
 			await expect(row.getByTestId('pending-mark')).toHaveAccessibleName('Message: sending');
 			const drawn = await row.elementHandle();
 			const before = await row.boundingBox();
+			const tall = await height();
 			await expect(row).toHaveAttribute('data-message-id', /.+/);
 			await expect(row.getByTestId('pending-mark')).toHaveCount(0);
 			// The row it was drawn in, not one drawn again: where it was, as tall.
 			expect(await drawn!.evaluate((element) => element.isConnected && element.hasAttribute('data-message-id'))).toBe(true);
 			expect(await row.boundingBox()).toEqual(before);
+			// Nothing above it moved either: the first of the day came with its day's divider.
+			expect(await height()).toBe(tall);
 		}
 		await expect(page.getByTestId('message-list').locator('article', { hasText: 'And another' })).toHaveClass(/ap-msg-grouped/);
+		await expect(page.getByTestId('message-list').locator('article', { hasText: 'Much later' })).not.toHaveClass(/ap-msg-grouped/);
+		await expect(page.getByTestId('message-list').getByText('Today', { exact: true })).toHaveCount(1);
 	});
 });
 
@@ -729,5 +738,45 @@ test('signed in, a picture queued offline outlasts a reload with no network, and
 	await expect.poll(() => writes.map((write) => write.url)).toEqual([`${UPLOADS}/m1/0`]);
 	expect(writes[0].bytes).toBeGreaterThan(0);
 	await expect.poll(queued).toEqual([]);
+	await expect.poll(() => keptFiles(preview)).toEqual([]);
+});
+
+test('signed in, a picture posted but not yet written shows from this device in its message, after a reload with no network too', async ({ preview, page }) => {
+	const options: MockOptions = { takeMessages: true, echoMessages: true, sent: [], token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, server: { capabilities: ['history', 'rooms', 'status', 'embed:upload'] } };
+	await preview.openRoot(options);
+	let writable = false;
+	const writes: string[] = [];
+	await page.route(`${UPLOADS}/**`, (route) => {
+		const request = route.request();
+		const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-type' };
+		if (request.method() !== 'PUT') return route.fulfill({ status: 204, headers: cors });
+		if (!writable) return route.fulfill({ status: 503, headers: cors });
+		writes.push(request.url());
+		return route.fulfill({ status: 201, headers: cors });
+	});
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await pastePicture(preview);
+	await preview.composer().click();
+	await page.keyboard.type('Half sent');
+	await page.keyboard.press('Enter');
+	// Posted, its write failed: the message is the server's, its picture this device's until written, with its mark.
+	const row = page.getByTestId('message-list').locator('article[data-message-id]', { hasText: 'Half sent' });
+	await expect(row.getByTestId('pending-mark')).toHaveAttribute('data-state', 'retrying');
+	await expect(row.locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(1);
+
+	await page.context().setOffline(true);
+	options.drop!();
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await expect(row.locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+
+	writable = true;
+	await page.context().setOffline(false);
+	// Posted once; written once back, then off the device.
+	await expect.poll(() => writes.length).toBe(1);
+	expect(options.history).toHaveLength(1);
+	await expect(row.getByTestId('pending-mark')).toHaveCount(0);
 	await expect.poll(() => keptFiles(preview)).toEqual([]);
 });

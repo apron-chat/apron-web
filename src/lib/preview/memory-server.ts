@@ -194,6 +194,22 @@ function mergedExt(kept: JsonObject | undefined, write: unknown): JsonObject | u
 }
 
 /** A single, page-lifetime demo server. It owns no network connection or persistent storage. */
+
+/** A stored message's embeds. */
+function storedEmbeds(message: JsonObject | undefined): JsonObject[] {
+	return isJsonObject(message?.body) && Array.isArray(message.body.embeds) ? message.body.embeds.filter(isJsonObject) : [];
+}
+
+/**
+ * `body` with each of its embeds of `kinds` as `each` makes it, given the one stored as it (sent back by `embed_id`)
+ * if any: the server's own fields are its to give (§4.8.2). The rest as given.
+ */
+function serverEmbeds(body: JsonObject, previous: JsonObject | undefined, kinds: readonly string[], each: (embed: JsonObject, stored: JsonObject | undefined) => JsonObject): JsonObject {
+	const embeds = Array.isArray(body.embeds) ? body.embeds : [];
+	if (!embeds.length) return body;
+	const before = storedEmbeds(previous);
+	return { ...body, embeds: embeds.map((embed) => (isJsonObject(embed) && typeof embed.kind === 'string' && kinds.includes(embed.kind) ? each(embed, typeof embed.embed_id === 'string' ? before.find((entry) => entry.embed_id === embed.embed_id) : undefined) : embed)) };
+}
 export class MemoryProtocolServer {
 	private sockets = new Set<MemorySocket>();
 	private rooms = new Map<string, PreviewRoom>();
@@ -642,19 +658,12 @@ export class MemoryProtocolServer {
 		if (!write) return new Response('Not found', { status: 404 });
 		this.uploadWrites.delete(token);
 		const blob = await new Response(body ?? null).blob();
-		const found = write.message_id ? this.findMessage(write.message_id) : undefined;
-		const embeds = found && isJsonObject(found.message.body) && Array.isArray(found.message.body.embeds) ? found.message.body.embeds.filter(isJsonObject) : [];
-		const at = embeds.findIndex((embed) => embed.embed_id === write.embed_id);
-		if (!found || at === -1) return new Response('Gone', { status: 410 });
-		const title = typeof embeds[at].title === 'string' ? embeds[at].title : 'file';
 		const bytes = new Uint8Array(await blob.arrayBuffer());
 		let binary = '';
 		for (const byte of bytes) binary += String.fromCharCode(byte);
 		const og = blob.type.startsWith('image/') ? { image: { url: `data:${blob.type};base64,${btoa(binary)}`, type: blob.type } } : { type: blob.type || 'application/octet-stream' };
-		const next = [...embeds];
-		next[at] = { ...embeds[at], url: `${PREVIEW_ORIGIN}/files/${encodeURIComponent(title)}`, og };
-		this.republish(found.room, found.message, { body: { ...(found.message.body as JsonObject), embeds: next } });
-		return new Response(null, { status: 201 });
+		const done = this.changeEmbed(write.message_id, write.embed_id, (embed) => ({ ...embed, url: `${PREVIEW_ORIGIN}/files/${encodeURIComponent(typeof embed.title === 'string' ? embed.title : 'file')}`, og }));
+		return done ? new Response(null, { status: 201 }) : new Response('Gone', { status: 410 });
 	}
 
 	/**
@@ -662,24 +671,32 @@ export class MemoryProtocolServer {
 	 * kept ones (sent back by `embed_id`) get their `url` and `og` back from the records; one a save leaves out goes.
 	 */
 	private uploadEmbeds(body: JsonObject, previous: JsonObject | undefined): { body: JsonObject; results: JsonObject[]; created: string[] } {
-		const embeds = Array.isArray(body.embeds) ? body.embeds : [];
-		const before = isJsonObject(previous?.body) && Array.isArray(previous.body.embeds) ? previous.body.embeds.filter(isJsonObject) : [];
 		const results: JsonObject[] = [];
 		const created: string[] = [];
-		const next = embeds.map((embed) => {
-			if (!isJsonObject(embed) || embed.kind !== 'upload') return embed;
-			const stored = typeof embed.embed_id === 'string' ? before.find((entry) => entry.embed_id === embed.embed_id) : undefined;
-			if (stored) return { ...embed, ...(stored.url !== undefined ? { url: stored.url } : {}), ...(stored.og !== undefined ? { og: stored.og } : {}) };
+		const next = serverEmbeds(body, previous, ['upload'], (embed, stored) => {
+			const { url: _url, og: _og, ...given } = embed;
+			if (stored) return { ...given, ...(stored.url !== undefined ? { url: stored.url } : {}), ...(stored.og !== undefined ? { og: stored.og } : {}) };
 			const serial = this.uploadSerial++;
 			const embedId = `preview-upload-${serial}`;
 			const token = `${serial}${Math.random().toString(36).slice(2, 10)}`;
 			this.uploadWrites.set(token, { embed_id: embedId });
 			created.push(token);
 			results.push({ embed_id: embedId, kind: 'upload', write_url: `${PREVIEW_ORIGIN}/upload/${token}` });
-			const { url: _url, og: _og, ...given } = embed;
 			return { ...given, embed_id: embedId };
 		});
-		return { body: next.length ? { ...body, embeds: next } : body, results, created };
+		return { body: next, results, created };
+	}
+
+	/** Changes embed `embedId` of message `messageId`, if both are still there, republishing it: whether it did. */
+	private changeEmbed(messageId: string | undefined, embedId: string, change: (embed: JsonObject) => JsonObject): boolean {
+		const found = messageId ? this.findMessage(messageId) : undefined;
+		const body = found && isJsonObject(found.message.body) ? (structuredClone(found.message.body) as JsonObject) : undefined;
+		const embeds = body && Array.isArray(body.embeds) ? body.embeds.filter(isJsonObject) : [];
+		const at = embeds.findIndex((embed) => embed.embed_id === embedId);
+		if (!found || !body || at === -1) return false;
+		embeds[at] = change(embeds[at]);
+		this.republish(found.room, found.message, { body: { ...body, embeds } });
+		return true;
 	}
 
 	private newLive(kind: 'append' | 'terminal', title?: string): LiveWrite {
@@ -710,13 +727,7 @@ export class MemoryProtocolServer {
 		for (const timer of live.timers.splice(0)) clearTimeout(timer);
 		const command = live.command;
 		if (!command) {
-			const found = live.message_id ? this.findMessage(live.message_id) : undefined;
-			const body = found && isJsonObject(found.message.body) ? (structuredClone(found.message.body) as JsonObject) : undefined;
-			const embeds = body && Array.isArray(body.embeds) ? body.embeds.filter(isJsonObject) : [];
-			const at = embeds.findIndex((embed) => embed.embed_id === live.embed_id);
-			if (!found || !body || at === -1) return;
-			embeds[at] = { ...embeds[at], ...this.liveEmbed(live) };
-			this.republish(found.room, found.message, { body: { ...body, embeds } });
+			this.changeEmbed(live.message_id, live.embed_id, (embed) => ({ ...embed, ...this.liveEmbed(live) }));
 			return;
 		}
 		const room = this.rooms.get(command.room);
@@ -755,30 +766,25 @@ export class MemoryProtocolServer {
 	private liveEmbeds(body: JsonObject, previous: JsonObject | undefined): { body: JsonObject; results: JsonObject[]; created: LiveWrite[] } | string {
 		const embeds = Array.isArray(body.embeds) ? body.embeds : [];
 		if (embeds.filter((embed) => isJsonObject(embed) && embed.kind === 'append').length > 1) return 'A message has at most one append embed';
-		const before = isJsonObject(previous?.body) && Array.isArray(previous.body.embeds) ? previous.body.embeds.filter(isJsonObject) : [];
 		const results: JsonObject[] = [];
 		const created: LiveWrite[] = [];
-		const kept = new Set<string>();
-		const next = embeds.map((embed) => {
-			if (!isJsonObject(embed) || (embed.kind !== 'terminal' && embed.kind !== 'append')) return embed;
-			const id = typeof embed.embed_id === 'string' ? embed.embed_id : undefined;
-			const stored = id ? before.find((entry) => entry.embed_id === id) : undefined;
+		const kept = new Set<unknown>();
+		const next = serverEmbeds(body, previous, ['terminal', 'append'], (embed, stored) => {
 			if (stored) {
-				kept.add(id!);
+				kept.add(stored.embed_id);
 				const { url: _url, output: _output, ...given } = embed;
 				return { ...given, ...(stored.url !== undefined ? { url: stored.url } : {}), ...(stored.output !== undefined ? { output: stored.output } : {}) };
 			}
-			const live = this.newLive(embed.kind, typeof embed.title === 'string' && embed.title ? embed.title : undefined);
+			const live = this.newLive(embed.kind as LiveWrite['kind'], typeof embed.title === 'string' && embed.title ? embed.title : undefined);
 			created.push(live);
 			results.push(this.liveResult(live));
 			return this.liveEmbed(live, false);
 		});
-		for (const entry of before) {
-			const id = typeof entry.embed_id === 'string' ? entry.embed_id : undefined;
-			const live = id ? this.lives.get(id) : undefined;
-			if (live && !kept.has(id!) && live.state !== 'ended') this.stopLive(live);
+		for (const entry of storedEmbeds(previous)) {
+			const live = typeof entry.embed_id === 'string' ? this.lives.get(entry.embed_id) : undefined;
+			if (live && !kept.has(live.embed_id) && live.state !== 'ended') this.stopLive(live);
 		}
-		return { body: next.length ? { ...body, embeds: next } : body, results, created };
+		return { body: next, results, created };
 	}
 
 	factory: WebSocketFactory = (url) => this.createSocket(url);
@@ -913,7 +919,14 @@ export class MemoryProtocolServer {
 			...(page.length ? { first_log_id: page[0].log_id, last_log_id: page.at(-1)!.log_id } : {}) };
 	}
 
-	private nextLog(room: PreviewRoom): string { room.log_id = Math.max(room.log_id + 1, ++this.serial); return String(room.log_id); }
+	/**
+	 * The next `log_id` in `room`, after every one before it: `byClock`, as a server's is (§2.2), for what a client
+	 * sends, so it groups and dates as it was sent; else the next of the demo's own.
+	 */
+	private nextLog(room: PreviewRoom, byClock = false): string {
+		room.log_id = Math.max(room.log_id + 1, ++this.serial, byClock ? Date.now() : 0);
+		return String(room.log_id);
+	}
 	private broadcast(frame: WireFrame, room?: PreviewRoom): void {
 		for (const peer of this.sockets) if (!room || room.members.has('preview_guest')) peer.deliver(frame);
 	}
@@ -945,8 +958,8 @@ export class MemoryProtocolServer {
 			}
 		}
 		// A creation's `log_id` is its `message_id` (§2.2); a save's is the next one.
-		const id = typeof p.message_id === 'string' ? p.message_id : this.nextLog(room);
-		const log = typeof p.message_id === 'string' ? this.nextLog(room) : id;
+		const id = typeof p.message_id === 'string' ? p.message_id : this.nextLog(room, true);
+		const log = typeof p.message_id === 'string' ? this.nextLog(room, true) : id;
 		const previous = typeof p.message_id === 'string' ? this.findMessage(id) : undefined;
 		// Live text: new embeds get their URLs, kept ones their server-owned fields; a tombstone ends any still live.
 		const lived = isJsonObject(p.body) && !p.deleted ? this.liveEmbeds(p.body, previous?.message) : undefined;

@@ -103,3 +103,23 @@ describe('timestamps', () => {
 		expect(time.idDate('opaque', now)).toBe('');
 	});
 });
+
+describe('isGrouped', () => {
+	const at = Date.UTC(2026, 8, 14, 15, 4);
+	const message = (id: string, user = 'ada', reply?: string) => ({ message_id: id, log_id: id, room_id: 'general', from: { user_id: user }, ...(reply ? { reply_to: { message_id: reply } } : {}) });
+
+	it('follows the same sender within the window, never as a reply', () => {
+		expect(time.isGrouped(message(String(at)), message(String(at + 60_000)))).toBe(true);
+		expect(time.isGrouped(message(String(at)), message(String(at + time.GROUP_WINDOW_MS)))).toBe(false);
+		expect(time.isGrouped(message(String(at)), message(String(at + 60_000), 'bob'))).toBe(false);
+		expect(time.isGrouped(message(String(at)), message(String(at + 60_000), 'ada', 'x'))).toBe(false);
+	});
+
+	it('of one not sent yet, whose id carries no time, by the times given', () => {
+		const unsent = message('pending:m1');
+		expect(time.isGrouped(message(String(at)), unsent)).toBe(false);
+		expect(time.isGrouped(message(String(at)), unsent, at + 60_000)).toBe(true);
+		expect(time.isGrouped(message(String(at)), unsent, at + time.GROUP_WINDOW_MS)).toBe(false);
+		expect(time.isGrouped(message('pending:m0'), unsent, at + 60_000, at)).toBe(true);
+	});
+});

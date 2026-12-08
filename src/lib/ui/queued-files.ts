@@ -13,8 +13,9 @@
 import type { ChatClient } from '$lib/protocol/client';
 import { RequestTimeout } from '$lib/protocol/client-internals';
 import type { SendOptions, UploadFile } from '$lib/protocol/client-types';
-import { WriteError } from '$lib/protocol/embeds';
-import { isJsonObject, type Embed, type JsonObject, type MessageBody, type MessageRecord } from '$lib/protocol/types';
+import { uploadEmbeds, WriteError } from '$lib/protocol/embeds';
+import { isJsonObject, type JsonObject, type MessageBody, type MessageRecord } from '$lib/protocol/types';
+import { runStore } from './idb';
 import { noteQueuedFilesKept, type QueuedFile, type QueuedMessage, type QueuedPosting } from './storage';
 
 const DB = 'apron-outbox';
@@ -33,46 +34,18 @@ const held = new Map<string, Blob>();
 /** Each held image's object URL, to show it in its message's place until it's written. */
 const previews = new Map<string, string>();
 
-function open(): Promise<IDBDatabase> {
-	return new Promise((resolve, reject) => {
-		const request = globalThis.indexedDB.open(DB, 1);
-		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () => reject(request.error);
-	});
-}
-
-async function run<T>(mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-	const db = await open();
-	try {
-		return await new Promise<T>((resolve, reject) => {
-			const request = step(db.transaction(STORE, mode).objectStore(STORE));
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
-		});
-	} finally {
-		db.close();
-	}
-}
-
-/** A file ready to send (`prepareUpload`), with the title it goes under. */
-export interface ReadyFile {
-	file: File;
-	title: string;
-	width?: number;
-	height?: number;
-}
+const run = <T>(mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> => runStore(DB, STORE, mode, step);
 
 /**
  * Holds `files` for queued message `actionId`, and keeps them on this device too where `persist` (drafts are kept):
  * what the queue names them by. Held at once; kept once `kept` settles, which fails where the device won't keep them
  * (they stay held for this visit).
  */
-export function holdFiles(actionId: string, files: readonly ReadyFile[], persist: boolean): { files: QueuedFile[]; kept: Promise<void> } {
+export function holdFiles(actionId: string, files: readonly UploadFile[], persist: boolean): { files: QueuedFile[]; kept: Promise<void> } {
 	const queued = files.map(({ file, title, width, height }, index): QueuedFile => {
 		const key = `${actionId}/${index}`;
 		held.set(key, file);
-		return { key, title, type: file.type, size: file.size, ...(width && height ? { width, height } : {}) };
+		return { key, title: title || file.name, type: file.type, size: file.size, ...(width && height ? { width, height } : {}) };
 	});
 	if (persist && queued.length) noteQueuedFilesKept(true);
 	const kept = persist
@@ -109,16 +82,20 @@ export async function previewOf(file: QueuedFile): Promise<string | undefined> {
 	return url;
 }
 
-/** The files as `File`s to write, each with its title, size and preview: undefined if any is gone from this device. */
+/** A queued file as it was held, with its title and size: undefined if it's gone from this device. */
+async function fileOf({ key, title, type, width, height }: QueuedFile): Promise<UploadFile | undefined> {
+	const blob = await blobOf(key);
+	return blob && { file: new File([blob], title, { type }), title, ...(width && height ? { width, height } : {}) };
+}
+
+/** The files to write, each with its preview: undefined if any is gone from this device. */
 async function uploadFiles(files: readonly QueuedFile[]): Promise<UploadFile[] | undefined> {
-	const read = await Promise.all(files.map(async (file) => {
-		const blob = await blobOf(file.key);
-		if (!blob) return undefined;
-		const preview = await previewOf(file);
-		const upload: UploadFile = { file: new File([blob], file.title, { type: file.type }), title: file.title, ...(file.width && file.height ? { width: file.width, height: file.height } : {}), ...(preview ? { preview } : {}) };
-		return upload;
+	const read = await Promise.all(files.map(async (queued) => {
+		const file = await fileOf(queued);
+		const preview = file && (await previewOf(queued));
+		return file && (preview ? { ...file, preview } : file);
 	}));
-	return read.every((each) => each !== undefined) ? (read as UploadFile[]) : undefined;
+	return read.every((each) => each !== undefined) ? read : undefined;
 }
 
 /** Lets `files` go: written, discarded, or taken back into the composer (which holds them itself). */
@@ -134,12 +111,8 @@ export function dropFiles(files: readonly QueuedFile[]): void {
 }
 
 /** The queued files as they were held, to go back into the composer (Edit). */
-export async function filesBack(files: readonly QueuedFile[]): Promise<ReadyFile[]> {
-	const back = await Promise.all(files.map(async ({ key, title, type, width, height }) => {
-		const blob = await blobOf(key);
-		return blob ? [{ file: new File([blob], title, { type }), title, ...(width && height ? { width, height } : {}) }] : [];
-	}));
-	return back.flat();
+export async function filesBack(files: readonly QueuedFile[]): Promise<UploadFile[]> {
+	return (await Promise.all(files.map(fileOf))).filter((file) => file !== undefined);
 }
 
 /**
@@ -190,6 +163,16 @@ function refusedFile(cause: unknown): boolean {
 	return cause instanceof WriteError && (cause.status === 413 || cause.status === 415 || cause.status === 411);
 }
 
+/** Files being written: one refused is a refusal; one spent unfinished is attached again on the next try. */
+async function writing(written: Promise<void>): Promise<void> {
+	try {
+		await written;
+	} catch (cause) {
+		if (refusedFile(cause)) throw cause;
+		throw new RequestTimeout('upload');
+	}
+}
+
 /**
  * Posts `action` to `roomId` with its files and writes them, going on from where it got to (`posted`): settles once
  * every file is written. A file gone from this device, or refused, is a refusal (it waits for you); anything else is
@@ -208,8 +191,7 @@ export async function sendWithFiles(host: FilesHost, roomId: string, action: Que
 	const writes = new Map<string, string>();
 	// Posted as this request, or posting it: the request again, which the server does once, gives each write still to be had.
 	if (!posted || (posted.request === action.id && posted.at > Date.now() - SAME_REQUEST_MS)) {
-		const uploads: Embed[] = files.map(({ title }) => ({ kind: 'upload', ...(title ? { title } : {}) }));
-		const result = await chat.send(roomId, action.text, 'markdown', { ...options, embeds: [...(options.embeds ?? []), ...uploads], requestId: action.id }).promise;
+		const result = await chat.send(roomId, action.text, 'markdown', { ...options, embeds: [...(options.embeds ?? []), ...uploadEmbeds(files)], requestId: action.id }).promise;
 		const listed = uploadsIn(result).slice(-files.length);
 		if (!posted) {
 			if (typeof result.message_id !== 'string' || listed.length !== files.length) throw new Error('The server didn’t accept the attachment');
@@ -232,15 +214,7 @@ export async function sendWithFiles(host: FilesHost, roomId: string, action: Que
 		if (writeUrl) toWrite.push({ ...files[index], embedId, writeUrl });
 		else if (!message || unwritten(message, embedId)) again.push(index);
 	});
-	if (toWrite.length) {
-		try {
-			await chat.writeFiles(toWrite);
-		} catch (cause) {
-			if (refusedFile(cause)) throw cause;
-			// Spent unfinished: attached again on the next try.
-			throw new RequestTimeout('upload');
-		}
-	}
+	if (toWrite.length) await writing(chat.writeFiles(toWrite));
 	if (!again.length) return {};
 	if (!message) message = await host.message(at.message);
 	if (!message) throw new RequestTimeout('message');
@@ -261,11 +235,6 @@ export async function sendWithFiles(host: FilesHost, roomId: string, action: Que
 		again.forEach((index, place) => (embeds[index] = listed[place].embedId));
 		save({ ...(posted as QueuedPosting), embeds });
 	}
-	try {
-		await uploaded;
-	} catch (cause) {
-		if (refusedFile(cause)) throw cause;
-		throw new RequestTimeout('upload');
-	}
+	await writing(uploaded);
 	return {};
 }

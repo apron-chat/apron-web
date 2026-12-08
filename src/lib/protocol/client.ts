@@ -1,7 +1,7 @@
 import { describeError, isCancelled, type PasskeyStage } from './passkey-notes';
 import { startupMark } from '../startup-marks';
 import { requestPasskey, signalPasskeyLabel } from './webauthn';
-import { writeEmbed } from './embeds';
+import { uploadEmbeds, writeEmbed } from './embeds';
 import { PROPOSAL_MS, SignInConnection, type RpcFailure } from './signin-connection';
 import { PROPOSAL_KEPT_MS, findProposal, forgetProposal, newProposalState, rememberProposal, type ProposalScheme } from './proposals';
 import { parseExternal, type CodeRedemption, type External } from './external';
@@ -2013,7 +2013,7 @@ export class ChatClient {
 	 * every client field (`room_id`, `body`, bare `reply_to`) is resubmitted
 	 * unless the patch changes it. `ext` is not: a save merges it (§4.12), so
 	 * only the patch's keys go, and an empty value clears one, and only to a
-	 * server with capability `ext`. `deleted: true` omits `body` and `ext`.
+	 * server with capability `ext`. `deleted: true` omits `body` and `ext`; `deleted: false` saves a tombstone back.
 	 * `requestId`: the request's `id`, as `send`'s, for an action queued while offline that may go again as the same
 	 * request (§1.2).
 	 */
@@ -2021,8 +2021,8 @@ export class ChatClient {
 		const current = this.messageBase(messageId);
 		if (!current) return rejectedHandle('message', new Error('Message has not been loaded'));
 		const params: JsonObject = { message_id: messageId, room_id: patch.room_id ?? current.room_id };
-		// A tombstone stays a tombstone: saving it (a move, a reply change) resubmits `deleted`.
-		if (patch.deleted || current.deleted === true) {
+		// A tombstone stays a tombstone, unless saved back: saving it (a move, a reply change) resubmits `deleted`.
+		if (patch.deleted || (current.deleted === true && patch.deleted !== false)) {
 			params.deleted = true;
 		} else if (patch.body !== undefined) {
 			params.body = patch.body;
@@ -3106,8 +3106,7 @@ export class ChatClient {
 		room: string, text: string, attached: Array<File | UploadFile>, format: MessageFormat = 'plain', options: SendOptions = {}, command = false
 	): { sent: Promise<JsonObject>; uploaded: Promise<void> } {
 		const files = attached.map((item) => (item instanceof File ? { file: item } : item));
-		const uploads: Embed[] = files.map(({ file, title = file.name }) => ({ kind: 'upload', ...(title ? { title } : {}) }));
-		const embeds = [...(options.embeds ?? []), ...uploads];
+		const embeds = [...(options.embeds ?? []), ...uploadEmbeds(files)];
 		// A command takes embeds as arguments, and its result lists their write URLs too (§4.8.3, §4.1).
 		const handle: OperationHandle = command ? this.command(room, text, { ...options, embeds }) : this.send(room, text, format, { ...options, embeds });
 		const uploaded = handle.promise.then((result) => this.writeUploads(result, files));
@@ -3122,7 +3121,7 @@ export class ChatClient {
 	 */
 	uploadAvatar(file: File): Promise<void> {
 		const request = this.enqueueRequest('command', {
-			body: { text: '/avatar', embeds: [{ kind: 'upload', ...(file.name ? { title: file.name } : {}) }] }
+			body: { text: '/avatar', embeds: uploadEmbeds([{ file }]) }
 		}, { visible: true, allowBeforeAuth: false });
 		return request.promise.then((result) => this.writeUploads(result, [{ file }]));
 	}
@@ -3135,18 +3134,9 @@ export class ChatClient {
 	 */
 	reattachUploads(messageId: string, stale: readonly string[], files: UploadFile[], body: MessageBody, requestId?: string): { sent: Promise<JsonObject>; uploaded: Promise<void> } {
 		const current = this.messageBase(messageId);
-		if (!current) {
-			const missing = Promise.reject(new Error('Message has not been loaded'));
-			return { sent: missing, uploaded: missing };
-		}
-		const base: MessageBody = current.deleted !== true && isJsonObject(current.body) ? (current.body as MessageBody) : body;
+		const base: MessageBody = current?.deleted !== true && isJsonObject(current?.body) ? (current.body as MessageBody) : body;
 		const kept = (Array.isArray(base.embeds) ? base.embeds : []).filter((embed) => !(isJsonObject(embed) && typeof embed.embed_id === 'string' && stale.includes(embed.embed_id)));
-		const uploads: Embed[] = files.map(({ file, title = file.name }) => ({ kind: 'upload', ...(title ? { title } : {}) }));
-		const params: JsonObject = { message_id: messageId, room_id: current.room_id, body: { ...base, embeds: [...kept, ...uploads] } };
-		if (isJsonObject(current.reply_to) && typeof current.reply_to.message_id === 'string') params.reply_to = { message_id: current.reply_to.message_id };
-		const handle = this.enqueueRequest<MessageResult>('message', params, { visible: true, allowBeforeAuth: false }, requestId);
-		const { message_id: _id, ...state } = params;
-		this.trackSave(this.pendingMessageSaves, messageId, handle, state, () => this.store.message(messageId)?.log_id);
+		const handle = this.saveMessage(messageId, { body: { ...base, embeds: [...kept, ...uploadEmbeds(files)] }, deleted: false }, requestId);
 		return { sent: handle.promise, uploaded: handle.promise.then((result) => this.writeUploads(result, files)) };
 	}
 

@@ -6,6 +6,8 @@
  * links may point anywhere `http(s)`.
  */
 
+import type { UploadFile } from './client-types';
+import type { Embed } from './types';
 import { routedLiveFetch } from './live-text';
 import { withoutBidiOverrides } from './plain-text';
 
@@ -90,6 +92,11 @@ export function safeAvatar(value: unknown, origin: string | undefined): string |
 	if (media) return media;
 	const link = safeLink(value);
 	return link?.startsWith('https:') ? link : undefined;
+}
+
+/** The pending upload embeds `files` go out as, each under its title or the file's name (§4.8.4). */
+export function uploadEmbeds(files: readonly UploadFile[]): Embed[] {
+	return files.map(({ file, title = file.name }) => ({ kind: 'upload', ...(title ? { title } : {}) }));
 }
 
 /**
