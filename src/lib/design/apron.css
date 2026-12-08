@@ -90,7 +90,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-menu-item:hover, .ap-font-option:hover, .ap-preferences-nav button:hover { background: var(--hover); }
 
 /* Avatar */
-.ap-avatar { display: inline-grid; place-items: center; flex: none; border-radius: var(--radius-full); background: var(--denim-soft); color: var(--denim); font-weight: 600; object-fit: cover; overflow: hidden; user-select: none; }
+.ap-avatar { display: inline-grid; place-items: center; flex: none; border-radius: var(--radius-full); background: var(--denim-soft); color: var(--denim); font-weight: 600; line-height: 1; object-fit: cover; overflow: hidden; user-select: none; }
 .ap-avatar-md { width: var(--avatar-md); height: var(--avatar-md); font-size: 12px; }
 .ap-avatar-sm { width: var(--avatar-sm); height: var(--avatar-sm); font-size: 9px; }
 .ap-avatar-xs { width: var(--avatar-xs); height: var(--avatar-xs); font-size: 7px; }
