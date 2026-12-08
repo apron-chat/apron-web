@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { commandReference, docViewerHost, editorsNudge, fileUpload, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, pendingMenuHost, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
+	import { commandReference, docViewerHost, editorsNudge, fileUpload, queuedFiles, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, pendingMenuHost, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fromAction, type Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { passkeySupportError } from '$lib/protocol/webauthn';
-	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type WebSocketFactory } from '$lib/protocol/client';
+	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type UploadState, type WebSocketFactory } from '$lib/protocol/client';
 	import { embedsLabel, serverOrigin } from '$lib/protocol/embeds';
 	import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 	import { compareLogIds } from '$lib/protocol/reducer';
@@ -47,7 +47,7 @@
 	import { lostWithConnection } from '$lib/ui/outcome';
 	import { makeRequestId, RequestTimeout, withOwnReactions } from '$lib/protocol/client-internals';
 	import { PendingIndex, type IndexedItem } from '$lib/ui/pending-index.svelte';
-	import { inFlight, midAttempt, pendingLabel, pendingMenu as menuOf, unclaimedTail, type PendingCommand } from '$lib/ui/pending';
+	import { inFlight, midAttempt, pendingLabel, pendingMenu as menuOf, tailClaims, type PendingCommand } from '$lib/ui/pending';
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
 	import Check from '@lucide/svelte/icons/check';
@@ -79,7 +79,7 @@
 	import { ReadPositions } from '$lib/ui/read-positions';
 	import { RoomOrder } from '$lib/ui/room-order.svelte';
 	import { mayEditText, SHARED_TEXT } from '$lib/protocol/editors';
-	import { embedsOf, isOwn, isSystem, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
+	import { embedsOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
@@ -89,7 +89,7 @@
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
 	import { NARROW_MAX, WIDE_MIN } from '$lib/ui/breakpoints';
 	import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
-	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedMessage, type QueuedReactions, type RecentServer } from '$lib/ui/storage';
+	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedFile, type QueuedMessage, type QueuedReactions, type RecentServer, keptQueuedFileKeys, queuedFilesKept } from '$lib/ui/storage';
 	import TimelineLoading from '$lib/design/components/TimelineLoading.svelte';
 	import RateLimitNotice from '$lib/design/components/RateLimitNotice.svelte';
 	import SystemLine from '$lib/design/components/SystemLine.svelte';
@@ -120,7 +120,7 @@
 	import { returnedWaiting } from '$lib/ui/sign-in-window';
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
 	import { findProposal } from '$lib/protocol/proposals';
-	import { idMillis } from '$lib/ui/time';
+	import { dayKeyOf, dayLabelOf, idMillis, isGrouped } from '$lib/ui/time';
 	import { showTitleAgain, tabTitle } from '$lib/ui/attention';
 	import { trackKeyboard } from '$lib/ui/viewport';
 	import { linkPreviews, PREVIEW_WAIT_MS } from '$lib/ui/link-previews';
@@ -231,9 +231,11 @@
 			return awaitPreviews(OUTBOX_PREVIEWS, previews, undefined).then(() => linkPreviews.embeds(message.text, dismissed));
 		},
 		newest: (roomId) => session.room(roomId)?.timeline.order.at(-1),
-		send: (roomId, action) => sendQueued(roomId, action),
+		send: (roomId, action, key) => sendQueued(roomId, action, key),
 		sent: (_key, action) => {
 			if (waited.delete(action.id)) sentQueued += 1;
+			// Written: what kept its files here lets them go.
+			if (action.kind === 'message' && action.files?.length) dropQueuedFiles(action.files);
 		}
 	});
 	/** What the outbox's wait for a message's previews is kept under in `previewWaits`: no room's, so no Send holds for it. */
@@ -242,32 +244,50 @@
 	 * Does a queued action (`outbox`), as request `action.id`, settling with the server's answer; a refusal reads as the
 	 * action's own, as online.
 	 */
-	async function sendQueued(roomId: string, action: QueuedAction): Promise<unknown> {
+	async function sendQueued(roomId: string, action: QueuedAction, key: string): Promise<unknown> {
 		if (!client) throw new ConnectionLost('Not connected', false);
 		switch (action.kind) {
 			case 'message': {
 				const embeds = action.sent?.embeds ?? [];
-				return client.send(roomId, action.text, 'markdown', {
+				const options = {
 					...(action.reply ? { replyTo: action.reply } : {}), ...(action.mentions ? { mentions: action.mentions } : {}),
 					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
-				}).promise;
+				};
+				if (!action.files) return client.send(roomId, action.text, 'markdown', options).promise;
+				// With files: posted, then each written, going on from where it got to (`posted`, kept in its place).
+				const chat = client;
+				const { sendWithFiles } = await queuedFiles.load().catch(() => {
+					throw new RequestTimeout('message');
+				});
+				const message = async (id: string) => (await loadedTo(chat, roomId, id), chat.message(id));
+				return sendWithFiles({ chat, update: (next) => drafts.replaceQueued(key, next), message }, roomId, action, options);
 			}
 			case 'reactions':
 			case 'edit':
 			case 'delete':
 				// An edit's or delete's message from before a reload, in a room not loaded yet: loaded back to it first, as a
-				// link to it would be, since saving it builds on it.
-				if (action.kind !== 'reactions' && !client.message(action.target)) {
-					const loaded = await loadBack({ rooms: [roomId], message: action.target, quiet: true });
-					// Cut short (another load meanwhile, or as far as a quiet one goes) or failed: it goes again in a moment, as the
-					// same request, rather than reading as refused.
-					if (loaded.end === 'cancelled' || loaded.end === 'failed') throw new RequestTimeout('message');
-					// Looked for back to the room's start, and not there: a delete of it is done. From before the retention, it
-					// isn't loaded, and the server answers for it.
-					if (loaded.end === 'absent' && action.kind === 'delete') return {};
-				}
+				// link to it would be, since saving it builds on it. Not there, back to the room's start: a delete of it is done.
+				// From before the retention, it isn't loaded, and the server answers for it.
+				if (action.kind !== 'reactions' && (await loadedTo(client, roomId, action.target)) === 'absent' && action.kind === 'delete') return {};
 				return changeRequest(client, action).promise;
 		}
+	}
+
+	/**
+	 * Message `id` of `roomId` loaded back to, if it isn't loaded, for what a queued action builds on: `absent` when
+	 * it isn't there, back to the room's start. Cut short (another load meanwhile, or as far as a quiet one goes) or
+	 * failed, the action goes again in a moment, as the same request, rather than reading as refused.
+	 */
+	async function loadedTo(chat: ChatClient, roomId: string, id: string): Promise<'absent' | undefined> {
+		if (chat.message(id)) return undefined;
+		const loaded = await loadBack({ rooms: [roomId], message: id, quiet: true });
+		if (loaded.end === 'cancelled' || loaded.end === 'failed') throw new RequestTimeout('message');
+		return loaded.end === 'absent' ? 'absent' : undefined;
+	}
+
+	/** Lets a queued message's files go from this device: written, or discarded. */
+	function dropQueuedFiles(files: readonly QueuedFile[]): void {
+		void queuedFiles.load().then((loaded) => loaded.dropFiles(files), () => undefined);
 	}
 
 	/** The request a reaction, an edit or a delete makes, as request `action.id`. */
@@ -300,6 +320,12 @@
 	// Connected again, with the rooms listed: what was queued here, or before a reload, goes.
 	/** The server whose kept drafts have been looked through for messages waiting to send, while it stays ready. */
 	let recalledFrom: string | undefined;
+	/** Whether the files kept for queued messages have been looked through this visit (`sweepFiles`). */
+	let swept = false;
+	/** The files every queue here names. */
+	function queuedFileKeys(): string[] {
+		return [...drafts.allQueued.values()].flat().flatMap((action) => (action.kind === 'message' ? (action.files ?? []).map((file) => file.key) : []));
+	}
 	$effect(() => {
 		if (!session.ready || !session.roomsListed || !client) {
 			recalledFrom = undefined;
@@ -310,6 +336,11 @@
 			recalledFrom = server;
 			// The panes' own: a room's edit (its title and description) is kept beside them, for the room's settings.
 			untrack(() => drafts.recallAll((key) => isPaneDraftKey(key) && draftServer(key) === server));
+			// Files kept for messages that went, or were taken back, as the page was left: let go, once.
+			if (queuedFilesKept() && !swept) {
+				swept = true;
+				untrack(() => void queuedFiles.load().then((loaded) => loaded.sweepFiles(new Set([...keptQueuedFileKeys(), ...queuedFileKeys()])), () => undefined));
+			}
 		}
 		// Again as each room's catch-up ends: what waited for it goes (`placeOf`).
 		void catchingUpIds;
@@ -2927,24 +2958,21 @@
 	/**
 	 * A message goes through the room's queue, connected or not: the composer empties, and it shows after the
 	 * timeline, as yours, until the timeline has it (`pending`'s tail). It goes in its turn once connected (`outbox`).
-	 * Only a message: files and commands wait in the composer, as they need the server there and then; so does a first
-	 * post in a room read without joining, which joins it, and one that adds whom it mentions (the line over the
-	 * composer, ticked). `asked` and `added` as `sendMessage`'s.
+	 * Its files go with it, kept on this device meanwhile (`queueFiles`). Only a message: commands wait in the composer,
+	 * as they need the server there and then; so does a first post in a room read without joining, which joins it, and
+	 * one that adds whom it mentions (the line over the composer, ticked). `asked` and `added` as `sendMessage`'s.
 	 */
 	function queueMessage(asked: boolean, added: readonly string[], editors?: boolean, connected = false): void {
 		const room = paneRoom;
 		if (!room) return;
-		if (drafts.files.length) {
-			feedback.error('Files send once you’re back online');
-			return;
-		}
-		if (!drafts.text.trim()) return;
+		const staged = drafts.files;
+		if (!drafts.text.trim() && !staged.length) return;
 		const action = composerAction(drafts.text, queueing(), [...new Set([...composerMentions, ...added])]);
 		if (action.kind !== 'message') {
 			feedback.error('Commands run once you’re back online');
 			return;
 		}
-		if (!action.text.trim()) return;
+		if (!action.text.trim() && !staged.length) return;
 		if (!room.joined && session.canManageRooms) {
 			feedback.error('Join once you’re back online');
 			return;
@@ -2958,17 +2986,93 @@
 		if (!connected && editors === undefined && askEditors(room, drafts.text, [])) return;
 		const key = draftKey(room.id);
 		const mentions = [...new Set([...composerMentions, ...(connected ? added : [])])];
-		drafts.queue(key, {
+		const message: QueuedMessage = {
 			kind: 'message', id: makeRequestId('message'), text: action.text, ...(drafts.reply ? { reply: drafts.reply } : {}), ...(mentions.length ? { mentions } : {}),
 			...(drafts.dismissed.length ? { dismissed: drafts.dismissed } : {}), ...(editors ? { editors: true } : {}), at: Date.now()
-		});
+		};
+		const draft = { text: drafts.text, reply: drafts.reply, dismissed: drafts.dismissed };
 		forgetAddMentioned(room.id);
 		clearComposer(room.id);
+		if (staged.length) {
+			queueFiles(key, message, staged, () => {
+				if (drafts.restore(key, draft.text, draft.reply, staged, draft.dismissed)) composer?.focus();
+			}, connected);
+			// Not sent at once (its files are readied first): your typing ends now.
+			if (connected) client?.sendTyping(room.id, false);
+		} else {
+			afterFiling(key, () => drafts.queue(key, message));
+		}
 		// Sent first, a message ends your typing by itself, with no word of its own.
 		outbox.flush();
 		stopTyping();
 		composer?.focus();
 		viewport.pin();
+	}
+
+	/** Each key's message whose files are being readied to queue: what's queued there after it waits for it, to go after it. */
+	const filing = new Map<string, Promise<void>>();
+
+	/** Does `then` once `key`'s files being readied are queued: at once if none are. */
+	function afterFiling(key: string, then: () => void): void {
+		const before = filing.get(key);
+		if (before) keepFiling(key, before.then(then));
+		else then();
+	}
+
+	function keepFiling(key: string, step: Promise<void>): void {
+		const done: Promise<void> = step.catch(() => undefined).finally(() => {
+			if (filing.get(key) === done) filing.delete(key);
+		});
+		filing.set(key, done);
+	}
+
+	/**
+	 * `staged` as they go (`readying`, or as each was readied as it was staged): a file that couldn't be readied was
+	 * already taken off with its reason; the rest go, each under the name it was given on the draft, if renamed.
+	 */
+	async function readiedFiles(staged: readonly StagedFile[], readying = staged.map(({ prepared }) => prepared)) {
+		const readied = await Promise.allSettled(readying);
+		const ready = readied.flatMap((result, index) => (result.status === 'fulfilled' ? [{ ...result.value, ...(staged[index].title ? { title: staged[index].title } : {}) }] : []));
+		return { readied, ready };
+	}
+
+	/**
+	 * Queues `message` with the files staged for it, once they're readied (an image shrunk, as it would be online):
+	 * kept on this device until written, but only for this visit where drafts aren't kept (Retention: Don't keep). Past
+	 * QUEUED_FILES_MAX_BYTES waiting here all together, the draft comes back (`restore`) where it would wait for the
+	 * connection; `connected`, it goes all the same, kept for this visit only, as a large file sent online always was.
+	 * With the code not loaded, the draft comes back.
+	 */
+	function queueFiles(key: string, message: QueuedMessage, staged: readonly StagedFile[], restore: () => void, connected: boolean): void {
+		keepFiling(key, (filing.get(key) ?? Promise.resolve()).then(async () => {
+			const loading = queuedFiles.load();
+			const { ready } = await readiedFiles(staged);
+			if (!ready.length && !message.text.trim()) return;
+			// None readied (each said why): the text goes by itself.
+			if (!ready.length) {
+				drafts.queue(key, message);
+				outbox.flush();
+				return;
+			}
+			const files = await loading;
+			const waiting = [...drafts.allQueued.values()].flat().reduce((sum, each) => sum + (each.kind === 'message' ? (each.files ?? []).reduce((size, file) => size + file.size, 0) : 0), 0);
+			const over = waiting + ready.reduce((sum, { file }) => sum + file.size, 0) > files.QUEUED_FILES_MAX_BYTES;
+			if (over && !connected) {
+				feedback.error('Too much is waiting to send');
+				restore();
+				return;
+			}
+			const held = files.holdFiles(message.id, ready, draftKeeper.keeps() && !over);
+			// Not kept after all (no room on this device): it goes if the page stays, and says so where it waits.
+			held.kept.catch(() => {
+				if (!session.ready) feedback.error('The file won’t outlast a reload');
+			});
+			drafts.queue(key, { ...message, files: held.files });
+			outbox.flush();
+		}).catch((cause: unknown) => {
+			feedback.error(cause, 'Unable to attach the file');
+			restore();
+		}));
 	}
 
 	/** What the composer's text reads as, for the queue. */
@@ -2984,10 +3088,20 @@
 		const message = drafts.unqueue(key, id) as QueuedMessage;
 		outbox.taken(key, id);
 		drafts.add(key, message.text, message.reply);
+		if (message.files?.length) void filesBack(key, message.files);
 		if (message.mentions?.length) composerMentions = [...new Set([...composerMentions, ...message.mentions])];
 		// The link previews it had removed stay removed.
 		if (message.dismissed?.length) drafts.dismissed = [...new Set([...drafts.dismissed, ...message.dismissed])];
 		composer?.focus();
+	}
+
+	/** A queued message's files back on `key`'s draft, as they were readied: what this device no longer has, said so. */
+	async function filesBack(key: string, files: readonly QueuedFile[]): Promise<void> {
+		const loaded = await queuedFiles.load().catch(() => undefined);
+		const back = loaded ? await loaded.filesBack(files) : [];
+		loaded?.dropFiles(files);
+		if (back.length < files.length) feedback.error('The attached file is no longer on this device');
+		drafts.stage(back.map((file): StagedFile => ({ id: `staged-${++stagedCount}`, file: file.file, prepared: Promise.resolve(file) })), key);
 	}
 
 	function discardQueued(key: string, id: string): void {
@@ -2995,6 +3109,7 @@
 		if (!action || midAttempt(action, outbox.sending)) return;
 		drafts.unqueue(key, id);
 		outbox.taken(key, id);
+		if (action.kind === 'message' && action.files?.length) dropQueuedFiles(action.files);
 	}
 
 	/** One the server refused goes again, as a new request, in its place in the queue. */
@@ -3096,7 +3211,9 @@
 			if (!asked && addMentionedFirst(paneRoom, drafts.text)) return;
 			if (editors === undefined && askEditors(paneRoom, drafts.text, added)) return;
 			forgetAddMentioned(paneRoom.id);
-			void sendFiles(added, editors);
+			// A message goes through the queue, as without files; a command takes them now, as does a first post that joins.
+			if (paneRoom.joined && composerAction(drafts.text, queueing()).kind === 'message') queueMessage(true, added, editors, true);
+			else void sendFiles(added, editors);
 			return;
 		}
 		if (!drafts.text.trim()) return;
@@ -3318,10 +3435,7 @@
 		viewport.pin();
 		composer?.focus();
 		feedback.pending(staged.length === 1 ? `Uploading ${staged[0].title || staged[0].file.name || 'file'}…` : `Uploading ${staged.length} files…`);
-		// A file that couldn't be readied was already taken off with its reason; the rest go.
-		const readied = await Promise.allSettled(refit ?? staged.map(({ prepared }) => prepared));
-		// Each goes out under the name it was given on the draft, if it was renamed.
-		const files = readied.flatMap((result, index) => (result.status === 'fulfilled' ? [{ ...result.value, ...(staged[index].title ? { title: staged[index].title } : {}) }] : []));
+		const { readied, ready: files } = await readiedFiles(staged, refit);
 		const kept = staged.filter((_, index) => readied[index].status === 'fulfilled');
 		const restore = (back = kept) => {
 			if (drafts.restore(originKey, draft, reply, back, dismissed)) composer?.focus();
@@ -3618,12 +3732,19 @@
 		return chips.map((chip) => (changed.has(chip.emoji) ? { ...chip, pending: true } : chip));
 	}
 
-	const markOf = (item: IndexedItem): PendingMark => ({ id: item.action.id, state: item.state, label: pendingLabel(item) });
-	/** A row's pending items as its marks: the same array while the items are (`PendingIndex` keeps them so). */
+	/** Whether `item` is going now, connected, its answer not back: its mark is the sending one. */
+	const going = (item: IndexedItem) => item.state === 'waiting' && session.ready && outbox.sending.has(item.action.id);
+	function markOf(item: IndexedItem): PendingMark {
+		const now = going(item);
+		return { id: item.action.id, state: now ? 'sending' : item.state, label: pendingLabel(item, now) };
+	}
+	/** `items` as marks, `was` itself while each still reads the same (`PendingIndex` keeps the items the same while they are). */
+	const stillMarks = (was: readonly PendingMark[] | undefined, items: readonly IndexedItem[]) => was?.every((mark, at) => (mark.state === 'sending') === going(items[at]));
+	/** A row's pending items as its marks: the same array while they read the same. */
 	const markLists = new WeakMap<readonly IndexedItem[], readonly PendingMark[]>();
 	function marksOf(items: readonly IndexedItem[]): readonly PendingMark[] | undefined {
 		let marks = markLists.get(items);
-		if (!marks) markLists.set(items, (marks = items.map(markOf)));
+		if (!marks || !stillMarks(marks, items)) markLists.set(items, (marks = items.map(markOf)));
 		return marks.length ? marks : undefined;
 	}
 
@@ -3646,28 +3767,157 @@
 
 	/** The open pane's unsent messages, after its timeline. */
 	const NO_TAIL: readonly IndexedItem[] = [];
+	/**
+	 * Each message that landed in place of an unsent row, by `message_id`: the key of that row (`unsentKey`), which it
+	 * keeps, so the row drawn as you sent it is the one the message is drawn in, not drawn again. `landedFrom` is the
+	 * other way round: which message holds an unsent row's key, given back if that row shows again (it failed after
+	 * all, its copy still in the timeline), so no two rows are drawn by one key.
+	 */
+	const landedAs = new Map<string, string>();
+	const landedFrom = new Map<string, string>();
+	const unsentKey = (item: IndexedItem) => `unsent:${item.action.id}`;
 	let paneTail = $derived.by(() => {
 		if (!paneRoom) return NO_TAIL;
 		const tail = pending.tail(draftKey(paneRoom.id));
-		// One gone whose own copy came before its answer shows once, in the timeline: read only while one's in flight.
-		return tail.some(inFlight) ? unclaimedTail(tail, paneRoom.timeline, session.you?.user_id) : tail;
+		// One gone whose own copy came before its answer shows once, in the timeline, in its row: read only while one's in flight.
+		const claims = tail.some(inFlight) ? tailClaims(tail, paneRoom.timeline, session.you?.user_id) : undefined;
+		for (const item of tail) {
+			const key = unsentKey(item);
+			const claimed = claims?.get(item);
+			const holder = landedFrom.get(key);
+			if (holder !== undefined && holder !== claimed) {
+				landedAs.delete(holder);
+				landedFrom.delete(key);
+			}
+			if (claimed !== undefined) {
+				landedAs.set(claimed, key);
+				landedFrom.set(key, claimed);
+			}
+		}
+		return claims?.size ? tail.filter((item) => !claims.has(item)) : tail;
 	});
+	/**
+	 * An unsent message as an item of the timeline, after it, grouped as the timeline will group it once it lands: the
+	 * same object while it is.
+	 */
+	type UnsentItem = { kind: 'unsent'; key: string; item: IndexedItem; grouped: boolean };
+	const unsentItems = new WeakMap<IndexedItem, UnsentItem>();
+	function unsentItem(item: IndexedItem, grouped: boolean): UnsentItem {
+		let unsent = unsentItems.get(item);
+		if (unsent?.grouped !== grouped) unsentItems.set(item, (unsent = { kind: 'unsent', key: unsentKey(item), item, grouped }));
+		return unsent;
+	}
+	/** A day's divider before an unsent message, by its key: the same object for the same day and label. */
+	const unsentDays = new Map<string, TimelineItem>();
+	/**
+	 * What the timeline draws: its items, then the unsent messages, as the timeline will draw each once it lands (the
+	 * same key, so the same row): after its day's divider where it's the first of a day, grouped by what comes before
+	 * it as `buildRoomTimeline` groups (`isGrouped` with a message just before it, at the time it was sent; never after
+	 * anything else), and before the cards of threads with no place among the messages, which stay last.
+	 */
+	let paneItems = $derived.by((): readonly (TimelineItem | UnsentItem)[] => {
+		// The tail first: claiming notes the keys the timeline's messages are drawn by (`landedAs`).
+		const tail = paneTail;
+		if (!tail.length) return shownTimeline;
+		let end = shownTimeline.length;
+		const placeless = (item: TimelineItem) => item.kind === 'thread' && item.entry.anchor === undefined;
+		while (end > 0 && placeless(shownTimeline[end - 1])) end--;
+		let lastDay = shownTimeline.findLast((item) => item.kind === 'date')?.key;
+		// A day the list has a divider for already: one sent on it now comes after a later day (queued overnight, or
+		// left failed), so it goes on under the last day, as it will land, with no divider of its own, which would be
+		// a second with the same key.
+		const days = new Set<string>();
+		for (const item of shownTimeline) if (item.kind === 'date') days.add(item.key);
+		const items: (TimelineItem | UnsentItem)[] = shownTimeline.slice(0, end);
+		for (const item of tail) {
+			const day = dayKeyOf(String(item.action.at));
+			const dayKey = day ? `date:${day}` : undefined;
+			if (dayKey && dayKey !== lastDay && !days.has(dayKey)) {
+				lastDay = dayKey;
+				days.add(dayKey);
+				const label = dayLabelOf(String(item.action.at));
+				let divider = unsentDays.get(dayKey);
+				if (divider?.kind !== 'date' || divider.label !== label) unsentDays.set(dayKey, (divider = { kind: 'date', key: dayKey, label }));
+				items.push(divider);
+			}
+			// Grouped only on its own day: under a later one it heads a group of its own, whatever came just before.
+			const before = dayKey === undefined || dayKey === lastDay ? items.at(-1) : undefined;
+			const grouped = before?.kind === 'message'
+				? isGrouped(before.event, tailRecord(item), item.action.at)
+				: before?.kind === 'unsent' && isGrouped(tailRecord(before.item), tailRecord(item), item.action.at, before.item.action.at);
+			items.push(unsentItem(item, grouped));
+		}
+		return end < shownTimeline.length ? [...items, ...shownTimeline.slice(end)] : items;
+	});
+	/** The unsent messages alone, as `paneItems` has them: what shows while the timeline can't. */
+	const NO_UNSENT: readonly UnsentItem[] = [];
+	let heldTail = $derived(paneTail.length ? paneItems.filter((item): item is UnsentItem => item.kind === 'unsent') : NO_UNSENT);
+	/**
+	 * The timeline can't show its messages yet: none here and it can't load offline, or loading (not connected, nothing
+	 * loads: what is here shows as it is).
+	 */
+	let timelineHeld = $derived((messages.length === 0 && session.readingLocally && !paneRoom?.loaded) || ((messages.length === 0 || paneHeldBack) && paneCatchingUp && !session.readingLocally));
+	/** The key a timeline item is drawn by: a message landed in place of an unsent row, that row's. */
+	const itemKey = (item: TimelineItem | UnsentItem) => (item.kind === 'message' ? (landedAs.get(item.key) ?? item.key) : item.key);
 	/** A tail row asks nothing of the server: its menu does what can be done with it. */
 	const TAIL_CAPS: MessageCaps = { reply: false, edit: false, startThread: false, select: false, removeReply: false, react: false, link: false };
 	const NO_CHIPS: ReactionChip[] = [];
 	const tailRecords = new WeakMap<QueuedAction, MessageRecord>();
+	/** The upload embed an unsent message's file shows as, until it's posted. */
+	function queuedEmbedId(file: QueuedFile): string {
+		return `queued:${file.key}`;
+	}
+	/**
+	 * What each queued message's files show as, from this device, by the upload embed each is (`queuedEmbedId` while it's
+	 * unsent; posted, its pending embed's, until written): an image as itself. Made as each is queued, and let go as it
+	 * goes. Under the client's own (`shownUploads`), which shows it as it's written.
+	 */
+	let queuedUploads = $state.raw<Record<string, UploadState>>({});
+	$effect(() => {
+		const files = [...drafts.allQueued.values()].flat().flatMap((action) => (action.kind === 'message' ? (action.files ?? []).map((file, index) => ({ file, posted: action.posted?.embeds[index] })) : []));
+		untrack(() => showQueuedFiles(files));
+	});
+	function showQueuedFiles(files: readonly { file: QueuedFile; posted?: string }[]): void {
+		const shown = files.flatMap(({ file, posted }) => [[queuedEmbedId(file), file] as const, ...(posted ? [[posted, file] as const] : [])]);
+		const ids = new Set(shown.map(([id]) => id));
+		const kept = Object.entries(queuedUploads).filter(([id]) => ids.has(id));
+		const added = shown.filter(([id]) => !(id in queuedUploads));
+		if (kept.length !== Object.keys(queuedUploads).length || added.length) {
+			queuedUploads = Object.fromEntries([...kept, ...added.map(([id, file]) => [id, { name: file.title, ...(file.width && file.height ? { width: file.width, height: file.height } : {}) }] as const)]);
+		}
+		const images = added.filter(([, file]) => file.type.startsWith('image/'));
+		if (!images.length) return;
+		void queuedFiles.load().then(async (loaded) => {
+			for (const [id, file] of images) {
+				const preview = await loaded.previewOf(file);
+				const was = queuedUploads[id];
+				if (preview && was && !was.preview) queuedUploads = { ...queuedUploads, [id]: { ...was, preview } };
+			}
+		}, () => undefined);
+	}
+	/**
+	 * Uploads as rows show them: the client's, over what this device shows of queued files (`queuedUploads`), but for
+	 * a write that failed: its message goes again, or waits for you, as its mark says, the file shown meanwhile.
+	 */
+	let shownUploads = $derived.by(() => {
+		const queued = Object.entries(queuedUploads);
+		const uploads = session.uploads;
+		return queued.length ? { ...uploads, ...Object.fromEntries(queued.filter(([id]) => !uploads[id] || uploads[id].failed)) } : uploads;
+	});
 	const itemMarks = new WeakMap<IndexedItem, readonly PendingMark[]>();
 	const tailViews = new WeakMap<MessageView, MessageView>();
 	/**
 	 * An unsent message's row, after the timeline: as yours will read once it's there, without a time (it has none yet),
-	 * dimmed after a moment with its mark. Not a message of the timeline: it has no `message_id`, so nothing reads it as
-	 * read, focused or linked.
+	 * dimmed with its mark from the first. Not a message of the timeline: it has no `message_id`, so nothing reads it as
+	 * read, focused or linked. Once it lands, the same row draws the message (`itemKey`), as tall without its time as with.
 	 */
-	function tailView(item: IndexedItem, index: number): MessageView {
+	/** An unsent message's record, as it will be: the same object while it is. */
+	function tailRecord(item: IndexedItem): MessageRecord {
 		const action = item.action as QueuedMessage;
 		let record = tailRecords.get(action);
 		if (!record) {
-			const embeds = action.sent?.embeds ?? [];
+			// Its files as uploads still to write, each shown from this device (`shownUploads`).
+			const embeds = [...(action.sent?.embeds ?? []), ...(action.files ?? []).map((file): Embed => ({ kind: 'upload', embed_id: queuedEmbedId(file), title: file.title }))];
 			record = {
 				message_id: `pending:${action.id}`, log_id: `pending:${action.id}`, room_id: item.roomId, from: session.you ?? { user_id: '' },
 				body: { text: action.text, format: 'markdown', ...(action.mentions ? { mentions: action.mentions } : {}), ...(embeds.length ? { embeds } : {}) },
@@ -3675,10 +3925,12 @@
 			};
 			tailRecords.set(action, record);
 		}
+		return record;
+	}
+	function tailView({ item, grouped }: UnsentItem): MessageView {
+		const record = tailRecord(item);
 		let marks = itemMarks.get(item);
-		if (!marks) itemMarks.set(item, (marks = [markOf(item)]));
-		const last = index === 0 ? messages[messages.length - 1] : undefined;
-		const grouped = index > 0 || (last !== undefined && isOwn(last, session.you) && !isSystem(last) && !last.deleted);
+		if (!marks || !stillMarks(marks, [item])) itemMarks.set(item, (marks = [markOf(item)]));
 		const view = messageView(record, { grouped, reactions: NO_CHIPS, mention: false, pinged: false, highlighted: false, selecting: false, selected: false, editing: false, caps: TAIL_CAPS, pending: marks, unconfirmed: true }, messageContext);
 		let shown = tailViews.get(view);
 		if (!shown) {
@@ -3758,7 +4010,7 @@
 			return client?.url;
 		},
 		get uploads() {
-			return session.uploads;
+			return shownUploads;
 		},
 		get editors() {
 			return session.editors;
@@ -4727,6 +4979,7 @@
 					<TimelineDivider kind="gap" testid="reconnect-divider" />
 				{/if}
 				<!-- No messages yet: placeholders, not thread cards on their own. -->
+				{#if timelineHeld}
 				{#if messages.length === 0 && session.readingLocally && !paneRoom?.loaded}
 					<!-- Not connected, with nothing of it on this device: it can't load until the connection is back, so it says
 					     so. One loaded before the connection went, and empty, says so instead, as when connected. -->
@@ -4735,9 +4988,13 @@
 					{:else}
 						<EmptyState title="Not available yet" detail="Loads once reconnected." class="ap-empty-offline" />
 					{/if}
-				<!-- Not connected, nothing loads: what is here shows as it is. -->
-				{:else if (messages.length === 0 || paneHeldBack) && paneCatchingUp && !session.readingLocally}
+				{:else}
 					<TimelineLoading label={activeThread ? 'Loading replies…' : 'Loading messages…'} rows={activeThread ? 3 : 6} notice={historyWait ? historyNotice : undefined} />
+				{/if}
+				<!-- What you sent, after it. -->
+				{#each heldTail as item (item.key)}
+					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
+				{/each}
 				{:else if timeline.length === 0 && !privateIntro && !paneTail.length}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />
 				{:else}
@@ -4746,7 +5003,8 @@
 					{:else if historyEndLine}
 						<TimelineDivider kind="gap" label={historyEndLine} testid="history-end" />
 					{/if}
-					{#each shownTimeline as item (item.key)}
+					<!-- Your unsent messages after it, oldest first: each one's row is the one its message lands in (`itemKey`). -->
+					{#each paneItems as item (itemKey(item))}
 						{#if item.kind === 'date'}
 							<TimelineDivider label={item.label} sticky={false} />
 						{:else if item.kind === 'thread'}
@@ -4763,12 +5021,12 @@
 						{:else if item.kind === 'gap'}
 							<TimelineDivider kind="gap" label={`${item.count.toLocaleString()} ${item.count === 1 ? 'message' : 'messages'} not shown`} action="Load history gap" onaction={gaps.reveal} testid="history-gap" />
 						{:else}
-							{@const event = item.event}
-							{#if event.message_id === viewport.newDividerAt}
+							<!-- An unsent message and the message it lands as take this one branch, so its row stays as it lands. -->
+							{#if item.kind === 'message' && item.event.message_id === viewport.newDividerAt}
 								<TimelineDivider kind="new" testid="new-divider" />
 							{/if}
 							<TimelineMessage
-								row={() => messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext)}
+								row={() => (item.kind === 'unsent' ? tailView(item) : messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext))}
 								on={messageHandlers}
 								testids={MESSAGE_TESTIDS}
 								editor={(view) => (view.editing && messageEditor.component ? editMessage : undefined)}
@@ -4776,15 +5034,6 @@
 							/>
 						{/if}
 					{/each}
-				{/if}
-				<!-- What you sent that the timeline doesn't have yet, yours, oldest first: after it, whatever comes meanwhile, or whatever shows in its place. -->
-				<!-- Not read out as it's added: it is once it lands, as the log's own; a refusal is said apart, below. -->
-				{#if paneTail.length}
-					<div class="ap-timeline-tail" role="group" aria-label="Not sent yet" aria-live="off" data-testid="timeline-tail">
-						{#each paneTail as item, index (item.action.id)}
-							<TimelineMessage row={() => tailView(item, index)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
-						{/each}
-					</div>
 				{/if}
 			</div>
 

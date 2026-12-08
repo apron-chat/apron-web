@@ -64,6 +64,11 @@ describe('canTakeBack', () => {
 		expect(canTakeBack(reactions('r2', ['👍'], [], { sent: true, failed: 'No' }))).toBe(true);
 		expect(canTakeBack(edit('e1', 'Hi'))).toBe(true);
 	});
+
+	it('keeps a message posted with its files still to write: refused, it can only go again or be discarded', () => {
+		const posted = { message: 'm1', request: 'q1', embeds: ['e1'], at: 1 };
+		expect(canTakeBack({ kind: 'message', id: 'q1', at: 0, text: '', files: [], posted, failed: 'The file didn’t upload' })).toBe(false);
+	});
 });
 
 describe('queuedEdit', () => {

@@ -32,10 +32,10 @@ export const AGAIN_TRIES = 5;
 
 /**
  * Why a queue is held back, and until when: the action `id` goes again at `until` by itself. `rateLimited`: the
- * server asked for the wait, so it holds back every room's queue, and going sooner is refused again; otherwise it holds
- * back only its own, and may go now (Retry now).
+ * server asked for the wait, so it holds back every room's queue (but one on uploads, only its own: `ownRoom`), and
+ * going sooner is refused again; otherwise it holds back only its own, and may go now (Retry now).
  */
-export type Hold = { id: string; until: number; why: string; rateLimited: boolean };
+export type Hold = { id: string; until: number; why: string; rateLimited: boolean; ownRoom?: true };
 
 /** What the outbox sends with, and where its queue is. */
 export interface OutboxHost {
@@ -62,7 +62,7 @@ export interface OutboxHost {
 	/** `roomId`'s newest message now, if any: where its timeline was as a message first went. */
 	newest(roomId: string): string | undefined;
 	/** Does `action` in `roomId`, as request `action.id`: settles once the server has answered, with its result. */
-	send(roomId: string, action: QueuedAction): Promise<unknown>;
+	send(roomId: string, action: QueuedAction, key: string): Promise<unknown>;
 	/** `action` went, answered with `result`, and is off the queue. */
 	sent?(key: string, action: QueuedAction, result: unknown): void;
 }
@@ -123,6 +123,11 @@ export class Outbox {
 		const unsure = 'sent' in rest && rest.sent !== undefined;
 		const again = (unsure ? rest : { ...rest, id: makeRequestId(action.kind === 'reactions' ? 'reactions' : 'message') }) as QueuedAction;
 		if (!unsure && 'sent' in again) delete again.sent;
+		// A message's files that didn't upload get their tries again (REATTACH_TRIES).
+		if (again.kind === 'message' && again.posted?.reattached !== undefined) {
+			const { reattached: _reattached, ...posted } = again.posted;
+			again.posted = posted;
+		}
 		// In its place, so it goes before what was queued since.
 		this.host.replaceQueued(key, again, id);
 		this.flush();
@@ -150,14 +155,14 @@ export class Outbox {
 
 	/** Whether the server asked every room's queue to wait. */
 	#rateLimited(): boolean {
-		for (const hold of this.holds.values()) if (hold.rateLimited) return true;
+		for (const hold of this.holds.values()) if (hold.rateLimited && !hold.ownRoom) return true;
 		return false;
 	}
 
-	/** Holds `key`'s queue (every room's, if `rateLimited`) until `at`, saying why, then goes on. */
-	#waitUntil(key: string, id: string, at: number, why: string, rateLimited = false): false {
+	/** Holds `key`'s queue (every room's, if `rateLimited` and not `ownRoom`) until `at`, saying why, then goes on. */
+	#waitUntil(key: string, id: string, at: number, why: string, rateLimited = false, ownRoom = false): false {
 		this.#endWait(key);
-		this.holds = new Map([...this.holds, [key, { id, until: at, why, rateLimited }]]);
+		this.holds = new Map([...this.holds, [key, { id, until: at, why, rateLimited, ...(ownRoom ? { ownRoom: true as const } : {}) }]]);
 		this.#timers.set(key, setTimeout(() => {
 			this.#endWait(key);
 			this.flush();
@@ -220,15 +225,17 @@ export class Outbox {
 		}
 		let result: unknown;
 		try {
-			result = await this.host.send(roomId, sending);
+			result = await this.host.send(roomId, sending, key);
 		} catch (cause) {
 			const outcome = outcomeOf(cause, this.host.ready());
 			if (outcome.kind === 'lost') return false;
-			if (outcome.kind === 'rate') return this.#waitUntil(key, action.id, outcome.until, 'Rate limited', true);
+			if (outcome.kind === 'rate') return this.#waitUntil(key, action.id, outcome.until, 'Rate limited', true, !outcome.everyRoom);
+			// As it is now: going, it may have noted where it got to (a message's files, `posted`).
+			const now = this.host.queuedIn(key).find((each) => each.id === action.id) ?? sending;
 			if (outcome.kind === 'refused') {
 				this.#tries.delete(action.id);
 				// Refused, so not done: it no longer counts as gone once.
-				const { sent: _sent, ...refused } = sending as QueuedAction & { sent?: unknown };
+				const { sent: _sent, ...refused } = now as QueuedAction & { sent?: unknown };
 				this.host.replaceQueued(key, { ...refused, failed: outcome.why } as QueuedAction, action.id);
 				return true;
 			}
@@ -237,7 +244,7 @@ export class Outbox {
 			const tries = (this.#tries.get(action.id) ?? 0) + 1;
 			if (tries >= AGAIN_TRIES) {
 				this.#tries.delete(action.id);
-				this.host.replaceQueued(key, { ...sending, failed: outcome.kind === 'timeout' ? 'No answer' : outcome.why }, action.id);
+				this.host.replaceQueued(key, { ...now, failed: outcome.kind === 'timeout' ? 'No answer' : outcome.why }, action.id);
 				return true;
 			}
 			this.#tries.set(action.id, tries);

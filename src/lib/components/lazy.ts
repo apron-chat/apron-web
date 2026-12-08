@@ -42,6 +42,8 @@ export const draftPreview = part((m) => m.DraftPreview);
  * already a wait (a staged file says Preparing…, and Send waits for it), which this joins.
  */
 export const fileUpload = part((m) => m.prepareUpload);
+/** Not a component: a queued message's files (`$lib/ui/queued-files`), loaded once one is queued or found queued. */
+export const queuedFiles = part((m) => m.queuedFiles);
 /** Not a component: `dragRooms`, for dragging rooms; `roomDrag.whenLoaded()` waits for it without fetching it (Sidebar's `reorderable`). */
 export const roomDrag = part((m) => m.dragRooms);
 

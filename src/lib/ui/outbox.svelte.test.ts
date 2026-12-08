@@ -256,6 +256,40 @@ describe('Outbox', () => {
 		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1', 'l1', 'k2']);
 	});
 
+	it('holds back only its own room while the server asks to wait on uploads: the others go on', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('l1'));
+		drafts.queue('lobby', message('l2'));
+		drafts.queue('kitchen', message('k1'));
+		drafts.queue('kitchen', message('k2'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(new RateLimitError('Slow down', 'Slow down', Date.now() + 2000, 'upload'));
+		await settle();
+		expect(outbox.holds.get('lobby')).toMatchObject({ id: 'l1', rateLimited: true, ownRoom: true });
+		sends[1].resolve();
+		await settle();
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1', 'k2']);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(sends.map((each) => each.message.id)).toEqual(['l1', 'k1', 'k2', 'l1']);
+	});
+
+	it('keeps where a message got to as it went (its files, `posted`) when it fails', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', { ...message('q1'), files: [{ key: 'q1/0', title: 'a.png', type: 'image/png', size: 3 }] });
+		outbox.flush();
+		await settle();
+		const posted = { message: 'm1', request: 'q1', embeds: ['e1'], at: 1, reattached: 3 };
+		drafts.replaceQueued('lobby', { ...(drafts.queuedIn('lobby')[0] as QueuedMessage), posted });
+		sends[0].reject(new Error('The file didn’t upload'));
+		await settle();
+		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'q1', posted, failed: 'The file didn’t upload' });
+		// Retry: its files may be attached again as many times again.
+		outbox.retry('lobby', 'q1');
+		await settle();
+		expect((sends[1].message as QueuedMessage).posted).toEqual({ message: 'm1', request: 'q1', embeds: ['e1'], at: 1 });
+	});
+
 	it('sends rooms side by side: one waiting for its link previews or its answer holds up no other', async () => {
 		let release: (embeds: Embed[]) => void = () => {};
 		const { drafts, outbox, sends } = host({ previews: (queued) => (queued.id === 'l1' ? new Promise<Embed[]>((resolve) => (release = resolve)) : []) });

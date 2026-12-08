@@ -6,6 +6,9 @@
  * links may point anywhere `http(s)`.
  */
 
+import type { UploadFile } from './client-types';
+import type { Embed } from './types';
+import { routedLiveFetch } from './live-text';
 import { withoutBidiOverrides } from './plain-text';
 
 /** The HTTP origin of a WebSocket server URL (`wss://chat.example/ws` → `https://chat.example`). */
@@ -91,14 +94,21 @@ export function safeAvatar(value: unknown, origin: string | undefined): string |
 	return link?.startsWith('https:') ? link : undefined;
 }
 
+/** The pending upload embeds `files` go out as, each under its title or the file's name (§4.8.4). */
+export function uploadEmbeds(files: readonly UploadFile[]): Embed[] {
+	return files.map(({ file, title = file.name }) => ({ kind: 'upload', ...(title ? { title } : {}) }));
+}
+
 /**
  * Writes a file to an embed's `write_url` (§4.8.3). Reports upload
  * progress where the platform can (XMLHttpRequest); resolves when the server
  * accepted the content.
  */
 export function writeEmbed(writeUrl: string, file: Blob, onProgress?: (progress: number) => void, signal?: AbortSignal): Promise<void> {
-	if (typeof XMLHttpRequest === 'undefined') {
-		return fetch(writeUrl, {
+	// Where writes are routed (the preview, which has no network: `setLiveFetch`), or there's no XHR: a plain PUT.
+	const routed = routedLiveFetch();
+	if (typeof XMLHttpRequest === 'undefined' || routed) {
+		return (routed ?? fetch)(writeUrl, {
 			method: 'PUT',
 			body: file,
 			...(file.type ? { headers: { 'Content-Type': file.type } } : {}),

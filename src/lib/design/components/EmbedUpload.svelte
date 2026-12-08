@@ -1,5 +1,6 @@
 <script lang="ts">
-	/* upload (§4.8.4, writes §4.8.3): pending while url is absent; og.video / og.audio / og.image preview; else a file card,
+	/* upload (§4.8.4, writes §4.8.3): pending while url is absent (an image on the sender's device, `local`, shows as
+	   itself meanwhile, with its progress along its foot); og.video / og.audio / og.image preview; else a file card,
 	   which a plain click shows full screen where `onpreview` is given (a Markdown file). An animated image
 	   (`og.image.animated`) plays as `autoplay` says, and its corner button plays and pauses it; a click on the picture
 	   still shows it full screen, playing.
@@ -15,7 +16,7 @@
 	import type { EmbedComponentProps } from './types';
 	import { ogRatio, plainClick, safeHttp } from './util';
 
-	let { url: rawUrl, title: rawTitle, og = {}, progress, failed, detail, onview, onpreview, viewer, autoplay = true, class: className, testid }: EmbedComponentProps = $props();
+	let { url: rawUrl, title: rawTitle, og = {}, progress, failed, local, detail, onview, onpreview, viewer, autoplay = true, class: className, testid }: EmbedComponentProps = $props();
 	/**
 	 * A video fetches its poster and metadata only as it nears the screen, not every one in the history loaded
 	 * (`loading` on media: Chrome 148; others load as before). Spread, as Svelte's types don't know it on `<video>` yet.
@@ -37,12 +38,14 @@
 		void autoplay;
 		return false;
 	});
+	/** The image on this device, shown as itself while it's written: in the image's own figure. */
+	const here = $derived(!url && !failed ? local : undefined);
 	const pending = $derived(failed ? (typeof failed === 'string' ? `Upload failed · ${failed}` : 'Upload failed') : `${detail ? `${detail} · ` : ''}${pct != null ? `Uploading · ${pct}%` : 'Uploading…'}`);
 </script>
 
 {#snippet glyph()}<span class="ap-embed-fileglyph">{#if failed}<FileX size={20} aria-hidden="true" />{:else}<FileIcon size={20} aria-hidden="true" />{/if}</span>{/snippet}
 
-{#if !url}
+{#if !url && !here}
 	<div role="status" data-testid={testid} class={['ap-embed', 'ap-embed-card', 'ap-embed-pending', failed && 'ap-embed-failed', className]}>
 		{@render glyph()}
 		<span class="ap-embed-cardtext">
@@ -51,26 +54,31 @@
 		</span>
 		{#if pct != null && !failed}<span class="ap-embed-progress" aria-hidden="true"><i style:width="{pct}%"></i></span>{/if}
 	</div>
-{:else if video}
+{:else if !here && video}
 	<figure data-testid={testid} class={['ap-embed', 'ap-embed-figure', className]}>
 		<!-- svelte-ignore a11y_media_has_caption -->
 		<!-- spread: `loading`, which Svelte's types don't know on <video> yet (see lazyMedia) -->
 		<video class="ap-embed-media" src={video} poster={image} controls preload="metadata" {...lazyMedia} style={ogRatio(og.video) || ogRatio(og.image)}></video>
 		<figcaption class="ap-embed-caption"><a href={url} download={title} target="_blank" rel="noreferrer noopener">{title}</a></figcaption>
 	</figure>
-{:else if audio}
+{:else if !here && audio}
 	<div data-testid={testid} class={['ap-embed', 'ap-embed-card', 'ap-embed-audiocard', className]}>
 		<a class="ap-embed-title ap-embed-audiotitle" href={url} download={title} target="_blank" rel="noreferrer noopener" title={`Download ${title}`}>{title}</a>
 		<AudioPlayer src={audio} preload="none" label={title} />
 	</div>
-{:else if image}
-	<figure data-testid={testid} class={['ap-embed', 'ap-embed-figure', og.image?.animated && 'ap-embed-animated', className]}>
+{:else if here || image}
+	<figure role={here ? 'status' : undefined} data-testid={testid} class={['ap-embed', 'ap-embed-figure', here && 'ap-embed-local', og.image?.animated && 'ap-embed-animated', className]}>
 		{#snippet picture()}
-			<a data-viewer-src={viewer?.src} data-viewer-title={viewer?.title} data-viewer-alt={viewer?.alt} data-viewer-detail={viewer?.detail} data-viewer-width={viewer?.width} data-viewer-height={viewer?.height}
+			{#if here}
+				<span class="ap-embed-localbox">
+					<img class="ap-embed-media" src={here.src} alt="" style={ogRatio(here)} />
+					{#if pct != null}<span class="ap-embed-progress" aria-hidden="true"><i style:width="{pct}%"></i></span>{/if}
+				</span>
+			{:else}<a data-viewer-src={viewer?.src} data-viewer-title={viewer?.title} data-viewer-alt={viewer?.alt} data-viewer-detail={viewer?.detail} data-viewer-width={viewer?.width} data-viewer-height={viewer?.height}
 				href={url} class="ap-embed-imagelink" target="_blank" rel="noreferrer noopener" aria-haspopup={onview ? 'dialog' : undefined} title={onview ? `View ${title}` : undefined}
 				onclick={(event) => { if (onview && plainClick(event)) { event.preventDefault(); onview(event); } }}>
 				{#if og.image?.animated && og.image.url}<AnimatedImage class="ap-embed-media" src={og.image.url} alt={og.image.alt} {paused} playFor={pressed ? undefined : PLAY_FOR} onstop={() => (paused = true)} loading="lazy" style={ogRatio(og.image)} />
-				{:else}<img class="ap-embed-media" src={image} alt={og.image?.alt || ''} loading="lazy" style={ogRatio(og.image)} />{/if}</a>
+				{:else}<img class="ap-embed-media" src={image} alt={og.image?.alt || ''} loading="lazy" style={ogRatio(og.image)} />{/if}</a>{/if}
 		{/snippet}
 		{#if og.image?.animated}
 			<!-- The button goes after the link, not in it (a button can't be), over the picture: in its middle while it
@@ -84,7 +92,7 @@
 		{:else}
 			{@render picture()}
 		{/if}
-		<figcaption class="ap-embed-caption">{title}</figcaption>
+		<figcaption class="ap-embed-caption">{title}{#if here && pct != null} · Uploading · {pct}%{/if}</figcaption>
 	</figure>
 {:else if ask}
 	<div data-testid={testid} class={['ap-embed-held', className]}>

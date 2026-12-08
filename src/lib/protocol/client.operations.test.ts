@@ -491,6 +491,42 @@ describe('uploads', () => {
 		expect(snapshot.uploads).toEqual({});
 	});
 
+	it('attaches files again to a message of yours, in place of its pending uploads, and writes them', async () => {
+		const writes: string[] = [];
+		vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+			writes.push(url);
+			return new Response(null, { status: 201 });
+		}));
+		socket.receive({ method: 'message', params: message('60', { from: { user_id: 'guest_1' }, body: { text: 'look', format: 'markdown', embeds: [{ kind: 'link', url: 'https://a.example' }, { embed_id: 'old', kind: 'upload', title: 'a.png' }] } }) });
+		const { sent, uploaded } = client.reattachUploads('60', ['old'], [{ file: new File(['png'], 'a.png', { type: 'image/png' }), title: 'a.png' }], { text: 'look', format: 'markdown' });
+		expect(socket.request('message').params).toEqual({ message_id: '60', room_id: 'general', body: { text: 'look', format: 'markdown', embeds: [{ kind: 'link', url: 'https://a.example' }, { kind: 'upload', title: 'a.png' }] } });
+		await socket.reply('message', { message_id: '60', embeds: [{ embed_id: 'new', kind: 'upload', write_url: 'http://fake.test/write/new' }] });
+		await expect(sent).resolves.toMatchObject({ message_id: '60' });
+		await uploaded;
+		expect(writes).toEqual(['http://fake.test/write/new']);
+	});
+
+	it('restores a message of files only that went for want of them, with them', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 201 })));
+		socket.receive({ method: 'message', params: message('61', { from: { user_id: 'guest_1' }, deleted: true, body: undefined }) });
+		const { sent } = client.reattachUploads('61', ['old'], [{ file: new File(['png'], 'a.png', { type: 'image/png' }), title: 'a.png' }], { text: '', format: 'markdown' });
+		expect(socket.request('message').params).toEqual({ message_id: '61', room_id: 'general', body: { text: '', format: 'markdown', embeds: [{ kind: 'upload', title: 'a.png' }] } });
+		await socket.reply('message', { message_id: '61', embeds: [{ embed_id: 'new', kind: 'upload', write_url: 'http://fake.test/write/new' }] });
+		await sent;
+	});
+
+	it('shows a written image from this device a while yet, until the server’s copy comes', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 201 })));
+		const done = client.writeFiles([{ file: new File(['png'], 'a.png', { type: 'image/png' }), title: 'a.png', preview: 'blob:x', embedId: 'e9', writeUrl: 'http://fake.test/write/e9' }]);
+		await vi.advanceTimersByTimeAsync(0);
+		await done;
+		expect(snapshot.uploads.e9).toMatchObject({ preview: 'blob:x', progress: 1 });
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(snapshot.uploads.e9).toBeUndefined();
+		vi.useRealTimers();
+	});
+
 	it('keeps a failed write visible', async () => {
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 413 })));
 		const { uploaded } = client.sendFiles('general', '', [new File(['x'], 'big.bin')]);

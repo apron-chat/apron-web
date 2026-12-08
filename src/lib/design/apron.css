@@ -201,6 +201,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-msg-selected .ap-msg-check { border-color: var(--accent); background: var(--accent); }
 .ap-msg-selectable .ap-msg-hovertime { visibility: visible; }
 .ap-msg-gutter { padding-top: 2px; }
+/* A follower is as tall without its time (one not sent yet) as with it, which sits 2px down: it lands without moving. */
+.ap-msg-grouped .ap-msg-gutter { min-block-size: calc(var(--leading-body) + 2px); }
 .ap-msg-hovertime { display: block; font-size: var(--text-xs); line-height: var(--leading-body); color: var(--ink-muted); text-align: right; visibility: hidden; font-variant-numeric: tabular-nums; }
 /* Mirrored, the gutter is on the right: its time lines up against the message, on the gutter's left. */
 :where([dir='rtl']) .ap-msg-hovertime { text-align: left; }
@@ -349,13 +351,13 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
  * Pending marks (PendingMarks): your actions on a row not yet confirmed, side by side at the end of its text line, in
  * the slot the edited dot uses — that slot is only for "edited" and your unconfirmed actions. The host reserves their
  * room (--ap-marks: count) at the end of its text block, so the text wraps short of them; the edited dot moves past
- * them to their start. They fade in after a moment (as does the dimming of what's unconfirmed), so what's confirmed
- * at once never flickers one.
+ * them to their start. They show, and what's unconfirmed is dimmed, from the moment it's done until it's confirmed,
+ * with no fade or wait either way: dimmed once and undimmed once, never dimmed after it has shown as done.
  */
 .ap-has-marks { --ap-marks-room: calc(var(--ap-marks) * 22px + var(--space-1)); }
 .ap-has-marks .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { position: relative; padding-inline-end: calc(var(--ap-marks-room) + var(--ap-edited-room, 0px)); }
 .ap-has-marks .ap-msg-edited { inset-inline-end: calc(var(--ap-marks-room) - 9px); }
-.ap-marks { position: absolute; inset-inline-end: 0; inset-block-end: calc(var(--leading-body) / 2 - 11px); display: inline-flex; flex-direction: row; font-style: normal; animation: ap-pending-in var(--duration-fast) ease 0.5s both; }
+.ap-marks { position: absolute; inset-inline-end: 0; inset-block-end: calc(var(--leading-body) / 2 - 11px); display: inline-flex; flex-direction: row; font-style: normal; }
 .ap-mark { position: relative; display: inline-grid; place-items: center; inline-size: 22px; block-size: 22px; padding: 0; border: 0; border-radius: var(--radius-full); background: none; color: var(--ink-muted); cursor: pointer; }
 .ap-mark::before { content: ''; position: absolute; inset: -1px; }
 .ap-mark .ap-icon { inline-size: 14px; block-size: 14px; }
@@ -364,14 +366,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-mark-failed { color: var(--danger); }
 @media (pointer: coarse) { .ap-mark::before { inset: -10px -1px; } }
 /* Dimmed by colour, not opacity, so the marks inside the text block keep theirs. */
-.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { animation: ap-pending-ink var(--duration-fast) ease 0.5s both; }
-.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-linkcards, .ap-msg-embeds) { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
-.ap-rchip.ap-rchip-pending { animation: ap-pending-dim var(--duration-fast) ease 0.5s both; }
-/* Hidden until it shows, not only transparent: before then it can't be focused, pressed or heard. */
-@keyframes ap-pending-in { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
-@keyframes ap-pending-dim { to { opacity: 0.6; } }
-@keyframes ap-pending-ink { to { color: var(--ink-muted); } }
-@media (prefers-reduced-motion: reduce) { .ap-marks, .ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb, .ap-msg-linkcards, .ap-msg-embeds), .ap-rchip.ap-rchip-pending { animation-duration: 0s; } }
+.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-text, .ap-msg-tomb) { color: var(--ink-muted); }
+.ap-msg-unconfirmed .ap-msg-main > :is(.ap-msg-linkcards, .ap-msg-embeds), .ap-rchip.ap-rchip-pending { opacity: var(--opacity-dim); }
 :is(.ap-msg:not(.ap-msg-dismissed) .ap-msg-edited:hover, .ap-msg:focus-visible .ap-msg-edited, .ap-msg-held .ap-msg-edited) > .ap-msg-edited-pill { clip-path: inset(0 round 9px); background: var(--ap-edited-pill); }
 /* A message whose text is still arriving (an `append` embed, §4.8.5): a quiet line under what has come so far. */
 .ap-msg-writing { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
@@ -2269,6 +2265,8 @@ img.ap-anim-waiting { visibility: hidden; }
 .ap-embed-pending .ap-embed-fileglyph { background: var(--bg-300); color: var(--ink-muted); }
 /* One that failed recedes, like other content that's there but won't come to anything: no longer dashed, as it waits for nothing. */
 .ap-embed-failed { border-style: solid; border-color: var(--line); opacity: var(--opacity-dim); }
+/* An image still being written, as it is on the sender's device: its progress along the picture's foot. */
+.ap-embed-localbox { position: relative; align-self: flex-start; max-width: 100%; overflow: hidden; border-radius: var(--radius-md); }
 .ap-embed-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--bg-300); }
 .ap-embed-progress i { display: block; height: 100%; background: var(--accent); }
 /* An audio clip takes the width other media may, so its scrubber is long enough to seek a voice note by */

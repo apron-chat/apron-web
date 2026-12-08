@@ -174,7 +174,8 @@ name in the account bar says "Reconnecting…" instead, with everything kept on
 screen, and once back the pill says it's checking. A drop that stalls, or one
 that needs you, adds a pill with the status and Try Again, centred on the room
 header's bottom edge as offline's is (on a phone, a row above the header); the
-account bar keeps to "Reconnecting…". The way back says nothing at all for its first 1.5 seconds, counted
+account bar keeps to "Reconnecting…". Nothing else changes with it: the controls, who you
+are and the history this device keeps stay as they were, as offline. The way back says nothing at all for its first 1.5 seconds, counted
 from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
 back to it. Most reconnects are done by then, so they show nothing. A tab
@@ -194,10 +195,10 @@ loading show as a pill at the top of the timeline, "Loading earlier messages…"
 (or replies), over where the day floats (which steps aside meanwhile); it takes
 no space either.
 
-Through a quiet reconnect the page stays as it was (a guest who only reads
+Through a reconnect the page stays as it was, however long it takes, as offline (a guest who only reads
 keeps reading): the rooms' and member list's + buttons, the Online and Offline headings, the Private section and the
 profile bar's note stay up, and the composer still takes typing; what is sent
-meanwhile waits above it for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
+meanwhile shows in place and waits for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
 broken into dashes, its tooltip the connection's state, in place of your status
 until the connection is back. Screen readers hear it as the account bar shows it: not
 for those first moments, nor while a hidden tab waits (the status says nothing
@@ -251,21 +252,25 @@ Meanwhile the page keeps everything it had:
   everything you send goes through the room's queue, connected or not, and
   shows where it will be, as it will be, until the server confirms it. A
   message shows after the timeline, under your name with no time, whatever
-  arrives meanwhile, until the timeline has it; an edit shows its new text in
-  place; a delete shows "Message deleted"; a reaction shows on its chip. After half a second
-  without a confirmation, what's unconfirmed dims slightly (only that part: the
-  new text, the tombstone, the chip, the row), and a mark for each action waiting
+  arrives meanwhile, until the timeline has it: grouped under your last
+  message, or after the day's divider, as the timeline will show it, so it
+  lands without moving anything; an edit shows its new text in
+  place; a delete shows "Message deleted"; a reaction shows on its chip. Until the
+  server confirms it, what's unconfirmed is dimmed slightly from the first (only
+  that part: the new text, the tombstone, the chip, the row), and a mark for each action waiting
   on the row sits at the end of its text line, oldest first, side by side, in
   the slot the edited dot uses (that slot is only for "edited" and your
-  unconfirmed actions): a grey clock while it goes by itself (not tried yet,
-  going, or waiting for the connection, a drop mid-send included); an orange
+  unconfirmed actions): a grey clock while it waits to go by itself (not tried
+  yet, or waiting for the connection, a drop mid-send included); a grey dashed
+  circle while it's going, connected, its answer not back; an orange
   clock with an arrow while it waits to go again by itself (the server asked to
   wait; the server failed on it, tried again after 5 s, then 10 s, doubling; or
   it didn't answer in time, tried again after 5 s); a red ⓘ once it needs you
   (refused, or failed on or unanswered five times, when its menu adds "May
-  have gone through"). Marks show only once they fade
-  in: until then they can't be focused or heard. Online, a quick confirmation
-  never shows either. Each mark is a button opening its menu: the kind of
+  have gone through"). Nothing waits on a timer or fades: what you do shows
+  dimmed and marked at once, the mark changes as its state does, and once
+  confirmed it is undimmed and unmarked together, so nothing dims after
+  showing as done. Each mark is a button opening its menu: the kind of
   action at its top left (Message, Edit, Delete, Reaction), its
   status at its top right (Queued, Sending, Retrying, Failed, in its mark's
   colour) and beside it a trash button, **Discard queued action**, that takes
@@ -276,8 +281,10 @@ Meanwhile the page keeps everything it had:
   editor, from the queued text), orange **Retry now** unless the server
   asked for the wait; red offers **Retry** (as a new request if refused, as the
   same one if it may have gone through) and **Edit**. On a phone the menu is a bottom sheet listing every action
-  waiting on the row. A refusal is said once to a screen reader; the tail isn't
-  read out as it's added, only as what lands in the timeline. What changes the
+  waiting on the row. A refusal is said once to a screen reader; a message you
+  send is read out once, as its row is added: it lands in that same row, which
+  neither moves nor is drawn again (a follower is as tall without its time as
+  with it), so it isn't read out again. What changes the
   same message merges: reacting again changes the one reaction (none, set back
   to what it was), a second edit takes the first's place (a refused one's too),
   a delete drops the reactions and edits waiting for it, or refused. In
@@ -285,14 +292,34 @@ Meanwhile the page keeps everything it had:
   red count beside its +; a room's includes its threads'. It takes you to the
   oldest, in the order done (a message at the end of its pane, a change on its
   message, its thread opened for it), and opens its menu. What goes by itself
-  isn't counted. Files, commands, starting a thread,
+  isn't counted. A message's files (a pasted picture, say) go with it through
+  the queue, online too: queued, it shows each picture as it is on this device;
+  once connected it is posted and each file written, its picture showing with
+  its progress along the foot until the server's copy replaces it, and its
+  mark moving onto the posted message until the last file is written (still
+  from this device after a reload, or a write that failed and goes again). A
+  write lost or cut short is retried by attaching the file again (at most 3
+  times, as each starts one of your uploads; then red, "The file didn’t
+  upload", with Retry for 3 more). A file the server refuses (too large, a
+  type it doesn't take) is red with its reason. Up to 100 MB of files can wait
+  on this device; past that, Send says "Too much is waiting to send" and the
+  draft stays while the connection is away, and connected, the file goes all
+  the same, held for the visit only. A file this device couldn't keep (no room
+  left) says "The file won’t outlast a reload" where it waits. A posted message can't be taken back to edit, only discarded
+  (its files then don't arrive); one taken back to edit before it went brings
+  its files back into the message box. A wait the server asks for on uploads
+  holds back only that room's queue. Commands with files (`/emoji add`), a
+  first post that joins the room, and typing live still send at once.
+  Commands, starting a thread,
   removing a reply reference, ticking a task, joining, and a message that
   would add whom it mentions (the line over the composer, ticked: "Add people
   once you’re back online") wait for the
-  connection ("Files send once you’re back online"), dimmed with a tooltip
+  connection, dimmed with a tooltip
   saying they're "available when you’re back online"; Reply, Copy and Quote
   work. The queue is kept with the room's draft, on this device when drafts
-  are, so a reload keeps it, and a draft with something queued is never
+  are (its files beside it; with Retention set to Don’t keep, neither outlasts
+  the visit, and clearing an account's history, turning keeping off or signing
+  out without keeping it takes its queued files off this device at once), so a reload keeps it, and a draft with something queued is never
   dropped to make room for others. Each room's go in the order they were done,
   one at a time, rooms side by side, so a message waiting for its link
   previews holds up no other room; the one going can't be taken back while its
@@ -318,7 +345,8 @@ Meanwhile the page keeps everything it had:
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
 - **The member list** shows everyone offline, under the one Offline heading,
-  with no last seen: no one can be seen to be online.
+  with no last seen: no one can be seen to be online. So does a way back that
+  has stalled.
 
 Once connected and the open room has caught up, after a drop the page had
 shown (offline, or a way back that needed you), a pill above the composer says

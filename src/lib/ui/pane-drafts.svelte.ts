@@ -208,11 +208,13 @@ export class PaneDrafts {
 		this.save();
 	}
 
-	/** Adds files to the open pane's draft, after any already there. */
-	stage(files: StagedFile[]): void {
-		if (this.key === undefined || files.length === 0) return;
-		this.files = [...this.files, ...files];
-		this.staged.set(this.key, this.files);
+	/** Adds files to `key`'s draft (the open pane's by default), after any already there. */
+	stage(files: StagedFile[], key = this.key): void {
+		if (key === undefined || files.length === 0) return;
+		this.recall(key);
+		const next = [...(key === this.key ? this.files : this.staged.get(key) ?? []), ...files];
+		this.staged.set(key, next);
+		if (key === this.key) this.files = next;
 	}
 
 	/** Takes a staged file off whichever draft holds it. */

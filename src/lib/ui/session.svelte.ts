@@ -203,7 +203,7 @@ export class SessionView {
 	private retryAsked = false;
 	/** When the browser's network last came back (`setNetwork`): the way back counts from here, as from a drop. */
 	private networkBackAt: number | undefined;
-	/** The last ready snapshot of this session: what a quiet reconnect keeps showing of how you're signed in. */
+	/** The last ready snapshot of this session: what a reconnect keeps showing of how you're signed in. */
 	private lastReady = $state.raw<ClientSnapshot | undefined>();
 
 	readonly ready = $derived(isSessionReady(this.live));
@@ -256,28 +256,32 @@ export class SessionView {
 	 */
 	// The connection first: connected or still coming up, nothing else is read, so the page doesn't recheck it as they change.
 	readonly readingLocally = $derived(this.offline || (this.connection === 'reconnecting' && !this.reconnectQuiet && !this.waitingToReconnect && this.away));
-	/** A reconnect from a ready session that needs nobody yet: the page keeps everything as it was meanwhile. */
-	readonly reconnectingQuietly = $derived(this.connection === 'reconnecting' && !this.reconnectNeedsAttention && !this.live.held && this.lastReady !== undefined);
 	/**
-	 * Ready, or reconnecting quietly: controls that come and go with the session (a room's +, the member list's
-	 * sections) stay as they were, rather than blinking out and back with a short drop.
+	 * A reconnect from a ready session, short of being signed out: the page keeps everything as it was meanwhile,
+	 * however long it takes, stalled or refused, as it does offline. Who you are, and how you signed in, don't change
+	 * with how the way back is going.
+	 */
+	readonly reconnectingKept = $derived(this.connection === 'reconnecting' && !this.live.held && this.lastReady !== undefined);
+	/**
+	 * Ready, or reconnecting as before: controls that come and go with the session (a room's +, the member list's
+	 * sections) stay as they were, rather than blinking out and back with a drop, short or long.
 	 * Anything they ask for waits for the connection, as requests do (`ready` says whether it is there now).
 	 */
-	readonly steady = $derived(this.ready || this.reconnectingQuietly);
+	readonly steady = $derived(this.ready || this.reconnectingKept);
 	/**
-	 * The server answers now, or is expected back in a moment (a quiet reconnect, not yet read locally): what needs its
+	 * The server answers now, or is expected back in a moment (a reconnect not yet read locally): what needs its
 	 * answer there and then (creating a room, joining, leaving, editing a description) can be asked, and waits that
 	 * moment. Otherwise it says when it can be, rather than hanging until the request gives up.
 	 */
-	readonly reachable = $derived(this.ready || (this.reconnectingQuietly && !this.readingLocally));
+	readonly reachable = $derived(this.ready || (this.reconnectingKept && !this.readingLocally));
 	/** The server's capabilities, kept from before through a reconnect until the new connection says otherwise. */
 	readonly capabilities = $derived(this.live.server || !this.holding ? this.live.capabilities : capabilitiesOf(this.server));
-	/** Signed in to an account (passkey, email, token), kept through a quiet reconnect. */
-	readonly passkeySession = $derived(this.live.passkeySession || (this.reconnectingQuietly && Boolean(this.lastReady?.passkeySession)));
-	/** How this account signs in, as `ClientSnapshot.signInMethods`, kept through a quiet reconnect. */
-	readonly signInMethods = $derived(this.live.signInMethods ?? (this.reconnectingQuietly ? this.lastReady?.signInMethods : undefined));
-	/** How this session signed in, as `ClientSnapshot.signedInWith`, kept through a quiet reconnect. */
-	readonly signedInWith = $derived(this.live.signedInWith ?? (this.reconnectingQuietly ? this.lastReady?.signedInWith : undefined));
+	/** Signed in to an account (passkey, email, token), kept through a reconnect. */
+	readonly passkeySession = $derived(this.live.passkeySession || (this.reconnectingKept && Boolean(this.lastReady?.passkeySession)));
+	/** How this account signs in, as `ClientSnapshot.signInMethods`, kept through a reconnect. */
+	readonly signInMethods = $derived(this.live.signInMethods ?? (this.reconnectingKept ? this.lastReady?.signInMethods : undefined));
+	/** How this session signed in, as `ClientSnapshot.signedInWith`, kept through a reconnect. */
+	readonly signedInWith = $derived(this.live.signedInWith ?? (this.reconnectingKept ? this.lastReady?.signedInWith : undefined));
 	/**
 	 * A freshly listed room starts empty while history recovers; its held copy
 	 * stays on screen until the recovered timeline replaces it.

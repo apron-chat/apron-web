@@ -20,6 +20,13 @@ describe('PendingMarks', () => {
 		button('Edit: retrying').click();
 		expect(onopen).toHaveBeenCalledWith('b', marks[1]);
 	});
+
+	it('going now, a still mark of its own, as at once as the others', () => {
+		render(PendingMarks, { marks: [{ id: 'a', state: 'sending', label: 'Message: sending' }, { id: 'b', state: 'waiting', label: 'Edit: queued' }] });
+		expect(button('Message: sending').querySelector('svg.ap-icon')).not.toBeNull();
+		expect(button('Message: sending').querySelector('.ap-spinner')).toBeNull();
+		expect(button('Message: sending').innerHTML).not.toBe(button('Edit: queued').innerHTML);
+	});
 });
 
 describe('PendingCounts', () => {

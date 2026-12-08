@@ -13,6 +13,7 @@
  */
 import type { RoomSnapshot } from '$lib/protocol/client';
 import type { HeldSession } from './session.svelte';
+import { openStore, runStore, type Databases } from './idb';
 import { idMillis } from './time';
 
 const DB = 'apron-cache';
@@ -80,30 +81,8 @@ export function usableView(kept: unknown, now = Date.now()): KeptView | undefine
 	return candidate as KeptView;
 }
 
-/** Where views are kept: this browser's IndexedDB, unless a caller passes another. */
-type Databases = Pick<IDBFactory, 'open'>;
-
-function open(databases: Databases = globalThis.indexedDB): Promise<IDBDatabase> {
-	return new Promise((resolve, reject) => {
-		const request = databases.open(DB, 1);
-		request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-		request.onsuccess = () => resolve(request.result);
-		request.onerror = () => reject(request.error);
-	});
-}
-
-async function run<T>(databases: Databases | undefined, mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-	const db = await open(databases);
-	try {
-		return await new Promise<T>((resolve, reject) => {
-			const request = step(db.transaction(STORE, mode).objectStore(STORE));
-			request.onsuccess = () => resolve(request.result);
-			request.onerror = () => reject(request.error);
-		});
-	} finally {
-		db.close();
-	}
-}
+const open = (databases?: Databases) => openStore(DB, STORE, databases);
+const run = <T>(databases: Databases | undefined, mode: IDBTransactionMode, step: (store: IDBObjectStore) => IDBRequest<T>) => runStore(DB, STORE, mode, step, databases);
 
 /** The view kept for `server`, if there is a usable one. Never throws: without IndexedDB there is nothing kept. */
 export async function loadView(server: string, databases?: Databases): Promise<KeptView | undefined> {

@@ -1,5 +1,6 @@
 import { DEVICES, expect, test, type Preview } from './fixtures';
-import type { MockOptions } from './mock-server';
+import { NOW } from '../scripts/qa/lib/helpers.js';
+import { UPLOADS, type MockOptions } from './mock-server';
 
 /**
  * Offline (behavior.md, "**Offline**"): with no network, the page keeps what it has to read and search, says it's offline
@@ -513,9 +514,9 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	// Refused: red, counted in the sidebar, whose count opens its menu.
 	await expect(mark).toHaveAttribute('data-state', 'failed');
 	await expect(page.getByTestId('pending-failed')).toHaveText('1');
-	// A screen reader hears it once, apart from the log, which doesn't read the tail out.
+	// A screen reader hears it, apart from the log, which read the row out once, as it was added.
 	await expect(page.getByTestId('pending-refused')).toHaveText('Message: failed');
-	await expect(page.getByTestId('timeline-tail')).toHaveAttribute('aria-live', 'off');
+	await expect(tail(preview)).toHaveCount(1);
 	await page.getByTestId('pending-failed').click();
 	menu = page.getByTestId('pending-menu');
 	await expect(menu).toContainText('MessageFailed');
@@ -597,4 +598,242 @@ test('connected, a try still out shows a spinner where Discard would be; between
 	// Its wait is over with it: nothing goes again once it would have.
 	await page.waitForTimeout(5_500);
 	expect(options.sent!.filter((frame) => frame.method === 'message')).toHaveLength(1);
+});
+
+/** A picture, 1×1, as a PNG. */
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+/** Pastes a picture on the timeline, as a paste of a copied image would: it's attached to the draft. */
+async function pastePicture(preview: Preview): Promise<void> {
+	await preview.page.evaluate((png) => {
+		const data = new DataTransfer();
+		data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'pixel.png', { type: 'image/png' }));
+		document.querySelector('[data-testid="message-list"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }));
+	}, PIXEL);
+	await expect(preview.page.getByTestId('staged-files')).toBeVisible();
+}
+
+/** The files this device keeps for queued messages, by key. */
+function keptFiles(preview: Preview): Promise<string[]> {
+	return preview.page.evaluate(() => new Promise<string[]>((resolve) => {
+		const request = indexedDB.open('apron-outbox');
+		request.onupgradeneeded = () => request.result.createObjectStore('files');
+		request.onsuccess = () => {
+			const keys = request.result.transaction('files').objectStore('files').getAllKeys();
+			keys.onsuccess = () => {
+				resolve(keys.result.map(String));
+				request.result.close();
+			};
+		};
+		request.onerror = () => resolve([]);
+	}));
+}
+
+test.describe('a round trip away', () => {
+	test.use({ knobs: { capabilities: ['status'], rttMs: 800 } });
+
+	test('connected, a message shows as you send it, dimmed with a sending mark from the first, and lands in that same row solid, unmoved, on a new day too', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await preview.composer().click();
+		const height = () => page.getByTestId('message-list').evaluate((list) => list.scrollHeight);
+		// The first under your name, then one that follows it without (as tall without its time as with), then one too long
+		// after to follow it, under your name again, then one the next day, after that day's divider: each as the timeline
+		// draws it once there.
+		const later: Record<string, number> = { 'Much later': 6 * 60_000, 'The next day': 24 * 3_600_000 };
+		for (const text of ['On its way', 'And another', 'Much later', 'The next day']) {
+			if (later[text]) await page.clock.setFixedTime(NOW.getTime() + later[text]);
+			await page.keyboard.type(text);
+			await page.keyboard.press('Enter');
+			const row = page.getByTestId('message-list').locator('article', { hasText: text });
+			// Dimmed and marked as it first shows, not after a while: nothing is put on a timer.
+			const first = await row.evaluate((element) => ({ color: getComputedStyle(element.querySelector('.ap-msg-text')!).color, mark: getComputedStyle(element.querySelector('.ap-marks')!).opacity }));
+			expect(first.mark).toBe('1');
+			await expect(row.getByTestId('pending-mark')).toHaveAttribute('data-state', 'sending');
+			await expect(row.getByTestId('pending-mark')).toHaveAccessibleName('Message: sending');
+			const drawn = await row.elementHandle();
+			const before = await row.boundingBox();
+			const tall = await height();
+			await expect(row).toHaveAttribute('data-message-id', /.+/);
+			await expect(row.getByTestId('pending-mark')).toHaveCount(0);
+			// Solid once sent: no longer the colour it showed in.
+			expect(await row.locator('.ap-msg-text').evaluate((element) => getComputedStyle(element).color)).not.toBe(first.color);
+			// The row it was drawn in, not one drawn again: where it was, as tall.
+			expect(await drawn!.evaluate((element) => element.isConnected && element.hasAttribute('data-message-id'))).toBe(true);
+			expect(await row.boundingBox()).toEqual(before);
+			// Nothing above it moved either: the first of the day came with its day's divider.
+			expect(await height()).toBe(tall);
+		}
+		await expect(page.getByTestId('message-list').locator('article', { hasText: 'And another' })).toHaveClass(/ap-msg-grouped/);
+		await expect(page.getByTestId('message-list').locator('article', { hasText: 'Much later' })).not.toHaveClass(/ap-msg-grouped/);
+		await expect(page.getByTestId('message-list').locator('article', { hasText: 'The next day' })).not.toHaveClass(/ap-msg-grouped/);
+		// The day before's messages under one divider, the new day's under its own, just before it.
+		await expect(page.getByTestId('message-list').getByText('Today', { exact: true })).toHaveCount(1);
+		await expect(page.getByTestId('message-list').getByText('Yesterday', { exact: true })).toHaveCount(1);
+	});
+});
+
+test('a message sent one day and answered the next, after the next day’s messages, waits under the last day, the timeline drawn all the while', async ({ preview, page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	await preview.open('#room=general');
+	// Today's divider, from one sent now.
+	await preview.composer().click();
+	await page.keyboard.type('Before');
+	await page.keyboard.press('Enter');
+	await expect(preview.message('Before')).toBeVisible();
+	// The server holds its answer to the next, as one slow to answer, or a queue left overnight, would.
+	await page.evaluate(() => {
+		type Server = { receive: (socket: unknown, frame: { method?: string }) => void; release?: () => void };
+		const server = (window as unknown as { __apronPreview: Server }).__apronPreview;
+		const receive = Object.getPrototypeOf(server).receive.bind(server);
+		const held: Array<[unknown, { method?: string }]> = [];
+		server.receive = (socket, frame) => (frame.method === 'message' ? void held.push([socket, frame]) : receive(socket, frame));
+		server.release = () => {
+			server.receive = receive;
+			for (const [socket, frame] of held.splice(0)) receive(socket, frame);
+		};
+	});
+	await page.keyboard.type('Sent overnight');
+	await page.keyboard.press('Enter');
+	await expect(tail(preview)).toHaveCount(1);
+	// The next morning, someone else posts: the room has a day after the unsent one's.
+	const morning = NOW.getTime() + 24 * 3_600_000;
+	await page.clock.setFixedTime(morning);
+	// Dated as it's posted (the demo's own are numbered from long ago); the one held, once answered, after it.
+	const id = String(morning - 1_000);
+	await preview.post('general', 'ada', 'Next morning', { message_id: id, log_id: id });
+	await expect(preview.message('Next morning')).toBeVisible();
+	// The unsent one under the last day, as it will land, with no divider of its own; nothing thrown drawing it.
+	await expect(tail(preview)).toHaveCount(1);
+	await expect(page.getByTestId('message-list').getByText('Yesterday', { exact: true })).toHaveCount(1);
+	await expect(page.getByTestId('message-list').getByText('Today', { exact: true })).toHaveCount(1);
+	await page.evaluate(() => (window as unknown as { __apronPreview: { release: () => void } }).__apronPreview.release());
+	await expect(preview.message('Sent overnight')).toBeVisible();
+	await expect(tail(preview)).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test.describe('files', () => {
+	test.use({ knobs: { capabilities: ['status', 'embed:upload'] } });
+
+	test('offline, a pasted picture waits with its message, shown from this device, and goes with it once back', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await goOffline(preview);
+		await pastePicture(preview);
+		await preview.composer().click();
+		await page.keyboard.type('A picture while away');
+		await page.keyboard.press('Enter');
+		await expect(page.getByTestId('staged-files')).toHaveCount(0);
+		await expect(tail(preview)).toHaveCount(1);
+		await expect(tail(preview).locator('.ap-msg-text')).toHaveText('A picture while away');
+		await expect(tail(preview).locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+		await expect(tail(preview).getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
+
+		await goOnline(preview);
+		await expect(tail(preview)).toHaveCount(0);
+		// Posted, then written: the server's copy shows in its place.
+		await expect(preview.message('A picture while away').locator('img.ap-embed-media')).toHaveAttribute('src', /^data:image\//);
+		await expect(preview.message('A picture while away').getByTestId('pending-mark')).toHaveCount(0);
+		await expect(page.getByTestId('message-list').getByText('A picture while away')).toHaveCount(1);
+	});
+
+	test('connected, a pasted picture goes through the queue too, shown from this device until the server has it', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await pastePicture(preview);
+		await preview.composer().click();
+		await page.keyboard.type('A picture now');
+		await page.keyboard.press('Enter');
+		await expect(preview.message('A picture now').locator('img.ap-embed-media')).toHaveAttribute('src', /^data:image\//);
+		await expect(tail(preview)).toHaveCount(0);
+		await expect(page.getByTestId('message-list').getByText('A picture now')).toHaveCount(1);
+	});
+});
+
+test('signed in, a picture queued offline outlasts a reload with no network, and goes once back, written once', async ({ preview, page }) => {
+	const options: MockOptions = { takeMessages: true, sent: [], token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, server: { capabilities: ['history', 'rooms', 'status', 'embed:upload'] } };
+	await preview.openRoot(options);
+	const writes: Array<{ url: string; bytes: number }> = [];
+	await page.route(`${UPLOADS}/**`, (route) => {
+		const request = route.request();
+		const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-type' };
+		if (request.method() === 'PUT') writes.push({ url: request.url(), bytes: request.postDataBuffer()?.length ?? 0 });
+		return route.fulfill({ status: request.method() === 'PUT' ? 201 : 204, headers: cors });
+	});
+	// The app's files cached by its service worker, which opens it with no network.
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await page.context().setOffline(true);
+	options.drop!();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await pastePicture(preview);
+	await preview.composer().click();
+	await page.keyboard.type('Kept picture');
+	await page.keyboard.press('Enter');
+	await expect(tail(preview).locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+	const queued = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { id: string; files?: { key: string }[] }[] }).queued ?? []));
+	await expect.poll(async () => (await queued()).flatMap((action) => action.files ?? []).length).toBe(1);
+	const [{ id, files }] = await queued();
+	await expect.poll(() => keptFiles(preview)).toEqual([files![0].key]);
+
+	// Opened again with no network: the message, and its picture, read back from this device.
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await expect(tail(preview).locator('.ap-msg-text')).toHaveText('Kept picture');
+	await expect(tail(preview).locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+
+	await page.context().setOffline(false);
+	// Posted once, as the request it was queued as, with its upload; the file written once; then off the device.
+	const messages = () => options.sent!.filter((frame) => frame.method === 'message');
+	await expect.poll(() => messages().map((frame) => [frame.id, frame.params?.body?.text])).toEqual([[id, 'Kept picture']]);
+	expect(messages()[0].params?.body?.embeds).toEqual([expect.objectContaining({ kind: 'upload' })]);
+	await expect.poll(() => writes.map((write) => write.url)).toEqual([`${UPLOADS}/m1/0`]);
+	expect(writes[0].bytes).toBeGreaterThan(0);
+	await expect.poll(queued).toEqual([]);
+	await expect.poll(() => keptFiles(preview)).toEqual([]);
+});
+
+test('signed in, a picture posted but not yet written shows from this device in its message, after a reload with no network too', async ({ preview, page }) => {
+	const options: MockOptions = { takeMessages: true, echoMessages: true, sent: [], token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, server: { capabilities: ['history', 'rooms', 'status', 'embed:upload'] } };
+	await preview.openRoot(options);
+	// Each write once (§4.8.3): the first never finishes, as on a connection gone mid-way; a second to the same is spent.
+	let writable = false;
+	const tried = new Set<string>();
+	const writes: string[] = [];
+	await page.route(`${UPLOADS}/**`, (route) => {
+		const request = route.request();
+		const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'PUT', 'access-control-allow-headers': 'content-type' };
+		if (request.method() !== 'PUT') return route.fulfill({ status: 204, headers: cors });
+		if (tried.has(request.url())) return route.fulfill({ status: 404, headers: cors });
+		tried.add(request.url());
+		if (!writable) return;
+		writes.push(request.url());
+		return route.fulfill({ status: 201, headers: cors });
+	});
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await pastePicture(preview);
+	await preview.composer().click();
+	await page.keyboard.type('Half sent');
+	await page.keyboard.press('Enter');
+	// Posted, its write not through: the message is the server's, its picture this device's until written, with its mark.
+	const row = page.getByTestId('message-list').locator('article[data-message-id]', { hasText: 'Half sent' });
+	await expect(row.getByTestId('pending-mark')).toHaveAttribute('data-state', 'sending');
+	await expect.poll(() => tried.size).toBe(1);
+	await expect(row.locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(1);
+
+	await page.context().setOffline(true);
+	options.drop!();
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+	await expect(row.locator('img.ap-embed-media')).toHaveAttribute('src', /^blob:/);
+
+	writable = true;
+	await page.context().setOffline(false);
+	// Posted once; its spent write not tried again, but the picture attached again and written once, then off the device.
+	await expect.poll(() => writes.length).toBe(1);
+	expect(tried.size).toBe(2);
+	expect(options.history).toHaveLength(1);
+	await expect(row.getByTestId('pending-mark')).toHaveCount(0);
+	await expect.poll(() => keptFiles(preview)).toEqual([]);
 });

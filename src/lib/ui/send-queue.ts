@@ -25,6 +25,8 @@ function goneOnce(action: QueuedAction): boolean {
  * Discard may take that one out between tries (`midAttempt`).
  */
 export function canTakeBack(action: QueuedAction): boolean {
+	// A message posted with its files still to write is there: only its files go on, so it can't come back to edit.
+	if (action.kind === 'message' && action.posted) return false;
 	return action.failed !== undefined || !goneOnce(action);
 }
 

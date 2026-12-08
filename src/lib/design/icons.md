@@ -18,6 +18,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `chevron-right` | design/components/MediaViewer.svelte<br>design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte |
 | `chevron-up` | design/components/DescriptionSheet.svelte |
 | `circle-alert` | design/components/PendingCounts.svelte<br>design/components/PendingMarks.svelte |
+| `circle-dashed` | design/components/PendingMarks.svelte |
 | `clock` | design/components/PendingMarks.svelte<br>design/components/RateLimitNotice.svelte |
 | `cloud-off` | components/OfflineBanner.svelte<br>design/components/ProfileBar.svelte |
 | `code` | components/FormatToolbar.svelte |

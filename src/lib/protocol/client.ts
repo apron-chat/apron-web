@@ -1,7 +1,7 @@
 import { describeError, isCancelled, type PasskeyStage } from './passkey-notes';
 import { startupMark } from '../startup-marks';
 import { requestPasskey, signalPasskeyLabel } from './webauthn';
-import { writeEmbed } from './embeds';
+import { uploadEmbeds, writeEmbed } from './embeds';
 import { PROPOSAL_MS, SignInConnection, type RpcFailure } from './signin-connection';
 import { PROPOSAL_KEPT_MS, findProposal, forgetProposal, newProposalState, rememberProposal, type ProposalScheme } from './proposals';
 import { parseExternal, type CodeRedemption, type External } from './external';
@@ -208,6 +208,9 @@ function addressOf(url: string): string {
  * arrives as the notifications the request caused, which the server sends
  * before the reply (§1), though nothing here depends on that order.
  */
+/** How long a written image goes on showing from this device (`UploadState.preview`): until the server's copy comes, as a rule. */
+const WRITTEN_PREVIEW_MS = 30_000;
+
 export class ChatClient {
 	private readonly listeners = new Set<(snapshot: ClientSnapshot) => void>();
 	private readonly store = new ProtocolStore();
@@ -2010,7 +2013,7 @@ export class ChatClient {
 	 * every client field (`room_id`, `body`, bare `reply_to`) is resubmitted
 	 * unless the patch changes it. `ext` is not: a save merges it (§4.12), so
 	 * only the patch's keys go, and an empty value clears one, and only to a
-	 * server with capability `ext`. `deleted: true` omits `body` and `ext`.
+	 * server with capability `ext`. `deleted: true` omits `body` and `ext`; `deleted: false` saves a tombstone back.
 	 * `requestId`: the request's `id`, as `send`'s, for an action queued while offline that may go again as the same
 	 * request (§1.2).
 	 */
@@ -2018,8 +2021,8 @@ export class ChatClient {
 		const current = this.messageBase(messageId);
 		if (!current) return rejectedHandle('message', new Error('Message has not been loaded'));
 		const params: JsonObject = { message_id: messageId, room_id: patch.room_id ?? current.room_id };
-		// A tombstone stays a tombstone: saving it (a move, a reply change) resubmits `deleted`.
-		if (patch.deleted || current.deleted === true) {
+		// A tombstone stays a tombstone, unless saved back: saving it (a move, a reply change) resubmits `deleted`.
+		if (patch.deleted || (current.deleted === true && patch.deleted !== false)) {
 			params.deleted = true;
 		} else if (patch.body !== undefined) {
 			params.body = patch.body;
@@ -3103,8 +3106,7 @@ export class ChatClient {
 		room: string, text: string, attached: Array<File | UploadFile>, format: MessageFormat = 'plain', options: SendOptions = {}, command = false
 	): { sent: Promise<JsonObject>; uploaded: Promise<void> } {
 		const files = attached.map((item) => (item instanceof File ? { file: item } : item));
-		const uploads: Embed[] = files.map(({ file, title = file.name }) => ({ kind: 'upload', ...(title ? { title } : {}) }));
-		const embeds = [...(options.embeds ?? []), ...uploads];
+		const embeds = [...(options.embeds ?? []), ...uploadEmbeds(files)];
 		// A command takes embeds as arguments, and its result lists their write URLs too (§4.8.3, §4.1).
 		const handle: OperationHandle = command ? this.command(room, text, { ...options, embeds }) : this.send(room, text, format, { ...options, embeds });
 		const uploaded = handle.promise.then((result) => this.writeUploads(result, files));
@@ -3119,35 +3121,68 @@ export class ChatClient {
 	 */
 	uploadAvatar(file: File): Promise<void> {
 		const request = this.enqueueRequest('command', {
-			body: { text: '/avatar', embeds: [{ kind: 'upload', ...(file.name ? { title: file.name } : {}) }] }
+			body: { text: '/avatar', embeds: uploadEmbeds([{ file }]) }
 		}, { visible: true, allowBeforeAuth: false });
 		return request.promise.then((result) => this.writeUploads(result, [{ file }]));
 	}
 
+	/**
+	 * Attaches `files` again to your message `messageId`, as new upload embeds in place of its pending ones `stale`:
+	 * an upload's write is had only from the request that made it (§4.8.3), so one whose write was lost or spent
+	 * unfinished is made anew, in a save (§4.4, §4.8.2). A tombstone (a message of files only, none of them written in
+	 * time) is saved back as `body`, with them. `sent` and `uploaded` as `sendFiles`'.
+	 */
+	reattachUploads(messageId: string, stale: readonly string[], files: UploadFile[], body: MessageBody, requestId?: string): { sent: Promise<JsonObject>; uploaded: Promise<void> } {
+		const current = this.messageBase(messageId);
+		const base: MessageBody = current?.deleted !== true && isJsonObject(current?.body) ? (current.body as MessageBody) : body;
+		const kept = (Array.isArray(base.embeds) ? base.embeds : []).filter((embed) => !(isJsonObject(embed) && typeof embed.embed_id === 'string' && stale.includes(embed.embed_id)));
+		const handle = this.saveMessage(messageId, { body: { ...base, embeds: [...kept, ...uploadEmbeds(files)] }, deleted: false }, requestId);
+		return { sent: handle.promise, uploaded: handle.promise.then((result) => this.writeUploads(result, files)) };
+	}
+
 	/** Writes each file to the upload embed the result lists for it, in order. */
-	private async writeUploads(result: JsonObject, files: UploadFile[]): Promise<void> {
+	private writeUploads(result: JsonObject, files: UploadFile[]): Promise<void> {
 		const written = (Array.isArray(result.embeds) ? result.embeds : [])
 			.filter((embed): embed is JsonObject => isJsonObject(embed) && embed.kind === 'upload' && typeof embed.write_url === 'string' && typeof embed.embed_id === 'string');
-		if (written.length < files.length) throw new Error('The server didn’t accept the attachment');
-		const failures: string[] = [];
-		await Promise.all(files.map(async ({ file, title, width, height }, index) => {
-			const embedId = written[index].embed_id as string;
-			const state: UploadState = { name: title || file.name || 'File', progress: 0, ...(width && height ? { width, height } : {}) };
+		if (written.length < files.length) return Promise.reject(new Error('The server didn’t accept the attachment'));
+		return this.writeFiles(files.map((file, index) => ({ ...file, embedId: written[index].embed_id as string, writeUrl: written[index].write_url as string })));
+	}
+
+	/**
+	 * Writes each file to its upload embed's `writeUrl` (§4.8.3), side by side, showing how far each has got in the
+	 * snapshot's `uploads` (and the file itself, where `preview` is given): rejects with the first failure (a
+	 * `WriteError` for the server's refusal), once all have settled.
+	 */
+	async writeFiles(files: Array<UploadFile & { embedId: string; writeUrl: string }>): Promise<void> {
+		const failures: unknown[] = [];
+		await Promise.all(files.map(async ({ file, title, width, height, preview, embedId, writeUrl }) => {
+			const state: UploadState = { name: title || file.name || 'File', progress: 0, ...(width && height ? { width, height } : {}), ...(preview ? { preview } : {}) };
 			this.uploads.set(embedId, state);
 			this.emit();
 			try {
-				await writeEmbed(written[index].write_url as string, file, (progress) => {
+				await writeEmbed(writeUrl, file, (progress) => {
 					state.progress = progress;
 					this.emit();
 				});
-				this.uploads.delete(embedId);
+				// Shown from this device a while yet, so it doesn't fall back to a placeholder before the server's copy
+				// comes (which shows in its place once it does).
+				if (preview) {
+					state.progress = 1;
+					setTimeout(() => {
+						if (this.uploads.get(embedId) !== state) return;
+						this.uploads.delete(embedId);
+						this.emit();
+					}, WRITTEN_PREVIEW_MS);
+				} else {
+					this.uploads.delete(embedId);
+				}
 			} catch (cause) {
 				state.failed = cause instanceof Error ? cause.message : 'Upload failed';
-				failures.push(state.failed);
+				failures.push(cause);
 			}
 			this.emit();
 		}));
-		if (failures.length) throw new Error(failures[0]);
+		if (failures.length) throw failures[0];
 	}
 
 	/**

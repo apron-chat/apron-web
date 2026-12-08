@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pendingMenu, pendingState, unclaimedTail, type PendingItem } from './pending';
+import { pendingLabel, pendingMenu, pendingState, tailClaims, type PendingItem } from './pending';
 import type { QueuedAction } from './storage';
 
 const about = { text: 'Hello', who: 'Ada' };
@@ -26,6 +26,12 @@ describe('pendingMenu', () => {
 		expect(commands(offline({ kind: 'edit', id: 'a', at: 0, target: 'm', text: 'x', about }))).toEqual(['edit:Edit again', 'discard']);
 		expect(commands(offline({ kind: 'delete', id: 'a', at: 0, target: 'm', about }))).toEqual(['discard']);
 		expect(commands(offline({ kind: 'reactions', id: 'a', at: 0, target: 'm', emojis: ['👍'], was: [], about }))).toEqual(['discard']);
+	});
+
+	it('names a message’s files after its text', () => {
+		const files = [{ key: 'a/0', title: 'shot.png', type: 'image/png', size: 3 }, { key: 'a/1', title: 'notes.txt', type: 'text/plain', size: 3 }];
+		expect(pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: 'look', files }), false, NONE).preview).toBe('look · shot.png, notes.txt');
+		expect(pendingMenu(item({ kind: 'message', id: 'a', at: 0, text: '', files }), false, NONE).preview).toBe('shot.png, notes.txt');
 	});
 
 	it('lets one gone once be discarded between tries, not edited; while a try is out, a spinner instead', () => {
@@ -79,24 +85,33 @@ describe('pendingMenu', () => {
 	});
 });
 
-describe('unclaimedTail', () => {
+describe('pendingLabel', () => {
+	it('names the action and its state, or that it is going now', () => {
+		const item: PendingItem = { key: 'k', action: { kind: 'message', id: 'm1', at: 0, text: 'hi' }, state: 'waiting' };
+		expect(pendingLabel(item)).toBe('Message: queued');
+		expect(pendingLabel(item, true)).toBe('Message: sending');
+	});
+});
+
+describe('tailClaims', () => {
 	const sent = (id: string, text: string, since = '100') => ({ action: { kind: 'message' as const, id, at: 0, text, sent: { embeds: [], ...(since ? { since } : {}) } } });
 	const timeline = (...records: [id: string, from: string, text: string][]) => ({
 		order: records.map(([id]) => id),
 		events: Object.fromEntries(records.map(([id, from, text]) => [id, { from: { user_id: from }, body: { text } }]))
 	});
+	const claimed = (claims: Map<{ action: { id: string } }, string>) => [...claims].map(([item, id]) => [item.action.id, id]);
 
-	it('leaves out what arrived before its answer: yours, the same text, newer than the room was as it went', () => {
+	it('claims what arrived before its answer, as the message it is: yours, the same text, newer than the room was as it went', () => {
 		const tail = [sent('q1', 'hi'), sent('q2', 'hi'), { action: { kind: 'message' as const, id: 'q3', at: 0, text: 'hi' } }];
-		expect(unclaimedTail(tail, timeline(['90', 'me', 'hi'], ['101', 'ada', 'hi']), 'me')).toBe(tail);
+		expect(tailClaims(tail, timeline(['90', 'me', 'hi'], ['101', 'ada', 'hi']), 'me').size).toBe(0);
 		// One copy is claimed once: the second of the same text still shows, and one not gone yet always does.
-		expect(unclaimedTail(tail, timeline(['90', 'me', 'hi'], ['101', 'me', 'hi']), 'me').map((each) => each.action.id)).toEqual(['q2', 'q3']);
-		expect(unclaimedTail(tail, timeline(['101', 'me', 'hi'], ['102', 'me', 'hi']), 'me').map((each) => each.action.id)).toEqual(['q3']);
-		expect(unclaimedTail(tail, timeline(['101', 'me', 'other']), 'me')).toBe(tail);
+		expect(claimed(tailClaims(tail, timeline(['90', 'me', 'hi'], ['101', 'me', 'hi']), 'me'))).toEqual([['q1', '101']]);
+		expect(claimed(tailClaims(tail, timeline(['101', 'me', 'hi'], ['102', 'me', 'hi']), 'me'))).toEqual([['q1', '101'], ['q2', '102']]);
+		expect(tailClaims(tail, timeline(['101', 'me', 'other']), 'me').size).toBe(0);
 	});
 
 	it('claims nothing for one refused, or with no record of when it went', () => {
 		const tail = [{ action: { ...sent('q1', 'hi').action, failed: 'No' } }, sent('q2', 'hi', '')];
-		expect(unclaimedTail(tail, timeline(['101', 'me', 'hi']), 'me')).toBe(tail);
+		expect(tailClaims(tail, timeline(['101', 'me', 'hi']), 'me').size).toBe(0);
 	});
 });
