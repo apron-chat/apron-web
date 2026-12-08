@@ -151,7 +151,7 @@ test('Discard drops a queued message; the banner, put away, stays away until the
 	await page.keyboard.type('Never mind');
 	await page.keyboard.press('Enter');
 	const menu = await openMenu(preview, tail(preview).getByTestId('pending-mark'));
-	await menu.getByRole('button', { name: 'Discard message', exact: true }).click();
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
 	await expect(tail(preview)).toHaveCount(0);
 	await goOnline(preview);
 	await expect(page.getByTestId('back-online')).toBeVisible();
@@ -197,7 +197,7 @@ test('offline, reactions, edits and deletes show in place as they will be, dimme
 	await expect(edited).toHaveClass(/ap-msg-unconfirmed/);
 	await expect(edited.getByTestId('pending-mark')).toHaveAccessibleName('Edit: queued');
 
-	// A delete: a tombstone, dimmed, with its mark; Discard delete takes it back, and doing it again puts it back.
+	// A delete: a tombstone, dimmed, with its mark; Discard queued action takes it back, and doing it again puts it back.
 	page.on('dialog', (dialog) => void dialog.accept());
 	await toDelete.hover();
 	await toDelete.getByRole('button', { name: 'More actions', exact: true }).click();
@@ -206,7 +206,7 @@ test('offline, reactions, edits and deletes show in place as they will be, dimme
 	await expect(tomb.locator('.ap-msg-tomb')).toHaveText('Message deleted');
 	let menu = await openMenu(preview, tomb.getByTestId('pending-mark'));
 	await expect(menu).toContainText('DeleteQueued');
-	await menu.getByRole('button', { name: 'Discard delete', exact: true }).click();
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
 	await expect(tomb).toContainText('Mine to delete');
 	await tomb.hover();
 	await tomb.getByRole('button', { name: 'More actions', exact: true }).click();
@@ -255,7 +255,7 @@ test('a row’s marks stand side by side at the end of its text line, oldest fir
 	// Each its own: the edit's offers Edit again.
 	const menu = await openMenu(preview, marks.last());
 	await expect(menu).toContainText('EditQueued');
-	await menu.getByRole('button', { name: 'Discard edit', exact: true }).click();
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
 	await expect(preview.message('Mine to change')).toBeVisible();
 	await expect(row.getByTestId('pending-mark')).toHaveCount(1);
 });
@@ -453,7 +453,7 @@ test('connected, a message the server fails on goes again by itself, orange, and
 	menu = page.getByTestId('pending-menu');
 	await expect(menu).toContainText('MessageFailed');
 	await expect(menu.locator('.ap-pendmenu-actions button')).toHaveText(['Retry', 'Edit']);
-	await expect(menu.getByRole('button', { name: 'Discard message', exact: true })).toBeVisible();
+	await expect(menu.getByRole('button', { name: 'Discard queued action', exact: true })).toBeVisible();
 	// Each went as the same request: one message, sent twice.
 	const ids = options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id);
 	expect(ids).toHaveLength(2);
@@ -498,7 +498,7 @@ test('connected, a message the server keeps failing on waits for you after five 
 	const menu = await openMenu(preview, mark);
 	await expect(menu).toContainText('Database busy');
 	await expect(menu).toContainText('May have gone through');
-	await menu.getByRole('button', { name: 'Discard message', exact: true }).click();
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
 	await expect(tail(preview)).toHaveCount(0);
 	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
 	expect(new Set(options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id)).size).toBe(1);

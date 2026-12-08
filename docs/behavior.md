@@ -269,9 +269,8 @@ Meanwhile the page keeps everything it had:
   undimmed, without a mark. Each mark is a button opening its menu: the kind of
   action at its top left (Message, Edit, Delete, Reaction), its
   status at its top right (Queued, Sending, Retrying, Failed, in its mark's
-  colour) and beside it, while it can be taken back, a trash button that
-  takes it back (**Discard message**, **Discard edit**, **Discard delete**,
-  **Discard reaction**), a quoted line of what it does (its text, the text
+  colour) and beside it, while it can be taken back, a trash button,
+  **Discard queued action**, that takes it back, a quoted line of what it does (its text, the text
   it deletes, or the reaction and its message), then the server's words if it
   gave any ("Error: Message too large"). Below, grey and orange offer **Edit**
   (a message back into the message box, after anything typed there; an edit's

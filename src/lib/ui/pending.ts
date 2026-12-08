@@ -46,8 +46,8 @@ export interface PendingMenu {
 	readonly kind: string;
 	readonly status: string;
 	readonly preview: string;
-	/** Taking it back ("Discard message", "Discard delete"): the trash button in the menu's corner, while it can be. */
-	readonly discard?: string;
+	/** Whether it can be taken back now: the trash button in the menu's corner (Discard queued action). */
+	readonly discardable?: true;
 	readonly detail?: string;
 	readonly tone: PendingState;
 	readonly items: readonly PendingMenuItem[];
@@ -104,7 +104,7 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 	const preview = previewOf(action);
 	const editable = action.kind === 'message' || action.kind === 'edit';
 	const edit: PendingMenuItem = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
-	const discard = { discard: `Discard ${kind.toLowerCase()}` };
+	const discard = { discardable: true } as const;
 	if (state === 'failed') {
 		// Refused, the server's words; or tried until it gave up, when it may have gone through after all.
 		const unsure = 'sent' in action && action.sent !== undefined;
