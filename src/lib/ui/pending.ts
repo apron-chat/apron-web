@@ -46,7 +46,7 @@ export interface PendingMenu {
 	readonly kind: string;
 	readonly status: string;
 	readonly preview: string;
-	/** Taking it back, by its name ("Discard", "Keep message"): the button in the menu's corner, while it can be. */
+	/** Taking it back ("Discard message", "Discard delete"): the trash button in the menu's corner, while it can be. */
 	readonly discard?: string;
 	readonly detail?: string;
 	readonly tone: PendingState;
@@ -93,19 +93,6 @@ function previewOf(action: QueuedAction): string {
 /** The server's words on why an action didn't go, as its menu shows them. */
 const errorLine = (why: string) => `Error: ${why}`;
 
-/** What taking it back is called, for its kind (the menu's corner button's name): what you'd see if it never happened. */
-function discardLabel(action: QueuedAction): string {
-	switch (action.kind) {
-		case 'message':
-			return 'Discard';
-		case 'edit':
-			return 'Discard edit';
-		case 'delete':
-			return 'Keep message';
-		case 'reactions':
-			return 'Undo reaction';
-	}
-}
 
 /**
  * The menu of `item`'s mark: `connected`, whether the connection is ready; `sending`, the ids going now (they can't be
@@ -117,7 +104,7 @@ export function pendingMenu(item: PendingItem, connected: boolean, sending: Read
 	const preview = previewOf(action);
 	const editable = action.kind === 'message' || action.kind === 'edit';
 	const edit: PendingMenuItem = { command: 'edit', label: action.kind === 'edit' ? 'Edit again' : 'Edit' };
-	const discard = { discard: discardLabel(action) };
+	const discard = { discard: `Discard ${kind.toLowerCase()}` };
 	if (state === 'failed') {
 		// Refused, the server's words; or tried until it gave up, when it may have gone through after all.
 		const unsure = 'sent' in action && action.sent !== undefined;

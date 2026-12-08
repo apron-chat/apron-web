@@ -269,9 +269,9 @@ Meanwhile the page keeps everything it had:
   undimmed, without a mark. Each mark is a button opening its menu: the kind of
   action at its top left (Message, Edit, Delete, Reaction), its
   status at its top right (Queued, Sending, Retrying, Failed, in its mark's
-  colour) and beside it, while it can be taken back, an undo button (↶) that
-  takes it back (named **Discard**, **Discard edit**, **Keep message** for a
-  delete, **Undo reaction**), a quoted line of what it does (its text, the text
+  colour) and beside it, while it can be taken back, a trash button that
+  takes it back (**Discard message**, **Discard edit**, **Discard delete**,
+  **Discard reaction**), a quoted line of what it does (its text, the text
   it deletes, or the reaction and its message), then the server's words if it
   gave any ("Error: Message too large"). Below, grey and orange offer **Edit**
   (a message back into the message box, after anything typed there; an edit's
@@ -298,7 +298,7 @@ Meanwhile the page keeps everything it had:
   one at a time, rooms side by side, so a message waiting for its link
   previews holds up no other room; the one going can't be taken back meanwhile
   (a message still waiting for its previews can), nor one that went once and
-  lost its answer (its menu offers neither Edit nor undo), and what's done there while some are still to go goes after them. One
+  lost its answer (its menu offers neither Edit nor Discard), and what's done there while some are still to go goes after them. One
   the server failed on or didn't answer in time holds back only its own room's;
   a wait the server asked for holds back every room's, as it would refuse them
   too: what waits in other rooms says "Rate limited". Taking back an action that
