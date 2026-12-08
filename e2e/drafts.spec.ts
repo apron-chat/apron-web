@@ -84,7 +84,9 @@ test('what is queued offline outlasts a reload, and goes once connected', async 
 	const queuedId = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { id: string }[] }).queued ?? [])[0]?.id);
 
 	await page.context().setOffline(false);
-	holding = false;
+	// Listed again only once the reload has replaced the page: the page before it, back online first, would otherwise send
+	// it too, as the same request.
+	page.once('framenavigated', () => (holding = false));
 	await page.reload();
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	// Sent once, after the reload, as the request it was queued as; then it's off the queue, and off the device.
