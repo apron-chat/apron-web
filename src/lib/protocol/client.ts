@@ -4163,6 +4163,8 @@ export class ChatClient {
 	 * `next`, current again (a user changing back), is no one's alias.
 	 */
 	private retireUserId(old: string, next: string): void {
+		// Told again (a resuming client is told the changes since): nothing changes.
+		if (this.userAliases.get(old) === next) return;
 		const moved = new Set([old, next]);
 		this.userAliases.delete(next);
 		for (const [retired, current] of this.userAliases) {

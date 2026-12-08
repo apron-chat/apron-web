@@ -222,7 +222,7 @@ export class ProtocolStore {
 	sendersRetired(userIds: ReadonlySet<string>): void {
 		for (const message of this.messageRecords.values()) if (userIds.has(message.from.user_id)) this.touched.add(message.room_id);
 		for (const [messageId, sets] of this.reactionSets) {
-			if (![...userIds].some((userId) => sets.has(userId))) continue;
+			if (!this.anyIn(userIds, sets)) continue;
 			const home = this.messageRecords.get(messageId)?.room_id;
 			if (home !== undefined) this.touched.add(home);
 		}
@@ -259,21 +259,54 @@ export class ProtocolStore {
 	/**
 	 * A message's reaction sets by who each reactor is now (aliasSenders), as `shown` shows senders: a set held
 	 * under a retired ID counts as its current one's, and where both are held, the later one stands, as each set
-	 * replaces its user's (§4.7) and as a server that merges accounts keeps it; at the same `log_id` (one record
-	 * holding both), the current ID's.
+	 * replaces its user's (§4.7) and as a server that rewrites a merged account's records keeps it. At the same
+	 * `log_id` (one record holding both), the ID retired last stands, the current one above all: the newest one
+	 * the server knew them by when it logged them.
 	 */
 	private currentSets(messageId: string): Iterable<ReactionSet> | undefined {
 		const sets = this.reactionSets.get(messageId);
-		if (!sets || !this.senderAliases.size || ![...sets.keys()].some((userId) => this.senderAliases.has(userId))) return sets?.values();
-		const byUser = new Map<string, ReactionSet>();
+		if (!sets || !this.senderAliases.size || !this.anyAliased(sets.keys())) return sets?.values();
+		const byUser = new Map<string, { set: ReactionSet; held: string }>();
 		for (const set of sets.values()) {
-			const current = this.senderAliases.get(set.from.user_id);
+			const held = set.from.user_id;
+			const current = this.senderAliases.get(held);
 			const shown = current === undefined ? set : { ...set, from: { ...set.from, user_id: current } };
 			const kept = byUser.get(shown.from.user_id);
-			const order = kept ? compareLogIds(shown.log_id, kept.log_id) : 1;
-			if (order > 0 || (order === 0 && current === undefined)) byUser.set(shown.from.user_id, shown);
+			const order = kept ? compareLogIds(shown.log_id, kept.set.log_id) || this.retiredOrder(held, kept.held) : 1;
+			if (order > 0) byUser.set(shown.from.user_id, { set: shown, held });
 		}
-		return byUser.values();
+		return Array.from(byUser.values(), (entry) => entry.set);
+	}
+
+	/** Whether `sets` holds a set of any of `userIds`. */
+	private anyIn(userIds: ReadonlySet<string>, sets: ReadonlyMap<string, unknown>): boolean {
+		for (const userId of userIds) if (sets.has(userId)) return true;
+		return false;
+	}
+
+	/** Whether any of `userIds` is retired (aliasSenders). */
+	private anyAliased(userIds: Iterable<string>): boolean {
+		for (const userId of userIds) if (this.senderAliases.has(userId)) return true;
+		return false;
+	}
+
+	/**
+	 * Which of two IDs of one person was retired later: positive for `left`. The client adds each retired ID
+	 * after those retired before it (aliasSenders); one not retired is current, later than all. Only for sets
+	 * at the same `log_id`, which are rare: it reads the aliases in order.
+	 */
+	private retiredOrder(left: string, right: string): number {
+		const rank = (userId: string) => {
+			if (!this.senderAliases.has(userId)) return Infinity;
+			let index = 0;
+			for (const retired of this.senderAliases.keys()) {
+				if (retired === userId) return index;
+				index++;
+			}
+			return Infinity;
+		};
+		const order = rank(left) - rank(right);
+		return Number.isNaN(order) ? 0 : order;
 	}
 
 	/**

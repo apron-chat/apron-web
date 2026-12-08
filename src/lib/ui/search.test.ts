@@ -99,6 +99,16 @@ describe('queryMatcher', () => {
 		expect(ids('user:@ada user:bob', all)).toEqual(['1', '2', '3']);
 	});
 
+	it("keeps what a user sent under an ID retired into theirs, by their current ID or name, or by the old ID", () => {
+		const merged = { ...context, aliases: { ada_guest: 'ada' } };
+		const posted = [sent('1', 'general', ada), sent('6', 'general', { user_id: 'ada_guest', name: 'Guest' })];
+		const found = (query: string) => posted.filter(queryMatcher(parseQuery(query), merged)!).map((one) => one.message_id);
+		expect(found('user:@ada')).toEqual(['1', '6']);
+		expect(found('user:"ada lovelace"')).toEqual(['1', '6']);
+		expect(found('user:@ada_guest')).toEqual(['6']);
+		expect(ids('user:@ada', posted)).toEqual(['1']);
+	});
+
 	it('keeps what is in a room and its threads, by #room_id or title, shown or not', () => {
 		expect(ids('room:#general', all)).toEqual(['1', '2', '4']);
 		expect(ids('room:"deploy checklist"', all)).toEqual(['2']);

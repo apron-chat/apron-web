@@ -1,7 +1,6 @@
 import type { RoomSnapshot } from '$lib/protocol/client';
 import { compareLogIds, type TimelineState } from '$lib/protocol/reducer';
 import type { Identity, MessageRecord } from '$lib/protocol/types';
-import { arrivedAt } from './incoming-messages';
 import { isOwn, mentionsMe } from './messages';
 import { sameCounts } from './unread.svelte';
 
@@ -72,10 +71,8 @@ export class MentionTracker {
 				if (!event || seen?.log === event.log_id) continue;
 				const mentioned = mentionsMe(event, me);
 				shown.set(id, { log: event.log_id, mentioned });
-				// A new message, or an edit that adds you, after the watermark. A message not seen before is judged by
-				// when it arrived (arrivedAt): a later snapshot of an older one, such as a server republishes, is history.
-				const at = seen ? event.log_id : arrivedAt(event);
-				if (!mentioned || seen?.mentioned || (watermark !== undefined && compareLogIds(at, watermark) <= 0)) continue;
+				// A new message, or an edit that adds you, after the watermark.
+				if (!mentioned || seen?.mentioned || (watermark !== undefined && compareLogIds(event.log_id, watermark) <= 0)) continue;
 				this.ping(id);
 				arrived.push(event);
 				this.arrived++;

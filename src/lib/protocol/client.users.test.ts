@@ -113,6 +113,13 @@ describe('kept and recorded users', () => {
 		socket.receive({ method: 'reactions', params: { log_id: '40', message_id: '30', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: [] }, { from: { user_id: 'guest_1' }, emojis: ['👍', '🎉'] }] } });
 		expect(reactions('30')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }, { emoji: '👍', count: 1, user_ids: ['guest_1'], mine: true }]);
 		expect(client.ownReactions('30')).toEqual(['👍', '🎉']);
+		// One record holding two IDs' sets, the newer one's cleared: the newer one's stands, through a later change too.
+		socket.receive({ method: 'message', params: { message_id: '50', log_id: '50', room_id: 'general', from: { user_id: 'bob' }, body: { text: 'three' } } });
+		socket.receive({ method: 'user', params: { new: { user_id: 'cy' }, old: { user_id: 'cy_old' } } });
+		socket.receive({ method: 'reactions', params: { log_id: '51', message_id: '50', room_id: 'general', reactions: [{ from: { user_id: 'cy_old' }, emojis: ['👍'] }, { from: { user_id: 'cy' }, emojis: [] }] } });
+		expect(reactions('50')).toBeUndefined();
+		socket.receive({ method: 'user', params: { new: { user_id: 'cy_new' }, old: { user_id: 'cy' } } });
+		expect(reactions('50')).toBeUndefined();
 	});
 
 	it('forgets a removed user (new of {}) with what they sent, reacted and joined, and unlinks a user_id retired into them', async () => {

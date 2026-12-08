@@ -3,16 +3,6 @@ import { compareLogIds } from '$lib/protocol/reducer';
 import type { Identity, MessageRecord } from '$lib/protocol/types';
 import { isOwn } from './messages';
 
-/**
- * When a message arrived in its room, for telling new messages from history:
- * the log position it was created at, its `message_id` (§2), so a later
- * snapshot of an old message (an edit, or one a server republishes after a
- * `user_id` change) is not new; or, moved in (`prev_room_id`, §4.4), its own.
- */
-export function arrivedAt(event: MessageRecord): string {
-	return event.prev_room_id === undefined && /^[0-9]+$/.test(event.message_id) ? event.message_id : event.log_id;
-}
-
 /** Detects genuinely new, non-own messages without re-alerting on room history or edits. */
 export class IncomingMessageTracker {
 	private readonly shown = new Map<string, Set<string>>();
@@ -43,7 +33,7 @@ export class IncomingMessageTracker {
 				shown.add(id);
 				const event = room.timeline.events[id];
 				if (!event || event.deleted || isOwn(event, me)) continue;
-				if (watermark !== undefined && compareLogIds(arrivedAt(event), watermark) <= 0) continue;
+				if (watermark !== undefined && compareLogIds(event.log_id, watermark) <= 0) continue;
 				incoming.push(event);
 			}
 		}

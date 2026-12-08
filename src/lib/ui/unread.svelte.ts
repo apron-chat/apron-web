@@ -111,7 +111,8 @@ export class UnreadTracker {
 			const read = readThrough(room);
 			arrivals = room.id === pane && reading ? [] : arrivals.filter((id) => {
 				const event = room.timeline.events[id];
-				return event !== undefined && !event.deleted && (read === undefined || compareLogIds(id, read) > 0);
+				// Not one that became yours since it arrived (an account merged into yours, §3.3.3).
+				return event !== undefined && !event.deleted && !isOwn(event, me) && (read === undefined || compareLogIds(id, read) > 0);
 			});
 			this.arrivals.set(room.id, arrivals);
 			const count = arrivals.length + (!history || (room.id === pane && reading) ? 0 : this.unreadBefore(room, me, watermark, read));
