@@ -15,7 +15,7 @@ describe('PendingMarks', () => {
 		});
 		const marks = [...document.querySelectorAll<HTMLButtonElement>('.ap-mark')];
 		expect(marks.map((mark) => [mark.dataset.state, mark.getAttribute('aria-label'), mark.getAttribute('aria-haspopup')])).toEqual([
-			['waiting', 'Reaction: queued', 'menu'], ['retrying', 'Edit: retrying', 'menu'], ['failed', 'Delete: failed', 'menu']
+			['waiting', 'Reaction: queued', 'dialog'], ['retrying', 'Edit: retrying', 'dialog'], ['failed', 'Delete: failed', 'dialog']
 		]);
 		button('Edit: retrying').click();
 		expect(onopen).toHaveBeenCalledWith('b', marks[1]);
