@@ -112,13 +112,17 @@ export class Outbox {
 		});
 	}
 
-	/** A refused action goes again, as a new request (its params may differ now): Retry in the queue. */
+	/**
+	 * A failed action goes again (Retry in the queue): refused, as a new request (its params may differ now); tried until
+	 * it gave up, when it may have gone through, as the same request, which the server doesn't do twice (§1.2).
+	 */
 	retry(key: string, id: string): void {
 		const action = this.host.queuedIn(key).find((each) => each.id === id);
 		if (!action?.failed) return;
 		const { failed: _failed, ...rest } = action;
-		const again = { ...rest, id: makeRequestId(action.kind === 'reactions' ? 'reactions' : 'message') } as QueuedAction;
-		if ('sent' in again) delete again.sent;
+		const unsure = 'sent' in rest && rest.sent !== undefined;
+		const again = (unsure ? rest : { ...rest, id: makeRequestId(action.kind === 'reactions' ? 'reactions' : 'message') }) as QueuedAction;
+		if (!unsure && 'sent' in again) delete again.sent;
 		// In its place, so it goes before what was queued since.
 		this.host.replaceQueued(key, again, id);
 		this.flush();
@@ -132,10 +136,14 @@ export class Outbox {
 		this.flush();
 	}
 
-	/** Action `id` was taken out of `key`'s queue (Edit, Discard): a wait it held the room's queue for is over. */
+	/**
+	 * Action `id` was taken out of `key`'s queue (Edit, Discard): a wait it held the room's queue for is over, unless the
+	 * server asked for it, which holds every room's whatever is queued.
+	 */
 	taken(key: string, id: string): void {
 		this.#tries.delete(id);
-		if (this.holds.get(key)?.id !== id) return;
+		const hold = this.holds.get(key);
+		if (hold?.id !== id || hold.rateLimited) return;
 		this.#endWait(key);
 		this.flush();
 	}

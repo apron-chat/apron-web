@@ -220,8 +220,8 @@ it began trying where someone could see it, not from the drop, or from the
 network's return; `offline` while the browser has no network, from
 `network.ts`'s `watchNetwork`, and `away` while signed in but not connected),
 `Outbox` (`outbox.svelte.ts`: does what `PaneDrafts` queued in each room, which
-is everything you send, connected or not (messages, reactions, edits, deletes,
-people to add: `QueuedAction` in `storage.ts`), in order, each as the request
+is everything you send, connected or not (messages, reactions, edits and
+deletes: `QueuedAction` in `storage.ts`), in order, each as the request
 `id` it was queued with, marked `sent` (a message with its previews) once it
 first goes, so one the connection loses goes again as the same request;
 `client.send`, `react`, `editMessage` and `deleteMessage` take that `id`, and

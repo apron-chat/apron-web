@@ -74,6 +74,8 @@ export class CustomEmojiCatalog {
 	private allows: (url: string) => boolean = () => false;
 	/** Catalogs fetched, by URL: a catalog stays as long as its URL does. */
 	private readonly fetched = new Map<string, EmojiCatalog>();
+	/** The URLs fetched from the server this visit: one shown only as this device kept it is still tried again. */
+	private readonly fresh = new Set<string>();
 	/** The URLs being fetched, or waiting to be tried again. */
 	private readonly asked = new Set<string>();
 	/** How many times in a row each URL's fetch failed: the next waits longer. */
@@ -100,7 +102,7 @@ export class CustomEmojiCatalog {
 	 */
 	need(): void {
 		const url = this.url;
-		if (!url || this.catalog || this.asked.has(url)) return;
+		if (!url || this.fresh.has(url) || this.asked.has(url)) return;
 		// Inline, it is fetched from nowhere.
 		const inline = url.startsWith('data:');
 		if (!inline && !this.allows(url)) return;
@@ -112,11 +114,10 @@ export class CustomEmojiCatalog {
 			if (this.url === url) this.catalog = catalog;
 		};
 		// What this device kept shows at once; the server's replaces it as it comes.
-		let fresh = false;
-		if (!inline) this.store.get(url).then((json) => json !== undefined && !fresh && take(json), () => undefined);
+		if (!inline && !this.fetched.has(url)) this.store.get(url).then((json) => json !== undefined && !this.fresh.has(url) && take(json)).catch(() => undefined);
 		this.load(url).then(
 			(json) => {
-				fresh = true;
+				this.fresh.add(url);
 				this.failures.delete(url);
 				take(json);
 				if (!inline) this.store.put(url, json).catch(() => undefined);
@@ -127,7 +128,7 @@ export class CustomEmojiCatalog {
 				this.failures.set(url, failures);
 				setTimeout(() => {
 					this.asked.delete(url);
-					if (this.url === url && !this.fetched.has(url)) this.need();
+					if (this.url === url) this.need();
 				}, Math.min(RETRY_MS * 2 ** (failures - 1), RETRY_MAX_MS));
 			}
 		);

@@ -259,11 +259,12 @@
 				// link to it would be, since saving it builds on it.
 				if (action.kind !== 'reactions' && !client.message(action.target)) {
 					const loaded = await loadBack({ rooms: [roomId], message: action.target, quiet: true });
-					// Cut short (another load meanwhile, or as far as a quiet one goes): it goes again in a moment, as the same
-					// request, rather than reading as refused. Loaded back to the room's start without it, it is gone.
-					if (loaded.end === 'cancelled' || (loaded.end === 'loaded' && !loaded.exhausted.includes(roomId))) throw new RequestTimeout('message');
-					// Loaded back to the room's start without it: a delete of it is done.
-					if (action.kind === 'delete' && !client.message(action.target)) return {};
+					// Cut short (another load meanwhile, or as far as a quiet one goes) or failed: it goes again in a moment, as the
+					// same request, rather than reading as refused.
+					if (loaded.end === 'cancelled' || loaded.end === 'failed') throw new RequestTimeout('message');
+					// Looked for back to the room's start, and not there: a delete of it is done. From before the retention, it
+					// isn't loaded, and the server answers for it.
+					if (loaded.end === 'absent' && action.kind === 'delete') return {};
 				}
 				return changeRequest(client, action).promise;
 		}
@@ -310,8 +311,8 @@
 			// The panes' own: a room's edit (its title and description) is kept beside them, for the room's settings.
 			untrack(() => drafts.recallAll((key) => isPaneDraftKey(key) && draftServer(key) === server));
 		}
-		// Again as the rooms' catch-up ends: what waited for it goes (`placeOf`).
-		void anyCatchingUp;
+		// Again as each room's catch-up ends: what waited for it goes (`placeOf`).
+		void catchingUpIds;
 		if (drafts.queuedKeys.length) untrack(() => outbox.flush());
 	});
 	$effect(() => () => outbox.dispose());
@@ -512,7 +513,8 @@
 	/** A room catching up after a reconnect: what it missed meanwhile is on its way. */
 	const catchingUp = (room: RoomSnapshot) => room.recovering || (room.resumed === true && room.loading);
 	/** Some room is: once none is, what waited for it goes (`placeOf`). */
-	let anyCatchingUp = $derived(session.rooms.some(catchingUp));
+	/** The rooms catching up now, as one string: it changes as any of them is done, and only then. */
+	let catchingUpIds = $derived(session.rooms.filter(catchingUp).map((room) => room.id).join(' '));
 
 	/** Everything not confirmed yet, where it shows: each row's marks, the pane's tail, the sidebar's counts. */
 	const pending = new PendingIndex();
@@ -3130,13 +3132,14 @@
 			const ready = previews ? awaitPreviews(roomId, previews, joining) : joining;
 			const send = () => {
 				const embeds = linkPreviews.embeds(action.text, dismissed);
+				const since = session.room(roomId)?.timeline.order.at(-1) ?? '0';
 				const handle = chat.send(roomId, action.text, 'markdown', { ...options, ...(embeds.length ? { embeds } : {}), ...(editors ? { ext: SHARED_TEXT } : {}) });
 				// The connection went before the answer: it's queued, to go again as this same request once it's back.
 				const queued = handle.promise.catch((cause: unknown) => {
 					if (!lostWithConnection(cause) || !session.you) throw cause;
 					drafts.queue(originKey, {
 						kind: 'message', id: handle.id, text: action.text, ...(reply ? { reply } : {}), ...(mentions.length ? { mentions } : {}),
-						...(dismissed.length ? { dismissed } : {}), ...(editors ? { editors: true } : {}), at: Date.now(), sent: { embeds }
+						...(dismissed.length ? { dismissed } : {}), ...(editors ? { editors: true } : {}), at: Date.now(), sent: { embeds, since }
 					});
 					return {};
 				});
@@ -4791,8 +4794,8 @@
 			<TypingIndicator names={typingNames} class="ap-shell-typing" />
 			<!-- Floats just above the composer, in the gap under the last message, rather than taking a line: nothing moves. -->
 			{#if (checkingShown || historyWait) && timeline.length > 0}<TimelineLoading float label={activeThread ? 'Checking for new replies…' : 'Checking for new messages…'} notice={historyWait ? historyNotice : undefined} />{/if}
-			<!-- The way back over, after the page said it was down: for a moment, and only then. -->
 			<span class="ap-sr" role="status" aria-live="polite" data-testid="pending-refused">{pending.said}</span>
+			<!-- The way back over, after the page said it was down: for a moment, and only then. -->
 			{#if backOnline && !checkingShown && !historyWait}<div class="ap-tlstatus-float"><span class="ap-tlstatus-pill" role="status" data-testid="back-online"><Check size={14} class="ap-tlstatus-done" aria-hidden="true" />{backOnline}</span></div>{/if}
 			<!-- A wait the server asked for on sending or uploads, above the composer it holds back. -->
 			{#if (sendNotice || uploadNotice) && !selection.active && !session.readOnly}

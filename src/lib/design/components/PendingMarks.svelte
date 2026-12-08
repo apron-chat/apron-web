@@ -24,7 +24,7 @@
 
 <span class="ap-marks" role="group" aria-label="Not confirmed yet">
 	{#each marks as mark (mark.id)}
-		<button type="button" class={['ap-mark', `ap-mark-${mark.state}`]} aria-label={mark.label} title={mark.label} aria-haspopup="menu" data-state={mark.state} data-pending-id={mark.id} data-testid={testid} onclick={(event) => {
+		<button type="button" class={['ap-mark', `ap-mark-${mark.state}`]} aria-label={mark.label} title={mark.label} aria-haspopup="dialog" data-state={mark.state} data-pending-id={mark.id} data-testid={testid} onclick={(event) => {
 			event.stopPropagation();
 			onopen?.(mark.id, event.currentTarget);
 		}}>

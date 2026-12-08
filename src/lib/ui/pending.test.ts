@@ -44,13 +44,14 @@ describe('pendingMenu', () => {
 	});
 
 	it('says it tries again, with the server’s words, and Retry now unless the server asked for the wait', () => {
-		const action: QueuedAction = { kind: 'message', id: 'a', at: 0, text: 'hi' };
+		// Retrying, it has gone once (`sent`): the server may have it, so it isn't offered to edit.
+		const action: QueuedAction = { kind: 'message', id: 'a', at: 0, text: 'hi', sent: { embeds: [], since: '1' } };
 		const internal = pendingMenu(item(action, 'retrying', { id: 'a', until: 12_000, why: 'Database busy', rateLimited: false }), true, NONE);
 		expect(internal).toMatchObject({ kind: 'Message', status: 'Retrying', detail: 'Error: Database busy', tone: 'retrying' });
-		expect(commands(internal)).toEqual(['retry-now:Retry now', 'edit:Edit', 'discard']);
+		expect(commands(internal)).toEqual(['retry-now:Retry now', 'discard']);
 		const limited = pendingMenu(item(action, 'retrying', { id: 'a', until: 90_000, why: 'Rate limited', rateLimited: true }), true, NONE);
 		expect(limited).toMatchObject({ status: 'Retrying', detail: 'Error: Rate limited' });
-		expect(commands(limited)).toEqual(['edit:Edit', 'discard']);
+		expect(commands(limited)).toEqual(['discard']);
 	});
 
 	it('says why what waits behind a wait the server asked of every room waits', () => {

@@ -293,6 +293,13 @@ describe('Outbox', () => {
 		expect(drafts.queuedIn('lobby')[0]).toMatchObject({ id: 'q1', failed: 'Busy', sent: { embeds: [] } });
 		expect(outbox.holds.size).toBe(0);
 		expect(sends.at(-1)!.message.id).toBe('q2');
+			// Retry sends it again as the same request, which the server doesn't do twice.
+		sends.at(-1)!.resolve();
+		await settle();
+		outbox.retry('lobby', 'q1');
+		await settle();
+		expect(sends.at(-1)!.message).toMatchObject({ id: 'q1', sent: { embeds: [] } });
+		expect(drafts.queuedIn('lobby')[0]).not.toHaveProperty('failed');
 	});
 
 	it('a refusal isn’t gone once: the server didn’t do it', async () => {
@@ -318,6 +325,22 @@ describe('Outbox', () => {
 		outbox.taken('lobby', 'a1');
 		await settle();
 		expect(outbox.holds.size).toBe(0);
+		expect(sends.map((each) => each.message.id)).toEqual(['a1', 'q1']);
+	});
+
+	it('keeps a wait the server asked for when what it held for is taken out: it holds every room', async () => {
+		const { drafts, outbox, sends } = host();
+		drafts.queue('lobby', message('a1'));
+		drafts.queue('lobby', message('q1'));
+		outbox.flush();
+		await settle();
+		sends[0].reject(new RateLimitError('Slow down', 'Slow down', Date.now() + 2000));
+		await settle();
+		drafts.unqueue('lobby', 'a1');
+		outbox.taken('lobby', 'a1');
+		await settle();
+		expect(sends).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(2000);
 		expect(sends.map((each) => each.message.id)).toEqual(['a1', 'q1']);
 	});
 

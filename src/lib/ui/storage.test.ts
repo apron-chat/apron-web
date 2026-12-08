@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pushIdFor, loadLastSignIn, saveLastSignIn, loadLastAccount, saveLastAccount, forgetLastAccount, loadRecentServers, refreshRecentServer, rememberServer, starServer, forgetServer, hideDescription, showDescription, loadAppearance, loadClosedTerminals, saveTerminalClosed, loadShutMemberSections, saveShutMemberSections, loadSidebarFolds, saveSidebarFolds, loadHiddenDescriptions, loadAddedRooms, saveAddedRooms, loadThreadFolds, saveThreadFolds, loadRoomOrder, saveRoomOrder, descriptionHidden, descriptionUpdated, loadNotificationsEnabled, loadNotifyScopes, loadWebPushAccounts, notificationsChosen, loadWebPushOwner, saveAppearance, saveNotificationsEnabled, saveNotifyScopes, saveWebPushEnabled, saveWebPushOwner } from './storage';
+import { pushIdFor, loadLastSignIn, saveLastSignIn, loadLastAccount, saveLastAccount, forgetLastAccount, loadRecentServers, refreshRecentServer, rememberServer, starServer, forgetServer, hideDescription, showDescription, loadAppearance, loadClosedTerminals, saveTerminalClosed, loadShutMemberSections, saveShutMemberSections, loadSidebarFolds, saveSidebarFolds, loadHiddenDescriptions, loadAddedRooms, saveAddedRooms, loadThreadFolds, saveThreadFolds, loadRoomOrder, saveRoomOrder, descriptionHidden, descriptionUpdated, loadNotificationsEnabled, loadNotifyScopes, loadWebPushAccounts, notificationsChosen, loadWebPushOwner, saveAppearance, saveNotificationsEnabled, saveNotifyScopes, saveWebPushEnabled, saveWebPushOwner, loadDraft, UNADDED } from './storage';
 import { notifyAccount } from './notify-scopes';
 import { memoryStorage } from '$lib/test/storage';
 
@@ -305,5 +305,20 @@ describe('preference storage', () => {
 		expect(descriptionHidden(loadHiddenDescriptions(), 'general')).toBe(true);
 		expect(descriptionHidden(loadHiddenDescriptions(), 'random')).toBe(true);
 		expect(Object.keys(loadHiddenDescriptions())).toEqual(['general', 'design', 'random']);
+	});
+});
+
+describe('kept drafts', () => {
+	it('fails a message an earlier version queued people to add before, rather than sending it without them', () => {
+		const queued = [
+			{ kind: 'members', id: 'q1', at: 1, userIds: ['@carol'], names: ['Carol'] },
+			{ kind: 'message', id: 'q2', at: 1, text: 'hi @carol', mentions: ['@carol'] },
+			{ kind: 'message', id: 'q3', at: 2, text: 'and then' }
+		];
+		values.set('apron.draft:room', JSON.stringify({ text: '', queued }));
+		expect(loadDraft('room')?.draft.queued).toEqual([
+			{ kind: 'message', id: 'q2', at: 1, text: 'hi @carol', mentions: ['@carol'], failed: UNADDED },
+			{ kind: 'message', id: 'q3', at: 2, text: 'and then' }
+		]);
 	});
 });

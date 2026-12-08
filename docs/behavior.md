@@ -271,10 +271,11 @@ Meanwhile the page keeps everything it had:
   colour) and beside it a trash button, **Discard queued action**, that takes
   it back, or a spinner in its place while a try is out, a quoted line of what it does (its text, the text
   it deletes, or the reaction and its message), then the server's words if it
-  gave any ("Error: Message too large"). Below, grey and orange offer **Edit**
-  (a message back into the message box, after anything typed there; an edit's
-  editor, from the queued text), orange also **Retry now** unless the server
-  asked for the wait; red offers **Retry** (as a new request) and **Edit**. On a phone the menu is a bottom sheet listing every action
+  gave any ("Error: Message too large"). Below, grey offers **Edit** until it
+  has gone once (a message back into the message box, after anything typed there; an edit's
+  editor, from the queued text), orange **Retry now** unless the server
+  asked for the wait; red offers **Retry** (as a new request if refused, as the
+  same one if it may have gone through) and **Edit**. On a phone the menu is a bottom sheet listing every action
   waiting on the row. A refusal is said once to a screen reader; the tail isn't
   read out as it's added, only as what lands in the timeline. What changes the
   same message merges: reacting again changes the one reaction (none, set back

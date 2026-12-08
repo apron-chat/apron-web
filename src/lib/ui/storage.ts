@@ -783,10 +783,11 @@ export type SavedDraft = { text: string; reply?: string; dismissed?: string[]; t
 export type QueuedAbout = { text: string; who?: string };
 
 /**
- * An action taken while the connection was down (or while earlier ones still wait), waiting to go once it's back, in
+ * An action you took (a message, a reaction, an edit or a delete), waiting to go, connected or not, in
  * its room's draft (`PaneDrafts`), in the order taken (`send-queue.ts` merges what replaces what). `id` is the request's
  * own (§1.2), kept so that one sent once already, whose answer the connection took with it, goes again as the same
- * request and the server doesn't do it twice. `failed`: the server refused it, and it waits for Retry or Discard.
+ * request and the server doesn't do it twice. `failed`: refused, or tried until it gave up (then still `sent`), it
+ * waits for you (Retry, Edit, Discard).
  */
 export type QueuedAction = QueuedMessage | QueuedReactions | QueuedEdit | QueuedDelete;
 type QueuedBase = { id: string; at: number; failed?: string };
@@ -842,6 +843,31 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 	return undefined;
 }
 
+/** Message failed in place of the people an earlier version queued to add before it, which this one doesn't do. */
+export const UNADDED = 'The people it mentions weren’t added';
+
+/**
+ * What was kept of a queue. An earlier version queued the people a message mentions, to add, before it: this one adds
+ * them before queuing it, so such a message waits for you (Retry, Edit), rather than going without them.
+ */
+function queuedActions(list: unknown): QueuedAction[] {
+	const queued: QueuedAction[] = [];
+	let unadded = false;
+	for (const value of Array.isArray(list) ? list : []) {
+		if (isJsonObject(value) && value.kind === 'members') {
+			unadded = true;
+			continue;
+		}
+		const action = queuedAction(value);
+		if (!action) continue;
+		if (unadded && action.kind === 'message') {
+			unadded = false;
+			queued.push(action.failed === undefined && action.sent === undefined ? { ...action, failed: UNADDED } : action);
+		} else queued.push(action);
+	}
+	return queued;
+}
+
 /** The draft kept under `key` (the page's key for its room or thread), if any, and whose it is (`notifyAccount`). */
 export function loadDraft(key: string): { draft: SavedDraft; owner?: string } | undefined {
 	try {
@@ -853,7 +879,7 @@ export function loadDraft(key: string): { draft: SavedDraft; owner?: string } | 
 			text: value.text, ...(reply ? { reply } : {}), ...(dismissed.length ? { dismissed } : {}),
 			...(typeof value.title === 'string' ? { title: value.title } : {}), ...(typeof value.base === 'string' ? { base: value.base } : {})
 		};
-		const queued = Array.isArray(value.queued) ? value.queued.map(queuedAction).filter((each) => each !== undefined) : [];
+		const queued = queuedActions(value.queued);
 		return { draft: { ...draft, ...(queued.length ? { queued } : {}) }, ...(typeof value.owner === 'string' ? { owner: value.owner } : {}) };
 	} catch {
 		return undefined;

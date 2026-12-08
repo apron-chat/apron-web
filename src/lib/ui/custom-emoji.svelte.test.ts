@@ -93,6 +93,41 @@ describe('the custom emoji catalog (ext:emoji)', () => {
 		expect(store.put).toHaveBeenCalledWith('https://chat.example/e/v1.json', fresh);
 	});
 
+	it('tries the server again while it shows only the catalog this device kept', async () => {
+		vi.useFakeTimers();
+		try {
+			const store = { get: async () => CATALOG, put: async () => undefined };
+			let up = false;
+			const fresh = { ':other:': { url: 'https://chat.example/e/other.png' } };
+			const load = vi.fn(async () => {
+				if (!up) throw new Error('offline');
+				return fresh;
+			});
+			const emoji = new CustomEmojiCatalog(load, store);
+			emoji.apply(server('https://chat.example/e/v1.json'), 'wss://chat.example/', ANY);
+			emoji.need();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(emoji.resolve(':partyparrot:')).toBeDefined();
+			up = true;
+			await vi.advanceTimersByTimeAsync(RETRY_MS);
+			expect(load).toHaveBeenCalledTimes(2);
+			expect(emoji.resolve(':other:')).toBeDefined();
+			// Fetched: asked for no more.
+			emoji.need();
+			expect(load).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('ignores a kept catalog it can’t read', async () => {
+		const store = { get: async () => { throw new Error('bad'); }, put: async () => undefined };
+		const emoji = new CustomEmojiCatalog(async () => CATALOG, store);
+		emoji.apply(server('https://chat.example/e/v1.json'), 'wss://chat.example/', ANY);
+		emoji.need();
+		await vi.waitFor(() => expect(emoji.resolve(':partyparrot:')).toBeDefined());
+	});
+
 	it('fetches a catalog only from where media may load, and once it may', async () => {
 		const load = vi.fn(async () => CATALOG);
 		const emoji = new CustomEmojiCatalog(load);
