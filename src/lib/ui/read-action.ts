@@ -18,6 +18,11 @@ export interface ReadState {
 	last: string | undefined;
 	/** The session is live (`SessionView.ready`): its rooms are listed on this connection, not held from before. */
 	ready: boolean;
+	/**
+	 * Not connected for more than a moment (`SessionView.readingLocally`): what the pane shows (held, or kept on this
+	 * device) is all there is to read, so reading it counts, loaded on this connection or not.
+	 */
+	local?: boolean;
 	/** The latest message is on screen in this pane, and the pane has opened at its New divider. */
 	readingLatest: boolean;
 	/** The page is in view. */
@@ -47,13 +52,16 @@ export interface ReadAction {
  * What reading the pane does now, if anything. Only from a live session, in
  * view, in a loaded pane, at its latest message once the pane has opened at
  * its divider: a held or primed view is from before, and marking first would
- * hide what was new. Notifications close only once you're looking (focused
+ * hide what was new. Not connected for more than a moment (`local`), what the
+ * pane shows is all there is: reading it counts, and the client sends the
+ * cursor once it is back. Notifications close only once you're looking (focused
  * too): an unfocused window shows its own desktop notification of what
  * arrives, which must stay until you come back.
  */
 export function readAction(state: ReadState, notifications: ReadNotifications): ReadAction | undefined {
 	const { server, room, last } = state;
-	if (server === undefined || !room || last === undefined || !state.readingLatest || !state.visible || !room.loaded || !state.ready) return undefined;
+	if (server === undefined || !room || last === undefined || !state.readingLatest || !state.visible) return undefined;
+	if (!state.local && (!room.loaded || !state.ready)) return undefined;
 	const action: ReadAction = { room: room.id, message: last };
 	if (state.away) return action;
 	const key = `${notifications.pushId ?? ''}:${server}:${room.id}:${last}`;

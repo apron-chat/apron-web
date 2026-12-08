@@ -50,8 +50,10 @@
 		mentions: Record<string, number>;
 		/** Messages from others that landed in rooms and threads you weren't reading. */
 		unread: Record<string, number>;
-		/** What's queued to send in each room, its threads' with it (`SendQueue`). */
-		queued?: Record<string, number>;
+		/** How many of your actions couldn't send, by room and thread (a room's with its threads'): `PendingIndex.counts`. */
+		pending?: Readonly<Record<string, number>>;
+		/** A pending count was pressed: go to the oldest that couldn't send in that room or thread. */
+		onpending?: (roomId: string) => void;
 		displayName: string;
 		passkeyUnavailable?: string;
 		notificationsEnabled: boolean;
@@ -102,7 +104,7 @@
 		 */
 		drawRooms?: boolean;
 	}
-	let { drawRooms = true, client, session, backendLabel, people = [], roomSuggestions = [], serverLook, serverAddress, account, order = new RoomOrder(), threads, activeThread, mentions, unread, queued = {}, displayName = $bindable(), passkeyUnavailable, notificationsEnabled, notificationsSupported, notificationPermission, notifyScopes, onnotifications, onnotifyscopes, ontestnotifications, webPush, onwebpush, oninstallapp, pause, onpause, onresume, returnTo, onreturn, onroom, onthread, onopenthread, onjoin, onopenroom, onleavethread, oncreateroom, onnewthread, onnewprivate, onsignout, keptHistory, onsignin }: Props = $props();
+	let { drawRooms = true, client, session, backendLabel, people = [], roomSuggestions = [], serverLook, serverAddress, account, order = new RoomOrder(), threads, activeThread, mentions, unread, pending = {}, onpending, displayName = $bindable(), passkeyUnavailable, notificationsEnabled, notificationsSupported, notificationPermission, notifyScopes, onnotifications, onnotifyscopes, ontestnotifications, webPush, onwebpush, oninstallapp, pause, onpause, onresume, returnTo, onreturn, onroom, onthread, onopenthread, onjoin, onopenroom, onleavethread, oncreateroom, onnewthread, onnewprivate, onsignout, keptHistory, onsignin }: Props = $props();
 	/** The head's server button: the server pane sits beside it. */
 	let serverHead = $state<HTMLButtonElement | undefined>();
 	/** Threads are listed under their parent, not as rooms of their own; private rooms in a list of their own. */
@@ -336,20 +338,20 @@
 	<!-- What's new in the room itself (its threads show their own): none while you're reading it. The Private list says it's private: no lock there. -->
 	<RoomItem
 		room={room.id} name={room.title} title={room.untitled ? room.id : undefined} private={faces ? false : room.private} federation={federated[room.id]} {faces} muted={room.mutedUntil !== undefined} active={current}
-		unread={current ? 0 : (unread[room.id] ?? 0)} mentions={current ? 0 : (mentions[room.id] ?? 0)} unreadTestid="room-unread" queued={queued[room.id]} loading={room.recovering && !session.reconnectQuiet} keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+		unread={current ? 0 : (unread[room.id] ?? 0)} mentions={current ? 0 : (mentions[room.id] ?? 0)} unreadTestid="room-unread" pending={pending[room.id]} onpending={onpending && (() => onpending(room.id))} loading={room.recovering && !session.reconnectQuiet} keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
 		onselect={() => pickRoom(room, current)} onnewthread={active && canCreateRoom ? () => onnewthread(room) : undefined} newThreadTestid="create-thread"
 		onexpand={active && isFolded ? () => foldThreads(room.id, false) : undefined} expandTestid="expand-threads"
 	/>
 	{#if reordering}
 		<!-- While a room is carried, every room's threads are folded away. -->
 	{:else if active && !isFolded}
-		<ThreadList roomId={room.id} roomTitle={room.title} {threads} others={otherThreads} foldInactive {activeThread} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
+		<ThreadList roomId={room.id} roomTitle={room.title} {threads} others={otherThreads} foldInactive {activeThread} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {pending} {onpending} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
 	{:else}
 		<!-- Under a room that isn't open (or is folded, when its row has a … that unfolds it), only its joined threads with news, so activity there isn't missed; and the one open in it, which stays while you read it. -->
 		{@const news = threadsWithNews(threadsOf.get(room.id) ?? [], room.id, unread, mentions)}
 		{@const kept = active ? threads.filter((entry) => entry.id === activeThread || news.some((other) => other.id === entry.id)) : news}
 		{#if kept.length > 0}
-			<ThreadList roomId={room.id} roomTitle={room.title} threads={kept} others={[]} activeThread={active ? activeThread : undefined} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
+			<ThreadList roomId={room.id} roomTitle={room.title} threads={kept} others={[]} activeThread={active ? activeThread : undefined} {mentions} {unread} muted={session.snapshot.roomMutes} canJoin={canJoinThreads} {pending} {onpending} {onthread} onopen={onopenthread} {onjoin} onleave={onleavethread} />
 		{/if}
 	{/if}
 {/snippet}
@@ -418,5 +420,5 @@
 	<ProfileBar {client} {session} {backendLabel} bind:displayName {passkeyUnavailable} {notificationsEnabled} {notificationsSupported} {notificationPermission} {notifyScopes} {onnotifications} {onnotifyscopes} {ontestnotifications} {webPush} {onwebpush} {oninstallapp} {pause} {onpause} {onresume} {onsignout} {keptHistory} {onsignin} />
 </aside>
 
-{#if createOpen && newRoomDialog.component}{@const NewRoomDialog = newRoomDialog.component}<NewRoomDialog {client} enabled={canCreateRoom} {people} rooms={roomSuggestions} oncreated={oncreateroom} onclose={() => (createOpen = false)} />{/if}
+{#if createOpen && newRoomDialog.component}{@const NewRoomDialog = newRoomDialog.component}<NewRoomDialog {client} enabled={canCreateRoom && session.reachable} waiting={session.reachable ? undefined : `Create rooms once ${session.offline ? 'you’re back online' : 'reconnected'}`} {people} rooms={roomSuggestions} oncreated={oncreateroom} onclose={() => (createOpen = false)} />{/if}
 

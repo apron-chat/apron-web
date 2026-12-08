@@ -219,22 +219,47 @@ and `reconnectQuiet` and `stalled` count from the client's `retryingSince`, when
 it began trying where someone could see it, not from the drop, or from the
 network's return; `offline` while the browser has no network, from
 `network.ts`'s `watchNetwork`, and `away` while signed in but not connected),
-`Outbox` (`outbox.svelte.ts`: does what `PaneDrafts` queued in each room while
-not connected, or while what was queued before still went (messages,
-reactions, edits, deletes, people to add: `QueuedAction` in `storage.ts`), in
-order, each as the request `id` it was queued with, marked `sent` (a message
-with its previews) once it first goes, so one the connection loses goes again
-as the same request; `client.send`, `react`, `editMessage` and `deleteMessage`
-take that `id`, and reject one lost so with `ConnectionLost`; one refused stays,
-`failed`, for Retry or Discard in `SendQueue.svelte`; `send-queue.ts` merges
-what joins the queue with what it replaces), `MentionTracker`,
+`Outbox` (`outbox.svelte.ts`: does what `PaneDrafts` queued in each room, which
+is everything you send, connected or not (messages, reactions, edits and
+deletes: `QueuedAction` in `storage.ts`), in order, each as the request
+`id` it was queued with, marked `sent` (a message with its previews) once it
+first goes, so one the connection loses goes again as the same request;
+`client.send`, `react`, `editMessage` and `deleteMessage` take that `id`, and
+reject one lost so with `ConnectionLost`; `outcome.ts`'s `outcomeOf` says, by
+error code alone, what became of one that didn't go (lost with the connection,
+unanswered, asked to wait, failed on, or refused, an unknown code included):
+each room's queue goes on its own, rooms side by side (`sending`, the ids going
+now); one refused stays, `failed`; one held back says why and until when
+(`holds`, by room: a server error, backing off from 5 s, or no answer in time
+holds back its own room's queue, until it has gone `AGAIN_TRIES` times, then it
+is `failed`, kept `sent` as it may have gone through; a wait the server asked
+for holds back every room's; `taken` ends a hold whose action was taken back);
+what's gone once waits, `later`, while its room catches up after a reconnect
+(the server answers its resend without a broadcast, §1.2, and the catch-up
+brings what it did, so it shows once answered); a message whose own copy
+arrives before its answer shows once (`unclaimedTail`, from `sent.since`, where
+the room was as it first went); `send-queue.ts` merges what joins the queue with what it
+replaces, a refused edit included),
+`PendingIndex` (`pending-index.svelte.ts`: derived only from the queues and the
+holds; each action's state from `pending.ts`, grey `waiting`,
+orange `retrying`, red `failed`, and its menu (`pendingMenu`); indexed where it
+shows: each message's marks, through a signal of its own so only its row
+redraws, each pane's tail of unsent messages, and each sidebar row's count of
+what needs you, a room's with its threads', and what a screen reader hears of the
+last action refused after it waited (`said`); identity-stable throughout. The page
+overlays queued edits and deletes on the record a row draws (`shownRecord`),
+queued reactions on its chips (`withOwnReactions`), and draws the tail after the
+timeline's rows; `PendingMarks` (the design system's: a mark per action at the
+end of the text line, `--ap-marks` reserving their room) and `PendingMenu`
+(loaded on demand, a popover, or a bottom sheet listing the row's) show them,
+and `PendingCounts` the sidebar's), `MentionTracker`,
 `IncomingMessageTracker` (new messages from others, for notifications),
 `AppearanceSettings` (light or dark, and the theme: the premade ones, and reading a custom one's tokens; `theme-colors.ts` mixes a palette from a theme's base colors, and `src/lib/design/fonts.css` carries Recursive and Nunito for the themes that name them),
 `UnreadTracker`, `ReadPositions` (how far you have read each room and thread,
 kept on this device: where the New divider goes and the pane opens), `MessageSelection`, `FeedbackState`, `SidebarLayout`,
 `PaneDrafts` (the composer's text and reply per room and thread, and what's
-queued to send there, kept on this device with the draft; `queueSizes` for the
-sidebar's counts),
+queued to send there, kept on this device with the draft; `allQueued` for
+`PendingIndex`),
 `PagePresence` (whether the tab is attended, and the mention alert),
 `ProgressiveReveal` (long timelines paint newest-first), `FloatingDay`, and
 `TimelineViewport`, which holds the open pane's two of those and where its list

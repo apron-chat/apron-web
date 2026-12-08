@@ -783,19 +783,23 @@ export type SavedDraft = { text: string; reply?: string; dismissed?: string[]; t
 export type QueuedAbout = { text: string; who?: string };
 
 /**
- * An action taken while the connection was down (or while earlier ones still wait), waiting to go once it's back, in
+ * An action you took (a message, a reaction, an edit or a delete), waiting to go, connected or not, in
  * its room's draft (`PaneDrafts`), in the order taken (`send-queue.ts` merges what replaces what). `id` is the request's
  * own (§1.2), kept so that one sent once already, whose answer the connection took with it, goes again as the same
- * request and the server doesn't do it twice. `failed`: the server refused it, and it waits for Retry or Discard.
+ * request and the server doesn't do it twice. `failed`: refused, or tried until it gave up (then still `sent`), it
+ * waits for you (Retry, Edit, Discard).
  */
-export type QueuedAction = QueuedMessage | QueuedReactions | QueuedEdit | QueuedDelete | QueuedMembers;
+export type QueuedAction = QueuedMessage | QueuedReactions | QueuedEdit | QueuedDelete;
 type QueuedBase = { id: string; at: number; failed?: string };
 
 /** A message. `editors`: it shares its text with whom it mentions. */
 export type QueuedMessage = QueuedBase & {
 	kind: 'message'; text: string; reply?: string; mentions?: string[]; dismissed?: string[]; editors?: boolean;
-	/** It went once as request `id`, with these link previews: it goes again exactly so, as the same request. */
-	sent?: { embeds: Embed[] };
+	/**
+	 * It went once as request `id`, with these link previews: it goes again exactly so, as the same request. `since`: the
+	 * room's newest message as it first went, so its own copy, newer, shows once if it arrives before the answer.
+	 */
+	sent?: { embeds: Embed[]; since?: string };
 };
 /** Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change. */
 export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; sent?: true };
@@ -803,8 +807,6 @@ export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; 
 export type QueuedEdit = QueuedBase & { kind: 'edit'; target: string; text: string; mentions?: string[]; edits?: EmbedEdits; about: QueuedAbout; sent?: true };
 /** `target` deleted. */
 export type QueuedDelete = QueuedBase & { kind: 'delete'; target: string; about: QueuedAbout; sent?: true };
-/** People added to the room before the message after it, which mentions them (the line over the composer). */
-export type QueuedMembers = QueuedBase & { kind: 'members'; userIds: string[]; names: string[] };
 
 /** What was kept of a queued action, if it reads as one. */
 function queuedAction(value: unknown): QueuedAction | undefined {
@@ -822,7 +824,9 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 			return {
 				...base, kind: 'message', text: value.text, ...(typeof value.reply === 'string' ? { reply: value.reply } : {}),
 				...(mentions.length ? { mentions } : {}), ...(dismissed.length ? { dismissed } : {}), ...(value.editors === true ? { editors: true } : {}),
-				...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds) ? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[] } } : {})
+				...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds)
+					? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[], ...(typeof value.sent.since === 'string' ? { since: value.sent.since } : {}) } }
+					: {})
 			};
 		}
 		case 'reactions':
@@ -835,12 +839,33 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 		}
 		case 'delete':
 			return target && about ? { ...base, kind: 'delete', target, about, ...sent } : undefined;
-		case 'members': {
-			const userIds = strings(value.userIds);
-			return userIds.length ? { ...base, kind: 'members', userIds, names: strings(value.names) } : undefined;
-		}
 	}
 	return undefined;
+}
+
+/** Message failed in place of the people an earlier version queued to add before it, which this one doesn't do. */
+export const UNADDED = 'The people it mentions weren’t added';
+
+/**
+ * What was kept of a queue. An earlier version queued the people a message mentions, to add, before it: this one adds
+ * them before queuing it, so such a message waits for you (Retry, Edit), rather than going without them.
+ */
+function queuedActions(list: unknown): QueuedAction[] {
+	const queued: QueuedAction[] = [];
+	let unadded = false;
+	for (const value of Array.isArray(list) ? list : []) {
+		if (isJsonObject(value) && value.kind === 'members') {
+			unadded = true;
+			continue;
+		}
+		const action = queuedAction(value);
+		if (!action) continue;
+		if (unadded && action.kind === 'message') {
+			unadded = false;
+			queued.push(action.failed === undefined && action.sent === undefined ? { ...action, failed: UNADDED } : action);
+		} else queued.push(action);
+	}
+	return queued;
 }
 
 /** The draft kept under `key` (the page's key for its room or thread), if any, and whose it is (`notifyAccount`). */
@@ -854,7 +879,7 @@ export function loadDraft(key: string): { draft: SavedDraft; owner?: string } | 
 			text: value.text, ...(reply ? { reply } : {}), ...(dismissed.length ? { dismissed } : {}),
 			...(typeof value.title === 'string' ? { title: value.title } : {}), ...(typeof value.base === 'string' ? { base: value.base } : {})
 		};
-		const queued = Array.isArray(value.queued) ? value.queued.map(queuedAction).filter((each) => each !== undefined) : [];
+		const queued = queuedActions(value.queued);
 		return { draft: { ...draft, ...(queued.length ? { queued } : {}) }, ...(typeof value.owner === 'string' ? { owner: value.owner } : {}) };
 	} catch {
 		return undefined;

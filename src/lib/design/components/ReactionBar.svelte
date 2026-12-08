@@ -84,7 +84,7 @@
 		{#each chips as c (c.emoji)}
 			<button
 				type="button"
-				class={['ap-rchip', c.mine && 'ap-rchip-mine']}
+				class={['ap-rchip', c.mine && 'ap-rchip-mine', c.pending && 'ap-rchip-pending']}
 				data-testid={chipTestid}
 				data-emoji={c.emoji}
 				aria-pressed={!!c.mine}

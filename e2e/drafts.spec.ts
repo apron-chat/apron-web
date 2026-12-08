@@ -77,7 +77,7 @@ test('what is queued offline outlasts a reload, and goes once connected', async 
 	await preview.composer().click();
 	await page.keyboard.type('Written offline');
 	await page.keyboard.press('Enter');
-	await expect(page.getByTestId('queued-action')).toHaveText(/Written offline/);
+	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText('Written offline');
 	// Kept with the room's draft on this device.
 	const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { text?: string }[] }).queued ?? []).map((action) => action.text));
 	await expect.poll(kept).toEqual(['Written offline']);
@@ -90,7 +90,8 @@ test('what is queued offline outlasts a reload, and goes once connected', async 
 	// Sent once, after the reload, as the request it was queued as; then it's off the queue, and off the device.
 	const messages = () => options.sent!.filter((frame) => frame.method === 'message').map((frame) => [frame.id, frame.params?.body?.text]);
 	await expect.poll(messages).toEqual([[queuedId, 'Written offline']]);
-	await expect(page.getByTestId('send-queue')).toHaveCount(0);
+	// This server never sends the message back: it shows after the timeline until the page stops waiting for it.
+	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toHaveCount(0, { timeout: 15_000 });
 	await expect.poll(kept).toEqual([]);
 });
 
@@ -106,17 +107,18 @@ test('signed in, what is queued offline outlasts a reload with no network, shown
 	await preview.composer().click();
 	await page.keyboard.type('Written offline');
 	await page.keyboard.press('Enter');
-	await expect(page.getByTestId('queued-action')).toHaveText(/Written offline/);
+	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText('Written offline');
 	const kept = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { text?: string }[] }).queued ?? []).map((action) => action.text));
 	await expect.poll(kept).toEqual(['Written offline']);
 
 	// Opened again with no network, as the account kept on this device: its rooms, and the queue, as they were.
 	await page.reload();
 	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
-	await expect(page.getByTestId('queued-action')).toHaveText(/Written offline/);
-	await expect(page.getByTestId('room-queued')).toHaveText('1');
+	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText('Written offline');
+	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])').getByTestId('pending-mark')).toHaveAttribute('data-state', 'waiting');
 
 	await page.context().setOffline(false);
 	await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.params?.body?.text)).toEqual(['Written offline']);
-	await expect(page.getByTestId('send-queue')).toHaveCount(0);
+	// This server never sends the message back: it shows after the timeline until the page stops waiting for it.
+	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toHaveCount(0, { timeout: 15_000 });
 });

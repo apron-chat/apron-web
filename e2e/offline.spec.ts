@@ -1,8 +1,9 @@
 import { DEVICES, expect, test, type Preview } from './fixtures';
+import type { MockOptions } from './mock-server';
 
 /**
  * Offline (behavior.md, "**Offline**"): with no network, the page keeps what it has to read and search, says it's offline
- * rather than reconnecting, queues what you send above the composer, and says when it's back. The browser's network
+ * rather than reconnecting, shows what you send where it will be, waiting with a mark, and says when it's back. The browser's network
  * is played with Playwright's offline mode; the memory server's sockets, which live in the page, are dropped as the
  * network going would drop them, and the client waits for the network before connecting again.
  */
@@ -22,6 +23,19 @@ function goOnline(preview: Preview): Promise<void> {
 	return preview.page.context().setOffline(false);
 }
 
+/** The open pane's unsent messages, after its timeline: not the timeline's (no `message_id` yet), dimmed. */
+function tail(preview: Preview) {
+	return preview.page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])');
+}
+
+/** A pending mark's menu, opened from `mark`. */
+async function openMenu(preview: Preview, mark: ReturnType<Preview['page']['locator']>) {
+	await mark.click();
+	const menu = preview.page.getByTestId('pending-menu');
+	await expect(menu).toBeVisible();
+	return menu;
+}
+
 /** The offline banner, once the way back's first quiet moments have passed. */
 function banner(preview: Preview) {
 	return preview.page.locator('.ap-status-offline').filter({ hasText: 'Offline – Showing local history' });
@@ -35,6 +49,27 @@ function posted(preview: Preview, roomId: string): Promise<string[]> {
 		const all = server.messages instanceof Map ? [...server.messages.values()] : server.messages ?? [];
 		return all.filter((message) => message.room_id === room).map((message) => message.body?.text ?? '');
 	}, roomId);
+}
+
+/** How many messages this device keeps, for every server and account. */
+function keptMessages(preview: Preview): Promise<number> {
+	return preview.page.evaluate(async () => {
+		let total = 0;
+		for (const { name } of await indexedDB.databases()) {
+			if (!name?.startsWith('apron-history:')) continue;
+			total += await new Promise<number>((resolve) => {
+				const request = indexedDB.open(name);
+				request.onsuccess = () => {
+					const db = request.result;
+					if (!db.objectStoreNames.contains('records')) { db.close(); return resolve(0); }
+					const all = db.transaction('records').objectStore('records').getAll();
+					all.onsuccess = () => { resolve(all.result.filter((row: { kind: string }) => row.kind === 'm').length); db.close(); };
+				};
+				request.onerror = () => resolve(0);
+			});
+		}
+		return total;
+	});
 }
 
 test('offline, the page says so, keeps what you can do here, and queues what you send until it is back', async ({ preview, page }) => {
@@ -62,32 +97,38 @@ test('offline, the page says so, keeps what you can do here, and queues what you
 	await expect(last.getByRole('button', { name: 'React', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
 	await expect(last.getByRole('button', { name: 'Start thread' })).toHaveAttribute('aria-disabled', 'true');
 
-	// Sent while offline: queued above the composer, in order, and the composer empties.
+	// Sent while offline: after the timeline, as yours, in order, each with a grey mark; the composer empties.
 	await preview.composer().click();
 	await page.keyboard.type('First while away');
 	await page.keyboard.press('Enter');
 	await page.keyboard.type('Second while away');
 	await page.keyboard.press('Enter');
-	const queued = page.getByTestId('queued-action');
-	await expect(queued).toHaveText(['First while away', 'Second while away']);
-	await expect(page.getByTestId('send-queue')).toContainText('2 waiting to send');
-	// The room's row counts them.
-	await expect(page.getByTestId('room-queued')).toHaveText('2');
+	await expect(tail(preview)).toHaveCount(2);
+	await expect(tail(preview).locator('.ap-msg-text')).toHaveText(['First while away', 'Second while away']);
+	await expect(tail(preview).locator('[data-testid="pending-mark"][data-state="waiting"]')).toHaveCount(2);
+	await expect(tail(preview).first().getByTestId('pending-mark')).toHaveAccessibleName('Message: queued');
+	// After the latest message, under your name, with no time.
+	const lastRow = page.getByTestId('message-list').locator('article.ap-msg').last();
+	await expect(lastRow).toContainText('Second while away');
+	await expect(tail(preview).locator('time')).toHaveCount(0);
+	// What goes by itself isn't counted in the sidebar: only what needs you is.
+	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
 	await expect(preview.composer()).toHaveText('');
 
-	// Edit takes one back into the message box; sent again, it goes after the other.
-	await queued.first().getByRole('button', { name: 'Edit' }).click();
-	await expect(queued).toHaveText(['Second while away']);
+	// Its mark's menu: Edit takes it back into the message box; sent again, it goes after the other.
+	const menu = await openMenu(preview, tail(preview).first().getByTestId('pending-mark'));
+	await expect(menu).toContainText('MessageQueued');
+	await menu.getByRole('button', { name: 'Edit', exact: true }).click();
+	await expect(tail(preview).locator('.ap-msg-text')).toHaveText(['Second while away']);
 	await expect(preview.composer()).toHaveText('First while away');
 	await page.keyboard.type(', edited');
 	await page.keyboard.press('Enter');
-	await expect(queued).toHaveText(['Second while away', 'First while away, edited']);
+	await expect(tail(preview).locator('.ap-msg-text')).toHaveText(['Second while away', 'First while away, edited']);
 
-	// Back: they go in order, the queue goes, and the page says it's back.
+	// Back: they go in order, the tail empties as the timeline has them, and the page says it's back.
 	await goOnline(preview);
 	await expect(banner(preview)).toHaveCount(0);
-	await expect(page.getByTestId('send-queue')).toHaveCount(0);
-	await expect(page.getByTestId('room-queued')).toHaveCount(0);
+	await expect(tail(preview)).toHaveCount(0);
 	await expect(page.locator('link[rel="icon"]')).not.toHaveAttribute('href', /favicon-offline/);
 	await expect(preview.message('Second while away')).toBeVisible();
 	await expect(preview.message('First while away, edited')).toBeVisible();
@@ -109,8 +150,9 @@ test('Discard drops a queued message; the banner, put away, stays away until the
 	await preview.composer().click();
 	await page.keyboard.type('Never mind');
 	await page.keyboard.press('Enter');
-	await page.getByTestId('queued-action').getByRole('button', { name: 'Discard' }).click();
-	await expect(page.getByTestId('send-queue')).toHaveCount(0);
+	const menu = await openMenu(preview, tail(preview).getByTestId('pending-mark'));
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
+	await expect(tail(preview)).toHaveCount(0);
 	await goOnline(preview);
 	await expect(page.getByTestId('back-online')).toBeVisible();
 	await expect(preview.message('Never mind')).toHaveCount(0);
@@ -118,7 +160,7 @@ test('Discard drops a queued message; the banner, put away, stays away until the
 	await expect(banner(preview)).toBeVisible();
 });
 
-test('offline, reactions, edits and deletes are queued too, the timeline unchanged, and go once it is back', async ({ preview, page }) => {
+test('offline, reactions, edits and deletes show in place as they will be, dimmed and marked, and go once it is back', async ({ preview, page }) => {
 	await preview.open('#room=general');
 	// Two of mine, sent while connected: one to edit, one to delete.
 	await preview.composer().click();
@@ -132,63 +174,90 @@ test('offline, reactions, edits and deletes are queued too, the timeline unchang
 		await toDelete.hover();
 		await expect(toDelete.getByRole('button', { name: 'More actions', exact: true })).toBeVisible({ timeout: 1000 });
 	}).toPass();
+	const deleteId = await toDelete.getAttribute('data-message-id');
 	await goOffline(preview);
 	await expect(banner(preview)).toBeVisible();
-	const queued = page.getByTestId('queued-action');
 
+	// A reaction: its chip, dimmed, and a mark on the message's text line.
 	const row = preview.message('Try markdown');
 	await row.hover();
 	await row.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
-	await expect(queued.and(page.locator('[data-kind="reactions"]'))).toContainText(/React\s*👍\s*Grace Hopper: Try markdown/);
+	await expect(row.getByTestId('reaction-chip')).toHaveCount(1);
+	await expect(row.getByTestId('reaction-chip')).toHaveClass(/ap-rchip-pending/);
+	await expect(row.getByTestId('pending-mark')).toHaveAccessibleName('Reaction: queued');
 
+	// An edit: its new text in place, dimmed, with its mark.
 	const mine = preview.message('Mine to edit');
 	await mine.hover();
 	await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
 	await expect(page.getByRole('textbox', { name: 'Edit message', exact: true })).toBeFocused();
 	await page.keyboard.type(', edited away');
 	await page.keyboard.press('Enter');
-	await expect(queued.and(page.locator('[data-kind="edit"]'))).toHaveText(/Edit\s*Mine to edit, edited away/);
+	const edited = preview.message('Mine to edit, edited away');
+	await expect(edited).toHaveClass(/ap-msg-unconfirmed/);
+	await expect(edited.getByTestId('pending-mark')).toHaveAccessibleName('Edit: queued');
 
-	page.once('dialog', (dialog) => void dialog.accept());
+	// A delete: a tombstone, dimmed, with its mark; Discard queued action takes it back, and doing it again puts it back.
+	page.on('dialog', (dialog) => void dialog.accept());
 	await toDelete.hover();
 	await toDelete.getByRole('button', { name: 'More actions', exact: true }).click();
 	await page.getByRole('button', { name: 'Delete message', exact: true }).click();
-	await expect(queued.and(page.locator('[data-kind="delete"]'))).toContainText('Mine to delete');
-	await expect(page.getByTestId('send-queue')).toContainText('3 waiting to send');
-	// The timeline shows none of it yet.
-	await expect(row.getByTestId('reaction-chip')).toHaveCount(0);
-	await expect(preview.message('Mine to edit, edited away')).toHaveCount(0);
-	await expect(toDelete).toBeVisible();
+	const tomb = page.locator(`article[data-message-id="${deleteId}"]`);
+	await expect(tomb.locator('.ap-msg-tomb')).toHaveText('Message deleted');
+	let menu = await openMenu(preview, tomb.getByTestId('pending-mark'));
+	await expect(menu).toContainText('DeleteQueued');
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
+	await expect(tomb).toContainText('Mine to delete');
+	await tomb.hover();
+	await tomb.getByRole('button', { name: 'More actions', exact: true }).click();
+	await page.getByRole('button', { name: 'Delete message', exact: true }).click();
+	await expect(tomb.locator('.ap-msg-tomb')).toHaveText('Message deleted');
 
 	await goOnline(preview);
-	await expect(page.getByTestId('send-queue')).toHaveCount(0);
-	await expect(row.getByTestId('reaction-chip')).toHaveCount(1);
-	await expect(preview.message('Mine to edit, edited away')).toBeVisible();
-	await expect(preview.message('Mine to delete')).toHaveCount(0);
 	await expect(page.getByTestId('back-online')).toContainText('3 sent');
+	await expect(page.getByTestId('pending-mark')).toHaveCount(0);
+	await expect(row.getByTestId('reaction-chip')).not.toHaveClass(/ap-rchip-pending/);
+	await expect(preview.message('Mine to edit, edited away')).not.toHaveClass(/ap-msg-unconfirmed/);
+	await expect(preview.message('Mine to delete')).toHaveCount(0);
+	expect((await preview.sent('message')).filter((params) => params.message_id === deleteId && params.deleted)).toHaveLength(1);
 });
 
-test('a long queue shows its latest two, the rest behind a toggle', async ({ preview, page }) => {
+test('a row’s marks stand side by side at the end of its text line, oldest first, each opening its own menu', async ({ preview, page }) => {
 	await preview.open('#room=general');
+	await preview.composer().click();
+	await page.keyboard.type('Mine to change');
+	await page.keyboard.press('Enter');
+	await preview.waitForSent('message', (params) => params.body?.text === 'Mine to change');
+	const row = preview.message('Mine to change');
+	await expect(async () => {
+		await row.hover();
+		await expect(row.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+	}).toPass();
 	await goOffline(preview);
 	await expect(banner(preview)).toBeVisible();
-	await preview.composer().click();
-	for (let n = 1; n <= 5; n++) {
-		await page.keyboard.type(`Queued ${n}`);
-		await page.keyboard.press('Enter');
-	}
-	const queued = page.getByTestId('queued-action');
-	await expect(queued).toHaveText(['Queued 4', 'Queued 5']);
-	const toggle = page.getByTestId('send-queue-toggle');
-	await expect(toggle).toHaveText('Show 3 more');
-	await toggle.click();
-	await expect(queued).toHaveCount(5);
-	await expect(toggle).toHaveText('Show less');
-	await expect(page.getByTestId('room-queued')).toHaveText('5');
-	// Down to two, it puts itself away.
-	for (let n = 0; n < 3; n++) await queued.first().getByRole('button', { name: 'Discard' }).click();
-	await expect(queued).toHaveText(['Queued 4', 'Queued 5']);
-	await expect(toggle).toHaveCount(0);
+	await row.hover();
+	await row.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
+	await row.hover();
+	await row.getByRole('button', { name: 'Edit message', exact: true }).click();
+	await page.keyboard.type(' again');
+	await page.keyboard.press('Enter');
+	const shown = preview.message('Mine to change again');
+	const marks = shown.getByTestId('pending-mark');
+	await expect(marks).toHaveCount(2);
+	await expect(marks.first()).toHaveAccessibleName('Reaction: queued');
+	await expect(marks.last()).toHaveAccessibleName('Edit: queued');
+	// Side by side on the text line, oldest first, the text wrapping short of them.
+	const [first, second] = [(await marks.first().boundingBox())!, (await marks.last().boundingBox())!];
+	expect(first.x + first.width).toBeLessThanOrEqual(second.x + 0.5);
+	expect(Math.abs(first.y - second.y)).toBeLessThan(1);
+	const text = (await shown.locator('.ap-msg-text').boundingBox())!;
+	expect(second.x + second.width).toBeLessThanOrEqual(text.x + text.width + 0.5);
+	// Each its own: the edit's offers Edit again.
+	const menu = await openMenu(preview, marks.last());
+	await expect(menu).toContainText('EditQueued');
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
+	await expect(preview.message('Mine to change')).toBeVisible();
+	await expect(row.getByTestId('pending-mark')).toHaveCount(1);
 });
 
 test('offline, search finds what is here, and a thread not opened before says it waits for the network', async ({ preview, page }) => {
@@ -210,7 +279,7 @@ test('offline, search finds what is here, and a thread not opened before says it
 	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
 });
 
-test('offline, a reaction queued with the mouse on the messages leaves them where they are, until the mouse leaves', async ({ preview, page }) => {
+test('offline, a message sent with the mouse on the messages shows after them, and they stay where they are until the mouse leaves', async ({ preview, page }) => {
 	await preview.open('#room=general');
 	await preview.composer().click();
 	for (const text of ['A short one', 'Then another', 'And a third']) {
@@ -220,24 +289,13 @@ test('offline, a reaction queued with the mouse on the messages leaves them wher
 	}
 	await goOffline(preview);
 	await expect(banner(preview)).toBeVisible();
-	// At the latest, the mouse on a message clear of where the send queue comes up: nothing needs scrolling to reach it.
 	const row = preview.message('A short one');
 	await expect(row).toBeInViewport({ ratio: 1 });
-	const at = (await row.boundingBox())!;
-	await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
-	await row.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
-	await expect(page.getByTestId('send-queue')).toBeVisible();
-	// The panel coming up above the composer didn't push it up: a second click lands on the same message.
-	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-	expect((await row.boundingBox())!.y).toBe(at.y);
-	// Once the mouse is off the messages, they catch up: the latest shows above the panel again.
-	await preview.composer().hover();
-	const latest = preview.message('And a third');
-	await expect.poll(async () => {
-		const queue = (await page.getByTestId('send-queue').boundingBox())!;
-		const last = (await latest.boundingBox())!;
-		return Math.round(last.y + last.height) <= Math.round(queue.y);
-	}).toBe(true);
+	// Sent from the keyboard: the tail shows at the latest, which the pane follows.
+	await preview.composer().click();
+	await page.keyboard.type('Waiting here');
+	await page.keyboard.press('Enter');
+	await expect(tail(preview)).toBeInViewport();
 });
 
 test.describe('on a phone', () => {
@@ -275,11 +333,11 @@ test('offline, a reaction queued in a thread read without joining goes once back
 	const reply = preview.message('Thread replies are ordinary messages');
 	await reply.hover();
 	await reply.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
-	await expect(page.getByTestId('queued-action')).toHaveCount(1);
+	await expect(reply.getByTestId('pending-mark')).toHaveCount(1);
 
 	await goOnline(preview);
 	await preview.waitForSent('reactions', (p) => p.emojis?.includes('👍'));
-	await expect(page.getByTestId('send-queue')).toHaveCount(0);
+	await expect(reply.getByTestId('pending-mark')).toHaveCount(0);
 	// Read, not joined: going back didn't join it.
 	expect((await preview.sent('room_join')).filter((p) => p.room_id === 'thread_deploy')).toEqual([]);
 });
@@ -296,4 +354,247 @@ test('offline, an empty thread opened before says it is empty, not that it waits
 	await expect(banner(preview)).toBeVisible();
 	await expect(page.getByText('No replies yet')).toBeVisible();
 	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
+});
+
+test('a way back that takes a while, the browser still online, shows what this device kept rather than loading', async ({ preview, page }) => {
+	// A bad connection: the browser says it's online, but the server can't be reached, so it's reconnecting, not offline.
+	let unreachable = false;
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history = Array.from({ length: 5 }, (_, n) => ({ message_id: String(10 + n), log_id: String(10 + n), room_id: 'general', from, body: { text: `Kept message ${n}` } }));
+	const options: MockOptions = { token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, history, unreachable: () => unreachable };
+	await preview.openRoot(options);
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	// Written to this device, which it does a moment after.
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
+
+	// Reloaded with no way through: the room shows its history as this device kept it, not placeholders that never fill.
+	unreachable = true;
+	await page.reload();
+	await expect(page.getByTestId('connection-status')).toHaveText(/Reconnect/);
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect(preview.message('Kept message 0')).toBeVisible();
+	await expect(page.getByText('Loading messages…')).toHaveCount(0);
+	// Not offline: the account bar says it's reconnecting, and nothing says offline.
+	await expect(banner(preview)).toHaveCount(0);
+
+	// Through again: the live room replaces it.
+	unreachable = false;
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected', { timeout: 30_000 });
+	await expect(preview.message('Kept message 4')).toBeVisible();
+});
+
+test('a reload whose connection opens and then hears nothing shows what this device kept at once, not after the wait', async ({ preview, page }) => {
+	// Still connecting, not yet reconnecting: what this device kept shows all the same, while it waits.
+	let silent = false;
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history = Array.from({ length: 5 }, (_, n) => ({ message_id: String(10 + n), log_id: String(10 + n), room_id: 'general', from, body: { text: `Kept message ${n}` } }));
+	const options: MockOptions = { token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, history, silent: () => silent };
+	await preview.openRoot(options);
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
+
+	silent = true;
+	await page.reload();
+	// Well before the connection would be given up on (10 s).
+	await expect(preview.message('Kept message 0')).toBeVisible({ timeout: 3_000 });
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect(page.getByText('Loading messages…')).toHaveCount(0);
+	await expect(page.getByTestId('connection-status')).not.toHaveText('Connected');
+});
+
+test('a reload with no network shows what this device kept: the room’s history, and its people by name', async ({ preview, page }) => {
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history = Array.from({ length: 5 }, (_, n) => ({ message_id: String(10 + n), log_id: String(10 + n), room_id: 'general', from, body: { text: `Kept message ${n}` } }));
+	await preview.openRoot({ token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, history });
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
+	// The app's files cached by its service worker, which opens it with no network.
+	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+
+	// With no network, connecting waits for it: what was kept shows meanwhile, not "Not available offline".
+	await page.context().setOffline(true);
+	await page.reload();
+	await expect(banner(preview)).toBeVisible();
+	await expect(preview.message('Kept message 0')).toContainText('Bob');
+	await expect(preview.message('Kept message 4')).toBeVisible();
+	await expect(page.locator('.ap-empty-offline')).toHaveCount(0);
+});
+
+test('a message gone once, its answer lost with the connection, goes again once its room has caught up, so it shows throughout, once', async ({ preview, page }) => {
+	const from = { user_id: 'bob', name: 'Bob' };
+	const history: NonNullable<MockOptions['history']> = [{ message_id: '10', log_id: '10', room_id: 'general', from, body: { text: 'Before' } }];
+	let answers = false;
+	let held: (() => void)[] | undefined;
+	const options: MockOptions = {
+		token: 'account-token', you: { user_id: 'grace', name: 'Grace' }, takeMessages: true, sent: [], history,
+		holdMessages: (answer) => answers && answer(),
+		holdHistory: (answer) => (held ? held.push(answer) : answer())
+	};
+	await preview.openRoot(options);
+	const sends = () => options.sent!.filter((frame) => frame.method === 'message').length;
+	await preview.composer().click();
+	await page.keyboard.type('Went once');
+	await page.keyboard.press('Enter');
+	await expect.poll(sends).toBe(1);
+
+	// The server did it, but its broadcast and its answer go with the connection. Its answer to the same request
+	// again has no broadcast (§1.2): what it did comes with the room's catch-up, held here.
+	history.push({ message_id: '11', log_id: '11', room_id: 'general', from: { user_id: 'grace', name: 'Grace' }, body: { text: 'Went once' } });
+	answers = true;
+	held = [];
+	options.drop!();
+	await expect.poll(() => held!.length, { timeout: 15_000 }).toBe(1);
+	// Not sent again meanwhile, so its answer can't take it away before the room has it.
+	await page.waitForTimeout(500);
+	expect(sends()).toBe(1);
+	await expect(page.getByTestId('message-list').getByText('Went once')).toHaveCount(1);
+
+	const catchUp = held;
+	held = undefined;
+	for (const answer of catchUp) answer();
+	await expect.poll(sends).toBe(2);
+	await expect(preview.message('Went once')).toBeVisible();
+	await expect(tail(preview)).toHaveCount(0);
+	await expect(page.getByTestId('message-list').getByText('Went once')).toHaveCount(1);
+});
+
+test('an avatar that doesn’t load, as offline with nothing cached, shows initials rather than a broken image', async ({ preview, page }) => {
+	// Off this machine, so it never loads here (`mockServer` refuses every such request).
+	const from = { user_id: 'carol', name: 'Carol', avatar: 'https://media.example/carol.png' };
+	const history = [{ message_id: '10', log_id: '10', room_id: 'general', from, body: { text: 'Hi from Carol' } }];
+	await preview.openRoot({ history, server: { capabilities: ['history', 'rooms', 'status', 'ext:media'], ext: { media: { origins: ['https://media.example'] } } } });
+	const message = preview.message('Hi from Carol');
+	await expect(message.getByText('C', { exact: true })).toBeVisible();
+	await expect(message.locator('img')).toHaveCount(0);
+});
+
+test('offline, what needs the server there and then says so at once rather than hanging: leaving, creating a room', async ({ preview, page }) => {
+	await preview.open('#room=general');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	// Leave says when it can be, without asking first or waiting for a request to give up.
+	let asked = false;
+	page.on('dialog', (shown) => { asked = true; void shown.dismiss(); });
+	await page.getByTestId('room-list').getByRole('button', { name: 'Expired cert on the runner', exact: true }).hover();
+	await page.getByRole('button', { name: 'Leave Expired cert on the runner', exact: true }).click();
+	await expect(page.getByText('Leave once you’re back online')).toBeVisible();
+	expect(asked).toBe(false);
+	// Create room opens, and says why it won't create yet.
+	await page.getByRole('button', { name: 'Create room', exact: true }).click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByText('Create rooms once you’re back online')).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Create room', exact: true })).toBeDisabled();
+	await page.keyboard.press('Escape');
+	// Back: it can.
+	await goOnline(preview);
+	await expect(banner(preview)).toHaveCount(0);
+	await page.getByRole('button', { name: 'Create room', exact: true }).click();
+	await expect(dialog.getByRole('button', { name: 'Create room', exact: true })).toBeEnabled();
+});
+
+test('connected, a message the server fails on goes again by itself, orange, and one it refuses waits for you, red', async ({ preview, page }) => {
+	let error: { code: number; message: string } | undefined = { code: -32603, message: 'Oops' };
+	const options: MockOptions = { takeMessages: true, sent: [], messageError: () => error };
+	await preview.openRoot(options);
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	await preview.composer().click();
+	await page.keyboard.type('Hello there');
+	await page.keyboard.press('Enter');
+	// The server failed on it: it waits to go again by itself, saying when, with the server's words, and Retry now sends it at once.
+	const mark = tail(preview).getByTestId('pending-mark');
+	await expect(mark).toHaveAttribute('data-state', 'retrying');
+	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
+	let menu = await openMenu(preview, mark);
+	await expect(menu).toContainText('MessageRetrying');
+	await expect(menu).toContainText('Error: Oops');
+	error = { code: -32003, message: 'Too large' };
+	await menu.getByRole('button', { name: 'Retry now', exact: true }).click();
+	// Refused: red, counted in the sidebar, whose count opens its menu.
+	await expect(mark).toHaveAttribute('data-state', 'failed');
+	await expect(page.getByTestId('pending-failed')).toHaveText('1');
+	// A screen reader hears it once, apart from the log, which doesn't read the tail out.
+	await expect(page.getByTestId('pending-refused')).toHaveText('Message: failed');
+	await expect(page.getByTestId('timeline-tail')).toHaveAttribute('aria-live', 'off');
+	await page.getByTestId('pending-failed').click();
+	menu = page.getByTestId('pending-menu');
+	await expect(menu).toContainText('MessageFailed');
+	await expect(menu.locator('.ap-pendmenu-actions button')).toHaveText(['Retry', 'Edit']);
+	await expect(menu.getByRole('button', { name: 'Discard queued action', exact: true })).toBeVisible();
+	// Each went as the same request: one message, sent twice.
+	const ids = options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id);
+	expect(ids).toHaveLength(2);
+	expect(ids[0]).toBe(ids[1]);
+	error = undefined;
+	await menu.getByRole('button', { name: 'Retry', exact: true }).click();
+	await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').length).toBe(3);
+	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
+});
+
+test('offline, a message that would add whom it mentions stays in the message box, saying so', async ({ preview, page }) => {
+	await preview.open();
+	await preview.openRoom('engineering');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	await preview.composer().click();
+	await page.keyboard.type('@grace can you look?');
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('Add people once you’re back online')).toBeVisible();
+	await expect(preview.composer()).toContainText('can you look?');
+	await expect(tail(preview)).toHaveCount(0);
+});
+
+test('connected, a message the server keeps failing on waits for you after five tries, saying it may have gone through; Discard takes it out', async ({ preview, page }) => {
+	const options: MockOptions = { takeMessages: true, sent: [], messageError: () => ({ code: -32603, message: 'Database busy' }) };
+	await preview.openRoot(options);
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	await preview.composer().click();
+	await page.keyboard.type('Deploying the fix now');
+	await page.keyboard.press('Enter');
+	const mark = tail(preview).getByTestId('pending-mark');
+	await expect(mark).toHaveAttribute('data-state', 'retrying');
+	await expect(mark).toBeVisible();
+	for (let tries = 1; tries < 5; tries++) {
+		await expect.poll(() => options.sent!.filter((frame) => frame.method === 'message').length).toBe(tries);
+		const menu = await openMenu(preview, mark);
+		// Gone once with no answer, the server may have it: not to edit, but it can be discarded between tries.
+		await expect(menu.locator('.ap-pendmenu-actions button')).toHaveText(['Retry now']);
+		await expect(menu.getByRole('button', { name: 'Discard queued action', exact: true })).toBeVisible();
+		await menu.getByRole('button', { name: 'Retry now', exact: true }).click();
+	}
+	await expect(mark).toHaveAttribute('data-state', 'failed');
+	const menu = await openMenu(preview, mark);
+	await expect(menu).toContainText('Database busy');
+	await expect(menu).toContainText('May have gone through');
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
+	await expect(tail(preview)).toHaveCount(0);
+	await expect(page.getByTestId('pending-failed')).toHaveCount(0);
+	expect(new Set(options.sent!.filter((frame) => frame.method === 'message').map((frame) => frame.id)).size).toBe(1);
+});
+
+test('connected, a try still out shows a spinner where Discard would be; between tries Discard takes it out and it goes no more', async ({ preview, page }) => {
+	let held: (() => void) | undefined;
+	const options: MockOptions = { takeMessages: true, sent: [], messageError: () => ({ code: -32603, message: 'Database busy' }) };
+	await preview.openRoot(options);
+	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	options.holdMessages = (answer) => (held = answer);
+	await preview.composer().click();
+	await page.keyboard.type('Deploying the fix now');
+	await page.keyboard.press('Enter');
+	await expect.poll(() => held !== undefined).toBe(true);
+	const mark = tail(preview).getByTestId('pending-mark');
+	let menu = await openMenu(preview, mark);
+	await expect(menu).toContainText('MessageSending');
+	await expect(menu.locator('.ap-pendmenu-busy')).toBeVisible();
+	await expect(menu.getByRole('button', { name: 'Discard queued action', exact: true })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	held!();
+	await expect(mark).toHaveAttribute('data-state', 'retrying');
+	menu = await openMenu(preview, mark);
+	await expect(menu.locator('.ap-pendmenu-busy')).toHaveCount(0);
+	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
+	await expect(tail(preview)).toHaveCount(0);
+	// Its wait is over with it: nothing goes again once it would have.
+	await page.waitForTimeout(5_500);
+	expect(options.sent!.filter((frame) => frame.method === 'message')).toHaveLength(1);
 });

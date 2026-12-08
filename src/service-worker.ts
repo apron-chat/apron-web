@@ -6,6 +6,7 @@ import { base, build, files, prerendered, version } from '$service-worker';
 import { setAppBadge, type BadgeNavigator } from '$lib/ui/notifications';
 import { loadEnabledPushIds, loadShownMarks, markRegisterAgain, markShown } from '$lib/ui/push-store';
 import { loadRoomTitles } from '$lib/ui/push-titles';
+import { pageWithin } from '$lib/ui/sw-page';
 import { precache } from '$lib/ui/sw-precache';
 import { anyWindowVisible, appWindows, askTab, handleClick, handlePush, handleSubscriptionChange, isNewerMessage } from '$lib/ui/sw-handlers';
 
@@ -95,12 +96,12 @@ sw.addEventListener('fetch', (event) => {
 	const url = new URL(request.url);
 	if (url.origin !== sw.location.origin) return;
 
-	// The page itself comes from the network, so a reload always gets the latest deploy; offline, the cached one,
-	// this deploy's first. Only the app's own pages: a backend's on this origin (its files, live text) offline is
-	// the browser's own error, not the chat.
+	// The page itself comes from the network, so a reload always gets the latest deploy; offline, or on a connection
+	// too bad to answer in a moment (`pageWithin`), the cached one, this deploy's first. Only the app's own pages: a
+	// backend's on this origin (its files, live text) offline is the browser's own error, not the chat.
 	if (request.mode === 'navigate') {
 		const page = offlinePage(url.pathname);
-		if (page) event.respondWith(fetch(request).catch(async () => (await cachedPage(page)) ?? Response.error()));
+		if (page) event.respondWith(pageWithin(fetch(request), () => cachedPage(page)));
 		return;
 	}
 

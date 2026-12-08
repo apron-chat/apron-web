@@ -9,6 +9,8 @@
 		client: ChatClient;
 		/** False while creating isn't allowed (capability `rooms`, signed in, not read-only); the form stays open but won't create. */
 		enabled: boolean;
+		/** Why it can't be done now, while the server can't be reached: said where an error would be. */
+		waiting?: string;
 		/**
 		 * The server named the new room; its record follows in a `room_update`.
 		 * `private`: it was asked for as a private room, which its record must
@@ -19,7 +21,7 @@
 		/** It closed: created, or put away. */
 		onclose: () => void;
 	}
-	let { client, enabled, people = [], rooms = [], onmention, oncreated, onclose }: Props = $props();
+	let { client, enabled, waiting, people = [], rooms = [], onmention, oncreated, onclose }: Props = $props();
 
 	// The caller mounts it for each new room, so the form starts empty.
 	let open = $state(true);
@@ -57,7 +59,7 @@
 	}
 </script>
 
-<RoomForm bind:open kind="room" bind:name={title} field={descriptionField} bind:private={isPrivate} status={task.busy ? 'saving' : 'idle'} error={task.note} disabled={!enabled} onsubmit={create} {onclose} />
+<RoomForm bind:open kind="room" bind:name={title} field={descriptionField} bind:private={isPrivate} status={task.busy ? 'saving' : 'idle'} error={task.note ?? waiting} disabled={!enabled} onsubmit={create} {onclose} />
 
 {#snippet descriptionField(form: RoomFormField)}
 	<DescriptionField bind:value={description} {form} {people} {rooms} {onmention} />

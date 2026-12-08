@@ -45,8 +45,18 @@ export type MockOptions = {
 	deliver?: (frame: Record<string, unknown>) => void;
 	/** Set by `mockServer` once the page connects: closes the connection, as a network going would. */
 	drop?: () => void;
+	/** While it says so, the server can't be reached: each connection closes as soon as it opens, as with a network that has no way through. */
+	unreachable?: () => boolean;
+	/** While it says so, a connection opens and then hears nothing, as on a network that lets the handshake through and no more. */
+	silent?: () => boolean;
 	/** Answers the messages sent (`message`, §4.4) as taken, with a new `message_id`; without it, refuses them as it does anything it doesn't know. */
 	takeMessages?: boolean;
+	/** Asked as each message is sent: an error to answer it with instead (a refusal, or the server failing on it), or none. */
+	messageError?: () => { code: number; message: string; data?: unknown } | undefined;
+	/** Given, each message's answer waits until it calls `answer`, as a slow server's would. */
+	holdMessages?: (answer: () => void) => void;
+	/** Holds each `history` answer until the test calls `answer`, as a slow catch-up would. */
+	holdHistory?: (answer: () => void) => void;
 };
 
 /**
@@ -64,6 +74,8 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 	let posted = 0;
 	await page.routeWebSocket(/.*/, (ws) => {
 		options.opened?.push(ws.url());
+		if (options.unreachable?.()) return void ws.close();
+		if (options.silent?.()) return;
 		let you: Record<string, unknown> = { user_id: 'guest_1', name: 'Guest 1', status: 'online', ...options.you };
 		// Complete objects, as the listing carries them: the shown status, and `seen` with a shown `offline`.
 		const ada = { user_id: 'ada', name: 'Ada', status: 'offline', seen: String(NOW.getTime() - 2 * 60 * 60 * 1000) };
@@ -121,11 +133,24 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 				}
 				// Idle reports (§4.5.3): taken, and kept nowhere.
 				case 'status': return reply({});
-				case 'history': return reply({ messages: frame.params?.room_id === 'general' ? history : [], more: false, latest_log_id: latest, history_log_id: oldest });
-				case 'message':
+				case 'history': {
+					// From `after` on (inclusive, §4.3), when given: a catch-up asks only for what it missed.
+					const after = frame.params?.after;
+					const messages = frame.params?.room_id !== 'general' ? [] : after === undefined ? history : history.filter((each) => BigInt(each.log_id) >= BigInt(after));
+					const bounds = messages.length ? { first_log_id: String(messages[0].log_id), last_log_id: String(messages.at(-1)!.log_id) } : {};
+					const answer = () => reply({ messages, ...bounds, more: false, latest_log_id: latest, history_log_id: oldest });
+					return options.holdHistory ? options.holdHistory(answer) : answer();
+				}
+				case 'message': {
 					if (!options.takeMessages || frame.params?.message_id !== undefined) break;
-					posted += 1;
-					return reply({ message_id: `m${posted}` });
+					const answer = () => {
+						const error = options.messageError?.();
+						if (error) return ws.send(JSON.stringify({ id: frame.id, error }));
+						posted += 1;
+						reply({ message_id: `m${posted}` });
+					};
+					return options.holdMessages ? options.holdMessages(answer) : answer();
+				}
 			}
 			if (frame.id !== undefined) ws.send(JSON.stringify({ id: frame.id, error: { code: -32601, message: `Not in the mock: ${frame.method}` } }));
 		});
