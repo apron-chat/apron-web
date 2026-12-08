@@ -573,9 +573,12 @@ a.ap-embed-card:hover { background: var(--hover); }
  */
 .ap-composer-sending { position: relative; }
 .ap-composer-send-label { animation: ap-hide 0s 300ms both; }
+/* Something under way whose end isn't known: the timeline's loading pill, a queued action's try. */
+.ap-spinner { flex: none; width: 12px; height: 12px; box-sizing: border-box; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, var(--ink-muted) 35%, transparent); border-top-color: var(--accent); animation: ap-spin .8s linear infinite; }
+@keyframes ap-spin { to { transform: rotate(360deg); } }
 .ap-composer-spin { position: absolute; inset: 0; margin: auto; width: 10px; height: 10px; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: ap-hide 0s 300ms reverse both, ap-spin .8s linear infinite; }
 @keyframes ap-hide { to { visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .ap-composer-spin { animation-duration: 0s, 2.4s; } }
+@media (prefers-reduced-motion: reduce) { .ap-spinner { animation-duration: 2.4s; } .ap-composer-spin { animation-duration: 0s, 2.4s; } }
 /* Above the field: the message being replied to, with Cancel reply */
 .ap-composer-reply { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); }
 .ap-composer-reply-text { min-width: 0; overflow-wrap: anywhere; }
@@ -1449,9 +1452,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-pendmenu-section { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-pendmenu-section + .ap-pendmenu-section { border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .ap-pendmenu-head { display: flex; align-items: center; gap: var(--space-2); }
-.ap-pendmenu-busy { display: grid; place-items: center; color: var(--ink-muted); }
-.ap-pendmenu-busy::after { content: ''; width: 14px; height: 14px; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: ap-spin .8s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .ap-pendmenu-busy::after { animation-duration: 2.4s; } }
+.ap-pendmenu-busy { display: grid; place-items: center; }
 :is(.ap-pendmenu-discard, .ap-pendmenu-busy) { width: var(--control-sm); height: var(--control-sm); margin-block: calc((var(--leading-ui) - var(--control-sm)) / 2); margin-inline-end: calc(var(--space-1) * -1); }
 .ap-pendmenu-kind { font-weight: 600; }
 .ap-pendmenu-status { margin-inline-start: auto; color: var(--ap-tone, var(--ink-muted)); font-size: var(--text-sm); font-weight: 600; }
@@ -1965,8 +1966,7 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 .ap-tlstatus-act > :not(.ap-tlstatus-pill) { pointer-events: auto; }
 .ap-tlstatus-act .ap-tlstatus-pill { max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
 .ap-tlstatus-done { flex: none; color: var(--ok); }
-.ap-tlstatus-spin { width: 12px; height: 12px; box-sizing: border-box; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, var(--ink-muted) 35%, transparent); border-top-color: var(--accent); animation: ap-spin .8s linear infinite; }
-@keyframes ap-spin { to { transform: rotate(360deg); } }
+
 .ap-tlstatus-float { position: relative; height: 0; z-index: var(--z-float); pointer-events: none; }
 /* Placed right above the composer's row, whose top margin is --space-2: the pill's foot sits on that margin's top, clear of the composer by the same gap, in the space under the last message. */
 .ap-tlstatus-float :is(.ap-tlstatus-pill, .ap-wait) { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); white-space: nowrap; animation: ap-tlstatus-in var(--duration-medium) ease-out; }
@@ -1988,7 +1988,7 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 .ap-skel-name { height: 11px; }
 .ap-skel-text { height: 10px; }
 @keyframes ap-skel-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .ap-tlstatus-spin { animation-duration: 2.4s; } .ap-tlstatus-float :is(.ap-tlstatus-pill, .ap-wait), .ap-tlstatus-top .ap-tlstatus-pill, .ap-skel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ap-tlstatus-float :is(.ap-tlstatus-pill, .ap-wait), .ap-tlstatus-top .ap-tlstatus-pill, .ap-skel { animation: none; } }
 
 /* SelectionBar — replaces the composer while messages are being picked */
 .ap-selbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin: var(--space-2) var(--space-4) calc(var(--space-4) + var(--corner-clear)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--bg-200); border: 1px solid var(--accent); border-radius: var(--radius-lg); font-size: var(--text-ui); line-height: var(--leading-ui); }

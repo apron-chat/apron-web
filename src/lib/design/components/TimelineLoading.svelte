@@ -33,8 +33,8 @@
 {#snippet pill(pillClass?: ClassValue)}
 	<!-- At the foot of the timeline, where new messages will appear; sticky, so it stays in view while reading back. -->
 	{#if notice}<div class={['ap-tlstatus', pillClass]}>{@render notice()}</div>
-	{:else if action}<div class={['ap-tlstatus', 'ap-tlstatus-act', pillClass]}><span role="status" class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span>{@render action()}</div>
-	{:else}<div role="status" class={['ap-tlstatus', pillClass]}><span class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span></div>{/if}
+	{:else if action}<div class={['ap-tlstatus', 'ap-tlstatus-act', pillClass]}><span role="status" class="ap-tlstatus-pill"><span class="ap-spinner" aria-hidden="true"></span>{label}</span>{@render action()}</div>
+	{:else}<div role="status" class={['ap-tlstatus', pillClass]}><span class="ap-tlstatus-pill"><span class="ap-spinner" aria-hidden="true"></span>{label}</span></div>{/if}
 {/snippet}
 
 {#if rows > 0}
@@ -52,11 +52,11 @@
 		{@render pill()}
 	</div>
 {:else if top}
-	<div role="status" class={['ap-tlstatus-top', className]}><span class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span></div>
+	<div role="status" class={['ap-tlstatus-top', className]}><span class="ap-tlstatus-pill"><span class="ap-spinner" aria-hidden="true"></span>{label}</span></div>
 {:else if float}
 	<!-- Zero-height anchor: the pill floats on it, in the gap above the composer, and takes no space. -->
 	{#if notice}<div class={['ap-tlstatus-float', className]}>{@render notice()}</div>
-	{:else}<div role="status" class={['ap-tlstatus-float', className]}><span class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span></div>{/if}
+	{:else}<div role="status" class={['ap-tlstatus-float', className]}><span class="ap-tlstatus-pill"><span class="ap-spinner" aria-hidden="true"></span>{label}</span></div>{/if}
 {:else}
 	{@render pill(className)}
 {/if}
