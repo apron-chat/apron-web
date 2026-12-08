@@ -31,6 +31,8 @@
 		warning?: { title: string; text: string };
 	}
 	let { url = $bindable(''), welcome, welcomeFolded = false, busy = false, urlTestid, server, description, serverTestid, onchange, linked, warning }: Props = $props();
+	/** The image that didn't load (offline, say, with nothing cached): initials in its place until another comes. */
+	let broken = $state<string | undefined>();
 	/** The server whose welcome was unfolded: another server's starts folded again. */
 	let unfoldedFor = $state<string | undefined>();
 	const folded = $derived(welcomeFolded && unfoldedFor !== (server?.address ?? ''));
@@ -65,7 +67,7 @@
 {#if !server}<p class="ap-connect-tag">Connect to a server</p>{/if}
 {#if server}
 	<div class="ap-connect-server" data-testid={serverTestid}>
-		{#if server.avatar}<img class="ap-rail-tile ap-connect-tile" src={server.avatar} alt="" />{:else}<span class="ap-rail-tile ap-connect-tile" aria-hidden="true">{initials(server.name)}</span>{/if}
+		{#if server.avatar && server.avatar !== broken}<img class="ap-rail-tile ap-connect-tile" src={server.avatar} alt="" onerror={() => (broken = server?.avatar)} />{:else}<span class="ap-rail-tile ap-connect-tile" aria-hidden="true">{initials(server.name)}</span>{/if}
 		<span class="ap-room-text">
 			<span class="ap-connect-server-name">{server.name}</span>
 			<span class="ap-connect-address">{server.address}</span>

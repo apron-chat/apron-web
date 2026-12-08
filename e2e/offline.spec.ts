@@ -459,6 +459,16 @@ test('a message gone once, its answer lost with the connection, goes again once 
 	await expect(page.getByTestId('message-list').getByText('Went once')).toHaveCount(1);
 });
 
+test('an avatar that doesn’t load, as offline with nothing cached, shows initials rather than a broken image', async ({ preview, page }) => {
+	// Off this machine, so it never loads here (`mockServer` refuses every such request).
+	const from = { user_id: 'carol', name: 'Carol', avatar: 'https://media.example/carol.png' };
+	const history = [{ message_id: '10', log_id: '10', room_id: 'general', from, body: { text: 'Hi from Carol' } }];
+	await preview.openRoot({ history, server: { capabilities: ['history', 'rooms', 'status', 'ext:media'], ext: { media: { origins: ['https://media.example'] } } } });
+	const message = preview.message('Hi from Carol');
+	await expect(message.getByText('C', { exact: true })).toBeVisible();
+	await expect(message.locator('img')).toHaveCount(0);
+});
+
 test('offline, what needs the server there and then says so at once rather than hanging: leaving, creating a room', async ({ preview, page }) => {
 	await preview.open('#room=general');
 	await goOffline(preview);

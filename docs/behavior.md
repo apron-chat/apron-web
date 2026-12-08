@@ -401,9 +401,12 @@ name that is the user's own `user_id` needs no handle beside it). A handle that
 merely differs from the name says nothing more, so it isn't shown; one that is
 shown is needed, so it stays whole, giving way only after the name and the role
 badges. The profile card always shows the `@user_id`, and the mention picker
-lists it to pick by. Without an avatar, a
+lists it to pick by. Without an avatar, or with one that doesn't load (offline,
+when its server didn't let the browser keep it), a
 person's initials sit on a muted tint whose hue is hashed from their `user_id`,
-so the same person has the same color on every client. A user's `roles`
+so the same person has the same color on every client; a server's avatar falls
+back to its initials the same way. Avatars load as the browser's cache says:
+fetched again only when the server's headers ask for it. A user's `roles`
 ([PROTOCOL.md §3.3](https://github.com/shazow/apron/blob/main/PROTOCOL.md#33-identity)),
 such as "admin" or "bot", show as small outlined badges beside the name in
 message headers and the member list, never as part of it, so no name can pass
