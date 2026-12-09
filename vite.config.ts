@@ -314,7 +314,7 @@ export default defineConfig(({ command }) => {
 			})
 		],
 		test: {
-			// Each file's transform is kept (under node_modules/.vite) for the next run, which skips it unless the file or the
+			// Each file's transform is kept (under node_modules/.vitest-cache) for the next run, which skips it unless the file or the
 			// config changed: the full run takes ~14 s warm, against ~22 s. A fresh `npm ci`, as in CI, starts it over.
 			fsModuleCache: true,
 			// Bundled for the tests too, so they meet the linkify-it stub as the app does (rather than Node's linkify-it).

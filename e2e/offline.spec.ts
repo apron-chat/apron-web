@@ -603,7 +603,7 @@ test('connected, a try still out shows a spinner where Discard would be; between
 	await expect(tail(preview)).toHaveCount(0);
 	// Its wait is over with it: nothing goes again once it would have (INTERNAL_AGAIN_MS), and a frame sent then has landed.
 	await page.clock.runFor(5_500);
-	await page.waitForTimeout(300);
+	await page.waitForTimeout(500);
 	expect(options.sent!.filter((frame) => frame.method === 'message')).toHaveLength(1);
 });
 

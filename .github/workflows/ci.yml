@@ -73,7 +73,7 @@ jobs:
 
   # The browser suite's short run (`npm run e2e:short`): the built preview driven by Playwright, less its slowest files
   # and the tests tagged @full, which `npm run e2e` adds before merging (see AGENTS.md). It catches what renders wrong,
-  # which unit tests and the perf budget's counts don't. On one 4-CPU runner it takes about 4 minutes, the whole run's
+  # which unit tests and the perf budget's counts don't. On one 4-CPU runner it takes about 3 minutes, the whole run's
   # longest job, so its tests are split across three runners (`--shard`), each building the preview for itself.
   e2e-shard:
     name: e2e (${{ matrix.shard }}/3)
@@ -128,9 +128,10 @@ jobs:
           retention-days: 7
 
   # The check reviewers see: it passes once every e2e shard has.
+  # `always()`: a cancelled run fails it, rather than skipping it, which a required check counts as passing.
   e2e:
     needs: e2e-shard
-    if: ${{ !cancelled() }}
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

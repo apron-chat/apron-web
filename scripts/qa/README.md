@@ -82,8 +82,8 @@ and runs every perf probe (once, under reduced motion so animations don't count 
 `--recheck` (2) more times and its medians decide; `--update` records medians of 3), then
 checks the counts against `scripts/qa/perf-budget.json`: layouts, style recalcs and JS function calls per
 probe; requests, startup JS, DOM nodes and heap per load; gzipped bundle sizes. CI runs it on every pull
-request (`perf-budget` in `.github/workflows/ci.yml`), split across three runners with `--shard 1/3` to
-`3/3`: each checks its share of the probes, and the first the bundle's size.
+request (`perf-budget` in `.github/workflows/ci.yml`), on one runner. `--shard 1/3` to `3/3` splits it across
+machines if it grows: each checks its share of the probes, and the first the bundle's size.
 
 ```sh
 APRON_PREVIEW=1 npm run build && npm run qa -- budget         # check the build in build/

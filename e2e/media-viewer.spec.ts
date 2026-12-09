@@ -391,15 +391,18 @@ test.describe('the image viewer, zoomed with a mouse', () => {
 			press('0');
 			await frame();
 			look();
-			// The ease that took over, looked at halfway: frames on a busy machine can come further apart than the whole
-			// ease (150 ms), and land only before and after it.
+			// The ease that took over, looked at through its first half, where the image is largest: frames on a busy machine
+			// can come further apart than the whole ease (150 ms), and land only before and after it.
 			const ease = media.getAnimations().find((each) => each instanceof CSSTransition && each.transitionProperty === 'transform');
 			let halfway: number | undefined;
 			if (ease) {
 				ease.pause();
-				ease.currentTime = Number(ease.effect!.getTiming().duration) / 2;
+				const duration = Number(ease.effect!.getTiming().duration);
+				for (const at of [0.1, 0.25, 0.5]) {
+					ease.currentTime = duration * at;
+					look();
+				}
 				halfway = size();
-				look();
 				ease.play();
 			}
 			for (let n = 0; n < 20; n++) (await frame(), look());
