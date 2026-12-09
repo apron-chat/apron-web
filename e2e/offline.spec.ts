@@ -9,7 +9,7 @@ import { UPLOADS, type MockOptions } from './mock-server';
  * network going would drop them, and the client waits for the network before connecting again.
  */
 
-test.use({ ...DEVICES.desktop, knobs: { capabilities: ['status'] } });
+test.use({ ...DEVICES.desktop, serviceWorkers: 'allow', knobs: { capabilities: ['status'] } });
 
 /**
  * The network goes: the browser says it's offline, and the connection drops with it. The app's files are here by then,

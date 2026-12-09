@@ -6,7 +6,7 @@ import type { MockOptions } from './mock-server';
  * server. A reload, as of a crashed or closed tab, brings each room's draft back, and one emptied stays empty.
  * Sending one, which the scripted server doesn't take, empties it as clearing does (`pane-drafts.svelte.test.ts`).
  */
-test.use(DEVICES.desktop);
+test.use({ ...DEVICES.desktop, serviceWorkers: 'allow' });
 
 test('a draft outlasts a reload, until it is emptied', async ({ preview, page }) => {
 	await preview.openRoot();

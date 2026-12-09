@@ -50,6 +50,10 @@ export default defineConfig({
 		contextOptions: { reducedMotion: 'reduce' },
 		viewport: { width: 1280, height: 800 },
 		trace: 'retain-on-failure',
+		// No service worker unless a test asks for one (`offline`, `drafts`): each test's page is a first visit, whose
+		// worker would download and cache every file of the app (~85 requests, 2.5 MB) as the test runs, about a sixth of
+		// the run's time. It also takes over the page's fetches, out of reach of its routes (see `media-gate`).
+		serviceWorkers: 'block',
 		screenshot: 'only-on-failure'
 	}
 });
