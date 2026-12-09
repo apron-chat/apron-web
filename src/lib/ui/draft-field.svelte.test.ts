@@ -503,6 +503,51 @@ describe('DraftField', () => {
 		f.done();
 	});
 
+	it('keeps the draft a paste or a drop replaces, though what comes in is longer, and lets a typed change go by the net', () => {
+		const ten = 'one two three four five six seven eight nine ten';
+		const longer = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu';
+		const f = field({ value: true });
+		for (const inputType of ['insertFromPaste', 'insertFromDrop']) {
+			f.set(ten);
+			f.draft.beforeinput(new InputEvent('beforeinput', { inputType }));
+			f.lines(longer);
+			expect(f.draft.loss, `${inputType}: 10 out, 12 in`).toMatchObject({ words: 10, text: ten });
+			f.draft.restore();
+			flushSync();
+			expect(f.value()).toBe(ten);
+			f.draft.forgetLoss();
+		}
+
+		// The same change typed (an input method's, say) is net of what it put in; the paste before it doesn't carry over.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertText' }));
+		f.lines(longer);
+		expect(f.draft.loss).toBeUndefined();
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(`${ten} and more`);
+		expect(f.draft.loss, 'a paste that adds to the draft takes nothing out').toBeUndefined();
+		f.lines(longer);
+		expect(f.draft.loss, 'the paste was the change before this one').toBeUndefined();
+
+		// A longer paste undone (the browser's own undo shortens the draft back to what's kept): nothing left to restore.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(longer);
+		expect(f.draft.loss).toMatchObject({ text: ten });
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'historyUndo' }));
+		f.lines(ten);
+		expect(f.draft.loss, 'undone').toBeUndefined();
+
+		// A paste that changes nothing leaves no mark on the change after it.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(ten);
+		f.lines(longer);
+		expect(f.draft.loss, 'typed, net of what it put in').toBeUndefined();
+		f.done();
+	});
+
 	it('counts words as the language splits them, one written without spaces too', () => {
 		expect(countWords('hello, world: two words')).toBe(4);
 		expect(countWords('今日は良い天気です')).toBeGreaterThan(1);

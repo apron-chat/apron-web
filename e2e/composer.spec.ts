@@ -957,7 +957,8 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 	test.describe('on a computer', () => {
 		test.use(DEVICES.desktop);
 
-		test('Mention on a profile card goes after a selection no longer shown, never over it; Restore puts back a draft typed over, and swaps back', async ({ preview, page }) => {
+		test('Mention on a profile card goes after a selection no longer shown, never over it; Restore puts back a draft typed over, and swaps back', async ({ preview, page, context }) => {
+			await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 			await preview.open();
 			await preview.composer().click();
 			await page.keyboard.type(`${LINE} ${LINE}`);
@@ -995,6 +996,23 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 				await expect(bar(preview)).toHaveText(/35 words removed/);
 				await restore(preview).click();
 				expect(await draft(preview)).toBe(written);
+			});
+
+			await test.step('a longer text pasted over it: Restore puts it back all the same', async () => {
+				const pasted = `${LINE} ${LINE} ${LINE}`.replaceAll('reply', 'other reply');
+				await page.evaluate((text) => navigator.clipboard.writeText(text), pasted);
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('ControlOrMeta+v');
+				await expect.poll(() => draft(preview)).toBe(pasted);
+				// Less the words both start with (`A long paragraph of the`), which the paste didn't take out.
+				await expect(bar(preview)).toHaveText(/30 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				// The paste is offered back in turn; let it go, so what follows starts from the draft alone.
+				await expect(bar(preview)).toHaveText(/\d+ words removed/);
+				await bar(preview).getByRole('button', { name: 'Dismiss', exact: true }).click();
+				await expect(bar(preview)).toHaveCount(0);
 			});
 
 			await test.step('kept with its room: gone in another room with an empty draft, back on returning, and Restore works there', async () => {
