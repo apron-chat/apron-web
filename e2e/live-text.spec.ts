@@ -449,13 +449,14 @@ test.describe('live typing (/live)', () => {
 
 	test('Send before the server took the message gives the draft back when it refuses it', async ({ preview, page }) => {
 		await preview.open();
-		// The server answers a live message's post late, and refuses it.
+		// The server answers a live message's post late, and refuses it: once the test says so, after Send, rather than
+		// on a timer, which could fire before a slow machine has typed and sent the message (the post goes at `/live`).
 		await page.evaluate(() => {
 			const server = (window as any).__apronPreview;
 			const message = server.message.bind(server);
 			server.message = (socket: unknown, params: any, reply: unknown, fail: (text: string) => void) => {
 				if (!params.body?.embeds?.some((embed: { kind?: string }) => embed.kind === 'append')) return message(socket, params, reply, fail);
-				setTimeout(() => fail('Not now'), 800);
+				(window as any).__refuseLive = () => fail('Not now');
 			};
 		});
 		await preview.composer().click();
@@ -465,6 +466,8 @@ test.describe('live typing (/live)', () => {
 		await page.keyboard.type('keep me');
 		await page.keyboard.press('Enter');
 		await expect(preview.composer()).toHaveText('');
+		await page.waitForFunction(() => (window as any).__refuseLive !== undefined);
+		await page.evaluate(() => (window as any).__refuseLive());
 		await expect(preview.composer()).toHaveText('keep me');
 		await expect(page.getByTestId('live-tag')).toHaveCount(0);
 		expect((await preview.sent('message')).filter((params) => params.message_id !== undefined)).toHaveLength(0);

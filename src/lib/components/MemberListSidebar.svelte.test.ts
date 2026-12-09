@@ -23,6 +23,15 @@ afterEach(() => {
 
 const ada: Identity = { user_id: 'ada', name: 'Ada', status: 'online' };
 
+/**
+ * The CPU time this test's worker, a process of its own, has used so far, in milliseconds: unlike the clock's, it
+ * doesn't run on while the worker waits for a CPU on a loaded machine. Node's, without Node's types (the app has none).
+ */
+function cpuMs(): number {
+	const { user, system } = (globalThis as unknown as { process: { cpuUsage(): { user: number; system: number } } }).process.cpuUsage();
+	return (user + system) / 1000;
+}
+
 /** The member list of a room whose members carry these statuses, signed in as Ada, on a server with `status`. */
 function render(users: Identity[], fields: Partial<ClientSnapshot> = {}, canChange = false, client: object = {}, timeline: RoomSnapshot['timeline'] = { order: [], events: {} } as unknown as RoomSnapshot['timeline']) {
 	const blank = blankSnapshot();
@@ -365,18 +374,20 @@ describe('MemberListSidebar', () => {
 			// 2000 messages, the newest from u199 down to u100; u0–u99 never seen writing.
 			const messages = Array.from({ length: 2000 }, (_, index) => ({ message_id: String(1_800_000_000_000 - (2000 - index) * 1000), room_id: 'general', from: { user_id: `u${100 + (index % 100)}@a.example` }, body: { text: 'hi' } }));
 			const timeline = { order: messages.map((entry) => entry.message_id), events: Object.fromEntries(messages.map((entry) => [entry.message_id, entry])) } as unknown as RoomSnapshot['timeline'];
-			const started = performance.now();
+			const started = cpuMs();
 			const rows = render(users, { server: { apron: 10, auth: ['guest'], capabilities: ['status', 'ext:remote'] } }, false, {}, timeline);
-			const took = performance.now() - started;
+			const took = cpuMs() - started;
 			const [[label, ids]] = sections().slice(-1) as [[string, string[]]];
 			expect([label, ids.length, rows.length]).toEqual(['Remote· 200', 200, 201]);
 			expect(ids.slice(0, 2)).toEqual(['u199@a.example', 'u198@a.example']);
 			expect(ids.slice(99, 102)).toEqual(['u100@a.example', 'u0@a.example', 'u1@a.example']);
 			expect(rows.filter((row) => row.querySelector('.ap-member-hint')).length).toBe(100);
-			// A generous ceiling for a slow machine: it draws in tens of milliseconds.
+			// A generous ceiling on the CPU time it takes, about half a second in jsdom: a loaded machine stretched its
+			// time on the clock past 5 s.
 			expect(took).toBeLessThan(5000);
 		} finally {
 			vi.useRealTimers();
 		}
-	});
+		// The whole test gets room past the 5 s default too, for the same machine.
+	}, 30_000);
 });

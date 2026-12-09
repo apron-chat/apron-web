@@ -45,6 +45,19 @@ function serve() {
 	return { urls, signals, responses };
 }
 
+/**
+ * Drops the first response, and runs the clock on to the reader's first try again, a second later
+ * (`LIVE_RETRY_MS[0]`): on fake timers, so the test doesn't wait it out, however slow the machine.
+ */
+async function dropAndRetry(server: ReturnType<typeof serve>): Promise<void> {
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	server.responses[0].fail();
+	await vi.advanceTimersByTimeAsync(999);
+	expect(server.responses).toHaveLength(1);
+	await vi.advanceTimersByTimeAsync(1);
+	expect(server.responses).toHaveLength(2);
+}
+
 function show(embed: EmbedRecord): HTMLElement {
 	return render(Embed, { embed });
 }
@@ -58,6 +71,7 @@ beforeAll(stubDialog);
 afterEach(() => {
 	// Unmounted before the fakes are cleared: a screen loads a moment after its embed mounts.
 	unmount();
+	vi.useRealTimers();
 	terminalViewer.open = false;
 	terminalViewer.view = undefined;
 	page.state = {};
@@ -97,8 +111,7 @@ describe('a terminal embed (§4.8.6)', () => {
 		await vi.waitFor(() => expect(server.responses).toHaveLength(1));
 		server.responses[0].push('$ make\r\n');
 		await vi.waitFor(() => expect(text(FakeTerminal.made[0].written)).toEqual([ESC_C, '$ make\r\n']));
-		server.responses[0].fail();
-		await vi.waitFor(() => expect(server.responses).toHaveLength(2), { timeout: 3000 });
+		await dropAndRetry(server);
 		server.responses[1].push('$ make\r\nok\r\n');
 		server.responses[1].end();
 		await vi.waitFor(() => expect(text(FakeTerminal.made[0].written)).toEqual([ESC_C, '$ make\r\n', ESC_C, '$ make\r\nok\r\n']));
@@ -273,8 +286,7 @@ describe('a terminal embed, expanded (the viewer)', () => {
 		await vi.waitFor(() => expect(text(full.written).at(-1)).toBe('ok\r\n'));
 		expect(text(FakeTerminal.made[0].written).at(-1)).toBe('ok\r\n');
 		// A reconnect starts both afresh.
-		server.responses[0].fail();
-		await vi.waitFor(() => expect(server.responses).toHaveLength(2), { timeout: 3000 });
+		await dropAndRetry(server);
 		server.responses[1].push('$ make\r\nok\r\ndone\r\n');
 		server.responses[1].end();
 		await vi.waitFor(() => expect(text(full.written).slice(-2)).toEqual([ESC_C, '$ make\r\nok\r\ndone\r\n']));
