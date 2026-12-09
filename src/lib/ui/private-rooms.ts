@@ -57,13 +57,16 @@ export function quietestFirst<T extends Pick<RoomSnapshot, 'latestLogId'>>(rooms
 	return [...rooms].sort((a, b) => at(a) - at(b));
 }
 
+/** The end of a private room's line that a narrow header leaves off ("Private room – only you and Bob"). */
+export const PRIVATE_LINE_TAIL = ' can see this room';
+
 /**
  * The line under an untitled private room's name: who can see it, with the one other person's status in words
  * where there is one ("Online · Private room – only you and Bob can see this room").
  */
 export function privateRoomLine(others: readonly string[], status?: string): string {
 	const who = others.length === 0 ? 'you' : others.length > 1 ? 'members' : `you and ${others[0]}`;
-	const line = `Private room – only ${who} can see this room`;
+	const line = `Private room – only ${who}${PRIVATE_LINE_TAIL}`;
 	return status && others.length === 1 ? `${status} · ${line}` : line;
 }
 

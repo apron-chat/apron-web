@@ -8,7 +8,7 @@
 	import { directory } from '$lib/ui/directory.svelte';
 	import { roomFaces } from '$lib/ui/faces';
 	import { pausedUntilLabel, roomMuteChoices, type PausedUntil } from '$lib/ui/pause';
-	import { privateRoomLine } from '$lib/ui/private-rooms';
+	import { PRIVATE_LINE_TAIL, privateRoomLine } from '$lib/ui/private-rooms';
 
 	interface Props {
 		/** The top-level room. */
@@ -124,7 +124,8 @@
 <DesignRoomHeader
 	room={room.id}
 	name={room.title}
-	topic={[federation?.text, topic || line].filter(Boolean).join(' · ')}
+	topic={[federation?.text, topic || (line && line.slice(0, -PRIVATE_LINE_TAIL.length))].filter(Boolean).join(' · ')}
+	topicTail={topic || !line ? undefined : PRIVATE_LINE_TAIL}
 	topicTitle={topic && room.description ? maskSpoilers(room.description) : federation?.title}
 	private={pane.private}
 	{faces}
