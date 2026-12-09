@@ -12,7 +12,7 @@ import { changedOnly, compareBudget, countsOf, diffSamples, formatBudget, format
 import { launch } from './lib/browser.js';
 import { compareDirs, diffDirs, formatDiff, summarize } from './lib/images.js';
 import { extractInteropContract, interopDir } from './lib/interop-contract.js';
-import { formatPerf, formatProfile, runPerf, runProfile, selectProbes } from './lib/perf.js';
+import { formatPerf, formatProfile, runPerf, runProfile, selectProbes, stats } from './lib/perf.js';
 import { writeReport } from './lib/report.js';
 import { serveDir } from './lib/serve.js';
 import { runStartup } from './lib/startup.js';
@@ -42,7 +42,9 @@ const HELP = `npm run qa -- <command> [options]
                          bytes) per perf probe against scripts/qa/perf-budget.json; exits 1 when one is
                          over. --update rewrites the baseline (--changed: only counts that moved past their slack,
                          and new ones). Counts JS function calls too, and times the
-                         windows on Playwright's fake clock. [--runs 3] [--cpu 4] [--only p] [--shard i/n]
+                         windows on Playwright's fake clock. One run per probe, and --recheck (2) more of a
+                         probe over budget, whose medians decide; --update takes 3. [--runs 1] [--recheck 2]
+                         [--cpu 4] [--only p] [--shard i/n]
                          [--out file.json]: every run's counts, to diff between machines. The check's
                          report is also kept in .qa/budget/report.txt (report-<i>of<n>.txt with --shard).
   startup-budget --build <dir>
@@ -184,7 +186,11 @@ async function main() {
 			if (o.update && (count > 1 || o.only)) throw new Error('--update rewrites the whole baseline: run it without --shard or --only');
 			const probes = shardOf(selectProbes(suite, list(o.only)).filter((p) => p.budget !== false), index, count);
 			if (!probes.length) throw new Error(`shard ${index}/${count} has no probes to check`);
-			const runs = int(o.runs, 3);
+			// Every count comes out the same run after run but a load's JS calls, which now and then step up for one run
+			// (+1 to +9%): so one run decides, and a probe over budget runs --recheck more times and its medians decide.
+			// A baseline (--update) takes the median of 3 from the start.
+			const runs = int(o.runs, o.update ? 3 : 1);
+			const recheck = int(o.recheck, 2);
 			const cpu = int(o.cpu, 4);
 			const path = join(repo, 'scripts/qa/perf-budget.json');
 			const budget = readBudget(path);
@@ -200,7 +206,19 @@ async function main() {
 					throw new Error(`the baseline was recorded on Chromium ${budget.chromium}, this is ${browser.version()}: install playwright-core's build (\`npx playwright-core install chromium\`), or after upgrading Playwright, record a new baseline with --update`);
 				// On the fake clock, so what lands in a window doesn't follow the machine's speed, and under reduced
 				// motion, so an animation's layouts don't count once per frame drawn.
-				result = await runPerf({ browser, urls: [server.url], labels: ['now'], runs, cpu, reducedMotion: 'reduce', probes, path: suite.path, builds: index === 1 ? [dir] : [], chunkBuilds: [dir], calls: true, clock: 'fake' });
+				const options = { browser, urls: [server.url], labels: ['now'], cpu, reducedMotion: 'reduce', path: suite.path, chunkBuilds: [dir], calls: true, clock: 'fake' };
+				result = await runPerf({ ...options, runs, probes, builds: index === 1 ? [dir] : [] });
+				const over = new Set(compareBudget(countsOf(result, probes), budget).filter((r) => r.status === 'over').map((r) => r.probe));
+				const again = o.update ? [] : probes.filter((p) => over.has(p.name));
+				if (again.length && recheck > 0) {
+					console.log(`over budget after ${runs} run${runs > 1 ? 's' : ''}: ${again.map((p) => p.name).join(', ')}; ${recheck} more run${recheck > 1 ? 's' : ''} of each, judged by the median`);
+					const extra = await runPerf({ ...options, runs: recheck, probes: again });
+					for (const p of again) {
+						const side = result.probes[p.name].now;
+						side.samples.push(...extra.probes[p.name].now.samples);
+						side.stats = stats(side.samples);
+					}
+				}
 			} finally {
 				await browser.close();
 				await server.close();
@@ -235,7 +253,8 @@ async function main() {
 			// The whole report kept, so a console cut short (piped to `tail`, or scrolled away) doesn't mean running it again.
 			const report = join(repo, '.qa/budget', count > 1 ? `report-${index}of${count}.txt` : 'report.txt');
 			mkdirSync(dirname(report), { recursive: true });
-			const header = `qa budget, ${new Date().toISOString()}: ${probes.length} probes${o.only ? ` (--only ${o.only})` : ''}, shard ${index}/${count}, ${runs} runs, build ${dir}`;
+			const rechecked = probes.filter((p) => result.probes[p.name].now.samples.length > runs).map((p) => p.name);
+			const header = `qa budget, ${new Date().toISOString()}: ${probes.length} probes${o.only ? ` (--only ${o.only})` : ''}, shard ${index}/${count}, ${runs} run${runs > 1 ? 's' : ''}${rechecked.length ? ` (${runs + recheck} of ${rechecked.join(', ')})` : ''}, build ${dir}`;
 			writeFileSync(report, `${header}\n\n${formatBudget(rows)}\n\n${verdict}\n`);
 			console.log(formatBudget(rows));
 			// Last, where `tail` sees it: the table lists the counts over budget first.

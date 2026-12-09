@@ -319,7 +319,7 @@ const median = (xs) => {
 };
 
 /** Median, min and max of each metric. */
-function stats(rows) {
+export function stats(rows) {
 	if (!rows.length) return {};
 	return Object.fromEntries(
 		Object.keys(rows[0]).filter((k) => typeof rows[0][k] === 'number').map((k) => {

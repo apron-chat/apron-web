@@ -78,7 +78,8 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
 ## `qa budget`: the perf budget in CI
 
 Timings swing by tens of percent between runs and machines; counts don't. `qa budget` loads a preview build
-and runs every perf probe (3 runs, medians, under reduced motion so animations don't count per frame), then
+and runs every perf probe (once, under reduced motion so animations don't count per frame; a probe over budget runs
+`--recheck` (2) more times and its medians decide; `--update` records medians of 3), then
 checks the counts against `scripts/qa/perf-budget.json`: layouts, style recalcs and JS function calls per
 probe; requests, startup JS, DOM nodes and heap per load; gzipped bundle sizes. CI runs it on every pull
 request (`perf-budget` in `.github/workflows/ci.yml`), split across three runners with `--shard 1/3` to
