@@ -183,6 +183,21 @@ describe('DraftField', () => {
 		f.done();
 	});
 
+	it('starts a block’s line only where the text before it hasn’t ended one: a chip ends none, an empty text node changes nothing', () => {
+		const f = field({ value: false });
+		f.lines('one\n<div>two</div>');
+		expect(f.value()).toBe('one\ntwo');
+		f.lines('one\n<span data-user-id="alan" contenteditable="false">Alan Turing</span><div>two</div>');
+		expect(f.value()).toBe('one\n@alan\ntwo');
+		f.element.innerHTML = 'one\n';
+		f.element.append(document.createTextNode(''));
+		f.element.insertAdjacentHTML('beforeend', '<div>two</div>');
+		f.draft.input(new InputEvent('input', { bubbles: true }));
+		flushSync();
+		expect(f.value()).toBe('one\ntwo');
+		f.done();
+	});
+
 	it('once the picker is drawn, Enter picks from it rather than sending', () => {
 		const shown = $state({ value: false });
 		const f = field(shown);

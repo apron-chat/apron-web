@@ -90,6 +90,11 @@
 			"styleRecalcs": 6,
 			"calls": 28410
 		},
+		"type-composer-lines": {
+			"layouts": 17,
+			"styleRecalcs": 0,
+			"calls": 9703
+		},
 		"hover-messages": {
 			"layouts": 6,
 			"styleRecalcs": 10,

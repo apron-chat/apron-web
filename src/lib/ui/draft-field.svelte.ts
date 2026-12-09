@@ -1149,9 +1149,15 @@ function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | und
 	let length = 0;
 	let caret: number | undefined;
 	let anchor: number | undefined;
+	/**
+	 * Whether the text so far ends a line (`draftText(parts).endsWith('\n')`), kept as it is read: working it out at each
+	 * block would join the draft so far once per line, on every key.
+	 */
+	let lineEnded = false;
 	const text = (chunk: string) => {
 		parts.push(chunk);
 		length += chunk.length;
+		if (chunk) lineEnded = chunk.endsWith('\n');
 	};
 	const walk = (node: Node) => {
 		node.childNodes.forEach((child, index) => {
@@ -1166,12 +1172,13 @@ function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | und
 				if (chip) {
 					parts.push(chip);
 					length += partLength(chip);
+					lineEnded = false;
 				} else if (child.tagName === 'BR') {
 					// A break that ends its block is the browser's placeholder for an empty line, not a line.
 					if (index < node.childNodes.length - 1) text('\n');
 				} else {
 					const block = /^(DIV|P)$/.test(child.tagName);
-					if (block && length > 0 && !draftText(parts).endsWith('\n')) text('\n');
+					if (block && length > 0 && !lineEnded) text('\n');
 					const start = length;
 					walk(child);
 					// A block holding only its placeholder break is an empty line (Chrome draws a blank line typed between

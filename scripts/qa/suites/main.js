@@ -387,6 +387,20 @@ export default {
 		},
 		{ name: 'type-composer', settle: 400, setup: (p) => composer(p).click(), action: (p) => p.keyboard.type('The quick brown fox jumps over @a', { delay: 20 }) },
 		{
+			// Typing at the end of a draft of 30 lines, each its own block as Chrome writes them: what each key does mustn't
+			// grow with the lines before the caret more than reading them back takes.
+			name: 'type-composer-lines',
+			settle: 400,
+			setup: async (p) => {
+				await composer(p).click();
+				for (let line = 0; line < 30; line++) {
+					if (line) await p.keyboard.press('Shift+Enter');
+					await p.keyboard.insertText('A long paragraph of the reply, which took a while to write.');
+				}
+			},
+			action: (p) => p.keyboard.type('and the end of it', { delay: 20 })
+		},
+		{
 			name: 'hover-messages',
 			settle: 300,
 			action: async (p) => {
