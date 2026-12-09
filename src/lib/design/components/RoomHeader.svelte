@@ -196,7 +196,7 @@
 	}
 </script>
 
-<header class={['ap-roomhead', isPrivate && 'ap-roomhead-private', className]}>
+<header class={['ap-roomhead', isPrivate && 'ap-roomhead-private', !sheet && (typing.length || replies || topic) && 'ap-roomhead-sub-shown', className]}>
 	{#if onback && !editing}
 		<button type="button" class={['ap-iconbtn', 'ap-iconbtn-lg', 'ap-roomhead-back', elsewhere > 0 && 'ap-roomhead-back-tagged']} aria-label={backLabel} onclick={onback}>
 			{#if elsewhere > 0}<span class={['ap-roomhead-tag', 'ap-pill', mentionsElsewhere ? 'ap-roomhead-tag-at' : 'ap-roomhead-tag-quiet']} data-testid={tagTestid} aria-hidden="true">{#if mentionsElsewhere}@&#8239;{/if}{count99(elsewhere)}</span>{:else}<ChevronLeft size={20} aria-hidden="true" />{/if}
