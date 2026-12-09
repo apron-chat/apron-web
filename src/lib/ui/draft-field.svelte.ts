@@ -1136,9 +1136,9 @@ function roleChipTip(count: number, role: string, outside = false): string {
 
 /**
  * Reads the field back into draft parts, and the caret (the selection's
- * focus) and the selection's other end as positions in the draft text.
+ * focus) and the selection's other end as positions in the draft text. Exported for its tests.
  */
-function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | undefined; anchor: number | undefined } {
+export function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | undefined; anchor: number | undefined } {
 	const selection = document.getSelection();
 	const selected = selection !== null && selection.rangeCount > 0;
 	const focusNode = selected ? selection.focusNode : null;
@@ -1154,42 +1154,59 @@ function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | und
 	 * block would join the draft so far once per line, on every key.
 	 */
 	let lineEnded = false;
-	const text = (chunk: string) => {
-		parts.push(chunk);
-		length += chunk.length;
-		if (chunk) lineEnded = chunk.endsWith('\n');
-	};
+	// Read on every key, through every line of the draft (each its own `<div>`, as Chrome writes them): plain loops, with
+	// no call per node but `walk`'s for each block.
 	const walk = (node: Node) => {
-		node.childNodes.forEach((child, index) => {
+		const children = node.childNodes;
+		const count = children.length;
+		for (let index = 0; index < count; index++) {
+			const child = children[index];
 			if (node === focusNode && index === focusOffset) caret = length;
 			if (node === anchorNode && index === anchorOffset) anchor = length;
 			if (child.nodeType === Node.TEXT_NODE) {
 				if (child === focusNode) caret = length + focusOffset;
 				if (child === anchorNode) anchor = length + anchorOffset;
-				text(child.textContent ?? '');
+				const chunk = child.textContent ?? '';
+				parts.push(chunk);
+				length += chunk.length;
+				if (chunk) lineEnded = chunk.endsWith('\n');
 			} else if (child instanceof HTMLElement) {
-				const chip = chipOf(child);
+				// A chip carries its `data-*`: an element with no attributes (a line's block) is none.
+				const chip = child.hasAttributes() ? chipOf(child) : undefined;
+				const tag = child.tagName;
 				if (chip) {
 					parts.push(chip);
 					length += partLength(chip);
 					lineEnded = false;
-				} else if (child.tagName === 'BR') {
+				} else if (tag === 'BR') {
 					// A break that ends its block is the browser's placeholder for an empty line, not a line.
-					if (index < node.childNodes.length - 1) text('\n');
+					if (index < count - 1) {
+						parts.push('\n');
+						length += 1;
+						lineEnded = true;
+					}
 				} else {
-					const block = /^(DIV|P)$/.test(child.tagName);
-					if (block && length > 0 && !lineEnded) text('\n');
+					const block = tag === 'DIV' || tag === 'P';
+					if (block && length > 0 && !lineEnded) {
+						parts.push('\n');
+						length += 1;
+						lineEnded = true;
+					}
 					const start = length;
 					walk(child);
 					// A block holding only its placeholder break is an empty line (Chrome draws a blank line typed between
 					// two as `<div><br></div>`): with more after it, it ends its own line, so the next block doesn't take its
 					// line break for its own. Ending the field, it is the line the caret sits on, which the break before it made.
-					if (block && length === start && index < node.childNodes.length - 1) text('\n');
+					if (block && length === start && index < count - 1) {
+						parts.push('\n');
+						length += 1;
+						lineEnded = true;
+					}
 				}
 			}
-		});
-		if (node === focusNode && focusOffset >= node.childNodes.length && caret === undefined) caret = length;
-		if (node === anchorNode && anchorOffset >= node.childNodes.length && anchor === undefined) anchor = length;
+		}
+		if (node === focusNode && focusOffset >= count && caret === undefined) caret = length;
+		if (node === anchorNode && anchorOffset >= count && anchor === undefined) anchor = length;
 	};
 	walk(root);
 	return { parts: normalizeDraft(parts), caret, anchor };
