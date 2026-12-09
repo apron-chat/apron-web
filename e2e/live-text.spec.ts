@@ -1,3 +1,4 @@
+import { TERMINAL_DEMO } from '../src/lib/preview/live-demos';
 import { DEVICES, expect, test, type Preview } from './fixtures';
 
 /**
@@ -78,6 +79,7 @@ test.describe('a terminal embed', () => {
 	});
 
 	test('/embed-terminal answers with a recipe, then plays the preview’s demo', async ({ preview, page }) => {
+		await page.clock.install();
 		await preview.open();
 		await preview.composer().click();
 		await page.keyboard.insertText('/embed-terminal demo build');
@@ -85,7 +87,9 @@ test.describe('a terminal embed', () => {
 		await expect(page.getByText('stty cols 80 rows 40', { exact: false })).toBeVisible();
 		const terminal = terminalOf(preview);
 		await expect(terminal.locator('.ap-embed-termtitle')).toHaveText('demo build');
-		await expect(terminal.locator('.ap-embed-detail')).toHaveText('Finished', { timeout: 15_000 });
+		// The demo plays on the page's timers, after a wait for a PUT that can't come: run them on rather than wait them out.
+		await page.clock.runFor(2_000 + TERMINAL_DEMO.reduce((total, step) => total + step.wait, 0));
+		await expect(terminal.locator('.ap-embed-detail')).toHaveText('Finished');
 		await expect(terminal.locator('.xterm-rows')).toContainText('PASS 3 packages');
 	});
 });

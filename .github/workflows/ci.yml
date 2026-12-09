@@ -107,7 +107,19 @@ jobs:
       - if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright-core install --with-deps chromium
       # The page's sans-serif is the system's: the suite measures layout in Inter, as a machine that has it draws it.
-      - run: sudo apt-get install -y --no-install-recommends fonts-inter
+      # Ubuntu's fonts-inter, kept between runs as this user's fonts: apt-get took 7-32 s of each shard (reading its
+      # lists and database), the cache a second or two.
+      - id: inter
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/fonts/inter
+          key: fonts-inter-ubuntu-24.04
+      - if: steps.inter.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-inter
+          mkdir -p ~/.local/share/fonts/inter
+          cp /usr/share/fonts/opentype/inter/*.otf ~/.local/share/fonts/inter/
+      - run: fc-cache ~/.local/share/fonts && fc-match Inter | grep -q '"Inter"'
       - run: npm run e2e:short -- --shard ${{ matrix.shard }}/3
       # A failure's screenshot, trace and report, to look at without running it again.
       - if: failure()

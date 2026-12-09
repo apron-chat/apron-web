@@ -576,6 +576,8 @@ test('connected, a message the server keeps failing on waits for you after five 
 test('connected, a try still out shows a spinner where Discard would be; between tries Discard takes it out and it goes no more', async ({ preview, page }) => {
 	let held: (() => void) | undefined;
 	const options: MockOptions = { takeMessages: true, sent: [], messageError: () => ({ code: -32603, message: 'Database busy' }) };
+	// The page's timers, to run its wait on below rather than wait it out.
+	await page.clock.install();
 	await preview.openRoot(options);
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	options.holdMessages = (answer) => (held = answer);
@@ -595,8 +597,9 @@ test('connected, a try still out shows a spinner where Discard would be; between
 	await expect(menu.locator('.ap-pendmenu-busy')).toHaveCount(0);
 	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
 	await expect(tail(preview)).toHaveCount(0);
-	// Its wait is over with it: nothing goes again once it would have.
-	await page.waitForTimeout(5_500);
+	// Its wait is over with it: nothing goes again once it would have (INTERNAL_AGAIN_MS), and a frame sent then has landed.
+	await page.clock.runFor(5_500);
+	await page.waitForTimeout(300);
 	expect(options.sent!.filter((frame) => frame.method === 'message')).toHaveLength(1);
 });
 

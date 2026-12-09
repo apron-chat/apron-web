@@ -10,8 +10,9 @@ import { chromiumPath } from '../scripts/qa/lib/browser.js';
  * `E2E_URL` tests a build served elsewhere; `E2E_BUILD` serves another build directory (default `build/`).
  *
  * `E2E_TIER=short` (`npm run e2e:short`) is the run between iterations: it leaves out the slow files below, the
- * tests tagged `@full`, and the interop contract's check. Its scenes still run (about 30 s, in parallel with the rest):
- * each walks a whole flow and asserts on the way, as reply-and-react caught a click lost after the keyboard (#250).
+ * tests tagged `@full`, and the interop contract's check. Its scenes still run, in parallel with the rest, but without
+ * recording what they show for the check, which was most of their time: each walks a whole flow and asserts on the way,
+ * as reply-and-react caught a click lost after the keyboard (#250).
  * The full run (`npm run e2e`) is for before merging.
  */
 const short = process.env.E2E_TIER === 'short';
@@ -37,7 +38,8 @@ export default defineConfig({
 	projects: [
 		{ name: 'app', testIgnore: short ? [/contract/, FULL_ONLY] : /contract/ },
 		// The interop contract: the scenes record what they show, then the check reads the records (the full run only).
-		{ name: 'contract-scenes', testMatch: 'contract-scenes.spec.ts', timeout: 60_000 },
+		// Without the check, the scenes only walk their flows and assert: looking for every entry is most of their time.
+		{ name: 'contract-scenes', testMatch: 'contract-scenes.spec.ts', timeout: 60_000, metadata: { record: !short } },
 		...(short ? [] : [{ name: 'contract', testMatch: 'contract.spec.ts', dependencies: ['contract-scenes'] }])
 	],
 	use: {
