@@ -68,7 +68,8 @@ test('an edit of a room’s title and description outlasts a reload as a draft, 
 test('what is queued offline outlasts a reload, and goes once connected', async ({ preview, page }) => {
 	// The rooms' listing held after the drop, so nothing goes before the reload; the reloaded page's is answered.
 	let holding = false;
-	const options: MockOptions = { takeMessages: true, sent: [], holdRoomList: (send) => void (holding ? undefined : send()) };
+	const held: (() => void)[] = [];
+	const options: MockOptions = { takeMessages: true, sent: [], holdRoomList: (send) => void (holding ? held.push(send) : send()) };
 	await preview.openRoot(options);
 	holding = true;
 	await page.context().setOffline(true);
@@ -84,14 +85,22 @@ test('what is queued offline outlasts a reload, and goes once connected', async 
 	const queuedId = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('apron.draft:')).flatMap(([, value]) => (JSON.parse(value) as { queued?: { id: string }[] }).queued ?? [])[0]?.id);
 
 	await page.context().setOffline(false);
+	const messages = () => options.sent!.filter((frame) => frame.method === 'message').map((frame) => [frame.id, frame.params?.body?.text]);
 	// Listed again only once the reload has replaced the page: the page before it, back online first, would otherwise send
-	// it too, as the same request.
-	page.once('framenavigated', () => (holding = false));
+	// it too, as the same request. `domcontentloaded` comes only with a new document, where `framenavigated` would come
+	// too with the page changing its own address in place. Lists asked for before then are answered then: the old page's
+	// went with its connection, and a reloaded page quick to ask isn't left waiting.
+	let sentBeforeReload: unknown[] | undefined;
+	page.once('domcontentloaded', () => {
+		sentBeforeReload = messages();
+		holding = false;
+		for (const send of held.splice(0)) send();
+	});
 	await page.reload();
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	// Sent once, after the reload, as the request it was queued as; then it's off the queue, and off the device.
-	const messages = () => options.sent!.filter((frame) => frame.method === 'message').map((frame) => [frame.id, frame.params?.body?.text]);
 	await expect.poll(messages).toEqual([[queuedId, 'Written offline']]);
+	expect(sentBeforeReload).toEqual([]);
 	// This server never sends the message back: it shows after the timeline until the page stops waiting for it.
 	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toHaveCount(0, { timeout: 15_000 });
 	await expect.poll(kept).toEqual([]);
