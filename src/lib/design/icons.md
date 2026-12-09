@@ -69,7 +69,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `share` | components/InstallPrompt.svelte |
 | `smile` | design/components/Composer.svelte |
 | `smile-plus` | design/components/Icons.svelte<br>design/components/ReactionBar.svelte |
-| `square` | design/components/Composer.svelte |
+| `square` | components/JobBar.svelte<br>design/components/Composer.svelte |
 | `square-check-big` | design/components/Icons.svelte |
 | `square-code` | components/FormatToolbar.svelte |
 | `square-plus` | components/InstallPrompt.svelte |

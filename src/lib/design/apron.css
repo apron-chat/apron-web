@@ -2526,6 +2526,14 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
 .ap-addedbar-actions { display: flex; align-items: center; gap: var(--space-1); }
 .ap-addedbar-actions .ap-addedbar-note { padding-inline: var(--space-2); }
 .ap-addedbar-error { grid-column: 1 / -1; }
+/* Its buttons outlined in the card's own plum, mixed into its ground, not the page's grey line. */
+.ap-addedbar .ap-btn { border-color: color-mix(in oklab, var(--ground), var(--private) 40%); background: color-mix(in oklab, var(--ground), var(--private) 6%); }
+.ap-addedbar .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { border-color: color-mix(in oklab, var(--ground), var(--private) 60%); background: color-mix(in oklab, var(--ground), var(--private) 14%); }
+/* In a narrow room, Mute and Leave as square icons (their words for screen readers, and as tooltips), so the sentence keeps one line. */
+@container (max-width: 560px) {
+	.ap-addedbar .ap-btn { width: var(--control-md); padding: 0; justify-content: center; }
+	.ap-addedbar-word { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+}
 /* PeoplePicker (PrivateRoomForm, AddMembersForm) — the people picked, as chips in a field, then everyone who matches, as a listbox; at the limit, your
    private rooms to leave instead. */
 .ap-pick-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); height: auto; min-height: var(--control-lg); padding: 2px var(--space-1); cursor: text; }

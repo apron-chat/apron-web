@@ -1,12 +1,12 @@
 <script lang="ts">
+	import Square from '@lucide/svelte/icons/square';
 	import X from '@lucide/svelte/icons/x';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
-	import Button from '$lib/design/components/Button.svelte';
 	import { loadingNote, type BackfillJob } from '$lib/ui/backfill.svelte';
 
 	/**
 	 * Older history loading from the server (`$lib/ui/backfill`), in the toasts above the composer: how far it has got,
-	 * of about how many, and Cancel; or why the last load stopped (the retention, whose days open where to change it; a failure).
+	 * of about how many, and a stop square to cancel it; or why the last load stopped (the retention, whose days open where to change it; a failure).
 	 * Loaded on demand, the first time a job shows.
 	 */
 	interface Props {
@@ -25,7 +25,7 @@
 </StatusBanner>
 {#snippet jobAction()}
 	{#if job.state === 'loading'}
-		<Button variant="ghost" size="sm" label="Cancel" onclick={oncancel} />
+		<button class="ap-iconbtn" type="button" aria-label="Stop loading" title="Stop loading" onclick={oncancel}><Square size={12} fill="currentColor" aria-hidden="true" /></button>
 	{:else}
 		<button class="ap-iconbtn ap-toast-close" type="button" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}><X size={14} aria-hidden="true" /></button>
 	{/if}

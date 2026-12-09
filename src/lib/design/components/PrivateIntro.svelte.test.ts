@@ -19,7 +19,7 @@ describe('AddedBanner', () => {
 	it('says you were added, with Mute, Leave and its × together', () => {
 		const props = { onmute: vi.fn(), onleave: vi.fn(), ondismiss: vi.fn(), testid: 'added' };
 		dom.render(AddedBanner, props);
-		expect(dom.byRole('status').textContent).toContain('You were added to this private room.');
+		expect(dom.byRole('status').textContent).toContain('You were added to this room.');
 		for (const [name, handler] of [['Mute', props.onmute], ['Leave', props.onleave], ['Dismiss', props.ondismiss]] as const) {
 			dom.button(name).click();
 			expect(handler).toHaveBeenCalledOnce();

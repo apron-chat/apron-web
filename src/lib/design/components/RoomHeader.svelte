@@ -221,10 +221,10 @@
 			<h1 class="ap-roomhead-name">
 				<button type="button" class="ap-roomhead-crumb" aria-label="Back to room" onclick={onroom}>{roomName(name, room)}</button>
 				<span class="ap-roomhead-sep" aria-hidden="true"> › </span>
-				<bdi title={roomNameTip(threadName, thread, { thread: true })}>{roomName(threadName, thread, { thread: true })}</bdi>{#if isPrivate}<Lock class="ap-lock ap-inline-icon" role="img" aria-label="Private" />{/if}
+				<bdi title={roomNameTip(threadName, thread, { thread: true })}>{roomName(threadName, thread, { thread: true })}</bdi>{#if isPrivate}<span class="ap-lock" role="img" aria-label="Private room" title="Private room"><Lock class="ap-inline-icon" aria-hidden="true" /></span>{/if}
 			</h1>
 		{:else}
-			<h1 class="ap-roomhead-name">{roomName(name, room)}{#if isPrivate}<Lock class="ap-lock ap-inline-icon" role="img" aria-label="Private" />{/if}</h1>
+			<h1 class="ap-roomhead-name">{roomName(name, room)}{#if isPrivate}<span class="ap-lock" role="img" aria-label="Private room" title="Private room"><Lock class="ap-inline-icon" aria-hidden="true" /></span>{/if}</h1>
 		{/if}
 		<!-- Over the pane the description shows itself: no topic, count or typing here. -->
 		{#if !sheet}
