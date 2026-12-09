@@ -21,18 +21,41 @@ const { createHash } = (await import(/* @vite-ignore */ cryptoModule)) as { crea
 const moduleModule = 'node:module';
 const { createRequire } = (await import(/* @vite-ignore */ moduleModule)) as { createRequire(from: string | URL): { resolve(id: string): string } };
 
+const TESTS = fs.readdirSync(src, { recursive: true })
+	.filter((path) => path.endsWith('.test.ts'))
+	.map((path) => ({ path: `src/${path.replaceAll('\\', '/')}`, code: fs.readFileSync(new URL(path, src), 'utf8') }));
+const isRunes = (path: string) => path.endsWith('.svelte.test.ts');
+
 /**
  * The tests that mock a module (`vi.mock`). A mock takes only where the module is imported afresh, so these
  * run isolated, each file in a fresh module graph; the other tests share their worker's modules, which takes
  * under half the time (for the rune tests, it saves a worker spawn per file). So module state outlives a test file:
  * reset what a test changes. Found by reading the files, so a new test that mocks is isolated without listing it here.
  */
-const MOCKING = fs.readdirSync(src, { recursive: true })
-	.filter((path) => path.endsWith('.test.ts'))
-	.filter((path) => /\bvi\.(doMock|mock)\(/.test(fs.readFileSync(new URL(path, src), 'utf8')))
-	.map((path) => `src/${path.replaceAll('\\', '/')}`);
-const MOCKING_NODE = MOCKING.filter((path) => !path.endsWith('.svelte.test.ts'));
-const MOCKING_RUNES = MOCKING.filter((path) => path.endsWith('.svelte.test.ts'));
+const MOCKING = TESTS.filter(({ code }) => /\bvi\.(doMock|mock)\(/.test(code)).map(({ path }) => path);
+
+/**
+ * The other tests that need a DOM (`// @vitest-environment jsdom` on their first line), in projects of their own. A
+ * shared worker takes the next file only if it runs in the same environment, and starts over for one that doesn't:
+ * mixed in with the files that need none, they started a worker, and a jsdom (~0.6 s), every few files (26 workers
+ * for the rune tests, against 6 now). Together, three workers each set up one jsdom for them all, which halves the run.
+ * So the document, as well as module state, outlives a test file: leave the body and globals as the test found them.
+ */
+const DOM = TESTS.filter(({ path, code }) => /^\/\/ @vitest-environment jsdom\r?$/.test(code.split('\n', 1)[0]) && !MOCKING.includes(path)).map(({ path }) => path);
+
+/**
+ * The rune tests meet `$lib/test/app-page.svelte` for `$app/state` and `$app/navigation`, which work only in a
+ * started SvelteKit app, so a test of a component that uses them needs no mock (and no worker of its own). After
+ * SvelteKit's plugin (`post`), whose `$app` alias would otherwise come first.
+ */
+function appPageStandIn(): Plugin {
+	const replacement = fileURLToPath(new URL('lib/test/app-page.svelte.ts', src));
+	return { name: 'apron:test-app-page', enforce: 'post', config: () => ({ resolve: { alias: [{ find: /^\$app\/(state|navigation)$/, replacement }] } }) };
+}
+/** What each rune tests' project adds to the app's config. */
+const RUNES = { extends: true as const, plugins: [appPageStandIn()], resolve: { conditions: ['browser'] } };
+/** A project's files, or none (an empty `include` would mean the default). */
+const listed = (paths: string[]) => (paths.length ? paths : ['no-such-file']);
 
 /**
  * The in-memory `/__preview` page is for development: `vite dev`, and builds made with `APRON_PREVIEW=1` (the QA
@@ -291,14 +314,19 @@ export default defineConfig(({ command }) => {
 			})
 		],
 		test: {
+			// Each file's transform is kept (under node_modules/.vitest-cache) for the next run, which skips it unless the file or the
+			// config changed: the full run takes ~14 s warm, against ~22 s. A fresh `npm ci`, as in CI, starts it over.
+			fsModuleCache: true,
 			// Bundled for the tests too, so they meet the linkify-it stub as the app does (rather than Node's linkify-it).
 			server: { deps: { inline: ['markdown-it'] } },
 			projects: [
-				{ extends: true, test: { name: 'unit', include: ['src/**/*.test.ts'], exclude: ['src/**/*.svelte.test.ts', ...MOCKING], isolate: false } },
-				{ extends: true, test: { name: 'mocking', include: MOCKING_NODE.length ? MOCKING_NODE : ['no-such-file'] } },
+				{ extends: true, test: { name: 'unit', include: ['src/**/*.test.ts'], exclude: ['src/**/*.svelte.test.ts', ...MOCKING, ...DOM], isolate: false } },
+				{ extends: true, test: { name: 'unit-dom', include: listed(DOM.filter((path) => !isRunes(path))), environment: 'jsdom', isolate: false } },
+				{ extends: true, test: { name: 'mocking', include: listed(MOCKING.filter((path) => !isRunes(path))) } },
 				// Rune tests need Svelte's client compile and runtime, where effects run.
-				{ extends: true, resolve: { conditions: ['browser'] }, test: { name: 'runes', include: ['src/**/*.svelte.test.ts'], exclude: MOCKING_RUNES, environment: './src/lib/test/runes-environment.ts', isolate: false } },
-				{ extends: true, resolve: { conditions: ['browser'] }, test: { name: 'runes-mocking', include: MOCKING_RUNES.length ? MOCKING_RUNES : ['no-such-file'], environment: './src/lib/test/runes-environment.ts' } }
+				{ ...RUNES, test: { name: 'runes', include: ['src/**/*.svelte.test.ts'], exclude: [...MOCKING, ...DOM], environment: './src/lib/test/runes-environment.ts', isolate: false } },
+				{ ...RUNES, test: { name: 'runes-dom', include: listed(DOM.filter(isRunes)), environment: 'jsdom', isolate: false } },
+				{ ...RUNES, test: { name: 'runes-mocking', include: listed(MOCKING.filter(isRunes)), environment: './src/lib/test/runes-environment.ts' } }
 			]
 		},
 		server: {

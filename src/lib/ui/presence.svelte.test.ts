@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDLE_AFTER_MS, PagePresence } from './presence.svelte';
-import { playPing } from './attention';
 
-vi.mock('./attention', () => ({ playPing: vi.fn() }));
+/** The chime, counted rather than played. */
+const ping = vi.fn();
 
 describe('PagePresence', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
-		vi.mocked(playPing).mockClear();
+		ping.mockClear();
 	});
 	afterEach(() => vi.useRealTimers());
 
 	it('flags the tab for a mention while away, chiming unless a desktop notification replaces it, until focus comes back', () => {
-		const presence = new PagePresence();
+		const presence = new PagePresence({ ping });
 		presence.noteMentions(1);
 		expect(presence.attention).toBe(false);
 
@@ -22,7 +22,7 @@ describe('PagePresence', () => {
 		expect(presence.attention).toBe(false);
 		presence.noteMentions(2);
 		expect([presence.attention, presence.titleFlash]).toEqual([true, true]);
-		expect(playPing).toHaveBeenCalledTimes(1);
+		expect(ping).toHaveBeenCalledTimes(1);
 		vi.advanceTimersByTime(1000);
 		expect(presence.titleFlash).toBe(false);
 
@@ -32,27 +32,27 @@ describe('PagePresence', () => {
 		expect(presence.titleFlash).toBe(false);
 		presence.dispose();
 		// Without the chime, where a desktop notification replaces it.
-		const quiet = new PagePresence();
+		const quiet = new PagePresence({ ping });
 		quiet.blur();
 		quiet.noteMentions(1, false);
 		expect(quiet.attention).toBe(true);
-		expect(playPing).toHaveBeenCalledTimes(1);
+		expect(ping).toHaveBeenCalledTimes(1);
 		quiet.dispose();
 	});
 
 	it('stays quiet while silenced (paused or do not disturb), and doesn\'t alert for those mentions afterwards', () => {
-		const presence = new PagePresence();
+		const presence = new PagePresence({ ping });
 		presence.blur();
 		presence.noteMentions(1, true, true);
 		expect([presence.attention, presence.titleFlash]).toEqual([false, false]);
-		expect(playPing).not.toHaveBeenCalled();
+		expect(ping).not.toHaveBeenCalled();
 		// Silence ends with the same count: nothing new arrived since, so nothing alerts.
 		presence.noteMentions(1, true, false);
 		expect(presence.attention).toBe(false);
 		// The next mention does.
 		presence.noteMentions(2, true, false);
 		expect(presence.attention).toBe(true);
-		expect(playPing).toHaveBeenCalledTimes(1);
+		expect(ping).toHaveBeenCalledTimes(1);
 		presence.dispose();
 	});
 
@@ -68,7 +68,7 @@ describe('PagePresence', () => {
 		afterEach(() => vi.unstubAllGlobals());
 
 		it('goes idle after IDLE_AFTER_MS without input, and any input ends it at once', () => {
-			const presence = new PagePresence({ handheld: false });
+			const presence = new PagePresence({ handheld: false, ping });
 			expect(presence.idle).toBe(false);
 			// Loaded in view: attended from then.
 			const loaded = Date.now();
@@ -89,7 +89,7 @@ describe('PagePresence', () => {
 		});
 
 		it('doesn\'t go idle on blur alone: a window on another monitor is still read', () => {
-			const presence = new PagePresence({ handheld: false });
+			const presence = new PagePresence({ handheld: false, ping });
 			presence.blur();
 			expect(presence.away).toBe(true);
 			vi.advanceTimersByTime(IDLE_AFTER_MS - 1_000);
@@ -105,7 +105,7 @@ describe('PagePresence', () => {
 		});
 
 		it('takes a key or a press as focus, though the window\'s focus event never came', () => {
-			const presence = new PagePresence({ handheld: false });
+			const presence = new PagePresence({ handheld: false, ping });
 			presence.blur();
 			presence.noteMentions(1);
 			expect(presence.attention).toBe(true);
@@ -118,8 +118,8 @@ describe('PagePresence', () => {
 		});
 
 		it('on a desktop, a hidden page waits like any other; on a handheld it is idle at once', () => {
-			const desktop = new PagePresence({ handheld: false });
-			const phone = new PagePresence({ handheld: true });
+			const desktop = new PagePresence({ handheld: false, ping });
+			const phone = new PagePresence({ handheld: true, ping });
 			setVisibility('hidden');
 			desktop.visibilityChanged();
 			phone.visibilityChanged();
@@ -137,7 +137,7 @@ describe('PagePresence', () => {
 
 		it('starts idle when loaded hidden, until it is used', () => {
 			setVisibility('hidden');
-			const presence = new PagePresence({ handheld: false });
+			const presence = new PagePresence({ handheld: false, ping });
 			expect(presence.idle).toBe(true);
 			// Never used: how long it has gone unused isn't known.
 			expect(presence.inputAt).toBeUndefined();

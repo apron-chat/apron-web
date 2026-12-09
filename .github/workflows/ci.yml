@@ -42,16 +42,12 @@ jobs:
 
   # The perf budget: counts (layouts, style recalcs, DOM nodes, requests, bytes) per perf probe against
   # scripts/qa/perf-budget.json. Counts hold steady across runners where timings don't; see scripts/qa/README.md.
-  # The probes are split across three runners (`--shard`), each checking its share against the same baseline.
-  perf-budget-shard:
-    name: perf-budget (${{ matrix.shard }}/3)
+  # One runner: each probe runs once and only the probes over budget run again (about 1.5 minutes), so it ends before
+  # the e2e shards. `--shard i/n` can split it across runners again if it grows.
+  perf-budget:
     # Pinned: a fixed OS keeps the counts steady.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -73,14 +69,20 @@ jobs:
       - if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright-core install --with-deps chromium
       - run: APRON_PREVIEW=1 npm run build
-      - run: npm run qa -- budget --build build --shard ${{ matrix.shard }}/3
+      - run: npm run qa -- budget --build build
 
-  # The browser suite's short run (`npm run e2e:short`, about a minute): the built preview driven by Playwright, less
-  # its slowest files and the tests tagged @full, which `npm run e2e` adds before merging (see AGENTS.md). It catches
-  # what renders wrong, which unit tests and the perf budget's counts don't.
-  e2e:
+  # The browser suite's short run (`npm run e2e:short`): the built preview driven by Playwright, less its slowest files
+  # and the tests tagged @full, which `npm run e2e` adds before merging (see AGENTS.md). It catches what renders wrong,
+  # which unit tests and the perf budget's counts don't. On one 4-CPU runner it takes about 3 minutes, the whole run's
+  # longest job, so its tests are split across three runners (`--shard`), each building the preview for itself.
+  e2e-shard:
+    name: e2e (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -101,23 +103,37 @@ jobs:
       - if: steps.chromium.outputs.cache-hit != 'true'
         run: npx playwright-core install --with-deps chromium
       # The page's sans-serif is the system's: the suite measures layout in Inter, as a machine that has it draws it.
-      - run: sudo apt-get install -y --no-install-recommends fonts-inter
-      - run: npm run e2e:short
+      # Ubuntu's fonts-inter, kept between runs as this user's fonts: apt-get took 7-32 s of each shard (reading its
+      # lists and database), the cache a second or two.
+      - id: inter
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/fonts/inter
+          key: fonts-inter-ubuntu-24.04
+      - if: steps.inter.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-inter
+          mkdir -p ~/.local/share/fonts/inter
+          cp /usr/share/fonts/opentype/inter/*.otf ~/.local/share/fonts/inter/
+      - run: fc-cache ~/.local/share/fonts && fc-match Inter | grep -q '"Inter"'
+      - run: npm run e2e:short -- --shard ${{ matrix.shard }}/3
       # A failure's screenshot, trace and report, to look at without running it again.
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.shard }}
           path: |
             .qa/e2e/results
             .qa/e2e/report
           retention-days: 7
 
-  # The check branch protection and reviewers see: passes once every shard has.
-  perf-budget:
-    needs: perf-budget-shard
-    if: ${{ !cancelled() }}
+  # The check reviewers see: it passes once every e2e shard has.
+  # `always()`: a cancelled run fails it, rather than skipping it, which a required check counts as passing.
+  e2e:
+    needs: e2e-shard
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: test "${{ needs.perf-budget-shard.result }}" = success
+      - run: test "${{ needs.e2e-shard.result }}" = success
+

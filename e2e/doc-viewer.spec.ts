@@ -276,7 +276,7 @@ test.describe('the viewer\'s code', () => {
 		// the on-demand chunk alone holds `ap-room-carried`. `pending` counts those still being read.
 		const bodies: string[] = [];
 		let pending = 0;
-		await page.route('**/_app/immutable/**/*.js', async (route) => {
+		await preview.routeScripts(async (route) => {
 			pending += 1;
 			try {
 				const response = await route.fetch();

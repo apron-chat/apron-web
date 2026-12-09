@@ -6,10 +6,11 @@ The repo needs Node 24 or later (`engine-strict`).
 
 Run only the tests that cover what you changed. Leave the full suites for the final check.
 
-- **Unit tests:** run the files you touched and their neighbours, e.g. `npx vitest run src/lib/ui/session`. Test files that use `vi.mock` run isolated on their own; nothing else is needed for them.
+- **Unit tests:** `npm run test:changed` runs the tests that import, directly or not, a file changed since `origin/main`, uncommitted changes included (seconds, against ~15 s for all). Changing `package.json` or `vite.config.ts` runs them all. A whole directory, such as `npx vitest run src/lib/ui`, takes nearly as long as the full suite. Test files that use `vi.mock` run isolated on their own; nothing else is needed for them.
 - **Types:** `npm run check` when you changed types or component props.
 - **e2e:** the specs serve `build/`, so build the preview once and rebuild after app changes: `APRON_PREVIEW=1 npx vite build`. Then run the specs for what you touched: `npx playwright test -c e2e/playwright.config.ts e2e/<spec>.spec.ts`.
-- **Broad UI changes:** use `npm run e2e:short` (~1 min). It skips the slowest specs, tests tagged `@full` and the interop contract's check, but runs its scenes.
+- **Broad UI changes:** use `npm run e2e:short` (about 3 min on 4 CPUs). It skips the slowest specs, tests tagged `@full` and the interop contract's check, but runs its scenes.
+- **Perf budget:** while iterating, check only the probes your change affects: `npm run qa -- budget --build build --only <probe>,<probe>`.
 
 **Final check**, once, before pushing for review or merging:
 
@@ -19,10 +20,20 @@ npm test && npm run check && npm run e2e && npm run qa -- budget --build build
 
 `npm run e2e` rebuilds `build/` with the preview, which the budget then uses.
 
+**After the final check has passed**, don't run it all again for small follow-up changes (review fixes, renames, comments, a CSS tweak). Re-run what they touch:
+
+- `npm run test:changed`, and `npm run check` if they change types or props.
+- The e2e specs for the areas they touch. CI runs only the short run, so if they touch what a full-run-only spec covers (`layout`, `a11y`, `reconnect`, `history`, `background-loading`, or a test tagged `@full`), run that spec too.
+- The perf budget only if they touch rendering, reactivity, CSS or startup code.
+
+CI runs the unit tests, the short e2e run and the budget again on every push.
+
 ## Keeping the app fast
 
 - **Run the perf budget** (`npm run qa -- budget --build build`) when a change touches rendering, reactivity, CSS or startup code. It compares exact counts (layouts, style recalcs, JS calls, DOM nodes, requests, startup JS, heap) against `scripts/qa/perf-budget.json`, and CI runs it too. It runs only in the Chromium the baseline was recorded with: `npx playwright-core install chromium` installs it.
   - If it fails, find the cause before anything else.
+  - It keeps its whole report in `.qa/budget/report.txt`, and ends with the counts over budget. Read the report rather than running the budget again to see output you cut off.
+  - A subagent reviewing a change doesn't run the budget; the agent that made the change does.
   - Run `--update --changed` only when the cost is intended or a saving is real (it records only counts that moved past their slack, and new ones). Say which in the commit message.
 - **Measure in counts, not timings.** Timings on a shared machine swing by tens of percent. `qa perf` and `qa prof` are for digging further (see `scripts/qa/README.md`).
 - **Reactivity:** each client snapshot is a new object.

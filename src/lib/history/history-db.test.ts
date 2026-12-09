@@ -401,6 +401,8 @@ describe('pages of a room’s kept log', () => {
 			expect(records).toEqual(cursor);
 			db.close();
 		}
-	});
+		// Each of its ~600 pages is read twice, about a second in all: give a loaded machine room past the 5 s default.
+		// Each case counts (sizes either side of the limits and bounds, each seed its own layout), so none is dropped.
+	}, 30_000);
 });
 

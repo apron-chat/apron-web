@@ -38,9 +38,12 @@ export class PagePresence {
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
 	private lastInput: number | undefined;
 	private readonly handheld: boolean;
+	private readonly ping: () => void;
 
-	constructor(options: { handheld?: boolean } = {}) {
+	/** `ping` plays the chime: `playPing`, unless given (the tests count its calls). */
+	constructor(options: { handheld?: boolean; ping?: () => void } = {}) {
 		this.handheld = options.handheld ?? handheld();
+		this.ping = options.ping ?? playPing;
 		// A page that loads in view is attended from then.
 		if (!this.idle && typeof document !== 'undefined') {
 			this.lastInput = Date.now();
@@ -102,7 +105,7 @@ export class PagePresence {
 		this.alerted = arrived;
 		if (silenced || !this.away) return;
 		this.setAttention(true);
-		if (playSound) playPing();
+		if (playSound) this.ping();
 	}
 
 	dispose(): void {

@@ -245,6 +245,10 @@ test('a quote of a message further back finds it from the server when followed, 
 	await expect(nothing).toHaveText('Message not loaded');
 	const quoted = page.locator(`article[data-message-id="${messages[2].message_id}"]`);
 	await expect(quoted).toHaveCount(0);
+	// What the room has loaded is kept on this device by now, as it is a moment after it opens: the job fills what is
+	// kept from the server, and knows from the start about how far that is. (Followed sooner, it pages the room back as
+	// reading back does, and guesses only once a page has come.)
+	await expect.poll(() => keptMessages(page)).toBeGreaterThan(0);
 	let release = () => {};
 	held = new Promise<void>((resolve) => (release = resolve));
 	await quote.click();
@@ -494,6 +498,9 @@ test('reading on back while the page before is on its way, the reader stays wher
 	await keptServer(page, messages, frames, { older: () => held ?? Promise.resolve() });
 	await page.goto(`${base}/`);
 	await expect(page.getByText('Message 599', { exact: true })).toBeVisible();
+	// The room opens with two pages, 500 to 599: both drawn before reading back. Read back sooner, the second page could
+	// still be on its way, and land above the reader as they scroll, with the reader kept where they were.
+	await expect(page.getByText('Message 500', { exact: true })).toBeAttached();
 	const list = page.getByTestId('message-list');
 	const older = () => frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined).length;
 	const asked = older();

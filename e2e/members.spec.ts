@@ -110,6 +110,7 @@ test.describe('a draft naming someone who isn’t here, and a role no one here h
 	const draft = async (preview: Preview, page: Page) => {
 		await preview.composer().click();
 		await page.keyboard.type('@gr');
+		await preview.suggests(/Grace Hopper/);
 		await page.keyboard.press('Tab');
 		await page.keyboard.type('and @&moderator please review ');
 		const hint = page.getByTestId('mention-outside-hint');
@@ -139,6 +140,7 @@ test.describe('a draft naming someone who isn’t here, and a role no one here h
 		await expect(role).toBeVisible();
 		await page.keyboard.type('and ');
 		await page.keyboard.type('@gr');
+		await preview.suggests(/Grace Hopper/);
 		await page.keyboard.press('Tab');
 		const grace = preview.composer().locator('.ap-mention[data-user-id="grace"]');
 		const hint = page.getByTestId('mention-outside-hint');
@@ -179,6 +181,7 @@ test.describe('a draft naming someone who isn’t here, and a role no one here h
 		await test.step('each room keeps its own choice: sending elsewhere doesn’t reset it', async () => {
 			await preview.composer().click();
 			await page.keyboard.type('@gr');
+			await preview.suggests(/Grace Hopper/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('hi');
 			const tick = page.getByTestId('mention-outside-add');
@@ -202,6 +205,7 @@ test.describe('a draft naming someone who isn’t here, and a role no one here h
 			await page.keyboard.press('Enter');
 			await expect(page.getByTestId('live-tag')).toHaveText('Live');
 			await page.keyboard.type('@gr');
+			await preview.suggests(/Grace Hopper/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('hi');
 			const grace = preview.composer().locator('.ap-mention[data-user-id="grace"]');

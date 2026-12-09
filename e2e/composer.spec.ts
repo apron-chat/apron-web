@@ -79,6 +79,7 @@ test.describe('mentions in the composer and the message editor', () => {
 		await test.step('Backspace right after a chip gives back the name as text to edit', async () => {
 			await preview.composer().click();
 			await page.keyboard.type('@ad');
+			await preview.suggests(/Ada Lovelace/);
 			await page.keyboard.press('Tab');
 			await expect(chip(preview)).toHaveText('@Ada Lovelace');
 			// The first Backspace takes the space the pick put after the chip, the second reverts the chip.
@@ -101,6 +102,7 @@ test.describe('mentions in the composer and the message editor', () => {
 		await test.step('an edit shows its mentions as chips, autocompletes @ as the composer does, and saves body.mentions', async () => {
 			await preview.composer().click();
 			await page.keyboard.type('@ad');
+			await preview.suggests(/Ada Lovelace/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('hello');
 			await page.keyboard.press('Enter');

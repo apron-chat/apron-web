@@ -9,10 +9,15 @@ import { UPLOADS, type MockOptions } from './mock-server';
  * network going would drop them, and the client waits for the network before connecting again.
  */
 
-test.use({ ...DEVICES.desktop, knobs: { capabilities: ['status'] } });
+test.use({ ...DEVICES.desktop, serviceWorkers: 'allow', knobs: { capabilities: ['status'] } });
 
-/** The network goes: the browser says it's offline, and the connection drops with it. */
+/**
+ * The network goes: the browser says it's offline, and the connection drops with it. The app's files are here by then,
+ * as for anyone whose page has settled (`cachedForOffline`): what it opens on demand, a pending mark's menu or a dialog,
+ * opens offline.
+ */
 async function goOffline(preview: Preview): Promise<void> {
+	await preview.cachedForOffline();
 	await preview.page.context().setOffline(true);
 	await preview.page.evaluate(() => {
 		const server = (window as unknown as { __apronPreview: { sockets: Set<{ close(): void }> } }).__apronPreview;
@@ -410,8 +415,7 @@ test('a reload with no network shows what this device kept: the room’s history
 	await expect(preview.message('Kept message 4')).toBeVisible();
 	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
 	// The app's files cached by its service worker, which opens it with no network.
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await preview.cachedForOffline();
 
 	// With no network, connecting waits for it: what was kept shows meanwhile, not "Not available offline".
 	await page.context().setOffline(true);
@@ -576,6 +580,8 @@ test('connected, a message the server keeps failing on waits for you after five 
 test('connected, a try still out shows a spinner where Discard would be; between tries Discard takes it out and it goes no more', async ({ preview, page }) => {
 	let held: (() => void) | undefined;
 	const options: MockOptions = { takeMessages: true, sent: [], messageError: () => ({ code: -32603, message: 'Database busy' }) };
+	// The page's timers, to run its wait on below rather than wait it out.
+	await page.clock.install();
 	await preview.openRoot(options);
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	options.holdMessages = (answer) => (held = answer);
@@ -595,8 +601,9 @@ test('connected, a try still out shows a spinner where Discard would be; between
 	await expect(menu.locator('.ap-pendmenu-busy')).toHaveCount(0);
 	await menu.getByRole('button', { name: 'Discard queued action', exact: true }).click();
 	await expect(tail(preview)).toHaveCount(0);
-	// Its wait is over with it: nothing goes again once it would have.
-	await page.waitForTimeout(5_500);
+	// Its wait is over with it: nothing goes again once it would have (INTERNAL_AGAIN_MS), and a frame sent then has landed.
+	await page.clock.runFor(5_500);
+	await page.waitForTimeout(500);
 	expect(options.sent!.filter((frame) => frame.method === 'message')).toHaveLength(1);
 });
 
@@ -760,8 +767,7 @@ test('signed in, a picture queued offline outlasts a reload with no network, and
 		return route.fulfill({ status: request.method() === 'PUT' ? 201 : 204, headers: cors });
 	});
 	// The app's files cached by its service worker, which opens it with no network.
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await preview.cachedForOffline();
 	await page.context().setOffline(true);
 	options.drop!();
 	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
@@ -809,8 +815,7 @@ test('signed in, a picture posted but not yet written shows from this device in 
 		writes.push(request.url());
 		return route.fulfill({ status: 201, headers: cors });
 	});
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await preview.cachedForOffline();
 	await pastePicture(preview);
 	await preview.composer().click();
 	await page.keyboard.type('Half sent');

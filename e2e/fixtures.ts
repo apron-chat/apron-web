@@ -1,4 +1,4 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page, type Route } from '@playwright/test';
 import type { PreviewKnobs } from '../src/lib/preview/memory-server';
 import { NARROW_MAX, NOW, VIEWPORTS } from '../scripts/qa/lib/helpers.js';
 import { OFFSITE, mockServer, type MockOptions } from './mock-server';
@@ -27,16 +27,36 @@ type Fixtures = {
 export const test = base.extend<Fixtures>({
 	knobs: [{}, { option: true }],
 	preview: async ({ page, knobs }, use) => {
-		await use(new Preview(page, knobs));
+		const preview = new Preview(page, knobs);
+		await use(preview);
+		await preview.letGoOfScripts();
 	}
 });
 
 /** The app on `/__preview`, and the in-memory server behind it. */
 export class Preview {
+	#routesScripts = false;
+
 	constructor(
 		readonly page: Page,
 		private readonly knobs: PreviewKnobs
 	) {}
+
+	/**
+	 * Routes the app's own scripts (`/_app/immutable/`) through `handle`, which may read each before the page gets it
+	 * (`route.fetch`). As the test ends, one may still be on its way (the background prefetch's, say), and the page
+	 * closing takes its response away: routed on the context, apart from the page's own routes, these are let go of
+	 * then (`letGoOfScripts`), rather than failing a test that has passed.
+	 */
+	async routeScripts(handle: (route: Route) => Promise<void>): Promise<void> {
+		this.#routesScripts = true;
+		await this.page.context().route('**/_app/immutable/**/*.js', handle);
+	}
+
+	/** Lets go of the scripts still on their way through `routeScripts`, once the test is over. */
+	async letGoOfScripts(): Promise<void> {
+		if (this.#routesScripts) await this.page.context().unrouteAll({ behavior: 'ignoreErrors' });
+	}
 
 	/**
 	 * Opens the preview (with `fragment`, e.g. `#room=engineering`) at the QA suites' fixed clock, with the
@@ -68,6 +88,22 @@ export class Preview {
 		await expect(this.page.getByTestId('connection-status')).toHaveText('Connected');
 	}
 
+	/**
+	 * Waits until the app's service worker has cached its files and controls this page, as it does for anyone whose
+	 * page has settled: what the page loads on demand (a dialog, a menu) then comes from that cache with no network, and
+	 * a reload opens with none. Wait for it before going offline. `serviceWorker.ready` alone isn't enough: it settles
+	 * as the worker starts activating, before it takes over this page, and until then the page's own fetches go to the
+	 * network. A first visit's worker is still caching for a moment after the page shows (longer on a busy machine),
+	 * and going offline meanwhile fails its install, leaving nothing cached.
+	 */
+	async cachedForOffline(): Promise<void> {
+		await this.page.evaluate(() => new Promise<void>((resolve) => {
+			const worker = navigator.serviceWorker;
+			if (worker.controller) return resolve();
+			worker.addEventListener('controllerchange', () => resolve(), { once: true });
+		}));
+	}
+
 	/** Under 720px the app shows one pane at a time. */
 	get narrow(): boolean {
 		return (this.page.viewportSize()?.width ?? 1280) < NARROW_MAX;
@@ -75,6 +111,15 @@ export class Preview {
 
 	composer(): Locator {
 		return this.page.getByRole('textbox', { name: 'Message', exact: true });
+	}
+
+	/**
+	 * Waits until the composer's picker offers `name` first, which Tab or Enter then takes, as the viewer sees it before
+	 * pressing one. The picker is on-demand code (`autocompletePicker`): until it shows, those keys are the field's
+	 * (Tab moves on, Enter sends), as nothing on screen says otherwise.
+	 */
+	async suggests(name: string | RegExp): Promise<void> {
+		await expect(this.page.getByTestId('mention-picker').getByRole('option').first()).toHaveText(name);
 	}
 
 	/** The open pane's heading (the room's title; a thread's is `Room › Thread`). The first: messages have headings too. */
