@@ -4939,7 +4939,7 @@
 				{/key}
 			{/if}
 
-			<ConnectionNotice {session} onretry={signInAgain} />
+			<ConnectionNotice {session} onretry={signInAgain} ondismiss={() => composer?.focus()} />
 			<!-- Offline: what still works, on the header's edge (above it, on a phone), until put away. -->
 			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => { offlineDismissed = true; composer?.focus(); }} />{/if}
 			{#if activeThread && !activeThreadEntry}

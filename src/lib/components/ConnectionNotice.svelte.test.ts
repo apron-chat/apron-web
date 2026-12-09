@@ -25,7 +25,8 @@ function limited(retryAfterMs: number) {
 }
 
 const text = () => document.querySelector('[data-testid="connection-status"] [aria-hidden="true"]')?.textContent ?? document.querySelector('[data-testid="connection-status"]')?.textContent;
-const tryAgain = () => [...document.querySelectorAll('button')].find((button) => button.textContent === 'Try Again')!;
+const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+const tryAgain = () => button('Try Again');
 
 describe('ConnectionNotice', () => {
 	it('counts the server’s wait down while nothing is emitted, and offers Try Again once it is over', () => {
@@ -59,5 +60,23 @@ describe('ConnectionNotice', () => {
 		session.snapshot = { ...session.snapshot, retryAfterMs: 50_000 };
 		flushSync();
 		expect(text()).toBe('Too many connections. Retrying in 50s…');
+	});
+
+	it('puts the pill away with its × until the connection’s state changes, still saying it to screen readers', () => {
+		vi.useFakeTimers({ now: 1_000_000 });
+		const session = limited(0);
+		const dismissed = vi.fn();
+		render(ConnectionNotice, { session: session as unknown as SessionView, onretry: () => undefined, ondismiss: dismissed });
+		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
+		button('Dismiss').click();
+		flushSync();
+		expect(dismissed).toHaveBeenCalledOnce();
+		expect(document.querySelector('.ap-connection-pill')).toBeNull();
+		expect(document.querySelector('[data-testid="connection-status"]')?.textContent).toBe('Too many connections');
+		// Held, it asks you to sign in instead: something new to say, so it shows again, with Sign in in place of Try Again.
+		session.snapshot = { ...session.snapshot, held: true } as unknown as ClientSnapshot;
+		flushSync();
+		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
+		expect(button('Sign in')).not.toBeNull();
 	});
 });

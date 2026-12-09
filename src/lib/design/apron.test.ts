@@ -212,7 +212,8 @@ describe('apron.css: labels centered on their capitals', () => {
 	const NOT_A_LABEL: Record<string, string> = {
 		'.ap-iconbtn': 'an icon',
 		'.ap-msg-check': 'a check mark, drawn',
-		'.ap-jumpfab': 'an arrow'
+		'.ap-jumpfab': 'an arrow',
+		'.ap-jumpbar-mark': 'an @, whose ink hangs below the capitals: raised to its middle by hand'
 	};
 	/** Not yet centered on their capitals: their label is bare text in the box (Button.svelte, the composer). */
 	const NOT_YET: Record<string, string> = {

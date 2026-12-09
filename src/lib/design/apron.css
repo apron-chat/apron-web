@@ -669,31 +669,58 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-shared-remote circle { fill: currentColor; fill-opacity: .35; }
 .ap-count { --ap-pill-h: 20px; flex: none; min-width: 20px; padding-inline: var(--space-1_5); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: var(--leading-field); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 
-/* StatusBanner */
-/* Even on both sides; a button at the end (`ap-status-action`) takes the right side closer, its own padding making up the rest. */
-.ap-status { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--bg-200); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
-.ap-status-action { padding-inline-end: var(--space-2); }
+/* StatusBanner — a pill, --control-md tall plus --pill-inset each side, whatever it holds: its lead (a dot or an icon,
+   centred in a --control-md slot) and its controls (--control-md, round) each sit --pill-inset from the edge, so they
+   follow its curve; the words go between, with room for their own end where there's no control. */
+.ap-status { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--pill-inset) - 1px); background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
+.ap-status-action { padding-inline-end: calc(var(--pill-inset) - 1px); }
 .ap-status-text { flex: 1; }
-.ap-status-dot { width: 8px; height: 8px; border-radius: var(--radius-full); flex: none; }
+.ap-status-action .ap-status-text { margin-inline-end: var(--space-1); }
+/* Its controls take no height of their own: pulled into the padding, the pill stays as tall with them as without. */
+.ap-status :is(.ap-btn, .ap-iconbtn) { flex: none; height: var(--control-md); margin-block: calc((var(--leading-ui) - var(--control-md)) / 2); }
+.ap-status .ap-iconbtn { width: var(--control-md); }
+.ap-status-dot { width: 8px; height: 8px; margin-inline: calc((var(--control-md) - 8px) / 2); border-radius: var(--radius-full); flex: none; }
 .ap-status-ok { background: var(--ok); }
 .ap-status-warn { background: var(--warn); }
 .ap-status-danger { background: var(--danger); }
 /* Offline (no network): nothing is wrong here, so no coloured dot; a muted cloud says it. */
-.ap-status-icon { flex: none; color: var(--ink-muted); }
+.ap-status-icon { flex: none; width: 16px; height: 16px; margin-inline: calc((var(--control-md) - 16px) / 2); color: var(--ink-muted); }
 
 /* RateLimitNotice — a StatusBanner for a request the server refused for a while (`retry_after`): a ring in place of the dot
    that empties as the wait runs out (a clock for a wait of an hour or more), and the time left, which doesn't shift as it counts. */
-.ap-wait-ring { flex: none; width: 20px; height: 20px; fill: none; stroke-width: 3; }
+.ap-wait-ring { flex: none; width: 20px; height: 20px; margin: -1px calc((var(--control-md) - 20px) / 2); fill: none; stroke-width: 3; }
 .ap-wait-track { stroke: var(--line); }
 .ap-wait-fill { stroke: var(--warn); stroke-linecap: round; transition: stroke-dashoffset var(--duration-tick) linear; }
-.ap-wait-clock { flex: none; color: var(--warn); }
+.ap-wait-clock { flex: none; width: 16px; height: 16px; margin-inline: calc((var(--control-md) - 16px) / 2); color: var(--warn); }
 .ap-wait-time { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.ap-wait-close { width: var(--control-xs); height: var(--control-xs); margin: -2px 0; flex: none; }
+
+/*
+ * Nested surfaces — a pill or a card names its ground (--ground), its corner (--nest-r) and how far in its controls sit
+ * (--nest-inset). What's inside follows them, rather than a fixed grey and a fixed corner:
+ * - a control's corner is the outer one less the inset, never under --radius-sm: round in a pill, --radius-sm in a card;
+ * - quiet words are the ink mixed into the ground, so they keep the ground's hue and their contrast on it;
+ * - in a card, a control under the pointer is the ground with a tenth of its own colour: a deeper peach on peach, deeper
+ *   plum on plum, never grey on a hue;
+ * - in a pill, which is grey, a text button under the pointer inverts (ink on the pill's ground) and a round icon button
+ *   lifts to the page's ground: a darker grey on grey would barely show.
+ */
+.ap-status { --ground: var(--bg-200); --nest-r: var(--radius-full); --nest-inset: var(--pill-inset); }
+.ap-jumpbar { --ground: var(--bg-200); --nest-r: var(--radius-full); --nest-inset: var(--pill-inset); }
+.ap-banner { --ground: var(--accent-soft); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
+.ap-nudge, .ap-selbar { --ground: var(--bg-200); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
+.ap-addedbar { --ground: color-mix(in srgb, var(--private-soft) 70%, var(--bg-100)); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
+:is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) { --ink-muted: color-mix(in oklab, var(--ink) 70%, var(--ground)); --radius-nested: max(var(--radius-sm), calc(var(--nest-r) - var(--nest-inset))); }
+:is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) :is(.ap-btn, .ap-iconbtn, .ap-jumpbar-btn) { border-radius: var(--radius-nested); }
+:is(.ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) :is(.ap-btn:not(.ap-btn-primary), .ap-iconbtn):hover:not(:disabled) { background: color-mix(in oklab, var(--ground), currentColor 10%); }
+.ap-status .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+.ap-status .ap-iconbtn:hover:not(:disabled) { background: var(--bg-100); color: var(--ink); box-shadow: var(--shadow-chosen); }
 @media (prefers-reduced-motion: reduce) { .ap-wait-fill { transition: none; } }
 /* ActionBanner — a floating notice that offers one thing to do (a new version: Reload), on the accent */
-.ap-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.ap-banner { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--ground); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-banner-icon, .ap-nudge-icon { flex: none; display: grid; place-items: center; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-full); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-.ap-banner-text { flex: 1; min-width: 0; display: grid; }
+/* Its buttons stay at the top, on the title's line, however many lines the words take: a detail that comes and goes
+   (an unsent message) never moves them under the pointer. */
+.ap-banner-text { flex: 1; min-width: 0; display: grid; padding-top: calc((var(--control-md) - var(--leading-ui)) / 2); }
 .ap-banner-title { font-weight: 600; }
 .ap-banner-detail { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-banner-actions { flex: none; display: flex; gap: var(--space-1); }
@@ -759,10 +786,16 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-actions-menu .ap-actions-sep { align-self: stretch; width: auto; height: 1px; margin: var(--space-1) 0; }
 
 /* JumpBar — bar above the composer, or a floating button */
-.ap-jumpbar { display: flex; align-items: center; gap: var(--space-3); margin: 0 var(--space-4); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); background: var(--bg-200); border: 1px solid var(--line); border-radius: var(--radius-full); box-shadow: var(--shadow-float); font-size: var(--text-ui); line-height: var(--leading-ui); }
-.ap-jumpbar-text { flex: 1; color: var(--ink-muted); }
-.ap-jumpbar-btn { font: inherit; font-weight: 600; height: var(--control-md); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: transparent; color: var(--denim); cursor: pointer; }
-.ap-jumpbar-btn:hover { background: var(--hover); }
+/* A pill like StatusBanner's: the @ in its lead slot and Jump to mention each --pill-inset from the edge, the words cut
+   short between them rather than wrapping. On the mention's rust throughout, as the message it lands on is. */
+.ap-jumpbar { display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; height: calc(var(--control-md) + 2 * var(--pill-inset)); margin: 0 var(--space-4); padding: calc(var(--pill-inset) - 1px); background: var(--ground); border: 1px solid color-mix(in oklab, var(--ground), var(--accent) 45%); border-radius: var(--radius-full); box-shadow: var(--shadow-float); font-size: var(--text-ui); line-height: var(--leading-ui); }
+/* A 20px disc in a --control-md slot. The @ sits low in its line in every face tried (0.6–1.25px): raised 1px, it's
+   within half a pixel of the middle in each. */
+.ap-jumpbar-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-inline: calc((var(--control-md) - 20px) / 2); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: 1; font-weight: 600; }
+.ap-jumpbar-mark > span { translate: 0 -1px; }
+.ap-jumpbar-text { flex: 1; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.ap-jumpbar-btn { flex: none; font: inherit; font-weight: 600; height: var(--control-md); padding: 0 var(--space-3); border: 0; background: transparent; color: var(--accent); cursor: pointer; }
+.ap-jumpbar-btn:hover { background: var(--accent); color: var(--on-accent); }
 .ap-jumpfab { position: relative; width: var(--control-xl); height: var(--control-xl); display: grid; place-items: center; border-radius: var(--radius-full); border: 1px solid var(--line-strong); background: var(--bg-200); color: var(--ink); font-size: 18px; cursor: pointer; box-shadow: var(--shadow-float); }
 .ap-jumpfab:hover { background: var(--hover); }
 .ap-jumpfab-count { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); }
@@ -989,6 +1022,8 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 @container (max-width: 560px) {
 	.ap-connection-pill { position: static; order: -1; height: auto; }
 	.ap-connection-pill .ap-status { flex: 1; justify-content: center; padding-block: var(--space-1); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+	/* Room for its buttons, which a row's own padding is too slim to take. */
+	.ap-connection-pill .ap-status-action { padding-block: var(--space-1_5); }
 }
 .ap-connection-pill .ap-status { min-width: 0; }
 .ap-connection-pill .ap-status-text { flex: none; min-width: 0; }
@@ -1140,7 +1175,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* DropZone — over the conversation while files are dragged onto it; drag events pass through to the pane */
 .ap-dropzone { position: absolute; inset: var(--space-2); z-index: var(--z-drop); display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--bg-100) 85%, transparent); color: var(--ink); font-weight: 600; pointer-events: none; }
 
-/* Toast — a StatusBanner floating over the page's foot, above the composer: a change under way, or an error until it's closed (ap-toast-close) */
+/* Toast — a StatusBanner floating over the page's foot, above the composer: a change under way, or an error until its × closes it */
 .ap-toast { position: fixed; z-index: var(--z-toast); left: 50%; bottom: calc(var(--space-4) + 64px); transform: translateX(-50%); max-width: min(var(--toast-max-w), calc(100% - var(--space-8))); }
 .ap-toast .ap-status { box-shadow: var(--shadow-float); }
 .ap-divider-action { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
@@ -1149,8 +1184,6 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 /* At the right, apart from one in the middle: the connection's error. Across the foot on a phone. */
 .ap-toast-end { inset-inline-start: auto; inset-inline-end: var(--space-4); transform: none; }
 @media (max-width: 719px) { .ap-toast-end { inset-inline: var(--space-4); max-width: none; } }
-/* Smaller than an icon button, so a toast that can be closed is no taller than one that can't. */
-.ap-toast .ap-toast-close { width: var(--control-xs); height: var(--control-xs); margin: -2px 0; flex: none; }
 /* Scrolling past either end stays in the timeline, rather than carrying on to the page (which a phone's keyboard lets scroll). */
 .ap-timeline { --edge: var(--space-2); flex: 1; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--space-2); }
 
@@ -1277,7 +1310,12 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-profile { position: relative; flex: none; display: flex; align-items: center; gap: var(--space-1); height: calc(var(--header-h) + var(--corner-clear)); box-sizing: border-box; padding: var(--space-1) var(--space-2) calc(var(--space-1) + var(--corner-clear)); box-shadow: inset 0 1px var(--line); background: var(--bg-000); }
 /* No network: the bar's ground dims as the offline banner's does, and the offline symbol takes the avatar's place. */
 /* Offline's ground, which a reconnect shares: the connection's state on one shade. */
-.ap-profile-offline, .ap-profile-away, .ap-connection-pill .ap-status { background: var(--bg-offline); }
+.ap-profile-offline, .ap-profile-away { background: var(--bg-offline); }
+.ap-connection-pill .ap-status { --ground: var(--bg-offline); }
+/* A status colour on the offline ground is pulled toward the ink, to keep its contrast there. */
+.ap-connection-pill :is(.ap-status-warn, .ap-status-danger) { background: color-mix(in oklab, var(--ap-dot), var(--ink) 25%); }
+.ap-connection-pill .ap-status-warn { --ap-dot: var(--warn); }
+.ap-connection-pill .ap-status-danger { --ap-dot: var(--danger); }
 /* Full ink on offline's ground: muted, it would fall short of 4.5:1 there in light. */
 .ap-profile-offline .ap-profile-sub, .ap-profile-away .ap-profile-sub { color: var(--ink); }
 .ap-profile-offline-icon { display: grid; place-items: center; flex: none; background: var(--bg-200); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line); }
@@ -1988,7 +2026,6 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 
 /* SelectionBar — replaces the composer while messages are being picked */
 .ap-selbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin: var(--space-2) var(--space-4) calc(var(--space-4) + var(--corner-clear)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--bg-200); border: 1px solid var(--accent); border-radius: var(--radius-lg); font-size: var(--text-ui); line-height: var(--leading-ui); }
-.ap-selbar .ap-btn { border-radius: var(--radius-sm); }
 .ap-selbar-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ap-selbar-info { display: inline-flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
 /* The actions wrap, right-aligned, rather than run past the bar's edge where it is narrow; each button keeps its label on one line. */
@@ -2202,7 +2239,6 @@ button.ap-mention, a.ap-linkchip { max-width: 100%; white-space: normal; overflo
 .ap-count-quiet { background: var(--bg-300); color: var(--ink); }
 /* Unread in a room or thread that isn't muted: ink softened with a little of the rooms list's ground and a touch of denim, so it reads cool, not grey; plain to see where the grey was not. Muted rows keep the grey. */
 .ap-room-unread .ap-count-quiet { background: color-mix(in srgb, color-mix(in srgb, var(--ink) 85%, var(--bg-000)) 82%, var(--denim)); color: var(--bg-000); }
-.ap-jumpbar-at { border-color: var(--accent); }
 
 /* System messages — from ~-prefixed user_ids (Appendix A.1): a quiet centered line, no avatar */
 .ap-msg-system { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) var(--space-6) 0; padding: var(--space-1) var(--space-3); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); text-align: center; }
@@ -2484,7 +2520,7 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
 .ap-dmintro-private { color: var(--private); font-weight: 600; }
 .ap-dmintro-private svg { --ap-icon-size: 13px; margin-inline-end: var(--space-2); }
 /* AddedBanner — under a private room's header when someone else added you: what happened, its × in the corner, then Mute, Leave and Dismiss. */
-.ap-addedbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-1) var(--space-2); margin: var(--space-3) var(--space-4) var(--space-1); padding: var(--space-1) var(--space-1) var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--private) 30%, transparent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--private-soft) 70%, var(--bg-100)); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.ap-addedbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-1) var(--space-2); margin: var(--space-3) var(--space-4) var(--space-1); padding: var(--space-1) var(--space-1) var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--private) 30%, transparent); border-radius: var(--radius-lg); background: var(--ground); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
 /* Its sentence beside the × in the top corner, centred on the ×'s first line; its actions in one row under both. */
 .ap-addedbar-text { min-width: 0; margin: 0; padding-block: calc((var(--control-md) - var(--leading-ui)) / 2); }
 .ap-addedbar-actions, .ap-addedbar-error { grid-column: 1 / -1; }
