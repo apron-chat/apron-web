@@ -86,11 +86,14 @@ describe('ConnectionNotice', () => {
 		button('Dismiss').click();
 		flushSync();
 		expect(document.querySelector('.ap-connection-pill')).toBeNull();
+		// Back, then down again: the client starts the new outage's clock.
 		session.connection = 'connected';
 		session.reconnectNeedsAttention = false;
+		session.snapshot = { ...session.snapshot, status: 'connected', disconnectedAt: undefined } as unknown as ClientSnapshot;
 		flushSync();
 		session.connection = 'reconnecting';
 		session.reconnectNeedsAttention = true;
+		session.snapshot = { ...session.snapshot, status: 'reconnecting', disconnectedAt: 2 } as unknown as ClientSnapshot;
 		flushSync();
 		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
 	});

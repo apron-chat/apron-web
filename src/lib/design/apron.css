@@ -830,7 +830,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 	.ap-roomhead-text { flex-direction: column; align-items: stretch; gap: 0; }
 	.ap-roomhead-subtail { display: none; }
 	/* Its faces on the name's line, at the top left, not centred on the name and the line under it. */
-	.ap-roomhead-sub-shown .ap-roomhead-faces { margin-block-end: var(--leading-sm); }
+	.ap-roomhead:has(> .ap-roomhead-text > .ap-roomhead-sub) > .ap-roomhead-faces { margin-block-end: var(--leading-sm); }
 }
 /* The ‹ back to the rooms list, and typing in the subtitle, are for phones: wider, the rooms list is beside the pane and typing shows above the composer. */
 .ap-roomhead-back, .ap-roomhead-typing { display: none; }

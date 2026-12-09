@@ -31,13 +31,12 @@
 	const label = $derived(statusLabel(snapshot, session.stalled, retryLeft));
 	/** For screen readers, the wait as it came, not each tick: said again only as it ends or the snapshot changes. */
 	const spoken = $derived(statusLabel(snapshot, session.stalled, retryLeft > 0 ? snapshot.retryAfterMs : 0));
-	/** What the pill says, as far as putting it away goes: put away, it stays away until this changes. */
-	const shownFor = $derived(`${session.connection}:${session.reconnectNeedsAttention}:${snapshot.held}`);
+	/**
+	 * What the pill says, as far as putting it away goes: put away, it stays away until this changes. The outage's
+	 * start is part of it, so the next outage, once the connection was back in between, shows the pill again.
+	 */
+	const shownFor = $derived(`${snapshot.disconnectedAt}:${session.connection}:${session.reconnectNeedsAttention}:${snapshot.held}`);
 	let dismissedFor = $state<string>();
-	// Once the trouble is over (back, or plainly offline), the next time it needs you shows the pill again.
-	$effect.pre(() => {
-		if (session.connection === 'connected' || session.offlineShown) dismissedFor = undefined;
-	});
 	const retryLabel = $derived(snapshot.held ? 'Sign in' : 'Try Again');
 	/**
 	 * Without the pill, only a live region says it, one span for every state, so a change in it is heard:
@@ -47,10 +46,9 @@
 	 * - coming up with a view from before: the timeline's foot says it's checking, and a pill would only alarm;
 	 * - put away with its ×: the account bar still says it.
 	 */
-	const quiet = $derived(session.connection === 'reconnecting' && !session.reconnectNeedsAttention);
-	const pillShown = $derived(!session.offlineShown && !quiet && !(session.starting && session.connection === 'connecting') && session.connection !== 'connected' && dismissedFor !== shownFor);
+	const pillShown = $derived(!session.offlineShown && !(session.connection === 'reconnecting' && !session.reconnectNeedsAttention) && !(session.starting && session.connection === 'connecting') && session.connection !== 'connected' && dismissedFor !== shownFor);
 	const heard = $derived(
-		session.offlineShown ? 'Offline – Showing local history' : quiet && (session.reconnectQuiet || session.waitingToReconnect) ? '' : session.connection === 'connected' ? 'Connected' : spoken
+		session.offlineShown ? 'Offline – Showing local history' : session.connection === 'reconnecting' && !session.reconnectNeedsAttention && (session.reconnectQuiet || session.waitingToReconnect) ? '' : session.connection === 'connected' ? 'Connected' : spoken
 	);
 </script>
 
