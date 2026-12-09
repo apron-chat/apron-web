@@ -11,8 +11,13 @@ import { UPLOADS, type MockOptions } from './mock-server';
 
 test.use({ ...DEVICES.desktop, knobs: { capabilities: ['status'] } });
 
-/** The network goes: the browser says it's offline, and the connection drops with it. */
+/**
+ * The network goes: the browser says it's offline, and the connection drops with it. The app's files are here by then,
+ * as for anyone whose page has settled (`cachedForOffline`): what it opens on demand, a pending mark's menu or a dialog,
+ * opens offline.
+ */
 async function goOffline(preview: Preview): Promise<void> {
+	await preview.cachedForOffline();
 	await preview.page.context().setOffline(true);
 	await preview.page.evaluate(() => {
 		const server = (window as unknown as { __apronPreview: { sockets: Set<{ close(): void }> } }).__apronPreview;
@@ -410,8 +415,7 @@ test('a reload with no network shows what this device kept: the room’s history
 	await expect(preview.message('Kept message 4')).toBeVisible();
 	await expect.poll(() => keptMessages(preview), { timeout: 10_000 }).toBe(5);
 	// The app's files cached by its service worker, which opens it with no network.
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await preview.cachedForOffline();
 
 	// With no network, connecting waits for it: what was kept shows meanwhile, not "Not available offline".
 	await page.context().setOffline(true);
@@ -763,8 +767,7 @@ test('signed in, a picture queued offline outlasts a reload with no network, and
 		return route.fulfill({ status: request.method() === 'PUT' ? 201 : 204, headers: cors });
 	});
 	// The app's files cached by its service worker, which opens it with no network.
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await preview.cachedForOffline();
 	await page.context().setOffline(true);
 	options.drop!();
 	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
@@ -812,8 +815,7 @@ test('signed in, a picture posted but not yet written shows from this device in 
 		writes.push(request.url());
 		return route.fulfill({ status: 201, headers: cors });
 	});
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await preview.cachedForOffline();
 	await pastePicture(preview);
 	await preview.composer().click();
 	await page.keyboard.type('Half sent');

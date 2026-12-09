@@ -51,6 +51,7 @@ test.describe('signed in to an account', () => {
 			const tick = hint.getByTestId('mention-outside-add');
 			await preview.composer().click();
 			await page.keyboard.type('@gr');
+			await preview.suggests(/Grace Hopper/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('fyi');
 			await expect(hint).toContainText('Grace Hopper');
@@ -60,6 +61,7 @@ test.describe('signed in to an account', () => {
 			expect((await preview.sent('room_join')).map((p) => p.user_id)).toEqual(['linus']);
 
 			await page.keyboard.type('@gr');
+			await preview.suggests(/Grace Hopper/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('join us');
 			await tick.check();

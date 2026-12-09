@@ -245,6 +245,10 @@ test('a quote of a message further back finds it from the server when followed, 
 	await expect(nothing).toHaveText('Message not loaded');
 	const quoted = page.locator(`article[data-message-id="${messages[2].message_id}"]`);
 	await expect(quoted).toHaveCount(0);
+	// What the room has loaded is kept on this device by now, as it is a moment after it opens: the job fills what is
+	// kept from the server, and knows from the start about how far that is. (Followed sooner, it pages the room back as
+	// reading back does, and guesses only once a page has come.)
+	await expect.poll(() => keptMessages(page)).toBeGreaterThan(0);
 	let release = () => {};
 	held = new Promise<void>((resolve) => (release = resolve));
 	await quote.click();

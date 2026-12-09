@@ -379,24 +379,35 @@ test.describe('the image viewer, zoomed with a mouse', () => {
 		await page.mouse.dblclick(centre.x, centre.y);
 		await expect.poll(async () => Math.round((await image.boundingBox())!.width / whole.width * 10) / 10).toBe(2.5);
 		await page.waitForTimeout(400);
-		const { tags, sizes } = await page.evaluate(async ({ x, y, w }) => {
+		const { tags, halfway } = await page.evaluate(async ({ x, y, w }) => {
 			const media = document.querySelector('dialog[open] img.ap-viewer-media')!;
 			const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 			const frame = () => new Promise((settle) => requestAnimationFrame(settle));
 			const tags: string[] = [];
-			const sizes: number[] = [];
-			const look = () => {
-				tags.push(document.elementFromPoint(x, y)!.tagName);
-				sizes.push(media.getBoundingClientRect().width / w);
-			};
+			const size = () => media.getBoundingClientRect().width / w;
+			const look = () => void tags.push(document.elementFromPoint(x, y)!.tagName);
 			press('-');
 			for (let n = 0; n < 2; n++) (await frame(), look());
 			press('0');
+			await frame();
+			look();
+			// The ease that took over, looked at halfway: frames on a busy machine can come further apart than the whole
+			// ease (150 ms), and land only before and after it.
+			const ease = media.getAnimations().find((each) => each instanceof CSSTransition && each.transitionProperty === 'transform');
+			let halfway: number | undefined;
+			if (ease) {
+				ease.pause();
+				ease.currentTime = Number(ease.effect!.getTiming().duration) / 2;
+				halfway = size();
+				look();
+				ease.play();
+			}
 			for (let n = 0; n < 20; n++) (await frame(), look());
-			return { tags, sizes };
+			return { tags, halfway };
 		}, { x: bar.x + bar.width / 2, y: bar.y + bar.height / 2, w: whole.width });
 		expect(tags).not.toContain('IMG');
-		expect(sizes.some((size) => size > 1.05 && size < 2.45)).toBe(true);
+		expect(halfway).toBeGreaterThan(1.05);
+		expect(halfway).toBeLessThan(2.45);
 		await expect.poll(async () => Math.round((await image.boundingBox())!.width)).toBe(Math.round(whole.width));
 		await expect(viewer.locator('.ap-viewer-stage')).not.toHaveClass(/ap-viewer-zoomed/);
 		await page.mouse.click(whole.x - 40, centre.y);

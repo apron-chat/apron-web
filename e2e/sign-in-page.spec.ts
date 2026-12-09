@@ -40,6 +40,15 @@ async function connectAt(page: Page, preview: { openConnect(options: { signIn?: 
 	await form.getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio', { name: name ?? host, exact: true }).click();
 }
 
+/**
+ * The next popup's closing. The scripted page answers at once, so a popup can send its answer back and close itself
+ * while the test is still busy with the click that opened it, or a look after: its `close` is listened for as it opens.
+ */
+async function popupClosed(page: Page): Promise<void> {
+	const popup = await page.waitForEvent('popup');
+	if (!popup.isClosed()) await popup.waitForEvent('close');
+}
+
 const auths = (options: MockOptions) => options.sent!.filter((frame) => frame.method === 'auth').map((frame) => frame.params);
 
 test.describe('external sign-in', () => {
@@ -54,10 +63,10 @@ test.describe('external sign-in', () => {
 		await preview.openRoot(options);
 		// The server's label for external sign-in (§3.2) names the choice.
 		await connectAt(page, preview, 'Acme SSO');
-		const popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await page.getByTestId('external-start').click();
 		// The popup sends its answer back, and closes itself.
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 
@@ -96,9 +105,9 @@ test.describe('external sign-in', () => {
 		for (const [index, name] of offered.entries()) await expect(choices.getByRole('radio').nth(index)).toHaveAccessibleName(name);
 		await choices.getByRole('radio', { name: 'Bluesky', exact: true }).click();
 		await expect(form).toContainText('Continue on the server’s sign-in page, then you’ll be redirected back here.');
-		const popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await page.getByTestId('external-start').click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 		// The begin names the way chosen, for the server's page to start at.
 		expect(auths(options).find((params) => params.scheme === 'external' && !params.code)).toMatchObject({ ext: { auth_external: { prefer: 'bluesky' } } });
@@ -117,18 +126,18 @@ test.describe('external sign-in', () => {
 		await preview.openRoot(options);
 		await preview.openConnect({ signIn: true });
 		await page.getByRole('form', { name: 'Sign in' }).getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio', { name: 'Ethereum', exact: true }).click();
-		let popup = page.waitForEvent('popup');
+		let closed = popupClosed(page);
 		await page.getByTestId('external-start').click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await page.getByRole('button', { name: /^Open preferences/ }).click();
 		const preferences = page.getByRole('dialog', { name: 'Preferences' });
 		const ways = preferences.getByRole('group', { name: 'Add a way to sign in' }).getByRole('button');
 		// The server's order, with its "Passkey" left out beside this client's own.
 		await expect(ways).toHaveText(['Passkey', 'Email', 'Ethereum', 'Bluesky']);
 		const sent = options.sent!.length;
-		popup = page.waitForEvent('popup');
+		closed = popupClosed(page);
 		await ways.filter({ hasText: 'Bluesky' }).click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(preferences.getByRole('status')).toHaveText('Added Bluesky');
 		const added = options.sent!.slice(sent).filter((frame) => frame.method === 'auth').map((frame) => frame.params);
 		expect(added[0]).toEqual({ scheme: 'external', ext: { auth_external: { prefer: 'bluesky' } } });
@@ -149,18 +158,18 @@ test.describe('external sign-in', () => {
 		const options: MockOptions = { server: { auth: ['guest', 'external', 'token'] }, external: { url: SSO, you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' }, sent: [] };
 		await preview.openRoot(options);
 		await connectAt(page, preview);
-		let popup = page.waitForEvent('popup');
+		let closed = popupClosed(page);
 		await page.getByTestId('external-start').click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 		decline = true;
 		await connectAt(page, preview);
 		const form = page.getByRole('form', { name: 'Sign in' });
 		await expect(form.getByLabel('Display name')).toHaveCount(0);
 		const sent = options.sent!.length;
-		popup = page.waitForEvent('popup');
+		closed = popupClosed(page);
 		await page.getByTestId('external-start').click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(form.getByRole('alert')).toHaveText('Sign-in was cancelled.');
 		expect(options.sent!.slice(sent).filter((frame) => frame.method === 'me')).toEqual([]);
 	});
@@ -193,7 +202,7 @@ test.describe('external sign-in', () => {
 		};
 		await preview.openRoot(options);
 		await connectAt(page, preview, 'Acme SSO');
-		let popup = page.waitForEvent('popup');
+		const popup = page.waitForEvent('popup');
 		await page.getByTestId('external-start').click();
 		const first = await popup;
 		await first.waitForURL(/sso\.test/);
@@ -202,11 +211,11 @@ test.describe('external sign-in', () => {
 		// Not an error: such a window may only be cut off from this page (Bluesky's), and its answer is still taken.
 		const form = page.getByRole('form', { name: 'Sign in' });
 		await expect(form).toContainText('Still waiting for the sign-in window');
-		popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await form.getByTestId('sign-in-again').click();
 		// The submit waits again: the keyboard is on Cancel, beside it.
 		await expect(form.getByRole('button', { name: 'Cancel' })).toBeFocused();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(form).toHaveCount(0);
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 		expect(requests).toHaveLength(2);
@@ -246,9 +255,9 @@ test.describe('a passkey on the server’s passkey page', () => {
 		const options: MockOptions = { passkey: { user_id: 'grace', name: 'Grace' }, passkeyPage: PASSKEY_PAGE, sent: [] };
 		await preview.openRoot(options);
 		await connectAt(page, preview, 'Passkey');
-		const popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await page.getByTestId('passkey-login').click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
 		expect(Object.fromEntries(requests[0])).toMatchObject({ action: 'login', response_type: 'code', resource: 'https://server.apron.chat' });
 		// The `webauthn` finish step takes the code, with the action of its begin.
@@ -326,9 +335,9 @@ test.describe('a passkey on the server’s passkey page', () => {
 			await expect(form.getByRole('alert')).toHaveCount(0);
 			expect(opened).toBe(0);
 			expect(requests).toEqual([]);
-			const popup = page.waitForEvent('popup');
+			const closed = popupClosed(page);
 			await submit.click();
-			await (await popup).waitForEvent('close');
+			await closed;
 			await expect(form).toHaveCount(0);
 			// The sheet asked for the server's host, which its options named as the RP ID.
 			expect(Object.fromEntries(requests[0])).toMatchObject({ action: 'login', response_type: 'code', login_hint: 'ada', rp_id_last: new URL(server).hostname });
@@ -348,9 +357,9 @@ test.describe('a passkey on the server’s passkey page', () => {
 		await connectAt(page, preview, 'Passkey');
 		const server = (await page.getByTestId('connect-server').locator('.ap-connect-address').textContent())!;
 		await page.evaluate((url) => localStorage.setItem('apron.passkeyOnPage', JSON.stringify({ [new URL(url).href]: Date.now() })), server);
-		const popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await page.getByTestId('passkey-login').click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(page.getByRole('form', { name: 'Sign in' })).toHaveCount(0);
 		expect(await sheets(page)).toBe(0);
 	});
@@ -384,9 +393,9 @@ test.describe('a passkey on the server’s passkey page', () => {
 		await expect(form.getByRole('alert')).toHaveCount(0);
 		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
 		// The RP ID refused: straight to the page, as when the browser refuses it.
-		const popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await submit.click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(form).toHaveCount(0);
 	});
 
@@ -429,9 +438,9 @@ test.describe('a passkey on the server’s passkey page', () => {
 		// Not an error: the sheet may only have been closed.
 		await expect(preferences.getByRole('alert')).toHaveCount(0);
 		await expect(preferences.getByRole('status')).toContainText('Passkey not saved here.');
-		const popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await preferences.getByRole('button', { name: 'Continue on sso.test, on the server’s sign-in page' }).click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(preferences.getByRole('status')).toContainText('Passkey saved.');
 	});
 
@@ -444,9 +453,9 @@ test.describe('a passkey on the server’s passkey page', () => {
 		const server = (await page.getByTestId('connect-server').locator('.ap-connect-address').textContent())!;
 		await page.evaluate((url) => localStorage.setItem('apron.passkeyOnPage', JSON.stringify({ [new URL(url).href]: Date.now() })), server);
 		const submit = page.getByTestId('passkey-login');
-		const popup = page.waitForEvent('popup');
+		const closed = popupClosed(page);
 		await submit.click();
-		await (await popup).waitForEvent('close');
+		await closed;
 		await expect(page.getByRole('form', { name: 'Sign in' }).getByRole('alert')).toBeVisible();
 		expect(await page.evaluate(() => localStorage.getItem('apron.passkeyOnPage'))).toBe('{}');
 		await submit.click();

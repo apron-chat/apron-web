@@ -101,8 +101,7 @@ test('signed in, what is queued offline outlasts a reload with no network, shown
 	const options: MockOptions = { takeMessages: true, sent: [], token: 'account-token', you: { user_id: 'grace', name: 'Grace' } };
 	await preview.openRoot(options);
 	// The app's files cached by its service worker, which opens it with no network.
-	await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
-	await expect.poll(() => page.evaluate(() => caches.keys().then((keys) => keys.some((key) => key.startsWith('apron-app-'))))).toBe(true);
+	await preview.cachedForOffline();
 	await page.context().setOffline(true);
 	options.drop!();
 	await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');

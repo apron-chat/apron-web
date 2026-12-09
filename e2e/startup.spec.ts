@@ -18,10 +18,10 @@ import { DEVICES, expect, test, type Preview } from './fixtures';
 const HELD = /ap-room-carried|ap-emojipop-mount/;
 
 /** Holds the code that loads on demand until `release`; every other script goes through. */
-async function holdOnDemand(page: Page): Promise<{ release: () => Promise<void>; held: () => number }> {
+async function holdOnDemand(preview: Preview): Promise<{ release: () => Promise<void>; held: () => number }> {
 	const waiting: Array<() => Promise<void>> = [];
 	let holding = true;
-	await page.route('**/_app/immutable/**/*.js', async (route: Route) => {
+	await preview.routeScripts(async (route: Route) => {
 		const response = await route.fetch();
 		const body = await response.text();
 		const go = () => route.fulfill({ response, body });
@@ -52,7 +52,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 		}
 
 		test('says Preparing… while its code is on its way, as for any file, and is ready once it comes', async ({ preview, page }) => {
-			const chunks = await holdOnDemand(page);
+			const chunks = await holdOnDemand(preview);
 			await preview.open();
 			await stageDraft(preview);
 			await expect.poll(chunks.held).toBeGreaterThan(0);
@@ -65,7 +65,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 
 		test('comes off with a plain reason when its code can’t be fetched', async ({ preview, page }) => {
 			// The code that loads on demand fails to arrive, as offline before the service worker has it.
-			await page.route('**/_app/immutable/**/*.js', async (route: Route) => {
+			await preview.routeScripts(async (route: Route) => {
 				const response = await route.fetch();
 				const body = await response.text();
 				if (HELD.test(body)) await route.abort();
@@ -80,7 +80,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 	});
 
 	test('Enter sends while the mention picker’s code is on its way, as nothing on screen says otherwise; once it comes, the picker shows', async ({ preview, page }) => {
-		const chunks = await holdOnDemand(page);
+		const chunks = await holdOnDemand(preview);
 		await preview.open();
 		await preview.composer().click();
 		await page.keyboard.type('hi @ad');
@@ -97,7 +97,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 	});
 
 	test('a profile card asked for before its code comes lets go on Escape, and doesn’t open late; asked again once the code is here, it opens at once', async ({ preview, page }) => {
-		const chunks = await holdOnDemand(page);
+		const chunks = await holdOnDemand(preview);
 		await preview.open();
 		const list = await preview.showMembers();
 		await preview.memberProfile(list, 'ada');
@@ -117,7 +117,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 	});
 
 	test('a second press on the member’s row while the card’s code is on its way takes the ask back, as it closes the card once shown', async ({ preview, page }) => {
-		const chunks = await holdOnDemand(page);
+		const chunks = await holdOnDemand(preview);
 		await preview.open();
 		const list = await preview.showMembers();
 		await preview.memberProfile(list, 'ada');
@@ -130,7 +130,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 	});
 
 	test('a profile card asked for before its code comes, and left alone, opens once it lands', async ({ preview, page }) => {
-		const chunks = await holdOnDemand(page);
+		const chunks = await holdOnDemand(preview);
 		await preview.open();
 		const list = await preview.showMembers();
 		await preview.memberProfile(list, 'ada');
@@ -141,7 +141,7 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 	});
 
 	test('rooms can be dragged once their code comes, and not before; the rest of the room list works meanwhile', async ({ preview, page }) => {
-		const chunks = await holdOnDemand(page);
+		const chunks = await holdOnDemand(preview);
 		await preview.open('#room=general');
 		const rooms = page.getByRole('complementary', { name: 'Rooms' });
 		// A pointer over the list asks for the drag code: held.
