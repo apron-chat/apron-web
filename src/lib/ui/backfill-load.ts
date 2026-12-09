@@ -59,7 +59,17 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 		// Shown in the room, or (not kept, or another tab took over keeping) looked for there: the client pages back to
 		// it, from the device where it was just filled, which is quick, else from the server as reading back does.
 		const kept = Boolean(found);
-		await pageClient(host, roomId, (room) => !room.timeline.events[target] && reachesBefore(room, target) && on(), (count) => {
+		// From the server, it says about how far it has to go as it asks for the first page, as where it is kept, rather
+		// than only once that page has come: by the pace of what the room has loaded.
+		let told = kept;
+		await pageClient(host, roomId, (room) => {
+			if (room.timeline.events[target] || !reachesBefore(room, target) || !on()) return false;
+			if (!told) {
+				told = true;
+				progress(pace.left(room.olderBefore, target, loaded));
+			}
+			return true;
+		}, (count) => {
 			if (kept) return;
 			loaded += count;
 			progress(pace.left(host.room(roomId)?.olderBefore, target, loaded));
