@@ -498,6 +498,9 @@ test('reading on back while the page before is on its way, the reader stays wher
 	await keptServer(page, messages, frames, { older: () => held ?? Promise.resolve() });
 	await page.goto(`${base}/`);
 	await expect(page.getByText('Message 599', { exact: true })).toBeVisible();
+	// The room opens with two pages, 500 to 599: both drawn before reading back. Read back sooner, the second page could
+	// still be on its way, and land above the reader as they scroll, with the reader kept where they were.
+	await expect(page.getByText('Message 500', { exact: true })).toBeAttached();
 	const list = page.getByTestId('message-list');
 	const older = () => frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined).length;
 	const asked = older();
