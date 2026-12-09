@@ -204,6 +204,9 @@ npx playwright show-report .qa/e2e/report                    # after a run: trac
 they assert on), the files `FULL_ONLY` in `e2e/playwright.config.ts` names, and tests tagged `@full`. Tag a test or `describe` `{ tag: '@full' }` when it is
 slow for what it adds between iterations: many viewports, axe, or real timers.
 Results, traces and the report go to `.qa/e2e/`. There are no retries: a test that fails once is a finding.
+A failed test's trace keeps its actions, console and network, with a screenshot and the page's ARIA snapshot; CI's
+also keeps DOM snapshots and a screencast. To chase a flake, run its test with them and many times over:
+`E2E_TRACE=full npx playwright test -c e2e/playwright.config.ts e2e/<spec>.spec.ts:<line> --repeat-each 30`.
 
 | Spec | Checks |
 |---|---|

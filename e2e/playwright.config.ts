@@ -49,7 +49,11 @@ export default defineConfig({
 		timezoneId: 'UTC',
 		contextOptions: { reducedMotion: 'reduce' },
 		viewport: { width: 1280, height: 800 },
-		trace: 'retain-on-failure',
+		// A failed test's trace. CI keeps the full one (DOM snapshots and screencast), as a rare failure there can't be run
+		// again to look closer. Locally it keeps the actions, console and network, with the failure's screenshot and
+		// error context: recording snapshots of every test, passed or not, was about a quarter of the run. `E2E_TRACE=full`
+		// records them, to chase a flake.
+		trace: process.env.CI || process.env.E2E_TRACE === 'full' ? 'retain-on-failure' : { mode: 'retain-on-failure', screenshots: false, snapshots: false },
 		// No service worker unless a test asks for one (`offline`, `drafts`): each test's page is a first visit, whose
 		// worker would download and cache every file of the app (~85 requests, 2.5 MB) as the test runs, about a sixth of
 		// the run's time. It also takes over the page's fetches, out of reach of its routes (see `media-gate`).
