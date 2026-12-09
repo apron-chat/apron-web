@@ -7,9 +7,6 @@ import type { DocText } from '$lib/ui/doc-text';
 import { docViewer } from '$lib/ui/doc-viewer.svelte';
 import DocViewerHost from './DocViewerHost.svelte';
 
-vi.mock('$app/state', async () => ({ page: (await import('$lib/test/app-page.svelte')).page }));
-vi.mock('$app/navigation', async () => ({ pushState: (await import('$lib/test/app-page.svelte')).pushState }));
-
 /** Each read the viewer asks for, settled when the test says: its URL, whether it was let go, and how to answer it. */
 const reads: { url: string; signal?: AbortSignal; answer: (doc: DocText) => Promise<void> }[] = [];
 vi.mock('$lib/ui/doc-text', async (actual) => ({

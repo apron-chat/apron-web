@@ -25,8 +25,6 @@ vi.mock('$lib/ui/xterm', async () => {
 	};
 	return { loadXterm, loadTerminalScreen };
 });
-vi.mock('$app/state', async () => ({ page: (await import('$lib/test/app-page.svelte')).page }));
-vi.mock('$app/navigation', async () => ({ pushState: (await import('$lib/test/app-page.svelte')).pushState }));
 
 const ESC_C = '\u001bc';
 const text = (written: Array<string | Uint8Array>) => written.map((part) => (typeof part === 'string' ? part : new TextDecoder().decode(part)));

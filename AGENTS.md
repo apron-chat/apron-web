@@ -6,7 +6,7 @@ The repo needs Node 24 or later (`engine-strict`).
 
 Run only the tests that cover what you changed. Leave the full suites for the final check.
 
-- **Unit tests:** `npm run test:changed` runs the tests that import, directly or not, a file changed since `origin/main`, uncommitted changes included (seconds, against ~35 s for all). Changing `package.json` or `vite.config.ts` runs them all. A whole directory, such as `npx vitest run src/lib/ui`, takes nearly as long as the full suite. Test files that use `vi.mock` run isolated on their own; nothing else is needed for them.
+- **Unit tests:** `npm run test:changed` runs the tests that import, directly or not, a file changed since `origin/main`, uncommitted changes included (seconds, against ~15 s for all). Changing `package.json` or `vite.config.ts` runs them all. A whole directory, such as `npx vitest run src/lib/ui`, takes nearly as long as the full suite. Test files that use `vi.mock` run isolated on their own; nothing else is needed for them.
 - **Types:** `npm run check` when you changed types or component props.
 - **e2e:** the specs serve `build/`, so build the preview once and rebuild after app changes: `APRON_PREVIEW=1 npx vite build`. Then run the specs for what you touched: `npx playwright test -c e2e/playwright.config.ts e2e/<spec>.spec.ts`.
 - **Broad UI changes:** use `npm run e2e:short` (about 4 min on 4 CPUs). It skips the slowest specs, tests tagged `@full` and the interop contract's check, but runs its scenes.
