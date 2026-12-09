@@ -43,6 +43,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 /* A submit that now goes somewhere else (SignInForm's submitElsewhere): in ink, apart from the usual accent. */
 .ap-btn-primary.ap-btn-elsewhere { background: var(--ink); border-color: var(--ink); color: var(--bg-000); }
 .ap-btn-primary.ap-btn-elsewhere:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 82%, var(--bg-000)); border-color: color-mix(in srgb, var(--ink) 82%, var(--bg-000)); filter: none; }
+/* A submit that opens a new tab (SignInForm's submitNewTab): the new-tab icon after its label, a little smaller than the text. */
+.ap-btn-newtab .ap-icon { --ap-icon-size: 14px; }
 .ap-btn-ghost { background: transparent; border-color: transparent; color: var(--ink-muted); }
 .ap-btn-ghost:hover:not(:disabled) { color: var(--ink); }
 .ap-btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }

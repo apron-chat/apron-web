@@ -37,12 +37,14 @@
 		/** The socket is up and signed in, or signed out (`remember: false`). */
 		onconnected: (options?: { remember?: boolean }) => void;
 		oncancel: () => void;
+		/** Connect to another server…, while connected: another server opens in a new tab, leaving this one as it is (`SignIn`). */
+		onnewtab?: (url: string) => void;
 		/** Signing out starts a different session: the page drops what it held from this one. */
 		onsignout: SignOutHandler;
 	}
 	let {
 		client, session, serverInput = $bindable(), displayName = $bindable(), passkeyUnavailable, recentServers = $bindable(), canCancel,
-		initialScheme, initialEmail, initialError, initialChoosing, linked, onconnect, onconnected, oncancel, onsignout
+		initialScheme, initialEmail, initialError, initialChoosing, linked, onconnect, onconnected, oncancel, onnewtab, onsignout
 	}: Props = $props();
 
 	let busy = $state(false);
@@ -79,6 +81,6 @@
 	<SignIn
 		bind:this={signIn}
 		{client} {session} bind:serverInput bind:displayName bind:busy {passkeyUnavailable} {canCancel}
-		{initialScheme} {initialEmail} {initialError} {initialChoosing} {header} {onconnect} {onconnected} {oncancel} {onsignout} bind:inCard
+		{initialScheme} {initialEmail} {initialError} {initialChoosing} {header} {onconnect} {onconnected} {oncancel} {onnewtab} {onsignout} bind:inCard
 	/>
 </ConnectPage>

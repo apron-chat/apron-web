@@ -9,7 +9,7 @@
 	import { embedsLabel, serverOrigin } from '$lib/protocol/embeds';
 	import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 	import { compareLogIds } from '$lib/protocol/reducer';
-	import { destinationUrl, elsewhereUrl, readDestination, type Destination } from '$lib/ui/address';
+	import { destinationUrl, elsewhereUrl, readDestination, serverTabUrl, type Destination } from '$lib/ui/address';
 	import { readApronLink, writeApronLink, type ApronLink } from '$lib/ui/apron-link';
 	import type { Embed, MessageRecord } from '$lib/protocol/types';
 	import { isJsonObject, isSystemId, type Identity } from '$lib/protocol/types';
@@ -614,6 +614,8 @@
 	let connectScheme = $state<Scheme | undefined>();
 	/** The connect screen opens at choosing a server (a new one, or a link's), rather than at signing in to the one in it. */
 	let connectChoosing = $state(false);
+	/** Opened from Connect to another server…: another server than this one opens in a new tab (`connectInNewTab`). */
+	let connectNewTab = $state(false);
 	let recentServers = $state<RecentServer[]>([]);
 	let passkeyUnavailable = $state<string | undefined>();
 	let highlightedId = $state<string | undefined>();
@@ -2014,8 +2016,9 @@
 	 * carrying the handle typed there. `signIn` asks for the sign-in the server
 	 * offers that this browser can use (signInScheme).
 	 */
-	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string } = {}): void {
+	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string; another?: boolean } = {}): void {
 		if (previewMode) return;
+		connectNewTab = Boolean(options.another);
 		connectScheme = options.scheme ?? (options.signIn ? signInScheme(session.server, passkeyUnavailable) : undefined);
 		// Asked to sign in here, it opens at signing in; otherwise at choosing the server (another, a link's, or this one again).
 		connectChoosing = !options.scheme && !options.signIn;
@@ -2050,6 +2053,15 @@
 			awaitingOffer = false;
 			client.start();
 		}
+	}
+
+	/**
+	 * Connect, from Connect to another server…: the server opens in a new tab, which offers to connect to it as it
+	 * would for a link there, and this one goes back to its chat, connected as it was.
+	 */
+	function connectInNewTab(url: string): void {
+		window.open(serverTabUrl(window.location, url), '_blank', 'noopener');
+		stayAfterOffer();
 	}
 
 	/** Use here: this window takes its server back from the one that took it, and connects again. */
@@ -4843,6 +4855,7 @@
 		canCancel={!disconnected && (session.rooms.length > 0 || session.ready || offeringLink)} initialScheme={connectScheme}
 		initialError={links.failure?.error} initialChoosing={connectChoosing} linked={offeringLink && linked ? { server: linked.server, room: linked.room } : undefined}
 		onconnect={leaveBackend} onconnected={connected} oncancel={stayAfterOffer} onsignout={signedOut}
+		onnewtab={connectNewTab && !disconnected ? connectInNewTab : undefined}
 	/>
 {:else}
 <!-- A message row's embed, through the app's media gates; and the row being edited, in the editor loaded for it. -->
@@ -5174,7 +5187,7 @@
 	-->
 	{#if serverPaneHost.once(Boolean(serverPane.anchor), () => serverPane.close(), serverPane.anchor)}
 		{@const ServerPane = serverPaneHost.component!}
-		<ServerPane {client} {session} onnewserver={previewMode ? undefined : () => openConnect()} ondisconnect={previewMode ? undefined : disconnect} />
+		<ServerPane {client} {session} onnewserver={previewMode ? undefined : () => openConnect({ another: true })} ondisconnect={previewMode ? undefined : disconnect} />
 	{/if}
 	{#if profileCardHost.once(Boolean(profileCard.current), () => profileCard.close(), profileCard.current?.anchor)}
 		{@const ProfileCard = profileCardHost.component!}

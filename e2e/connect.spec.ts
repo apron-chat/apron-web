@@ -100,6 +100,37 @@ test.describe('the server pane', () => {
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	});
 
+	test('Connect to another server… connects to another in a new tab, this one staying connected; this one goes on here', async ({ preview, page, context }) => {
+		await preview.openRoot({ server: { title: 'Mock Chat' } });
+		await preview.openConnect();
+		const form = page.getByRole('form', { name: 'Sign in' });
+		// This server, still in the field: Continue, here.
+		await expect(form.getByTestId('continue')).toHaveText('Continue');
+		await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
+		const connect = form.getByRole('button', { name: 'Connect, in a new tab', exact: true });
+		await expect(connect).toHaveText('Connect');
+		await expect(connect.locator('svg')).toBeVisible();
+		const [tab] = await Promise.all([context.waitForEvent('page'), connect.click()]);
+		// The new tab names only the server, and this one is back at its chat, connected.
+		await expect.poll(() => tab.url()).toMatch(/#server=wss:\/\/scene\.apron\.chat\/piper$/);
+		await expect(form).toBeHidden();
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		await tab.close();
+		// Back to this server in the field: Continue again, going on here.
+		await preview.openConnect();
+		await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
+		await page.getByTestId('server-url-input').fill('wss://server.apron.chat/');
+		await expect(form.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+	});
+
+	test('Disconnect’s connect screen connects here, in this tab', async ({ preview, page }) => {
+		await preview.openRoot();
+		await head(preview).getByRole('button', { name: /^Server: / }).click();
+		await page.getByTestId('server-pane').getByRole('button', { name: 'Disconnect', exact: true }).click();
+		await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
+		await expect(page.getByRole('form', { name: 'Sign in' }).getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+	});
+
 	test('opens from the keyboard and closes on Escape, Edit profile opening Preferences at Profile, where Enter in an unchanged Display name sends nothing and a changed one saves', async ({ preview, page }) => {
 		const sent: Record<string, any>[] = [];
 		await preview.openRoot({ token: 'account-session', sent });
