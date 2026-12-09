@@ -722,28 +722,26 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* Its buttons stay at the top, on the title's line, however many lines the words take: a detail that comes and goes
    (an unsent message) never moves them under the pointer. */
 .ap-banner-text { flex: 1; min-width: 0; display: grid; padding-top: calc((var(--control-md) - var(--leading-ui)) / 2); }
-.ap-banner-title { font-weight: 600; }
-.ap-banner-detail { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
+/* A card's title and the line under it (ActionBanner, Nudge). */
+:is(.ap-banner-title, .ap-nudge-title) { font-weight: 600; }
+:is(.ap-banner-detail, .ap-nudge-detail) { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-banner-actions { flex: none; display: flex; gap: var(--space-1); }
-.ap-banner .ap-btn-ghost { color: var(--ink-muted); }
-.ap-banner .ap-btn-ghost:hover:not(:disabled) { color: var(--ink); }
+/* A card's quiet choice (Later, Not now) in its muted ink, full ink on hover. */
+:is(.ap-banner, .ap-nudge-actions) .ap-btn-ghost { color: var(--ink-muted); }
+:is(.ap-banner, .ap-nudge-actions) .ap-btn-ghost:hover:not(:disabled) { color: var(--ink); }
 /* Floating at the top centre of the page, over everything; on phones, across the top. */
 .ap-banner-float { position: fixed; z-index: var(--z-banner); top: var(--space-4); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(var(--toast-max-w), calc(100% - var(--space-8))); }
 @media (max-width: 719px) { .ap-banner-float { left: var(--space-4); right: var(--space-4); transform: none; width: auto; max-width: none; } }
 /* Nudge — a small offer made once, when it's useful (turning on notifications at your first mention or reply); it can point at the control that changes it later */
 .ap-nudge { position: relative; display: grid; gap: var(--space-3); width: var(--nudge-w); max-width: 100%; box-sizing: border-box; padding: var(--space-3); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
-.ap-nudge-pointer::after { content: ''; position: absolute; inset-inline-start: var(--ap-nudge-tip, var(--space-6)); bottom: -6px; width: 10px; height: 10px; background: var(--bg-200); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
+.ap-nudge-pointer::after { content: ''; position: absolute; inset-inline-start: var(--ap-nudge-tip, var(--space-6)); bottom: -6px; width: 10px; height: 10px; background: var(--ground); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
 .ap-nudge-top { display: flex; align-items: flex-start; gap: var(--space-3); }
 .ap-nudge-text { flex: 1; min-width: 0; display: grid; gap: var(--space-0_5); }
-.ap-nudge-title { font-weight: 600; }
-.ap-nudge-detail { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 /* Steps to follow, under its detail: numbered, each naming what to tap in bold, with its icon where the browser shows one. */
 .ap-nudge-steps { display: grid; gap: var(--space-1); margin: var(--space-1) 0 0; padding-inline-start: var(--space-4); font-size: var(--text-sm); line-height: var(--leading-sm); }
 .ap-nudge-steps b { font-weight: 600; white-space: nowrap; }
 .ap-nudge-glyph { --ap-icon-size: 14px; margin-inline: 1px 3px; }
 .ap-nudge-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }
-.ap-nudge-actions .ap-btn-ghost { color: var(--ink-muted); }
-.ap-nudge-actions .ap-btn-ghost:hover:not(:disabled) { color: var(--ink); }
 
 /* MessageActions — floating toolbar on message hover/focus */
 .ap-actions { display: inline-flex; gap: var(--space-0_5); padding: 3px; background: var(--bg-200); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-float); }
@@ -1018,7 +1016,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
  * than a warning across the pane. Over the header (--z-head), under the menus it opens. A phone's header has no room
  * beside its title: there it's a row of its own above the header, the pane's first.
  */
-.ap-connection-pill { position: absolute; inset-inline: 0; top: var(--header-h); z-index: calc(var(--z-head) + 1); height: 0; padding: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+.ap-connection-pill { position: absolute; inset-inline: 0; top: var(--header-h); z-index: calc(var(--z-head) + 1); height: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
 .ap-connection-pill .ap-status { pointer-events: auto; box-shadow: var(--shadow-float); }
 @container (max-width: 560px) {
 	.ap-connection-pill { position: static; order: -1; height: auto; }
@@ -2026,7 +2024,7 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 @media (prefers-reduced-motion: reduce) { .ap-tlstatus-float :is(.ap-tlstatus-pill, .ap-wait), .ap-tlstatus-top .ap-tlstatus-pill, .ap-skel { animation: none; } }
 
 /* SelectionBar — replaces the composer while messages are being picked */
-.ap-selbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin: var(--space-2) var(--space-4) calc(var(--space-4) + var(--corner-clear)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--bg-200); border: 1px solid var(--accent); border-radius: var(--radius-lg); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.ap-selbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin: var(--space-2) var(--space-4) calc(var(--space-4) + var(--corner-clear)); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); background: var(--ground); border: 1px solid var(--accent); border-radius: var(--radius-lg); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-selbar-count { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ap-selbar-info { display: inline-flex; align-items: center; gap: var(--space-3); white-space: nowrap; }
 /* The actions wrap, right-aligned, rather than run past the bar's edge where it is narrow; each button keeps its label on one line. */

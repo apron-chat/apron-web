@@ -5050,7 +5050,7 @@
 			{#if (checkingShown || historyWait) && timeline.length > 0}<TimelineLoading float label={activeThread ? 'Checking for new replies…' : 'Checking for new messages…'} notice={historyWait ? historyNotice : undefined} />{/if}
 			<span class="ap-sr" role="status" aria-live="polite" data-testid="pending-refused">{pending.said}</span>
 			<!-- The way back over, after the page said it was down: for a moment, and only then. -->
-			{#if backOnline && !checkingShown && !historyWait}<div class="ap-tlstatus-float"><span class="ap-tlstatus-pill" role="status" data-testid="back-online"><Check size={14} class="ap-tlstatus-done" aria-hidden="true" />{backOnline}</span></div>{/if}
+			{#if backOnline && !checkingShown && !historyWait}<TimelineLoading float label={backOnline} testid="back-online">{#snippet icon()}<Check size={14} class="ap-tlstatus-done" aria-hidden="true" />{/snippet}</TimelineLoading>{/if}
 			<!-- A wait the server asked for on sending or uploads, above the composer it holds back. -->
 			{#if (sendNotice || uploadNotice) && !selection.active && !session.readOnly}
 				<div class="ap-shell-waits">

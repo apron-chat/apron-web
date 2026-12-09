@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Square from '@lucide/svelte/icons/square';
-	import X from '@lucide/svelte/icons/x';
+	import DismissButton from '$lib/design/components/DismissButton.svelte';
+	import IconButton from '$lib/design/components/IconButton.svelte';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import { loadingNote, type BackfillJob } from '$lib/ui/backfill.svelte';
 
@@ -25,8 +26,8 @@
 </StatusBanner>
 {#snippet jobAction()}
 	{#if job.state === 'loading'}
-		<button class="ap-iconbtn" type="button" aria-label="Stop loading" title="Stop loading" onclick={oncancel}><Square size={12} fill="currentColor" aria-hidden="true" /></button>
+		<IconButton label="Stop loading" onclick={oncancel}><Square size={12} fill="currentColor" aria-hidden="true" /></IconButton>
 	{:else}
-		<button class="ap-iconbtn ap-toast-close" type="button" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}><X size={14} aria-hidden="true" /></button>
+		<DismissButton onclick={ondismiss} />
 	{/if}
 {/snippet}

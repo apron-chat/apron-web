@@ -1,6 +1,8 @@
 /* Apron's presentational components: the design system's source of truth. They take plain props (no client, no stores),
    so the app, previews and design mockups all render the same code. Section numbers (§, Appendix) refer to PROTOCOL.md. */
 export { default as Button } from './Button.svelte';
+export { default as DismissButton } from './DismissButton.svelte';
+export { default as IconButton } from './IconButton.svelte';
 export { default as CopyButton } from './CopyButton.svelte';
 export { default as Avatar } from './Avatar.svelte';
 export { default as Message } from './Message.svelte';

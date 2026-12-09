@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Clock from '@lucide/svelte/icons/clock';
-	import X from '@lucide/svelte/icons/x';
 	import type { ClassValue } from 'svelte/elements';
+	import DismissButton from './DismissButton.svelte';
 	import StatusBanner from './StatusBanner.svelte';
 	import { secondNow } from './clock.svelte';
 	import type { LimitScope } from './types';
@@ -45,7 +45,7 @@
 </script>
 
 {#snippet dismiss()}
-	<button type="button" class="ap-iconbtn ap-wait-close" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}><X size={14} aria-hidden="true" /></button>
+	<DismissButton onclick={() => ondismiss?.()} />
 {/snippet}
 <StatusBanner class={['ap-wait', className]} action={long && ondismiss ? dismiss : undefined}>
 	{#snippet icon()}

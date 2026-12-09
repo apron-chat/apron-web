@@ -1,9 +1,10 @@
 <script lang="ts">
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import RotateCw from '@lucide/svelte/icons/rotate-cw';
-	import X from '@lucide/svelte/icons/x';
 	import { retryUntil, statusLabel } from '$lib/ui/connection';
 	import type { SessionView } from '$lib/ui/session.svelte';
+	import DismissButton from '$lib/design/components/DismissButton.svelte';
+	import IconButton from '$lib/design/components/IconButton.svelte';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import { secondNow } from '$lib/design/components/clock.svelte';
 
@@ -34,38 +35,35 @@
 	const shownFor = $derived(`${session.connection}:${session.reconnectNeedsAttention}:${snapshot.held}`);
 	let dismissedFor = $state<string>();
 	const retryLabel = $derived(snapshot.held ? 'Sign in' : 'Try Again');
+	/**
+	 * Without the pill, only a live region says it, one span for every state, so a change in it is heard:
+	 * - offline (no network): nothing to retry and nothing wrong here; what's kept stays to read, and what you send waits;
+	 * - a short blip: quiet. The room, history and identity are kept, and the account bar says it. Its first moments, and
+	 *   a hidden tab's wait, say nothing either, as the account bar doesn't: a quick way back isn't announced twice;
+	 * - coming up with a view from before: the timeline's foot says it's checking, and a pill would only alarm;
+	 * - put away with its ×: the account bar still says it.
+	 */
+	const quiet = $derived(session.connection === 'reconnecting' && !session.reconnectNeedsAttention);
+	const pillShown = $derived(!session.offlineShown && !quiet && !(session.starting && session.connection === 'connecting') && session.connection !== 'connected' && dismissedFor !== shownFor);
+	const heard = $derived(
+		session.offlineShown ? 'Offline – Showing local history' : quiet && (session.reconnectQuiet || session.waitingToReconnect) ? '' : session.connection === 'connected' ? 'Connected' : spoken
+	);
 </script>
 
 {#snippet counted()}{#if retryLeft > 0}<span aria-hidden="true">{label}</span><span class="ap-sr">{spoken}</span>{:else}{label}{/if}{/snippet}
 
-{#if session.offlineShown}
-	<!-- No network: nothing to retry, and nothing wrong here. What's kept stays to read, and what you send waits. -->
-	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">Offline – Showing local history</span>
-{:else if session.connection === 'reconnecting' && !session.reconnectNeedsAttention}
-	<!--
-		A short blip stays quiet: the room, history, and identity are kept in place, and the account bar says it. Its
-		first moments, and a hidden tab's wait, say nothing here either, as the account bar doesn't: a quick way back
-		isn't announced twice.
-	-->
-	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">{session.reconnectQuiet || session.waitingToReconnect ? '' : spoken}</span>
-{:else if session.starting && session.connection === 'connecting'}
-	<!-- Coming up with a view from before: the timeline's foot says it's checking; a banner would only alarm. -->
-	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">{spoken}</span>
-{:else if session.connection !== 'connected' && dismissedFor === shownFor}
-	<!-- Put away: the account bar still says it, and screen readers still hear it. -->
-	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">{spoken}</span>
-{:else if session.connection !== 'connected'}
-	<div class="ap-shell-banner ap-connection-pill">
-		<StatusBanner tone={session.connection === 'connecting' ? 'warn' : 'danger'} textTestid="connection-status" live>
+{#if pillShown}
+	<div class="ap-connection-pill">
+		<StatusBanner tone={session.connection === 'connecting' ? 'warn' : 'danger'} textTestid="connection-status">
 			{@render counted()}
 			{#snippet action()}
 				{#if session.reconnectNeedsAttention}
-					<button class="ap-iconbtn" type="button" aria-label={retryLabel} title={retryLabel} disabled={retryLeft > 0} onclick={onretry}>{#if snapshot.held}<LogIn size={15} aria-hidden="true" />{:else}<RotateCw size={15} aria-hidden="true" />{/if}</button>
+					<IconButton label={retryLabel} disabled={retryLeft > 0} onclick={onretry}>{#if snapshot.held}<LogIn size={15} aria-hidden="true" />{:else}<RotateCw size={15} aria-hidden="true" />{/if}</IconButton>
 				{/if}
-				<button class="ap-iconbtn" type="button" aria-label="Dismiss" title="Dismiss" data-testid="connection-dismiss" onclick={() => { dismissedFor = shownFor; ondismiss?.(); }}><X size={14} aria-hidden="true" /></button>
+				<DismissButton testid="connection-dismiss" onclick={() => { dismissedFor = shownFor; ondismiss?.(); }} />
 			{/snippet}
 		</StatusBanner>
 	</div>
 {:else}
-	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">Connected</span>
+	<span class="ap-sr" data-testid="connection-status" role="status" aria-live="polite">{heard}</span>
 {/if}
