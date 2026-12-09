@@ -37,10 +37,9 @@ describe('private rooms', () => {
 		expect(directRoomWith(rooms, undefined, 'bob')).toBeUndefined();
 	});
 
-	it('says who can see a room, with the one other person’s status', () => {
-		expect(privateRoomLine(['Bob'], 'Online')).toBe('Online · Private room – only you and Bob can see this room');
+	it('says who can see a room', () => {
 		expect(privateRoomLine(['Bob'])).toBe('Private room – only you and Bob can see this room');
-		expect(privateRoomLine(['Bob', 'Carol'], 'Online')).toBe('Private room – only members can see this room');
+		expect(privateRoomLine(['Bob', 'Carol'])).toBe('Private room – only members can see this room');
 		expect(privateRoomLine([])).toBe('Private room – only you can see this room');
 	});
 

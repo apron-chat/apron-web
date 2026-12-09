@@ -61,13 +61,12 @@ export function quietestFirst<T extends Pick<RoomSnapshot, 'latestLogId'>>(rooms
 export const PRIVATE_LINE_TAIL = ' can see this room';
 
 /**
- * The line under an untitled private room's name: who can see it, with the one other person's status in words
- * where there is one ("Online · Private room – only you and Bob can see this room").
+ * The line under an untitled private room's name: who can see it ("Private room – only you and Bob can see this
+ * room"). The one other person's status is their face's dot beside it, not words here.
  */
-export function privateRoomLine(others: readonly string[], status?: string): string {
+export function privateRoomLine(others: readonly string[]): string {
 	const who = others.length === 0 ? 'you' : others.length > 1 ? 'members' : `you and ${others[0]}`;
-	const line = `Private room – only ${who}${PRIVATE_LINE_TAIL}`;
-	return status && others.length === 1 ? `${status} · ${line}` : line;
+	return `Private room – only ${who}${PRIVATE_LINE_TAIL}`;
 }
 
 /** Resolves with the room once the client lists it as joined; rejects after `waitMs` without it. */
