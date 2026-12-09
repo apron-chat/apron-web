@@ -21,7 +21,7 @@
 	const count = (n: number) => n.toLocaleString();
 </script>
 
-<StatusBanner tone={job.state === 'loading' ? 'warn' : job.state === 'failed' ? 'danger' : 'none'} role={job.state === 'failed' ? 'alert' : 'status'} live={job.state !== 'loading'} action={jobAction} textTestid="history-job">
+<StatusBanner tone={job.state === 'loading' ? 'warn' : job.state === 'failed' ? 'danger' : 'none'} role={job.state === 'failed' ? 'alert' : 'status'} action={jobAction} textTestid="history-job">
 	{#if job.state === 'loading'}{loadingNote(job)}{:else if job.state === 'retention'}{@const days = job.days === undefined ? undefined : `${count(job.days)} ${job.days === 1 ? 'day' : 'days'}`}That’s older than your{' '}{#if onretention && !days}<button type="button" class="ap-link" onclick={onretention}>history retention</button>{:else}history retention{/if}{#if days}{' ('}{#if onretention}<button type="button" class="ap-link" aria-label="Change retention ({days})" title="Change retention" onclick={onretention}>{days}</button>{:else}{days}{/if}){/if}, so it isn’t loaded.{:else}Couldn’t load older history: {job.error}{/if}
 </StatusBanner>
 {#snippet jobAction()}

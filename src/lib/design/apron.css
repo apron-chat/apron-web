@@ -672,7 +672,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* StatusBanner — a pill, --control-md tall plus --pill-inset each side, whatever it holds: its lead (a dot or an icon,
    centred in a --control-md slot) and its controls (--control-md, round) each sit --pill-inset from the edge, so they
    follow its curve; the words go between, with room for their own end where there's no control. */
-.ap-status { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2) var(--space-4) var(--space-2) calc(var(--pill-inset) - 1px); background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
+.ap-status { display: flex; align-items: center; gap: var(--space-1); padding-block: var(--space-2); padding-inline: calc(var(--pill-inset) - 1px) var(--space-4); background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
 .ap-status-action { padding-inline-end: calc(var(--pill-inset) - 1px); }
 .ap-status-text { flex: 1; }
 .ap-status-action .ap-status-text { margin-inline-end: var(--space-1); }

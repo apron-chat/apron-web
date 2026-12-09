@@ -79,4 +79,19 @@ describe('ConnectionNotice', () => {
 		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
 		expect(button('Sign in')).not.toBeNull();
 	});
+
+	it('shows the pill again the next time the connection needs you, once it was back in between', () => {
+		const session = limited(0);
+		render(ConnectionNotice, { session: session as unknown as SessionView, onretry: () => undefined });
+		button('Dismiss').click();
+		flushSync();
+		expect(document.querySelector('.ap-connection-pill')).toBeNull();
+		session.connection = 'connected';
+		session.reconnectNeedsAttention = false;
+		flushSync();
+		session.connection = 'reconnecting';
+		session.reconnectNeedsAttention = true;
+		flushSync();
+		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
+	});
 });

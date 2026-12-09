@@ -34,6 +34,10 @@
 	/** What the pill says, as far as putting it away goes: put away, it stays away until this changes. */
 	const shownFor = $derived(`${session.connection}:${session.reconnectNeedsAttention}:${snapshot.held}`);
 	let dismissedFor = $state<string>();
+	// Once the trouble is over (back, or plainly offline), the next time it needs you shows the pill again.
+	$effect.pre(() => {
+		if (session.connection === 'connected' || session.offlineShown) dismissedFor = undefined;
+	});
 	const retryLabel = $derived(snapshot.held ? 'Sign in' : 'Try Again');
 	/**
 	 * Without the pill, only a live region says it, one span for every state, so a change in it is heard:
