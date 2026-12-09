@@ -17,7 +17,7 @@ describe('JobBar', () => {
 		props.job = { state: 'retention', loaded: 0, days: 30 };
 		flushSync();
 		expect(words()).toBe('That’s older than your history retention (30 days), so it isn’t loaded.');
-		[...document.querySelectorAll('button')].find((button) => button.textContent === 'Change retention')!.click();
+		document.querySelector<HTMLButtonElement>('button[aria-label="Change retention (30 days)"]')!.click();
 		document.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click();
 		props.job = { state: 'failed', loaded: 0, error: 'Too many requests' };
 		flushSync();

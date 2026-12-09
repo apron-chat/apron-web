@@ -6,7 +6,7 @@
 
 	/**
 	 * Older history loading from the server (`$lib/ui/backfill`), in the toasts above the composer: how far it has got,
-	 * of about how many, and Cancel; or why the last load stopped (the retention, with a way to change it; a failure).
+	 * of about how many, and Cancel; or why the last load stopped (the retention, whose days open where to change it; a failure).
 	 * Loaded on demand, the first time a job shows.
 	 */
 	interface Props {
@@ -21,13 +21,12 @@
 </script>
 
 <StatusBanner tone={job.state === 'loading' ? 'warn' : job.state === 'failed' ? 'danger' : 'none'} role={job.state === 'failed' ? 'alert' : 'status'} live={job.state !== 'loading'} action={jobAction} textTestid="history-job">
-	{#if job.state === 'loading'}{loadingNote(job)}{:else if job.state === 'retention'}That’s older than your history retention{job.days !== undefined ? ` (${count(job.days)} ${job.days === 1 ? 'day' : 'days'})` : ''}, so it isn’t loaded.{:else}Couldn’t load older history: {job.error}{/if}
+	{#if job.state === 'loading'}{loadingNote(job)}{:else if job.state === 'retention'}{@const days = job.days === undefined ? undefined : `${count(job.days)} ${job.days === 1 ? 'day' : 'days'}`}That’s older than your{' '}{#if onretention && !days}<button type="button" class="ap-link" onclick={onretention}>history retention</button>{:else}history retention{/if}{#if days}{' ('}{#if onretention}<button type="button" class="ap-link" aria-label="Change retention ({days})" title="Change retention" onclick={onretention}>{days}</button>{:else}{days}{/if}){/if}, so it isn’t loaded.{:else}Couldn’t load older history: {job.error}{/if}
 </StatusBanner>
 {#snippet jobAction()}
 	{#if job.state === 'loading'}
 		<Button variant="ghost" size="sm" label="Cancel" onclick={oncancel} />
 	{:else}
-		{#if job.state === 'retention' && onretention}<Button variant="ghost" size="sm" label="Change retention" onclick={onretention} />{/if}
 		<button class="ap-iconbtn ap-toast-close" type="button" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}><X size={14} aria-hidden="true" /></button>
 	{/if}
 {/snippet}

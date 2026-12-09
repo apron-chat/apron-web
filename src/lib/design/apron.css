@@ -2519,12 +2519,13 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
 .ap-dmintro-detail { overflow-wrap: anywhere; }
 .ap-dmintro-private { color: var(--private); font-weight: 600; }
 .ap-dmintro-private svg { --ap-icon-size: 13px; margin-inline-end: var(--space-2); }
-/* AddedBanner — under a private room's header when someone else added you: what happened, its × in the corner, then Mute, Leave and Dismiss. */
-.ap-addedbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-1) var(--space-2); margin: var(--space-3) var(--space-4) var(--space-1); padding: var(--space-1) var(--space-1) var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--private) 30%, transparent); border-radius: var(--radius-lg); background: var(--ground); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
-/* Its sentence beside the × in the top corner, centred on the ×'s first line; its actions in one row under both. */
+/* AddedBanner — under a private room's header when someone else added you: what happened, then Mute, Leave and its × in the
+   top corner, on the sentence's first line however far it wraps (as ActionBanner's). */
+.ap-addedbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-1) var(--space-3); margin: var(--space-3) var(--space-4) var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--private) 30%, transparent); border-radius: var(--radius-lg); background: var(--ground); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-addedbar-text { min-width: 0; margin: 0; padding-block: calc((var(--control-md) - var(--leading-ui)) / 2); }
-.ap-addedbar-actions, .ap-addedbar-error { grid-column: 1 / -1; }
-.ap-addedbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ap-addedbar-actions { display: flex; align-items: center; gap: var(--space-1); }
+.ap-addedbar-actions .ap-addedbar-note { padding-inline: var(--space-2); }
+.ap-addedbar-error { grid-column: 1 / -1; }
 /* PeoplePicker (PrivateRoomForm, AddMembersForm) — the people picked, as chips in a field, then everyone who matches, as a listbox; at the limit, your
    private rooms to leave instead. */
 .ap-pick-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); height: auto; min-height: var(--control-lg); padding: 2px var(--space-1); cursor: text; }
