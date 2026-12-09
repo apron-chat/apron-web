@@ -71,7 +71,7 @@
 		class={['ap-room', nested && 'ap-room-nested', active && 'ap-room-active', className]} onclick={onselect}
 	>
 		{@render lead?.()}
-		<span class="ap-room-text"><span class="ap-room-name"><span class="ap-room-label" title={tip}>{label}</span>{#if isPrivate || federation}{#if isPrivate}<Lock class="ap-lock ap-inline-icon" role="img" aria-label="Private" />{/if}{#if federation}<span class={['ap-shared', federation.remote && 'ap-shared-remote']} role="img" aria-label={federation.text} title={federation.text}><Globe class="ap-inline-icon" aria-hidden="true" /></span>{/if}{/if}</span>{@render lines?.()}</span>
+		<span class="ap-room-text"><span class="ap-room-name"><span class="ap-room-label" title={tip}>{label}</span>{#if isPrivate || federation}{#if isPrivate}<span class="ap-lock" role="img" aria-label="Private room" title="Private room"><Lock class="ap-inline-icon" aria-hidden="true" /></span>{/if}{#if federation}<span class={['ap-shared', federation.remote && 'ap-shared-remote']} role="img" aria-label={federation.text} title={federation.text}><Globe class="ap-inline-icon" aria-hidden="true" /></span>{/if}{/if}</span>{@render lines?.()}</span>
 		{#if muted}<BellOff class="ap-muted" role="img" aria-label="Muted" />{/if}
 		{@render children?.()}
 	</button>

@@ -21,12 +21,20 @@
 		 * right under `dir="rtl"`); none when that isn't on screen.
 		 */
 		pointer?: boolean;
+		/** Escape while focus is in it: put it away, as its quiet choice (Not now, Cancel) does. */
+		onescape?: () => void;
 		/** Classes for the nudge, added to its own. */
 		class?: ClassValue;
 		/** A `data-testid` for the nudge. */
 		testid?: string;
 	}
-	let { title, detail, note, icon, children, actions, pointer = false, class: className, testid }: Props = $props();
+	let { title, detail, note, icon, children, actions, pointer = false, onescape, class: className, testid }: Props = $props();
+
+	function keydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape' || !onescape) return;
+		event.preventDefault();
+		onescape();
+	}
 	const id = $props.id();
 </script>
 
@@ -35,7 +43,8 @@
 	On the surface, unlike ActionBanner's accent: it asks, rather than reports something that happened.
 -->
 <!-- Named and described by its title and detail. -->
-<div role="dialog" data-testid={testid} class={['ap-nudge', pointer && 'ap-nudge-pointer', className]} aria-labelledby="{id}-title" aria-describedby={detail ? `${id}-detail` : undefined}>
+<!-- svelte-ignore a11y_interactive_supports_focus (Escape comes from its buttons, which take focus; it doesn't) -->
+<div role="dialog" onkeydown={keydown} data-testid={testid} class={['ap-nudge', pointer && 'ap-nudge-pointer', className]} aria-labelledby="{id}-title" aria-describedby={detail ? `${id}-detail` : undefined}>
 	<div class="ap-nudge-top">
 		{#if icon}<span class="ap-nudge-icon" aria-hidden="true">{@render icon()}</span>{/if}
 		<div class="ap-nudge-text">

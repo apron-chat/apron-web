@@ -28,49 +28,40 @@
 			? 'This app’s browser can’t, so open Apron in your browser first.'
 			: `It opens full screen, like an app${alerts ? ', and can alert you when it’s closed' : ''}.`
 	);
-
-	function keydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		ondecline();
-	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="install-prompt" onkeydown={keydown}>
-	<Nudge title="Add Apron to your Home Screen?" {detail} testid="install-prompt">
-		{#snippet icon()}<HousePlus size={16} strokeWidth={2} />{/snippet}
-		{#if showingSteps && way !== 'prompt'}
-			<ol class="ap-nudge-steps" data-testid="install-steps">
-				{#if way === 'ios-safari'}
-					<li>Tap <b><Share class="ap-nudge-glyph ap-inline-icon" />Share</b>, in the toolbar or Safari’s <Ellipsis class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="More" /> menu</li>
-					<li>Choose <b><SquarePlus class="ap-nudge-glyph ap-inline-icon" />Add to Home Screen</b> (under <b>View More</b>, if it isn’t listed)</li>
-					<li>Tap <b>Add</b></li>
-				{:else if way === 'ios-browser'}
-					<li>Tap <b><Share class="ap-nudge-glyph ap-inline-icon" />Share</b>, by the address or in the browser’s menu</li>
-					<li>Choose <b><SquarePlus class="ap-nudge-glyph ap-inline-icon" />Add to Home Screen</b> (under <b>View More</b>, if it isn’t listed)</li>
-					<li>Tap <b>Add</b></li>
-				{:else if way === 'android'}
-					<li>Open the browser’s menu <EllipsisVertical class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="Menu" /></li>
-					<li>Choose <b>Install app</b> or <b>Add to Home screen</b></li>
-					<li>Confirm</li>
-				{:else}
-					<li>Open this app’s menu (<Ellipsis class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="More" /> or <EllipsisVertical class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="Menu" />) and choose to open the page in your browser</li>
-					<li>From there, add Apron to your Home Screen</li>
-				{/if}
-			</ol>
-			{#if way !== 'in-app'}<p class="ap-nudge-note">Not there? Open this page in {way === 'android' ? 'your browser' : 'Safari'} first.</p>{/if}
-		{/if}
-		{#snippet actions()}
-			{#if way === 'prompt'}
-				<Button size="sm" variant="ghost" label="Not now" onclick={ondecline} />
-				<Button size="sm" variant="primary" label="Install" onclick={oninstall} />
+<Nudge title="Add Apron to your Home Screen?" {detail} onescape={ondecline} testid="install-prompt">
+	{#snippet icon()}<HousePlus size={16} strokeWidth={2} />{/snippet}
+	{#if showingSteps && way !== 'prompt'}
+		<ol class="ap-nudge-steps" data-testid="install-steps">
+			{#if way === 'ios-safari'}
+				<li>Tap <b><Share class="ap-nudge-glyph ap-inline-icon" />Share</b>, in the toolbar or Safari’s <Ellipsis class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="More" /> menu</li>
+				<li>Choose <b><SquarePlus class="ap-nudge-glyph ap-inline-icon" />Add to Home Screen</b> (under <b>View More</b>, if it isn’t listed)</li>
+				<li>Tap <b>Add</b></li>
+			{:else if way === 'ios-browser'}
+				<li>Tap <b><Share class="ap-nudge-glyph ap-inline-icon" />Share</b>, by the address or in the browser’s menu</li>
+				<li>Choose <b><SquarePlus class="ap-nudge-glyph ap-inline-icon" />Add to Home Screen</b> (under <b>View More</b>, if it isn’t listed)</li>
+				<li>Tap <b>Add</b></li>
+			{:else if way === 'android'}
+				<li>Open the browser’s menu <EllipsisVertical class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="Menu" /></li>
+				<li>Choose <b>Install app</b> or <b>Add to Home screen</b></li>
+				<li>Confirm</li>
 			{:else}
-				{#if !showingSteps}<Button size="sm" variant="ghost" label="Not now" onclick={ondecline} />{/if}
-				<!-- One button that changes, so it keeps focus (and Escape keeps working) as the steps show. -->
-				<Button size="sm" variant="primary" label={showingSteps ? 'Got it' : 'Show me how'} onclick={showingSteps ? ondecline : () => (showingSteps = true)} />
+				<li>Open this app’s menu (<Ellipsis class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="More" /> or <EllipsisVertical class="ap-nudge-glyph ap-inline-icon" role="img" aria-label="Menu" />) and choose to open the page in your browser</li>
+				<li>From there, add Apron to your Home Screen</li>
 			{/if}
-		{/snippet}
-	</Nudge>
-</div>
+		</ol>
+		{#if way !== 'in-app'}<p class="ap-nudge-note">Not there? Open this page in {way === 'android' ? 'your browser' : 'Safari'} first.</p>{/if}
+	{/if}
+	{#snippet actions()}
+		{#if way === 'prompt'}
+			<Button size="sm" variant="ghost" label="Not now" onclick={ondecline} />
+			<Button size="sm" variant="primary" label="Install" onclick={oninstall} />
+		{:else}
+			{#if !showingSteps}<Button size="sm" variant="ghost" label="Not now" onclick={ondecline} />{/if}
+			<!-- One button that changes, so it keeps focus (and Escape keeps working) as the steps show. -->
+			<Button size="sm" variant="primary" label={showingSteps ? 'Got it' : 'Show me how'} onclick={showingSteps ? ondecline : () => (showingSteps = true)} />
+		{/if}
+	{/snippet}
+</Nudge>
 

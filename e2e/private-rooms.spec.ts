@@ -96,7 +96,7 @@ test.describe('signed in to an account', () => {
 			await expect(row).toHaveAccessibleName('Margaret Hamilton');
 			await row.click();
 			const banner = page.getByTestId('added-banner');
-			await expect(banner).toContainText('You were added to this private room.');
+			await expect(banner).toContainText('You were added to this room.');
 			await banner.getByRole('button', { name: 'Dismiss' }).click();
 			await expect(banner).toHaveCount(0);
 			await preview.openRoom('general');
