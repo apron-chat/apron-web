@@ -4946,7 +4946,7 @@
 				<div class="ap-shell-banner">
 					<StatusBanner tone="danger">
 						This thread is no longer available on the server.
-						{#snippet action()}<button class="ap-btn ap-btn-sm" type="button" onclick={backToRoom}>Back to room</button>{/snippet}
+						{#snippet action()}<button class="ap-pillbtn" type="button" onclick={backToRoom}>Back to room</button>{/snippet}
 					</StatusBanner>
 				</div>
 			{/if}
