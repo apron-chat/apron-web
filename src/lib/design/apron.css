@@ -677,7 +677,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* StatusBanner — a pill, --control-md tall plus --pill-inset each side, whatever it holds: its lead (a dot or an icon,
    centred in a --control-md slot) and its controls (--control-md, round) each sit --pill-inset from the edge, so they
    follow its curve; the words go between, with room for their own end where there's no control. */
-.ap-status { display: flex; align-items: flex-start; gap: var(--space-1); padding-block: var(--space-2); padding-inline: calc(var(--pill-inset) - 1px) var(--space-4); background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
+.ap-status { display: flex; align-items: flex-start; gap: var(--space-1); padding-block: var(--space-2); padding-inline: calc(var(--pill-inset) - 1px) var(--space-4); background: var(--ground); border: 1px solid var(--line); border-radius: var(--ap-pill-r); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
 .ap-status-action { padding-inline-end: calc(var(--pill-inset) - 1px); }
 .ap-status-text { flex: 1; }
 .ap-status-action .ap-status-text { margin-inline-end: var(--space-1); }
@@ -710,7 +710,9 @@ a.ap-embed-card:hover { background: var(--hover); }
  * - in a pill, which is grey, a text button under the pointer inverts (ink on the pill's ground) and a round icon button
  *   lifts to the page's ground: a darker grey on grey would barely show.
  */
-.ap-status { --ground: var(--bg-200); --nest-r: var(--radius-full); --nest-inset: var(--pill-inset); }
+/* A pill's corner is half its one-line height, not --radius-full: one line, it's round all the same; wrapped, it's
+   a card's corner (18px), which its 28px controls, --pill-inset in, follow exactly (18 − 4 = 14, their own radius). */
+.ap-status { --ground: var(--bg-200); --ap-pill-r: calc(var(--control-md) / 2 + var(--pill-inset)); --nest-r: var(--ap-pill-r); --nest-inset: var(--pill-inset); }
 .ap-jumpbar { --ground: var(--bg-200); --nest-r: var(--radius-full); --nest-inset: var(--pill-inset); }
 .ap-banner { --ground: var(--accent-soft); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 .ap-nudge, .ap-selbar { --ground: var(--bg-200); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
