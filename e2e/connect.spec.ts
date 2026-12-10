@@ -123,6 +123,29 @@ test.describe('the server pane', () => {
 		await expect(form.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
 	});
 
+	test('Connect to another server…: a recent server opens in a new tab too, marked so; this one goes on here', async ({ preview, page, context }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('apron.recentServers', JSON.stringify([{ url: 'wss://server.apron.chat/', title: 'Demo' }, { url: 'wss://work.example/', title: 'Work' }]));
+		});
+		await preview.openRoot();
+		await preview.openConnect();
+		const recent = page.getByRole('group', { name: 'Recent servers' });
+		const work = recent.getByRole('button', { name: /^Work/ });
+		await expect(work.getByRole('img', { name: 'Opens in a new tab' })).toBeVisible();
+		const own = recent.getByRole('button', { name: /wss:\/\/server\.apron\.chat\// });
+		await expect(own).toBeVisible();
+		await expect(own.getByRole('img')).toHaveCount(0);
+		const [tab] = await Promise.all([context.waitForEvent('page'), work.click()]);
+		await expect.poll(() => tab.url()).toMatch(/#server=wss:\/\/work\.example\/$/);
+		await expect(page.getByRole('form', { name: 'Sign in' })).toBeHidden();
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		await tab.close();
+		// This server, picked, goes on here.
+		await preview.openConnect();
+		await own.click();
+		await expect(page.getByTestId('connect-server')).toBeVisible();
+	});
+
 	test('Disconnect’s connect screen connects here, in this tab', async ({ preview, page }) => {
 		await preview.openRoot();
 		await head(preview).getByRole('button', { name: /^Server: / }).click();
