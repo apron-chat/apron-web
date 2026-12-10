@@ -1,0 +1,116 @@
+<!-- @dsCard group="Feedback" height=1400 subtitle="Every notice side by side: pills, toasts and cards, wide and on a phone, in light or dark and either direction" -->
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"><title>Notices</title>
+<style>
+  .nb-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 8px 0 10px; background: var(--bg-100); border-bottom: 1px solid var(--line); font-size: var(--text-sm); color: var(--ink-muted); }
+  .nb-bar label { display: inline-flex; gap: 6px; align-items: center; }
+  .nb-group { margin: 18px 0 4px; font-size: var(--text-ui); font-weight: 600; color: var(--ink); }
+  .nb-group small { font-weight: 400; color: var(--ink-muted); }
+  .nb-row { display: grid; grid-template-columns: 44px 200px 640px 300px; gap: 16px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .nb-id { font: 600 12px ui-monospace, monospace; color: var(--ink-muted); padding-top: 8px; }
+  .nb-name { font-size: var(--text-sm); color: var(--ink); padding-top: 6px; }
+  .nb-name small { display: block; color: var(--ink-muted); }
+  .nb-cell { position: relative; container-type: inline-size; display: flex; flex-direction: column; align-items: center; }
+  .nb-cell.nb-start { align-items: stretch; }
+  .nb-head { font-size: var(--text-sm); color: var(--ink-muted); padding-top: 0; }
+  /* Shown in place: the app floats these over the pane, fixed or absolute, which a sheet can't. */
+  .nb-cell :is(.ap-toast, .ap-banner-float, .ap-connection-pill) { position: static; inset: auto; transform: none; height: auto; max-width: 100%; }
+  .nb-cell .ap-toast-end { align-self: flex-end; }
+</style>
+</head>
+<body>
+<div class="nb-bar">
+  <label>Theme <select id="nb-theme"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <label>Direction <select id="nb-dir"><option value="ltr">Left to right</option><option value="rtl">Right to left</option></select></label>
+  <span>Each row: wide (640px), then a phone (300px). Hover a button to see its hover.</span>
+</div>
+<div id="root"></div>
+<script src="notices-app.js"></script>
+<script>
+  var A = window.Apron, root = document.getElementById('root'), now = Date.now(), none = function () {};
+  var APP = window.APRON_NOTICES || {};
+  var CHEVRON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+  var CHECK = '<svg class="ap-tlstatus-done" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+  document.getElementById('nb-theme').onchange = function (event) {
+    if (event.target.value) document.documentElement.dataset.theme = event.target.value;
+    else delete document.documentElement.dataset.theme;
+  };
+  document.getElementById('nb-dir').onchange = function (event) { document.documentElement.dir = event.target.value; };
+
+  function group(title, note) {
+    var h = document.createElement('div'); h.className = 'nb-group';
+    h.innerHTML = title + (note ? ' <small>' + note + '</small>' : ''); root.appendChild(h);
+  }
+  /**
+   * One notice in one state, wide and on a phone. `draw(cell)` draws it into a cell: a design component with
+   * Apron.render, or the app's own notice by its key in notices-app.js (`app('key')`).
+   */
+  function row(id, name, source, draw, start) {
+    var r = document.createElement('div'); r.className = 'nb-row';
+    r.innerHTML = '<div class="nb-id">' + id + '</div><div class="nb-name">' + name + '<small>' + source + '</small></div>';
+    [640, 300].forEach(function (width) {
+      var cell = document.createElement('div'); cell.className = 'nb-cell' + (start ? ' nb-start' : ''); cell.style.width = width + 'px';
+      r.appendChild(cell);
+      try { draw(cell); } catch (error) { cell.textContent = 'Couldn’t draw: ' + error.message; }
+    });
+    root.appendChild(r);
+  }
+  function app(key) {
+    return function (cell) { cell.innerHTML = APP[key] || 'Missing from notices-app.js: ' + key; };
+  }
+  function live(C, props, wrap) {
+    return function (cell) {
+      var at = cell;
+      if (wrap) { at = document.createElement('div'); at.className = wrap; cell.appendChild(at); }
+      A.render(C, at, props);
+    };
+  }
+
+  var head = document.createElement('div'); head.className = 'nb-row';
+  head.innerHTML = '<div></div><div></div><div class="nb-head">Wide</div><div class="nb-head">Phone</div>';
+  root.appendChild(head);
+
+  group('Toasts', 'above the composer, centred; the connection’s own error at the end');
+  row('T1', 'A request still going', 'Toasts', app('toast-pending'));
+  row('T2', 'A request that failed', 'Toasts', app('toast-error'));
+  row('T3', 'The connection’s error', 'Toasts', app('toast-connection-error'));
+  row('T4', 'Older history loading', 'JobBar, in Toasts', app('job-loading'));
+  row('T5', 'History stopped at your retention', 'JobBar', app('job-retention'));
+  row('T6', 'History failed to load', 'JobBar', app('job-failed'));
+
+  group('Connection', 'on the open room’s header');
+  row('C1', 'Connecting', 'ConnectionNotice', app('connection-connecting'), true);
+  row('C2', 'Connection lost, needing you', 'ConnectionNotice', app('connection-lost'), true);
+  row('C3', 'Signed out', 'ConnectionNotice', app('connection-held'), true);
+  row('C4', 'Offline', 'OfflineBanner', app('offline'), true);
+
+  group('Waits', 'a request the server holds back for a while');
+  row('W1', 'History', 'RateLimitNotice', live(A.RateLimitNotice, { scope: 'history', until: now + 17000 }));
+  row('W2', 'Sending', 'RateLimitNotice, above the composer', live(A.RateLimitNotice, { scope: 'message', until: now + 28000 }, 'ap-shell-waits'), true);
+  row('W3', 'Sending, an hour or more', 'RateLimitNotice', live(A.RateLimitNotice, { scope: 'message', until: now + (3 * 60 + 12) * 60000, ondismiss: none }, 'ap-shell-waits'), true);
+  row('W4', 'Uploads', 'RateLimitNotice', live(A.RateLimitNotice, { scope: 'upload', until: now + 2 * 3600000, ondismiss: none }, 'ap-shell-waits'), true);
+
+  group('In the timeline');
+  row('L1', 'Loading', 'TimelineLoading', live(A.TimelineLoading, { label: 'Loading messages…' }));
+  row('L2', 'Checking for new messages', 'TimelineLoading', live(A.TimelineLoading, { label: 'Checking for new messages…' }));
+  row('L3', 'Back online', 'TimelineLoading', live(A.TimelineLoading, { label: 'Back online', icon: A.html(CHECK) }));
+  row('L4', 'Connecting, with a way out', 'TimelineLoading', live(A.TimelineLoading, { label: 'Connecting to chat.example.org…', action: A.html('<button type="button" class="ap-btn ap-btn-sm">Change server</button>') }));
+  row('L5', 'The day', 'FloatingDay', live(A.FloatingDay, { label: 'Monday, 12 October', shown: true }));
+  row('L6', 'Jump to mention', 'JumpBar, docked', live(A.JumpBar, { docked: true, count: 5, mentions: 2 }), true);
+  row('L7', 'Jump to mention, one', 'JumpBar, docked', live(A.JumpBar, { docked: true, count: 1, mentions: 1 }), true);
+  row('L8', 'Thread is not available', 'StatusBanner, in the page', live(A.StatusBanner, { children: A.html('Thread is not available'), icon: A.html('<button type="button" class="ap-iconbtn ap-status-back" aria-label="Back to room" title="Back to room">' + CHEVRON + '</button>') }, 'ap-shell-banner'), true);
+
+  group('Cards', 'what asks something of you, or a new version');
+  row('K1', 'A new version', 'UpdateNotice', app('update'));
+  row('K2', 'Notifications', 'NotifyPrompt', app('notify'), true);
+  row('K3', 'Install', 'InstallPrompt', app('install'), true);
+  row('K4', 'Let others edit', 'EditorsPrompt', app('editors'), true);
+  row('K5', 'You were added', 'AddedBanner', live(A.AddedBanner, { onmute: none, onleave: none, ondismiss: none }), true);
+  row('K6', 'You were added, muted', 'AddedBanner', live(A.AddedBanner, { muted: true, onunmute: none, onleave: none, ondismiss: none }), true);
+  row('K7', 'Selecting messages', 'SelectionBar', live(A.SelectionBar, { count: 3, threads: [{ thread: 'deploy', name: 'Deploy' }], onselectrange: none, oncopy: function () { return true; }, onnewthread: none }), true);
+</script>
+</body>
+</html>

@@ -38,6 +38,8 @@ for (const f of readdirSync('src/lib/design/previews')) {
 	if (!f.endsWith('.html')) continue;
 	const dir = `${OUT}/${f.slice(0, -5)}`;
 	mkdirSync(dir, { recursive: true });
-	writeFileSync(`${dir}/preview.html`, readFileSync(`src/lib/design/previews/${f}`));
+	// A script beside the preview (Notices.html's notices-app.js) goes inside it: each preview is one file.
+	const page = readFileSync(`src/lib/design/previews/${f}`, 'utf8').replace(/<script src="([\w-]+\.js)"><\/script>/g, (_, js) => `<script>\n${readFileSync(`src/lib/design/previews/${js}`, 'utf8')}</script>`);
+	writeFileSync(`${dir}/preview.html`, page);
 }
 console.log(`${OUT}/bundle.js  ${(js.length / 1024).toFixed(1)} KB · ${names.length} components`);
