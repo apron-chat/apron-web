@@ -4,7 +4,7 @@
 	import DismissButton from './DismissButton.svelte';
 
 	interface Props {
-		/** What happened, in a few words: "Apron has been updated". */
+		/** What happened, in a few words: "New client update". */
 		title: string;
 		/** One more line, such as what the action costs. */
 		detail?: string;
