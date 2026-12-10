@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FetchedPage, RoomSnapshot } from '$lib/protocol/client';
 import type { MessageRecord } from '$lib/protocol/types';
 import type { Coverage } from '$lib/history/history-keeper';
-import { Backfill, BACKFILL_PAGE, type BackfillHost } from './backfill.svelte';
+import { Backfill, BACKFILL_PAGE, loadingNote, type BackfillHost } from './backfill.svelte';
 
 const DAY = 86_400_000;
 const START = Date.UTC(2026, 10, 1);
@@ -51,6 +51,23 @@ function setup({ total = 2000, loaded = 50, kept = 0, keeping = true, retentionD
 	};
 	return { all, host, fetchOlder, loadOlder, added, clientFrom: () => clientFrom };
 }
+
+/** Every job `backfill` shows, in order, as it sets each. */
+function recordJobs(backfill: Backfill): Array<Backfill['job']> {
+	const jobs: Array<Backfill['job']> = [];
+	const accessor = Object.getOwnPropertyDescriptor(Backfill.prototype, 'job')!;
+	Object.defineProperty(backfill, 'job', { get: () => accessor.get!.call(backfill), set: (job) => (jobs.push(job), accessor.set!.call(backfill, job)) });
+	return jobs;
+}
+
+describe('loadingNote', () => {
+	it('says how far and of about how many once it knows either, and no count before: not "0 messages"', () => {
+		expect(loadingNote({ loaded: 0 })).toBe('Loading history from server…');
+		expect(loadingNote({ loaded: 0, estimate: 950 })).toBe('Loading history from server: 0 of ~950 messages');
+		expect(loadingNote({ loaded: 200 })).toBe('Loading history from server: 200 messages');
+		expect(loadingNote({ loaded: 1200, estimate: 4000 })).toBe(`Loading history from server: ${(1200).toLocaleString()} of ~${(4000).toLocaleString()} messages`);
+	});
+});
 
 describe('Backfill', () => {
 	it('fills what this device keeps from the server back to a message, a page of 200 at a time, without loading it into the room', async () => {
@@ -104,6 +121,33 @@ describe('Backfill', () => {
 		expect(jobs[0]).toMatchObject({ state: 'loading', loaded: 0 });
 		expect(jobs[0]!.estimate).toBeGreaterThan(900);
 		expect(jobs[0]!.estimate).toBeLessThan(1000);
+	});
+
+	it('says about how far it has to go before the first page comes where nothing is kept, as where it is', async () => {
+		const { host, loadOlder } = setup({ keeping: false });
+		const backfill = new Backfill(host);
+		const jobs: Array<typeof backfill.job> = [];
+		const page = loadOlder.getMockImplementation()!;
+		loadOlder.mockImplementationOnce(async (...args) => {
+			jobs.push(backfill.job);
+			return page(...args);
+		});
+		expect(await backfill.run({ rooms: ['general'], message: at(1000) })).toMatchObject({ end: 'found' });
+		// 950 between the 50 loaded and the message, as the job asks for its first page.
+		expect(jobs[0]).toMatchObject({ state: 'loading', loaded: 0 });
+		expect(jobs[0]!.estimate).toBeGreaterThan(900);
+		expect(jobs[0]!.estimate).toBeLessThan(1000);
+	});
+
+	it('guesses nothing for a room it won’t page: not "0 of ~0"', async () => {
+		const { host, loadOlder } = setup({ keeping: false });
+		const backfill = new Backfill(host);
+		const jobs = recordJobs(backfill);
+		// Between two of the messages loaded: none was made then, and there is nothing to page back to.
+		expect(await backfill.run({ rooms: ['general'], message: String(Number(at(1960)) + 1) })).toEqual({ end: 'absent' });
+		expect(loadOlder).not.toHaveBeenCalled();
+		expect(jobs.length).toBeGreaterThan(0);
+		expect(jobs.filter((job) => job?.estimate !== undefined)).toEqual([]);
 	});
 
 	it('stops when cancelled, or once the reader is elsewhere, keeping what it loaded', async () => {

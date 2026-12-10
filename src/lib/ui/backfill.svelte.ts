@@ -26,9 +26,13 @@ export const BACKFILL_PAGE = 200;
 /** Why a job failed, when nothing says more. */
 export const FAILED = 'The server didn’t send it.';
 
-/** What a job under way says: how far it has got, of about how many (the job bar's, and Search's while it loads). */
+/**
+ * What a job under way says: how far it has got, of about how many (the job bar's, and Search's while it loads). Before
+ * it has either, no count: "0 messages" would read as none to find.
+ */
 export function loadingNote(job: Pick<BackfillJob, 'loaded' | 'estimate'>): string {
 	const count = (n: number) => n.toLocaleString();
+	if (!job.loaded && job.estimate === undefined) return 'Loading history from server…';
 	return `Loading history from server: ${count(job.loaded)}${job.estimate !== undefined ? ` of ~${count(job.estimate)}` : ''} messages`;
 }
 
