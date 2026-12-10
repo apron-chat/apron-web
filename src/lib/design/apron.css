@@ -82,6 +82,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-iconbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .ap-iconbtn-lg { width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-md); }
 .ap-iconbtn-round { border-radius: var(--radius-full); }
+.ap-iconbtn-sm { width: var(--control-sm); height: var(--control-sm); }
 /* A pressed toggle, or the button whose menu is open. */
 .ap-iconbtn-on, .ap-iconbtn-on:hover:not(:disabled) { background: var(--pressed); color: var(--ink); }
 .ap-iconbtn-rec, .ap-iconbtn-rec:hover { color: var(--danger); }
@@ -672,19 +673,20 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* StatusBanner — a pill, --control-md tall plus --pill-inset each side, whatever it holds: its lead (a dot or an icon,
    centred in a --control-md slot) and its controls (--control-md, round) each sit --pill-inset from the edge, so they
    follow its curve; the words go between, with room for their own end where there's no control. */
-.ap-status { display: flex; align-items: center; gap: var(--space-1); padding-block: var(--space-2); padding-inline: calc(var(--pill-inset) - 1px) var(--space-4); background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
+.ap-status { display: flex; align-items: flex-start; gap: var(--space-1); padding-block: var(--space-2); padding-inline: calc(var(--pill-inset) - 1px) var(--space-4); background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
 .ap-status-action { padding-inline-end: calc(var(--pill-inset) - 1px); }
 .ap-status-text { flex: 1; }
 .ap-status-action .ap-status-text { margin-inline-end: var(--space-1); }
-/* Its controls take no height of their own: pulled into the padding, the pill stays as tall with them as without. */
+/* Its controls take no height of their own: pulled into the padding, the pill stays as tall with them as without.
+   Its lead and controls sit on the first line, so when the words wrap they stay by the start of them, as a card's do. */
 .ap-status :is(.ap-btn, .ap-iconbtn) { flex: none; height: var(--control-md); margin-block: calc((var(--leading-ui) - var(--control-md)) / 2); }
 .ap-status .ap-iconbtn { width: var(--control-md); }
-.ap-status-dot { width: 8px; height: 8px; margin-inline: calc((var(--control-md) - 8px) / 2); border-radius: var(--radius-full); flex: none; }
+.ap-status-dot { width: 8px; height: 8px; margin: calc((var(--leading-ui) - 8px) / 2) calc((var(--control-md) - 8px) / 2); border-radius: var(--radius-full); flex: none; }
 .ap-status-ok { background: var(--ok); }
 .ap-status-warn { background: var(--warn); }
 .ap-status-danger { background: var(--danger); }
 /* Offline (no network): nothing is wrong here, so no coloured dot; a muted cloud says it. */
-.ap-status-icon { flex: none; width: 16px; height: 16px; margin-inline: calc((var(--control-md) - 16px) / 2); color: var(--ink-muted); }
+.ap-status-icon { flex: none; width: 16px; height: 16px; margin: calc((var(--leading-ui) - 16px) / 2) calc((var(--control-md) - 16px) / 2); color: var(--ink-muted); }
 
 /* RateLimitNotice — a StatusBanner for a request the server refused for a while (`retry_after`): a ring in place of the dot
    that empties as the wait runs out (a clock for a wait of an hour or more), and the time left, which doesn't shift as it counts. */
@@ -791,7 +793,6 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* A 20px disc in a --control-md slot. The @ sits low in its line in every face tried (0.6–1.25px): raised 1px, it's
    within half a pixel of the middle in each. */
 .ap-jumpbar-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-inline: calc((var(--control-md) - 20px) / 2); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: 1; font-weight: 600; }
-.ap-jumpbar-mark > span { translate: 0 -1px; }
 .ap-jumpbar-text { flex: 1; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 .ap-jumpbar-btn { flex: none; font: inherit; font-weight: 600; height: var(--control-md); padding: 0 var(--space-3); border: 0; background: transparent; color: var(--accent); cursor: pointer; }
 .ap-jumpbar-btn:hover { background: var(--accent); color: var(--on-accent); }
@@ -2240,6 +2241,8 @@ button.ap-mention, a.ap-linkchip { max-width: 100%; white-space: normal; overflo
 
 /* Mention counts: an @ badge in accent beside the room, and in the jump bar */
 .ap-count-at { font-weight: 600; }
+/* An @ beside a count or in a disc: its glyph sits 1px below the digits' centre in the system font, Recursive and Nunito alike, so it rises 1px to sit level with them. */
+.ap-at { display: inline-block; translate: 0 -1px; }
 .ap-count-quiet { background: var(--bg-300); color: var(--ink); }
 /* Unread in a room or thread that isn't muted: ink softened with a little of the rooms list's ground and a touch of denim, so it reads cool, not grey; plain to see where the grey was not. Muted rows keep the grey. */
 .ap-room-unread .ap-count-quiet { background: color-mix(in srgb, color-mix(in srgb, var(--ink) 85%, var(--bg-000)) 82%, var(--denim)); color: var(--bg-000); }

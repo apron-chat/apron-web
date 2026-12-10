@@ -8,7 +8,7 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Eye from '@lucide/svelte/icons/eye';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
-	import X from '@lucide/svelte/icons/x';
+	import DismissButton from './DismissButton.svelte';
 	import { tick } from 'svelte';
 	import CopyButton from './CopyButton.svelte';
 	import type { EmbedComponentProps } from './types';
@@ -66,7 +66,7 @@
 		{#if closed}
 			<button bind:this={showButton} type="button" class="ap-iconbtn ap-embed-termbtn ap-embed-termshow" aria-label="Show terminal" title="Show" onclick={() => toggle(props.onshow, () => closeButton)}><Eye size={14} aria-hidden="true" /></button>
 		{:else if props.onclose}
-			<button bind:this={closeButton} type="button" class="ap-iconbtn ap-embed-termbtn ap-embed-termclose" aria-label="Close terminal" title="Close" onclick={() => toggle(props.onclose, () => showButton)}><X size={14} aria-hidden="true" /></button>
+			<DismissButton bind:element={closeButton} size="sm" class="ap-embed-termbtn ap-embed-termclose" label="Close terminal" tip="Close" onclick={() => toggle(props.onclose, () => showButton)} />
 		{/if}
 	</div>
 	{#if closed}<!-- Closed: no screen, so nothing draws or reads the stream. -->

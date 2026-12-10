@@ -28,7 +28,7 @@
 		</button>
 	{:else}
 		<div role="status" class={['ap-jumpbar', 'ap-jumpbar-at', jumpClass]}>
-			<span class="ap-jumpbar-mark" aria-hidden="true"><span>@</span></span>
+			<span class="ap-jumpbar-mark" aria-hidden="true"><span class="ap-at">@</span></span>
 			<span class="ap-jumpbar-text" title={label}>{label}</span>
 			<button type="button" class="ap-jumpbar-btn" data-testid={buttonTestid} onclick={onjumpmention ?? onjump}>Jump to mention</button>
 		</div>
