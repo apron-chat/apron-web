@@ -148,7 +148,7 @@
 			<Button variant="ghost" label={secondary.label} onclick={secondary.onclick} />
 		{/if}
 		{#if submitNewTab}
-			<Button type="submit" variant="primary" class="ap-btn-newtab" aria-label="{submit}, in a new tab" title="Opens in a new tab" data-testid={submitTestid} disabled={busy && !submitWhileBusy}>{submit}<ExternalLink class="ap-icon" aria-hidden="true" /></Button>
+			<Button type="submit" variant="primary" class="ap-btn-newtab" aria-label="{submit}, in a new tab" data-testid={submitTestid} disabled={busy && !submitWhileBusy}>{submit}<ExternalLink class="ap-icon" aria-hidden="true" /></Button>
 		{:else}
 			<Button type="submit" variant="primary" class={submitElsewhere ? 'ap-btn-elsewhere' : undefined} aria-label={submitElsewhere} data-testid={submitTestid} disabled={busy && !submitWhileBusy} label={submit} />
 		{/if}

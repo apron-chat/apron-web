@@ -658,6 +658,7 @@
 			serverInput = server;
 			connectScheme = scheme;
 			connectChoosing = false;
+			connectNewTab = false;
 			connectOpen = true;
 		}
 	});
@@ -2047,6 +2048,7 @@
 	 */
 	function stayAfterOffer(): void {
 		connectOpen = false;
+		connectNewTab = false;
 		offeringLink = false;
 		if (!client) return;
 		serverInput = client.url;
@@ -2351,6 +2353,7 @@
 			if (scheme) saveLastSignIn(client.url, scheme);
 		}
 		connectOpen = false;
+		connectNewTab = false;
 		offeringLink = false;
 		disconnected = false;
 		// Signed in here, however (a token or a code to its own server starts the client itself): nothing waits on the offer.
@@ -4857,7 +4860,7 @@
 		canCancel={!disconnected && (session.rooms.length > 0 || session.ready || offeringLink)} initialScheme={connectScheme}
 		initialError={links.failure?.error} initialChoosing={connectChoosing} linked={offeringLink && linked ? { server: linked.server, room: linked.room } : undefined}
 		onconnect={leaveBackend} onconnected={connected} oncancel={stayAfterOffer} onsignout={signedOut}
-		onnewtab={connectNewTab && !disconnected ? connectInNewTab : undefined}
+		onnewtab={connectNewTab ? connectInNewTab : undefined}
 	/>
 {:else}
 <!-- A message row's embed, through the app's media gates; and the row being edited, in the editor loaded for it. -->

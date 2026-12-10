@@ -48,7 +48,7 @@
 			{#each all ? recent : recent.slice(0, FEW) as r (r.url)}
 				{@const name = r.label || r.url}
 				<div class="ap-connect-recent-row">
-					<button class="ap-connect-recent-item" type="button" disabled={busy} title={r.newTab ? 'Opens in a new tab' : undefined} onclick={() => onpickrecent?.(r)}>
+					<button class="ap-connect-recent-item" type="button" disabled={busy} onclick={() => onpickrecent?.(r)}>
 						{#if r.avatar}<img class="ap-rail-tile ap-connect-tile" src={r.avatar} alt="" />{:else}<span class="ap-rail-tile ap-connect-tile" aria-hidden="true">{initials(name)}</span>{/if}
 						<span class="ap-room-text">
 							<span class="ap-room-name">{name}</span>

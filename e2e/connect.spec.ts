@@ -119,6 +119,7 @@ test.describe('the server pane', () => {
 		// Back to this server in the field: Continue again, going on here.
 		await preview.openConnect();
 		await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
+		await expect(connect).toBeVisible();
 		await page.getByTestId('server-url-input').fill('wss://server.apron.chat/');
 		await expect(form.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
 	});
