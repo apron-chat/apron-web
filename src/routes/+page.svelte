@@ -4946,9 +4946,9 @@
 			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => { offlineDismissed = true; composer?.focus(); }} />{/if}
 			{#if activeThread && !activeThreadEntry}
 				<div class="ap-shell-banner">
-					<StatusBanner tone="danger">
+					<StatusBanner>
 						Thread is not available
-						{#snippet action()}<IconButton label="Back to room" onclick={backToRoom}><ChevronLeft size={18} aria-hidden="true" /></IconButton>{/snippet}
+						{#snippet icon()}<IconButton label="Back to room" onclick={backToRoom}><ChevronLeft size={18} aria-hidden="true" /></IconButton>{/snippet}
 					</StatusBanner>
 				</div>
 			{/if}

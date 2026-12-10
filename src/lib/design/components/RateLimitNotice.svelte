@@ -25,8 +25,8 @@
 
 	/** What the wait holds back, then, quieter, when it's over (the time left goes after the second): one line where both fit, else the second whole on the next. */
 	const WORDS: Record<LimitScope, [string, string, string]> = {
-		history: ['Loading history is paused.', 'Retrying again in', ''],
-		message: ['Sending is paused.', 'You can send again in', '.'],
+		history: ['Loading history is paused.', 'Retrying in', ''],
+		message: ['Sending is paused.', 'Try again in', ''],
 		upload: ['Uploads are paused.', 'Try again in', '']
 	};
 	const words = $derived(WORDS[scope]);

@@ -797,7 +797,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* A 20px disc in a --control-md slot. The @ sits low in its line in every face tried (0.6–1.25px): raised 1px, it's
    within half a pixel of the middle in each. */
 .ap-jumpbar-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-inline: calc((var(--control-md) - 20px) / 2); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: 1; font-weight: 600; }
-.ap-jumpbar-text { flex: 1; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.ap-jumpbar-text { flex: 0 1 auto; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 /* A pill's text button (Jump to mention): no border, in --pillbtn (ink unless the pill says), filled with it under the pointer. */
 .ap-pillbtn { flex: none; font: inherit; font-weight: 600; height: var(--control-md); padding: 0 var(--space-3); border: 0; background: transparent; color: var(--pillbtn, var(--ink)); cursor: pointer; }
 .ap-pillbtn:hover { background: var(--pillbtn, var(--ink)); color: var(--pillbtn-on, var(--ground)); }
@@ -806,7 +806,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-jumpfab-count { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); }
 /* Docked in a pane: the bar centred at the timeline's width; the button's anchor has no height, so it floats over the timeline's corner. */
 .ap-jump-dock { display: flex; justify-content: center; margin-bottom: var(--space-2); }
-.ap-jump-dock .ap-jumpbar { width: min(100%, var(--timeline-max-w)); }
+.ap-jump-dock .ap-jumpbar { min-width: 0; max-width: min(100% - 2 * var(--space-4), var(--timeline-max-w)); }
 .ap-jump-dock-fab { position: relative; height: 0; z-index: var(--z-raised); }
 .ap-jump-dock-fab .ap-jumpfab { position: absolute; inset-inline-end: var(--space-4); bottom: var(--space-3); }
 
@@ -1020,7 +1020,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 	.ap-shell:not(.ap-shell-side-shut) .ap-shell-nudge-inline { display: none; }
 }
 /* In the main pane: a StatusBanner under the header, and who is typing, in a row kept while nobody is so nothing moves. */
-.ap-shell-banner { padding: var(--space-2) var(--space-4) 0; }
+.ap-shell-banner { display: flex; justify-content: center; padding: var(--space-2) var(--space-4) 0; }
 /*
  * Offline, or a reconnect that needs you: a pill as wide as its words, centred on the header's bottom edge, over the
  * header and what's under it (the description), so it takes no room of its own and reads as a quiet status rather
