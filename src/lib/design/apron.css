@@ -83,6 +83,10 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-iconbtn-lg { width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-md); }
 .ap-iconbtn-round { border-radius: var(--radius-full); }
 .ap-iconbtn-sm { width: var(--control-sm); height: var(--control-sm); }
+/* The ×, one drawing wherever something closes or goes away: 14px, or 18px at 1.8 where the icons around it are (a
+   36px button, the room header). Set here rather than at each ×, so none drifts to its own size again. */
+.ap-x { flex: none; width: 14px; height: 14px; stroke-width: 2; }
+:is(.ap-iconbtn-lg, .ap-roomhead) .ap-x { width: 18px; height: 18px; stroke-width: 1.8; }
 /* A pressed toggle, or the button whose menu is open. */
 .ap-iconbtn-on, .ap-iconbtn-on:hover:not(:disabled) { background: var(--pressed); color: var(--ink); }
 .ap-iconbtn-rec, .ap-iconbtn-rec:hover { color: var(--danger); }
@@ -2269,7 +2273,6 @@ button.ap-mention, a.ap-linkchip { max-width: 100%; white-space: normal; overflo
 .ap-notice-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* The ×: a row's own action, kept from adding to the head's height. */
 .ap-notice-dismiss { flex: none; width: var(--control-sm); height: var(--control-sm); margin: calc((var(--leading-sm) - var(--control-sm)) / 2) calc(-1 * var(--space-2)) calc((var(--leading-sm) - var(--control-sm)) / 2) auto; }
-.ap-notice-dismiss .ap-icon { width: 14px; height: 14px; }
 .ap-notice-body { min-width: 0; }
 .ap-notice pre { position: relative; padding-inline-end: 96px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ap-notice-copy { position: absolute; top: var(--space-1); inset-inline-end: var(--space-1); font-family: var(--font-sans); }

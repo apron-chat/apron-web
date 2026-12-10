@@ -3,7 +3,7 @@
 	import type { ClassValue } from 'svelte/elements';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import TextAlignStart from '@lucide/svelte/icons/text-align-start';
-	import DismissButton from './DismissButton.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import { fades } from './fades';
 
@@ -74,6 +74,6 @@
 		</button>
 	{/if}
 	{#if ondismiss}
-		<DismissButton size="sm" class="ap-description-close" label="Hide description" tip="Hide description" onclick={ondismiss} />
+		<button type="button" class="ap-iconbtn ap-iconbtn-sm ap-description-close" aria-label="Hide description" title="Hide description" onclick={ondismiss}><X class="ap-x" aria-hidden="true" /></button>
 	{/if}
 </section>

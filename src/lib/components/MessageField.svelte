@@ -8,7 +8,7 @@
 	import type { CommandOffer } from '$lib/ui/command-query';
 	import type { TextEdit } from '$lib/ui/text-edit';
 	import { autocompletePicker, commandCard } from './lazy';
-	import DismissButton from '$lib/design/components/DismissButton.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import { clipOf } from '$lib/design/components/util';
 
 	/**
@@ -176,7 +176,7 @@
 		<!-- Restore first, the words between it and ✕: a tap a little off one doesn't land on the other. -->
 		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Restore</button>
 		<span class="ap-draft-undo-text">{draft.loss.words.toLocaleString()} words removed</span>
-		<DismissButton onmousedown={keepFocus} onclick={draft.forgetLoss} />
+		<button type="button" class="ap-iconbtn" aria-label="Dismiss" title="Dismiss" onmousedown={keepFocus} onclick={draft.forgetLoss}><X class="ap-x" aria-hidden="true" /></button>
 	</div>
 {/if}
 <!-- spread: the field's own attributes (an `id`, a `data-testid`, its label and class, `onpaste`), which the caller decides -->

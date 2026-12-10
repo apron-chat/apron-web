@@ -10,7 +10,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import TextAlignStart from '@lucide/svelte/icons/text-align-start';
 	import Users from '@lucide/svelte/icons/users';
-	import DismissButton from './DismissButton.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import type { ClassValue } from 'svelte/elements';
 	import Faces from './Faces.svelte';
@@ -265,7 +265,7 @@
 		</button>
 	{/if}
 	{#if reading}
-		<DismissButton size="lg" class="ap-roomhead-close" label="Close description" tip="Close (Esc)" onclick={reading.onclose} />
+		<button type="button" class="ap-iconbtn ap-roomhead-close" aria-label="Close description" title="Close (Esc)" onclick={reading.onclose}><X class="ap-x" aria-hidden="true" /></button>
 	{/if}
 	{#if muted !== undefined && onunmute && !sheet}
 		<button type="button" class="ap-iconbtn ap-roomhead-unmute" data-testid={unmuteButtonTestid} aria-label="Unmute {unmuteNoun}" title="Muted{unmuteNoun !== noun ? ' with its room' : ''} {muted}. Unmute {unmuteNoun}" onclick={onunmute}>

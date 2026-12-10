@@ -1,5 +1,5 @@
 <script lang="ts">
-	import DismissButton from './DismissButton.svelte';
+	import X from '@lucide/svelte/icons/x';
 	import type { Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 
@@ -84,7 +84,7 @@
 				{#if titleEnd}<div class="ap-dialog-titlerow">{@render named()}{@render titleEnd()}</div>{:else}{@render named()}{/if}
 				{#if subtitle}<p class="ap-dialog-sub">{subtitle}</p>{/if}
 			</div>
-			<DismissButton class="ap-dialog-close" label={closeLabel} tip={closeLabel} disabled={locked} onclick={() => dialog?.close()} />
+			<button type="button" class="ap-iconbtn ap-dialog-close" aria-label={closeLabel} title={closeLabel} disabled={locked} onclick={() => dialog?.close()}><X class="ap-x" aria-hidden="true" /></button>
 		</header>
 		<div class={['ap-dialog-body', flush && 'ap-dialog-body-flush']}>
 			{@render children()}
