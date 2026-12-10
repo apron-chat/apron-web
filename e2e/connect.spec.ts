@@ -430,7 +430,7 @@ test.describe('a link to a server not used here', () => {
 		expect(after.filter((frame) => frame.method === 'me')).toEqual([]);
 	});
 
-	test('connects nowhere while it asks, taking no other window’s server, and Cancel connects to its own', async ({ preview, page, context }) => {
+	test('connects nowhere while it asks, taking no other window’s server, nor on Cancel, which leaves Use here to take it', async ({ preview, page, context }) => {
 		const opened: string[] = [];
 		await preview.openRoot({ opened });
 		const own = opened[0];
@@ -455,12 +455,21 @@ test.describe('a link to a server not used here', () => {
 		expect(tabOpened).toEqual([]);
 		expect(await tab.evaluate(() => (window as unknown as { locksAsked: string[] }).locksAsked)).toEqual([]);
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
-		// Cancel: this tab stays on its own server, and connects to it now.
+		// Cancel: this tab stays on its own server, which the first window has, so it says so rather than take it.
 		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
 		await expect(form).toHaveCount(0);
+		const elsewhere = tab.getByTestId('open-elsewhere');
+		await expect(elsewhere).toBeVisible();
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		await expect(page.getByTestId('open-elsewhere')).toHaveCount(0);
+		expect(tabOpened).toEqual([]);
+		expect(await tab.evaluate(() => (window as unknown as { locksAsked: string[] }).locksAsked)).toEqual([]);
+		// Use here takes it, as from any window that has it.
+		await elsewhere.getByRole('button', { name: 'Use here' }).click();
 		await expect(tab.getByTestId('connection-status')).toHaveText('Connected');
 		expect(tabOpened).toEqual([own]);
 		expect(await tab.evaluate(() => (window as unknown as { locksAsked: string[] }).locksAsked)).toEqual([`apron-connection:${own}`]);
+		await expect(page.getByTestId('open-elsewhere')).toBeVisible();
 	});
 
 	test('says when the address isn’t an Apron server, and Cancel stays where the page was', async ({ preview, page }) => {

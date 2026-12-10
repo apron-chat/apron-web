@@ -18,6 +18,20 @@ export interface ServerClaimOptions {
 	document?: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>;
 }
 
+/**
+ * Whether a window of this browser holds `url` (`ServerClaim`): asked by a window that holds none, before it connects
+ * to one it didn't choose, so it doesn't take that server from the window using it. Without Web Locks, no one does.
+ */
+export async function serverHeldElsewhere(url: string, locks: LockManager | undefined = (globalThis.navigator as Navigator | undefined)?.locks): Promise<boolean> {
+	if (!locks) return false;
+	try {
+		const { held = [] } = await locks.query();
+		return held.some((lock) => lock.name === SERVER_CLAIM_PREFIX + url);
+	} catch {
+		return false;
+	}
+}
+
 export class ServerClaim {
 	readonly #lost: (url: string) => void;
 	readonly #locks: LockManager | undefined;

@@ -99,7 +99,7 @@
 	import DropZone from '$lib/design/components/DropZone.svelte';
 	import EmptyState from '$lib/design/components/EmptyState.svelte';
 	import Button from '$lib/design/components/Button.svelte';
-	import { ServerClaim } from '$lib/ui/server-claim';
+	import { ServerClaim, serverHeldElsewhere } from '$lib/ui/server-claim';
 	import FloatingDayPill from '$lib/design/components/FloatingDay.svelte';
 	import PanelToggle from '$lib/design/components/PanelToggle.svelte';
 	import { ViewKeeper } from '$lib/ui/view-keeper';
@@ -2044,7 +2044,8 @@
 
 	/**
 	 * The connect screen was cancelled: this window stays on its server. Opened on a link's server, offered, it hasn't
-	 * connected to it yet (`awaitingOffer`), and does now.
+	 * connected to it yet (`awaitingOffer`), and does now, unless another window has it: such as the one whose Connect
+	 * to another server… opened this tab. Then this one says so, as when another window takes it, and Use here takes it.
 	 */
 	function stayAfterOffer(): void {
 		connectOpen = false;
@@ -2055,7 +2056,12 @@
 		// Not while another window has the server: Use here takes it back.
 		if (awaitingOffer && !elsewhere) {
 			awaitingOffer = false;
-			client.start();
+			const chat = client;
+			void serverHeldElsewhere(chat.url).then((held) => {
+				if (client !== chat || elsewhere) return;
+				if (held) elsewhere = chat.url;
+				else chat.start();
+			});
 		}
 	}
 
