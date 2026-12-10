@@ -515,7 +515,8 @@
 	const linkedParents = new Map<string, string | null | undefined>();
 	/** The connect screen is up for a link's server: it can be cancelled even before this server is ready. */
 	let offeringLink = $state(false);
-	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own. */
+	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own,
+	 * unless another window has that (`stayAfterOffer`). */
 	let awaitingOffer = false;
 	/** How long a pushed room waits for its account and rooms before it is dropped. */
 	const PUSH_ROOM_WAIT_MS = 30_000;
@@ -2053,13 +2054,15 @@
 		offeringLink = false;
 		if (!client) return;
 		serverInput = client.url;
-		// Not while another window has the server: Use here takes it back.
+		// Not once another window has taken it from this one (`elsewhere`): Use here takes it back.
 		if (awaitingOffer && !elsewhere) {
 			awaitingOffer = false;
 			const chat = client;
-			void serverHeldElsewhere(chat.url).then((held) => {
-				if (client !== chat || elsewhere) return;
-				if (held) elsewhere = chat.url;
+			const url = chat.url;
+			void serverHeldElsewhere(url).then((held) => {
+				// Moved on meanwhile (another server, or the connect screen again): that decides.
+				if (client !== chat || chat.url !== url || elsewhere || connectOpen) return;
+				if (held) elsewhere = url;
 				else chat.start();
 			});
 		}
