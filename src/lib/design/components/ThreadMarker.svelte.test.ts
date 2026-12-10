@@ -30,7 +30,7 @@ describe('ThreadMarker', () => {
 		const faces = createRawSnippet(() => ({ render: () => '<img class="mine" alt="">' }));
 		render({ faces, row: true, private: true, lastReply: '2h' });
 		expect(one('.ap-thread-row > .ap-thread-private .ap-thread-faces .mine')).not.toBeNull();
-		expect(one('.ap-thread-name')?.firstElementChild?.getAttribute('aria-label')).toBe('Private');
+		expect(one('.ap-thread-name')?.firstElementChild?.getAttribute('aria-label')).toBe('Private room');
 		expect(one('span.ap-thread-last')?.getAttribute('title')).toBe('Last reply');
 	});
 });

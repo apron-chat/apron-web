@@ -4,11 +4,10 @@
 	import { markdownText } from '$lib/protocol/markdown';
 	import { maskSpoilers } from '$lib/protocol/spoiler';
 	import DesignRoomHeader from '$lib/design/components/RoomHeader.svelte';
-	import { presenceLabel } from '$lib/design/components/util';
 	import { directory } from '$lib/ui/directory.svelte';
 	import { roomFaces } from '$lib/ui/faces';
 	import { pausedUntilLabel, roomMuteChoices, type PausedUntil } from '$lib/ui/pause';
-	import { privateRoomLine } from '$lib/ui/private-rooms';
+	import { PRIVATE_LINE_TAIL, privateRoomLine } from '$lib/ui/private-rooms';
 
 	interface Props {
 		/** The top-level room. */
@@ -117,14 +116,15 @@
 	 * where the room's description goes, before it, and after a thread's count of replies.
 	 */
 	let federation = $derived(!directory.remoteUsers ? undefined : directory.federation(thread ? pane : room));
-	let line = $derived(people ? privateRoomLine(people.map((member) => directory.name(member)), people.length === 1 ? presenceLabel(directory.status(people[0])) : undefined) : '');
+	let line = $derived(people ? privateRoomLine(people.map((member) => directory.name(member))) : '');
 </script>
 
 <!-- The design system's RoomHeader draws it; the app says which of its buttons apply. Recovering or loading shows at the foot of the timeline (TimelineLoading), where the new messages will appear. -->
 <DesignRoomHeader
 	room={room.id}
 	name={room.title}
-	topic={[federation?.text, topic || line].filter(Boolean).join(' · ')}
+	topic={[federation?.text, topic || (line && line.slice(0, -PRIVATE_LINE_TAIL.length))].filter(Boolean).join(' · ')}
+	topicTail={topic || !line ? undefined : PRIVATE_LINE_TAIL}
 	topicTitle={topic && room.description ? maskSpoilers(room.description) : federation?.title}
 	private={pane.private}
 	{faces}

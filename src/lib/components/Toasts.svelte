@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import X from '@lucide/svelte/icons/x';
 	import type { FeedbackState } from '$lib/ui/feedback.svelte';
 	import { onLoadFailed } from '$lib/ui/lazy.svelte';
+	import DismissButton from '$lib/design/components/DismissButton.svelte';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 	import type { Snippet } from 'svelte';
 
@@ -26,9 +26,6 @@
 </script>
 
 <!-- An error stays until closed or the next request; a pending line goes by itself. -->
-{#snippet close(label: string, onclose: () => void)}
-	<button class="ap-iconbtn ap-toast-close" type="button" aria-label={label} title="Dismiss" onclick={onclose}><X size={14} aria-hidden="true" /></button>
-{/snippet}
 {#if feedback.current || (job && showJob)}
 	<div class="ap-toast ap-toast-stack">
 		{#if showJob}{@render job?.()}{/if}
@@ -38,10 +35,10 @@
 		{/if}
 	</div>
 {/if}
-{#snippet dismissFeedback()}{@render close('Dismiss', () => feedback.clear())}{/snippet}
+{#snippet dismissFeedback()}<DismissButton onclick={() => feedback.clear()} />{/snippet}
 {#if error}
 	<div class="ap-toast ap-toast-end">
 		<StatusBanner tone="danger" role="alert" action={dismissClientError}>{error}</StatusBanner>
 	</div>
 {/if}
-{#snippet dismissClientError()}{@render close('Dismiss connection error', ondismisserror)}{/snippet}
+{#snippet dismissClientError()}<DismissButton label="Dismiss connection error" onclick={ondismisserror} />{/snippet}

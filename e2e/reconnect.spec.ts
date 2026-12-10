@@ -94,7 +94,7 @@ async function openWithStatus(preview: Preview): Promise<void> {
 /** What a quiet reconnect must not take away or put up: the session's controls, and any banner or pill. */
 async function expectUndisturbed(preview: Preview): Promise<void> {
 	const { page } = preview;
-	await expect(page.locator('.ap-shell-banner')).toHaveCount(0);
+	await expect(page.locator('.ap-shell-banner, .ap-connection-pill')).toHaveCount(0);
 	await expect(page.locator('.ap-tlstatus')).toHaveCount(0);
 	await expect(page.locator('.ap-memberlist-sectionhead').first()).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Create room' })).toBeVisible();
@@ -168,7 +168,7 @@ test('a way back that takes longer says so after its first moments, then goes qu
 	await expect(page.locator('.ap-profile-away')).toHaveCount(1);
 	await page.clock.runFor(PILL_AFTER_MS);
 	await expect(page.locator('.ap-tlstatus')).toHaveCount(0);
-	await expect(page.locator('.ap-shell-banner')).toHaveCount(0);
+	await expect(page.locator('.ap-shell-banner, .ap-connection-pill')).toHaveCount(0);
 	await page.clock.resume();
 	await release(preview);
 	await expect(page.locator('.ap-tlstatus')).toHaveCount(0);

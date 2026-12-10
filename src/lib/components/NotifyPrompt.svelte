@@ -22,21 +22,12 @@
 	let { from, room, reply = false, whenClosed, pointer = false, onaccept, ondecline }: Props = $props();
 
 	let detail = $derived(`${from !== undefined ? `${from} ${reply ? 'replied to you' : 'mentioned you'}${room !== undefined ? ` in ${room}` : ''}. ` : ''}Apron can alert you on this device${whenClosed ? ', even when it’s closed' : ' while it’s open'}.`);
-
-	function keydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		event.preventDefault();
-		ondecline();
-	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="notify-prompt" onkeydown={keydown}>
-	<Nudge title="Get notified about mentions and replies?" {detail} note={pointer ? 'You can change this any time in Preferences.' : undefined} {pointer} testid="notify-prompt">
-		{#snippet icon()}<Bell size={16} strokeWidth={2} />{/snippet}
-		{#snippet actions()}
-			<Button size="sm" variant="ghost" label="Not now" onclick={ondecline} />
-			<Button size="sm" variant="primary" label="Turn on" onclick={onaccept} />
-		{/snippet}
-	</Nudge>
-</div>
+<Nudge title="Get notified about mentions and replies?" {detail} note={pointer ? 'You can change this any time in Preferences.' : undefined} {pointer} onescape={ondecline} testid="notify-prompt">
+	{#snippet icon()}<Bell size={16} strokeWidth={2} />{/snippet}
+	{#snippet actions()}
+		<Button size="sm" variant="ghost" label="Not now" onclick={ondecline} />
+		<Button size="sm" variant="primary" label="Turn on" onclick={onaccept} />
+	{/snippet}
+</Nudge>
