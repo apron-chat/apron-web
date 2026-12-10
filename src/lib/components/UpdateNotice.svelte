@@ -35,7 +35,7 @@
 </script>
 
 {#if updated.current && !dismissed}
-	<ActionBanner float title="Apron has been updated" detail={unsent ? 'Reloading clears your unsent message.' : undefined} ondismiss={() => (dismissed = true)}>
+	<ActionBanner float title="New client update" detail={unsent ? 'Reloading clears your unsent message.' : undefined} ondismiss={() => (dismissed = true)}>
 		{#snippet icon()}<RefreshCw size={16} aria-hidden="true" />{/snippet}
 		{#snippet action()}
 			<Button size="sm" variant="primary" onclick={() => location.reload()} label="Reload" />

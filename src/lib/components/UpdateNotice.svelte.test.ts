@@ -7,7 +7,7 @@ import UpdateNotice from './UpdateNotice.svelte';
 
 afterEach(resetAppPage);
 
-const shown = () => document.body.textContent?.includes('Apron has been updated') ?? false;
+const shown = () => document.body.textContent?.includes('New client update') ?? false;
 const settle = async () => {
 	for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
 	flushSync();

@@ -4,7 +4,7 @@
 	import DismissButton from './DismissButton.svelte';
 
 	interface Props {
-		/** What happened, in a few words: "Apron has been updated". */
+		/** What happened, in a few words: "New client update". */
 		title: string;
 		/** One more line, such as what the action costs. */
 		detail?: string;
@@ -14,7 +14,7 @@
 		action?: Snippet;
 		/** Puts it away for now: a × in its top corner, after `action`. */
 		ondismiss?: () => void;
-		/** Floats over the page, at the top centre (across the top on phones), as a new version's notice does. */
+		/** Floats over the page, at the top centre, fitting its words, as a new version's notice does. */
 		float?: boolean;
 		/** Classes for the banner (inside its float, when it floats), added to its own. */
 		class?: ClassValue;
