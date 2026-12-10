@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Star from '@lucide/svelte/icons/star';
 	import X from '@lucide/svelte/icons/x';
 	import { tick, type Snippet } from 'svelte';
@@ -53,6 +54,7 @@
 							<span class="ap-room-name">{name}</span>
 							<span class="ap-room-topic ap-connect-address">{r.url}</span>
 						</span>
+						{#if r.newTab}<span class="ap-connect-recent-newtab" role="img" aria-label="Opens in a new tab"><ExternalLink class="ap-icon" aria-hidden="true" /></span>{/if}
 					</button>
 					{#if onstarrecent}
 						<button type="button" class={['ap-iconbtn', 'ap-connect-recent-star', r.starred && 'ap-connect-recent-starred']} aria-pressed={Boolean(r.starred)} aria-label="Star {name}" title={r.starred ? 'Unstar: let it drop off the list in time' : 'Star: keep it at the top of the list'} disabled={busy} onclick={() => onstarrecent(r, !r.starred)}><Star size={16} aria-hidden="true" /></button>

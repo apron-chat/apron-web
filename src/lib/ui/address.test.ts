@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { destinationUrl, elsewhereUrl, readDestination } from './address';
+import { destinationUrl, elsewhereUrl, readDestination, serverTabUrl } from './address';
 
 const at = (url: string) => readDestination({ hash: new URL(url).hash });
 
@@ -41,5 +41,11 @@ describe('destination URLs', () => {
 		expect(at(elsewhereUrl(location, { server: 'wss://scene.apron.chat/piper' }, home))).toEqual({ server: 'wss://scene.apron.chat/piper' });
 		// The page's own server, from a page on another: no `server`, as the new tab connects there anyway.
 		expect(elsewhereUrl(location, { server: home, room: 'eng' }, home)).toBe('https://app.example/chat/?x=1#room=eng');
+	});
+
+	it('name a server to connect to in a new tab, even the page’s own, which a fragment without a room would not reach', () => {
+		const location = { origin: 'https://app.example', pathname: '/chat/', search: '?x=1' };
+		expect(serverTabUrl(location, 'wss://scene.apron.chat/piper')).toBe('https://app.example/chat/?x=1#server=wss://scene.apron.chat/piper');
+		expect(at(serverTabUrl(location, 'wss://app.example/'))).toEqual({ server: 'wss://app.example/' });
 	});
 });

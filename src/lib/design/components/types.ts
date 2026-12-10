@@ -842,6 +842,8 @@ export interface RecentBackend {
 	avatar?: MediaSrc;
 	/** Starred: kept at the top of the list until unstarred. */
 	starred?: boolean;
+	/** Picking it opens it in a new tab (Connect to another server…): a new-tab icon ends its row. */
+	newTab?: boolean;
 }
 
 /** The server in the connect screen's Server field, once it has answered: how it shows itself (§3.1), beside its address. */

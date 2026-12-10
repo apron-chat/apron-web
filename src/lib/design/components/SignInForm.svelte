@@ -63,6 +63,8 @@
 		submit: string;
 		/** The submit goes somewhere else, such as the server's own sign-in page: drawn apart from the usual submit, and this is what it reads as. */
 		submitElsewhere?: string;
+		/** The submit opens a new tab, such as Connect to another server: a new-tab icon follows its label, and it reads as `submit`, in a new tab. */
+		submitNewTab?: boolean;
 		/** A quiet action before the submit, such as Cancel or Stay a guest. */
 		secondary?: { label: string; onclick: () => void };
 		/** `data-testid` on the submit. */
@@ -79,7 +81,7 @@
 	}
 	let {
 		header, schemes, names, fields = true, scheme, onscheme, passkeyChoice = false, passkeyMode = 'login', onpasskeymode, passkeyNudge, token = $bindable(''), email = $bindable(''), code = $bindable(''), name = $bindable(''),
-		askName = true, sent, onrestart, hint, hintTone, error, busy = false, submitWhileBusy = false, submit, submitElsewhere, secondary,
+		askName = true, sent, onrestart, hint, hintTone, error, busy = false, submitWhileBusy = false, submit, submitElsewhere, submitNewTab = false, secondary,
 		submitTestid, tokenTestid, emailTestid, codeTestid, nameTestid, passkeyChoiceTestid, onsubmit, label, phase, class: className
 	}: Props = $props();
 	const nameOf = (candidate: string) => names?.[candidate] ?? LABELS[candidate] ?? candidate;
@@ -145,7 +147,11 @@
 		{#if secondary}
 			<Button variant="ghost" label={secondary.label} onclick={secondary.onclick} />
 		{/if}
-		<Button type="submit" variant="primary" class={submitElsewhere ? 'ap-btn-elsewhere' : undefined} aria-label={submitElsewhere} data-testid={submitTestid} disabled={busy && !submitWhileBusy} label={submit} />
+		{#if submitNewTab}
+			<Button type="submit" variant="primary" class="ap-btn-newtab" aria-label="{submit}, in a new tab" data-testid={submitTestid} disabled={busy && !submitWhileBusy}>{submit}<ExternalLink class="ap-icon" aria-hidden="true" /></Button>
+		{:else}
+			<Button type="submit" variant="primary" class={submitElsewhere ? 'ap-btn-elsewhere' : undefined} aria-label={submitElsewhere} data-testid={submitTestid} disabled={busy && !submitWhileBusy} label={submit} />
+		{/if}
 	</div>
 </form>
 

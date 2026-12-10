@@ -448,7 +448,7 @@ export const SCENES: Scene[] = [
 			await expect(page.getByTestId('connect-server')).toBeVisible();
 			await look();
 			await page.getByTestId('connect-server').getByRole('button', { name: 'Change', exact: true }).click();
-			// Another server: its address alone until Continue.
+			// Another server: Connect, which opens it in a new tab.
 			await page.getByTestId('server-url-input').fill('ws://127.0.0.1:9/ws');
 			await look();
 			// Disconnected, the connect screen joins anew: its guest, chosen among the ways in, joins with Join (as it does

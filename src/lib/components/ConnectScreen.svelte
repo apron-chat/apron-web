@@ -37,12 +37,14 @@
 		/** The socket is up and signed in, or signed out (`remember: false`). */
 		onconnected: (options?: { remember?: boolean }) => void;
 		oncancel: () => void;
+		/** Connect to another server…, while connected: another server opens in a new tab, leaving this one as it is (`SignIn`). */
+		onnewtab?: (url: string) => void;
 		/** Signing out starts a different session: the page drops what it held from this one. */
 		onsignout: SignOutHandler;
 	}
 	let {
 		client, session, serverInput = $bindable(), displayName = $bindable(), passkeyUnavailable, recentServers = $bindable(), canCancel,
-		initialScheme, initialEmail, initialError, initialChoosing, linked, onconnect, onconnected, oncancel, onsignout
+		initialScheme, initialEmail, initialError, initialChoosing, linked, onconnect, onconnected, oncancel, onnewtab, onsignout
 	}: Props = $props();
 
 	let busy = $state(false);
@@ -50,7 +52,7 @@
 	/** Each recent server by its title, else its host and path, with its address. */
 	/** The server the card shows, while signing in to it: Recent doesn't list it twice. */
 	let inCard = $state<string | undefined>();
-	let recent = $derived(recentServers.filter((entry) => entry.url !== inCard).map((entry) => ({ url: entry.url, label: entry.title ?? (serverLabel(entry.url) || entry.url), avatar: directory.avatarGateFor(entry.url).src(entry.avatar), starred: entry.starred })));
+	let recent = $derived(recentServers.filter((entry) => entry.url !== inCard).map((entry) => ({ url: entry.url, label: entry.title ?? (serverLabel(entry.url) || entry.url), avatar: directory.avatarGateFor(entry.url).src(entry.avatar), starred: entry.starred, newTab: onnewtab !== undefined && entry.url !== client.url })));
 
 	/** How the server that answered shows itself (§3.1): its title, else its host and path (`serverLabel`), always with its address beside it (§5.3). */
 	function shown(server: ServerParams, address: string) {
@@ -73,12 +75,12 @@
 		warning={step.server ? versionWarning(step.server.apron, PROTOCOL_VERSION, OLDEST_PROTOCOL_VERSION) : undefined}
 	/>
 {/snippet}
-<ConnectPage page {busy} {recent} onpickrecent={(picked) => void signIn?.continueTo(picked.url)}
+<ConnectPage page {busy} {recent} onpickrecent={(picked) => (picked.newTab ? onnewtab?.(picked.url) : void signIn?.continueTo(picked.url))}
 	onstarrecent={(picked, starred) => (recentServers = starServer(recentServers, picked.url, starred))}
 	onforgetrecent={(picked) => (recentServers = forgetServer(recentServers, picked.url))}>
 	<SignIn
 		bind:this={signIn}
 		{client} {session} bind:serverInput bind:displayName bind:busy {passkeyUnavailable} {canCancel}
-		{initialScheme} {initialEmail} {initialError} {initialChoosing} {header} {onconnect} {onconnected} {oncancel} {onsignout} bind:inCard
+		{initialScheme} {initialEmail} {initialError} {initialChoosing} {header} {onconnect} {onconnected} {oncancel} {onnewtab} {onsignout} bind:inCard
 	/>
 </ConnectPage>
