@@ -16,17 +16,16 @@ describe('PrivateIntro', () => {
 });
 
 describe('AddedBanner', () => {
-	it('says you were added, with Mute, Leave and a dismiss', () => {
+	it('says you were added, with Mute, Leave and its × together', () => {
 		const props = { onmute: vi.fn(), onleave: vi.fn(), ondismiss: vi.fn(), testid: 'added' };
 		dom.render(AddedBanner, props);
-		expect(dom.byRole('status').textContent).toContain('You were added to this private room.');
+		expect(dom.byRole('status').textContent).toContain('You were added to this room.');
 		for (const [name, handler] of [['Mute', props.onmute], ['Leave', props.onleave], ['Dismiss', props.ondismiss]] as const) {
 			dom.button(name).click();
 			expect(handler).toHaveBeenCalledOnce();
 		}
-		// The × in its corner dismisses it too.
-		dom.button('Close').click();
-		expect(props.ondismiss).toHaveBeenCalledTimes(2);
+		// One way to put it away: the ×, labelled Dismiss.
+		expect(dom.queryByRole('button', 'Close')).toBeNull();
 		dom.unmount();
 		// Once muted, Unmute; a refused change says why.
 		dom.render(AddedBanner, { muted: true, onunmute: vi.fn(), ondismiss: vi.fn(), error: 'Too Many Requests' });

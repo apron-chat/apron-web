@@ -10,7 +10,7 @@
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 183112,
+			"calls": 184214,
 			"heapMB": 8.4
 		},
 		"load-busy": {
@@ -113,13 +113,13 @@
 	},
 	"bundle": {
 		"jsGzipKB": 670.3,
-		"cssGzipKB": 34.3
+		"cssGzipKB": 35.1
 	},
 	"production": {
 		"startupFiles": 14,
 		"startupJsKB": 961.2,
 		"startupJsBrotliKB": 267,
-		"startupAppJsBrotliKB": 222.8,
+		"startupAppJsBrotliKB": 225.1,
 		"jsBrotliKB": 539.2,
 		"appJsBrotliKB": 303.9
 	}

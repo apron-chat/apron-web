@@ -256,7 +256,7 @@ test('a quote of a message further back finds it from the server when followed, 
 	// On its way: how far it has got, of about how many, and a way to stop it.
 	const job = page.getByTestId('history-job');
 	await expect(job).toContainText(/Loading history from server: 0 of ~\d/);
-	await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Stop loading' })).toBeVisible();
 	held = undefined;
 	release();
 	await expect(quoted).toBeInViewport();
@@ -368,7 +368,7 @@ test('a load of older history stops when cancelled, keeping what it loaded', asy
 	held = new Promise<void>(() => {});
 	await quote.click();
 	await expect(page.getByTestId('history-job')).toBeVisible();
-	await page.getByRole('button', { name: 'Cancel' }).click();
+	await page.getByRole('button', { name: 'Stop loading' }).click();
 	await expect(page.getByTestId('history-job')).toHaveCount(0);
 	await expect(quote).toHaveText('Message not loaded');
 });

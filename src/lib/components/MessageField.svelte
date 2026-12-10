@@ -176,7 +176,7 @@
 		<!-- Restore first, the words between it and ✕: a tap a little off one doesn't land on the other. -->
 		<button type="button" class="ap-btn ap-btn-sm" onmousedown={keepFocus} onclick={draft.restore}>Restore</button>
 		<span class="ap-draft-undo-text">{draft.loss.words.toLocaleString()} words removed</span>
-		<button type="button" class="ap-iconbtn" aria-label="Dismiss" title="Dismiss" onmousedown={keepFocus} onclick={draft.forgetLoss}><X size={16} aria-hidden="true" /></button>
+		<button type="button" class="ap-iconbtn" aria-label="Dismiss" title="Dismiss" onmousedown={keepFocus} onclick={draft.forgetLoss}><X class="ap-x" aria-hidden="true" /></button>
 	</div>
 {/if}
 <!-- spread: the field's own attributes (an `id`, a `data-testid`, its label and class, `onpaste`), which the caller decides -->

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Clock from '@lucide/svelte/icons/clock';
-	import X from '@lucide/svelte/icons/x';
 	import type { ClassValue } from 'svelte/elements';
+	import DismissButton from './DismissButton.svelte';
 	import StatusBanner from './StatusBanner.svelte';
 	import { secondNow } from './clock.svelte';
 	import type { LimitScope } from './types';
@@ -23,11 +23,11 @@
 	}
 	let { scope, until, ondismiss, class: className }: Props = $props();
 
-	/** What the wait holds back, then what happens when it's over: the time left goes after the second. */
-	const WORDS: Record<LimitScope, [string, string, string]> = {
-		history: ['Loading history is paused.', 'Loading again in', ''],
-		message: ['Sending is paused.', 'You can send again in', '.'],
-		upload: ['Uploads are paused.', 'Uploads resume in', '.']
+	/** What the wait holds back, then, quieter, when it's over (the time left goes after the second): one line where both fit, else the second whole on the next. */
+	const WORDS: Record<LimitScope, [string, string]> = {
+		history: ['Loading history is paused.', 'Retrying in'],
+		message: ['Sending is paused.', 'Try again in'],
+		upload: ['Uploads are paused.', 'Try again in']
 	};
 	const words = $derived(WORDS[scope]);
 	/** When this notice first showed this wait: the ring's full circle. */
@@ -45,7 +45,7 @@
 </script>
 
 {#snippet dismiss()}
-	<button type="button" class="ap-iconbtn ap-wait-close" aria-label="Dismiss" title="Dismiss" onclick={ondismiss}><X size={14} aria-hidden="true" /></button>
+	<DismissButton onclick={() => ondismiss?.()} />
 {/snippet}
 <StatusBanner class={['ap-wait', className]} action={long && ondismiss ? dismiss : undefined}>
 	{#snippet icon()}
@@ -58,5 +58,5 @@
 			</svg>
 		{/if}
 	{/snippet}
-	{words[0]} <span class="ap-wait-time" aria-hidden="true">{words[1]} {waitLabel(left, long)}{words[2]}</span><span class="ap-sr">{words[1]} {spoken}{words[2]}</span>
+	{words[0]} <span class="ap-wait-time" aria-hidden="true">{words[1]} {waitLabel(left, long)}</span><span class="ap-sr">{words[1]} {spoken}</span>
 </StatusBanner>

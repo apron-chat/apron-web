@@ -1,6 +1,6 @@
 <script lang="ts">
 	import CloudOff from '@lucide/svelte/icons/cloud-off';
-	import X from '@lucide/svelte/icons/x';
+	import DismissButton from '$lib/design/components/DismissButton.svelte';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
 
 	/**
@@ -13,10 +13,10 @@
 	let { ondismiss }: Props = $props();
 </script>
 
-<div class="ap-shell-banner ap-connection-pill">
+<div class="ap-connection-pill">
 	<StatusBanner tone="none" role="note" class="ap-status-offline">
 		{#snippet icon()}<CloudOff size={15} class="ap-status-icon" aria-hidden="true" />{/snippet}
 		Offline – Showing local history
-		{#snippet action()}<button class="ap-iconbtn ap-status-dismiss" type="button" aria-label="Dismiss" title="Dismiss" data-testid="offline-dismiss" onclick={ondismiss}><X size={14} aria-hidden="true" /></button>{/snippet}
+		{#snippet action()}<DismissButton testid="offline-dismiss" onclick={ondismiss} />{/snippet}
 	</StatusBanner>
 </div>

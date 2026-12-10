@@ -24,6 +24,8 @@
 		name?: string;
 		/** the room's `description` (§3.4) as one line of text */
 		topic?: string;
+		/** The topic's end, which a narrow header leaves off, such as a private room's " can see this room". */
+		topicTail?: string;
 		/** The topic's tooltip, such as the whole description it's the first line of. */
 		topicTitle?: string;
 		/** `private: true` (§4.2.4) on the open room or thread: a lock beside its name, on a plum wash */
@@ -126,7 +128,7 @@
 		class?: ClassValue;
 	}
 	let {
-		room, name, topic, topicTitle, private: isPrivate, faces, typing = [], replies, federation, note, onback, unreadElsewhere = 0, mentionsElsewhere = 0,
+		room, name, topic, topicTail, topicTitle, private: isPrivate, faces, typing = [], replies, federation, note, onback, unreadElsewhere = 0, mentionsElsewhere = 0,
 		thread, threadName, onroom, canJoin = false, onjoin, onmemberlist, memberListOpen = false, onedit, onleave, oncopylink, muteChoices, onmute, muted, onunmute, mutedWithRoom = false, busy = false, updating = false, onsearch, searchHint, onshortcuts,
 		ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, tagTestid, topicTestid, joinTestid, descriptionTestid, actionsTestid, editTestid, leaveTestid, copyLinkTestid, searchTestid, muteTestid, unmuteTestid,
 		unmuteButtonTestid, class: className
@@ -197,7 +199,7 @@
 <header class={['ap-roomhead', isPrivate && 'ap-roomhead-private', className]}>
 	{#if onback && !editing}
 		<button type="button" class={['ap-iconbtn', 'ap-iconbtn-lg', 'ap-roomhead-back', elsewhere > 0 && 'ap-roomhead-back-tagged']} aria-label={backLabel} onclick={onback}>
-			{#if elsewhere > 0}<span class={['ap-roomhead-tag', 'ap-pill', mentionsElsewhere ? 'ap-roomhead-tag-at' : 'ap-roomhead-tag-quiet']} data-testid={tagTestid} aria-hidden="true">{#if mentionsElsewhere}@&#8239;{/if}{count99(elsewhere)}</span>{:else}<ChevronLeft size={20} aria-hidden="true" />{/if}
+			{#if elsewhere > 0}<span class={['ap-roomhead-tag', 'ap-pill', mentionsElsewhere ? 'ap-roomhead-tag-at' : 'ap-roomhead-tag-quiet']} data-testid={tagTestid} aria-hidden="true">{#if mentionsElsewhere}<span class="ap-at">@</span>&#8239;{/if}{count99(elsewhere)}</span>{:else}<ChevronLeft size={20} aria-hidden="true" />{/if}
 		</button>
 	{/if}
 	{#if faces?.length && !thread && !editing}<Faces people={faces} size="sm" class="ap-roomhead-faces" />{/if}
@@ -221,10 +223,10 @@
 			<h1 class="ap-roomhead-name">
 				<button type="button" class="ap-roomhead-crumb" aria-label="Back to room" onclick={onroom}>{roomName(name, room)}</button>
 				<span class="ap-roomhead-sep" aria-hidden="true"> › </span>
-				<bdi title={roomNameTip(threadName, thread, { thread: true })}>{roomName(threadName, thread, { thread: true })}</bdi>{#if isPrivate}<Lock class="ap-lock ap-inline-icon" role="img" aria-label="Private" />{/if}
+				<bdi title={roomNameTip(threadName, thread, { thread: true })}>{roomName(threadName, thread, { thread: true })}</bdi>{#if isPrivate}<span class="ap-lock" role="img" aria-label="Private room" title="Private room"><Lock class="ap-inline-icon" aria-hidden="true" /></span>{/if}
 			</h1>
 		{:else}
-			<h1 class="ap-roomhead-name">{roomName(name, room)}{#if isPrivate}<Lock class="ap-lock ap-inline-icon" role="img" aria-label="Private" />{/if}</h1>
+			<h1 class="ap-roomhead-name">{roomName(name, room)}{#if isPrivate}<span class="ap-lock" role="img" aria-label="Private room" title="Private room"><Lock class="ap-inline-icon" aria-hidden="true" /></span>{/if}</h1>
 		{/if}
 		<!-- Over the pane the description shows itself: no topic, count or typing here. -->
 		{#if !sheet}
@@ -233,7 +235,7 @@
 		{:else if replies}
 			<p class="ap-roomhead-sub">{replies.count}{replies.more ? '+' : ''} {replies.count === 1 && !replies.more ? 'reply' : 'replies'}{#if federation}{' · '}<span title={federation.title}>{federation.text}</span>{/if}</p>
 		{:else if topic}
-			<p class="ap-roomhead-sub" data-testid={topicTestid} title={topicTitle}>{topic}</p>
+			<p class="ap-roomhead-sub" data-testid={topicTestid} title={topicTitle ?? (topicTail ? topic + topicTail : undefined)}>{topic}{#if topicTail}<span class="ap-roomhead-subtail">{topicTail}</span>{/if}</p>
 		{/if}
 		{/if}
 	</div>
@@ -263,9 +265,7 @@
 		</button>
 	{/if}
 	{#if reading}
-		<button type="button" class="ap-iconbtn ap-roomhead-close" aria-label="Close description" title="Close (Esc)" onclick={reading.onclose}>
-			<X size={18} strokeWidth={1.8} aria-hidden="true" />
-		</button>
+		<button type="button" class="ap-iconbtn ap-roomhead-close" aria-label="Close description" title="Close (Esc)" onclick={reading.onclose}><X class="ap-x" aria-hidden="true" /></button>
 	{/if}
 	{#if muted !== undefined && onunmute && !sheet}
 		<button type="button" class="ap-iconbtn ap-roomhead-unmute" data-testid={unmuteButtonTestid} aria-label="Unmute {unmuteNoun}" title="Muted{unmuteNoun !== noun ? ' with its room' : ''} {muted}. Unmute {unmuteNoun}" onclick={onunmute}>

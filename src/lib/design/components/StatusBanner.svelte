@@ -22,11 +22,11 @@
 		action?: Snippet;
 		/** The dot's colour, instead of the one `state` gives; `none` draws it uncoloured. Every tone sits beside words that say it. */
 		tone?: Tone | 'none';
-		/** In place of the dot, such as a countdown's ring: decoration beside words that say it all. */
+		/** In place of the dot: a countdown's ring, an icon beside words that say it all, or a control that leads (a back button). */
 		icon?: Snippet;
 		/** `alert` for an error that interrupts, `note` for one that stays. */
 		role?: 'status' | 'alert' | 'note';
-		/** Announce changes to the words to assistive tech (`aria-live="polite"`). */
+		/** Announce changes to the words to assistive tech: as a `note`, which isn't otherwise live (`aria-live="polite"`). A `status` or an `alert` is already, so it adds nothing there, rather than a live region inside a live region. */
 		live?: boolean;
 		/** A `data-testid` for the words. */
 		textTestid?: string;
@@ -40,6 +40,6 @@
 
 <div {role} class={['ap-status', action && 'ap-status-action', className]}>
 	{#if icon}{@render icon()}{:else}<span class={['ap-status-dot', tone !== 'none' && `ap-status-${tone}`]} aria-hidden="true"></span>{/if}
-	<span class="ap-status-text" data-testid={textTestid} aria-live={live ? 'polite' : undefined}>{#if children}{@render children()}{:else}{s?.[1]}{/if}{#if retryIn != null}<span class="ap-status-retry">{` · Retrying in ${retryIn}s`}</span>{/if}</span>
+	<span class="ap-status-text" data-testid={textTestid} aria-live={live && role === 'note' ? 'polite' : undefined}>{#if children}{@render children()}{:else}{s?.[1]}{/if}{#if retryIn != null}<span class="ap-status-retry">{` · Retrying in ${retryIn}s`}</span>{/if}</span>
 	{@render action?.()}
 </div>
