@@ -898,7 +898,9 @@ describe('readDraft', () => {
 			// Ctrl+Z taking the last line back: the caret after the field's last child.
 			{ html: 'one<div>two</div>', focus: [], offset: 2, text: 'one\ntwo', caret: 7 },
 			// A letter typed at the top of a draft of lines.
-			{ html: 'Xone<div>two</div>', focus: [0], offset: 1, text: 'Xone\ntwo', caret: 1 }
+			{ html: 'Xone<div>two</div>', focus: [0], offset: 1, text: 'Xone\ntwo', caret: 1 },
+			// A break with a block after it: that break ends the line, and the block doesn't start another.
+			{ html: 'a<br><div>c</div>', focus: [2, 0], offset: 1, text: 'a\nc', caret: 3 }
 		];
 		for (const { html, focus, offset, text, caret } of cases) {
 			const root = holder(html);

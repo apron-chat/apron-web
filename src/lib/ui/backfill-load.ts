@@ -64,7 +64,8 @@ export async function loadBack(host: BackfillHost, ask: BackfillAsk, run: { quie
 		let told = kept;
 		await pageClient(host, roomId, (room) => {
 			if (room.timeline.events[target] || !reachesBefore(room, target) || !on()) return false;
-			if (!told) {
+			// Once shown (a quiet one turned visible says it then) and asking a server.
+			if (!told && !run.quiet && host.client) {
 				told = true;
 				progress(pace.left(room.olderBefore, target, loaded));
 			}

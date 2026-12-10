@@ -104,6 +104,8 @@ test('what is queued offline outlasts a reload, and goes once connected', async 
 	// This server never sends the message back: it shows after the timeline until the page stops waiting for it.
 	await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toHaveCount(0, { timeout: 15_000 });
 	await expect.poll(kept).toEqual([]);
+	// And still once: the reloaded page sent it no second time while it waited.
+	expect(messages()).toEqual([[queuedId, 'Written offline']]);
 });
 
 test('signed in, what is queued offline outlasts a reload with no network, shown as it was, and goes once back', async ({ preview, page }) => {
