@@ -52,6 +52,14 @@ function appPageStandIn(): Plugin {
 	const replacement = fileURLToPath(new URL('lib/test/app-page.svelte.ts', src));
 	return { name: 'apron:test-app-page', enforce: 'post', config: () => ({ resolve: { alias: [{ find: /^\$app\/(state|navigation)$/, replacement }] } }) };
 }
+/**
+ * Keeps the tests' module cache (`fsModuleCache`) from a file that lists others with `import.meta.glob`: its transform
+ * holds the list, so a cached one misses a file added since. Vitest skips only `import.meta.glob(`, not
+ * `import.meta.glob<string>(`.
+ */
+function globsUncached(): Plugin {
+	return { name: 'apron:test-globs-uncached', configureVitest: ({ defineCacheKeyGenerator }) => defineCacheKeyGenerator(({ sourceCode }) => (sourceCode.includes('import.meta.glob') ? false : undefined)) };
+}
 /** What each rune tests' project adds to the app's config. */
 const RUNES = { extends: true as const, plugins: [appPageStandIn()], resolve: { conditions: ['browser'] } };
 /** A project's files, or none (an empty `include` would mean the default). */
@@ -292,6 +300,7 @@ export default defineConfig(({ command }) => {
 			}
 		},
 		plugins: [
+			globsUncached(),
 			emojiDataNativeOnly(),
 			// Before markdownItUnusedRules, which changes the file this checks.
 			markdownItPlainFields(),

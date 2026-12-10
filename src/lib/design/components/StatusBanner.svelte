@@ -22,7 +22,7 @@
 		action?: Snippet;
 		/** The dot's colour, instead of the one `state` gives; `none` draws it uncoloured. Every tone sits beside words that say it. */
 		tone?: Tone | 'none';
-		/** In place of the dot, such as a countdown's ring: decoration beside words that say it all. */
+		/** In place of the dot: a countdown's ring, an icon beside words that say it all, or a control that leads (a back button). */
 		icon?: Snippet;
 		/** `alert` for an error that interrupts, `note` for one that stays. */
 		role?: 'status' | 'alert' | 'note';

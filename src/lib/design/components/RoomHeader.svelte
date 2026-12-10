@@ -199,7 +199,7 @@
 <header class={['ap-roomhead', isPrivate && 'ap-roomhead-private', className]}>
 	{#if onback && !editing}
 		<button type="button" class={['ap-iconbtn', 'ap-iconbtn-lg', 'ap-roomhead-back', elsewhere > 0 && 'ap-roomhead-back-tagged']} aria-label={backLabel} onclick={onback}>
-			{#if elsewhere > 0}<span class={['ap-roomhead-tag', 'ap-pill', mentionsElsewhere ? 'ap-roomhead-tag-at' : 'ap-roomhead-tag-quiet']} data-testid={tagTestid} aria-hidden="true">{#if mentionsElsewhere}@&#8239;{/if}{count99(elsewhere)}</span>{:else}<ChevronLeft size={20} aria-hidden="true" />{/if}
+			{#if elsewhere > 0}<span class={['ap-roomhead-tag', 'ap-pill', mentionsElsewhere ? 'ap-roomhead-tag-at' : 'ap-roomhead-tag-quiet']} data-testid={tagTestid} aria-hidden="true">{#if mentionsElsewhere}<span class="ap-at">@</span>&#8239;{/if}{count99(elsewhere)}</span>{:else}<ChevronLeft size={20} aria-hidden="true" />{/if}
 		</button>
 	{/if}
 	{#if faces?.length && !thread && !editing}<Faces people={faces} size="sm" class="ap-roomhead-faces" />{/if}
@@ -265,9 +265,7 @@
 		</button>
 	{/if}
 	{#if reading}
-		<button type="button" class="ap-iconbtn ap-roomhead-close" aria-label="Close description" title="Close (Esc)" onclick={reading.onclose}>
-			<X size={18} strokeWidth={1.8} aria-hidden="true" />
-		</button>
+		<button type="button" class="ap-iconbtn ap-roomhead-close" aria-label="Close description" title="Close (Esc)" onclick={reading.onclose}><X class="ap-x" aria-hidden="true" /></button>
 	{/if}
 	{#if muted !== undefined && onunmute && !sheet}
 		<button type="button" class="ap-iconbtn ap-roomhead-unmute" data-testid={unmuteButtonTestid} aria-label="Unmute {unmuteNoun}" title="Muted{unmuteNoun !== noun ? ' with its room' : ''} {muted}. Unmute {unmuteNoun}" onclick={onunmute}>
