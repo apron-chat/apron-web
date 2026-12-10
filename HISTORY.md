@@ -97,6 +97,7 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 - **Fixed:** Custom emoji no longer show as their text keys for the rest of the visit when Apron opened offline or on a bad connection: the server's emoji are kept on this device, so they show at once next time, even offline, and if they fail to load Apron tries again after 30 seconds, then less often, up to every 10 minutes. ([#350](https://github.com/apron-chat/apron-web/pull/350))
 - **Fixed:** A reload with no network no longer shows "Not available offline" in every room and people by their ids: it shows what this device kept. An avatar that can't load offline, because its server didn't let the browser keep it, shows initials instead of a broken image. ([#350](https://github.com/apron-chat/apron-web/pull/350))
 - **Fixed:** Pasting longer text over a selected draft no longer loses the draft with no way back: the Restore bar now shows for a paste that takes 8 or more words out, however much it puts in, and Restore brings the draft back, mentions and all. ([#355](https://github.com/apron-chat/apron-web/pull/355))
+- **Fixed:** Following a quote or link to an older message in a room this device keeps no history of, such as a guest's, no longer says "Loading history from server: 0 messages" until the first older messages arrive, as if there were nothing to find: the bar says about how far it has to go as soon as it asks the server ("0 of ~950 messages"). ([#356](https://github.com/apron-chat/apron-web/pull/356))
 
 ## Week of 2026-11-30
 

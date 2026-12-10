@@ -42,6 +42,29 @@ describe('composer mentions', () => {
 		expect(typed('hi @Ada', 7, true).parts).toEqual(['hi ', { id: 'ada_1' }]);
 	});
 
+	it('finds each mention in a long draft of many lines, past the text between, and leaves those in code or after a letter as text', () => {
+		const filler = 'A long paragraph of the reply, which took a while to write.';
+		const lines = Array.from({ length: 60 }, () => filler);
+		lines[10] = 'see @bob here';
+		lines[20] = 'code `@bob` and ``@bob`` stay';
+		lines[25] = '```';
+		lines[26] = '@bob in a fence, #ops too';
+		lines[27] = '```';
+		lines[30] = 'mail x@bob and x#ops stay';
+		lines[40] = 'room #ops ok, and @&mods';
+		lines[59] = 'last @bob';
+		const text = lines.join('\n');
+		const collapsed = collapseMentions([text], people, { caret: text.length, rooms: ['ops'], roles: ['mods'] });
+		expect(collapsed.parts.filter((part) => typeof part !== 'string')).toEqual([{ id: 'bob' }, { id: 'ops', room: true }, { id: 'mods', role: true }]);
+		expect((collapsed.parts[0] as string).endsWith('see ')).toBe(true);
+		expect(draftText(collapsed.parts)).toBe(text);
+		expect(collapsed.caret).toBe(text.length);
+		// Sending: the mention ending the draft too.
+		const sent = collapseMentions([text], people, { caret: text.length, final: true, rooms: ['ops'], roles: ['mods'] });
+		expect(sent.parts.filter((part) => typeof part !== 'string')).toEqual([{ id: 'bob' }, { id: 'ops', room: true }, { id: 'mods', role: true }, { id: 'bob' }]);
+		expect(draftText(sent.parts)).toBe(text);
+	});
+
 	it('chips a name only as it is typed, at the caret, and an ID anywhere', () => {
 		// Typed out and finished, at the caret: a chip. The same name elsewhere in the text is text.
 		expect(typed('hi @Bob,', 8).parts).toEqual(['hi ', { id: 'bob' }, ',']);
