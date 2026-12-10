@@ -39,6 +39,7 @@
 	import { markFirstMessages } from '$lib/startup-marks';
 	import { INSTALL_OFFER_AFTER_MS, installWay, installedAlready } from '$lib/ui/install';
 	import StatusBanner from '$lib/design/components/StatusBanner.svelte';
+	import IconButton from '$lib/design/components/IconButton.svelte';
 	import ConnectionNotice from '$lib/components/ConnectionNotice.svelte';
 	import OfflineBanner from '$lib/components/OfflineBanner.svelte';
 	import { watchNetwork } from '$lib/ui/network';
@@ -51,6 +52,7 @@
 	import { pendingMenu } from '$lib/ui/pending-menu.svelte';
 	import type { PendingMark } from '$lib/design/components/types';
 	import Check from '@lucide/svelte/icons/check';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import NoRoom from '$lib/components/NoRoom.svelte';
 	import Toasts from '$lib/components/Toasts.svelte';
 	import ThreadCard from '$lib/components/ThreadCard.svelte';
@@ -4944,9 +4946,9 @@
 			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => { offlineDismissed = true; composer?.focus(); }} />{/if}
 			{#if activeThread && !activeThreadEntry}
 				<div class="ap-shell-banner">
-					<StatusBanner tone="danger">
-						This thread is no longer available on the server.
-						{#snippet action()}<button class="ap-btn ap-btn-sm" type="button" onclick={backToRoom}>Back to room</button>{/snippet}
+					<StatusBanner>
+						Thread is not available
+						{#snippet icon()}<IconButton label="Back to room" class="ap-status-back" onclick={backToRoom}><ChevronLeft size={18} aria-hidden="true" /></IconButton>{/snippet}
 					</StatusBanner>
 				</div>
 			{/if}

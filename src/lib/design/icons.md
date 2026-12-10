@@ -14,7 +14,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `bold` | components/FormatToolbar.svelte |
 | `check` | /src/routes/+page.svelte<br>design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/PeoplePicker.svelte |
 | `chevron-down` | design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte<br>design/components/ThreadDescription.svelte |
-| `chevron-left` | design/components/MediaViewer.svelte<br>design/components/RoomHeader.svelte |
+| `chevron-left` | /src/routes/+page.svelte<br>design/components/MediaViewer.svelte<br>design/components/RoomHeader.svelte |
 | `chevron-right` | design/components/MediaViewer.svelte<br>design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte |
 | `chevron-up` | design/components/DescriptionSheet.svelte |
 | `circle-alert` | design/components/PendingCounts.svelte<br>design/components/PendingMarks.svelte |

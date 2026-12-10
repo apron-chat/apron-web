@@ -125,12 +125,16 @@
 	   --radius-md  rows, cards and chips: a sidebar row, an embed or thread card, a reaction, a field, a toolbar;
 	   --radius-lg  surfaces that float or frame: dialogs, popovers, menus, banners, the composer;
 	   --radius-full only what is round by nature: avatars, dots, counts, switches, round icon buttons, pill buttons.
+	   --radius-pill a floating pill of words (a status or toast, the jump bar, loading, the day): half its one-line
+	                height, so it's round on one line and has a card's corner when its words wrap. This is the 36px
+	                pills' (18px); a smaller pill sets it from its own height.
 	   A control inside a pill or a card follows its corner: the outer radius less the inset (--radius-nested in
 	   apron.css), never under --radius-sm. In a pill that's round; in a card, --radius-sm. */
 	--radius-sm: 6px;
 	--radius-md: 8px;
 	--radius-lg: 12px;
 	--radius-full: 9999px;
+	--radius-pill: calc(var(--control-md) / 2 + var(--pill-inset));
 
 	/* Sizes the client is responsible for. */
 	--avatar-lg: 56px;
