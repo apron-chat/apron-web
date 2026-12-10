@@ -59,7 +59,7 @@
     root.appendChild(r);
   }
   function app(key) {
-    return function (cell) { cell.innerHTML = APP[key] || 'Missing from notices-app.js: ' + key; };
+    return function (cell) { cell.innerHTML = APP[key] || 'Run npm run notices to draw the app’s notices (' + key + ')'; };
   }
   function live(C, props, wrap) {
     return function (cell) {

@@ -37,3 +37,6 @@ devenv.local.yaml
 
 # Playwright run outside e2e/playwright.config.ts (which writes to .qa/)
 /test-results
+
+# Drawn by `npm run notices` for the notices sheet
+/src/lib/design/previews/notices-app.js
