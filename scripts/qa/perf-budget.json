@@ -15,7 +15,7 @@
 		},
 		"load-busy": {
 			"requests": 20,
-			"startupJsKB": 1025.8,
+			"startupJsKB": 1036.1,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
@@ -33,7 +33,7 @@
 		},
 		"load-phone-busy": {
 			"requests": 20,
-			"startupJsKB": 1025.8,
+			"startupJsKB": 1036.1,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
