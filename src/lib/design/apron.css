@@ -710,10 +710,8 @@ a.ap-embed-card:hover { background: var(--hover); }
  * - in a pill, which is grey, a text button under the pointer inverts (ink on the pill's ground) and a round icon button
  *   lifts to the page's ground: a darker grey on grey would barely show.
  */
-/* A pill's corner is half its one-line height, not --radius-full: one line, it's round all the same; wrapped, it's
-   a card's corner (18px), which its 28px controls, --pill-inset in, follow exactly (18 − 4 = 14, their own radius). */
-.ap-status { --ground: var(--bg-200); --radius-pill: calc(var(--control-md) / 2 + var(--pill-inset)); --nest-r: var(--radius-pill); --nest-inset: var(--pill-inset); }
-.ap-jumpbar { --ground: var(--bg-200); --nest-r: var(--radius-full); --nest-inset: var(--pill-inset); }
+.ap-status { --ground: var(--bg-200); --nest-r: var(--radius-pill); --nest-inset: var(--pill-inset); }
+.ap-jumpbar { --ground: var(--bg-200); --nest-r: var(--radius-pill); --nest-inset: var(--pill-inset); }
 .ap-banner { --ground: var(--accent-soft); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 .ap-nudge, .ap-selbar { --ground: var(--bg-200); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 .ap-addedbar { --ground: color-mix(in srgb, var(--private-soft) 70%, var(--bg-100)); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
@@ -795,7 +793,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* JumpBar — bar above the composer, or a floating button */
 /* A pill like StatusBanner's: the @ in its lead slot and Jump to mention each --pill-inset from the edge, the words cut
    short between them rather than wrapping. On the mention's rust throughout, as the message it lands on is. */
-.ap-jumpbar { display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; height: calc(var(--control-md) + 2 * var(--pill-inset)); margin: 0 var(--space-4); padding: calc(var(--pill-inset) - 1px); background: var(--ground); border: 1px solid color-mix(in oklab, var(--ground), var(--accent) 45%); border-radius: var(--radius-full); box-shadow: var(--shadow-float); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.ap-jumpbar { display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; height: calc(var(--control-md) + 2 * var(--pill-inset)); margin: 0 var(--space-4); padding: calc(var(--pill-inset) - 1px); background: var(--ground); border: 1px solid color-mix(in oklab, var(--ground), var(--accent) 45%); border-radius: var(--radius-pill); box-shadow: var(--shadow-float); font-size: var(--text-ui); line-height: var(--leading-ui); }
 /* A 20px disc in a --control-md slot. The @ sits low in its line in every face tried (0.6–1.25px): raised 1px, it's
    within half a pixel of the middle in each. */
 .ap-jumpbar-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-inline: calc((var(--control-md) - 20px) / 2); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: 1; font-weight: 600; }
@@ -1179,7 +1177,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 
 /* FloatingDay — the day of the messages in view, floating at the top of the timeline while it scrolls: a zero-height sticky row, so it takes no space */
 .ap-dayfloat { position: sticky; top: var(--space-2); z-index: var(--z-float); height: 0; display: flex; align-items: flex-start; justify-content: center; pointer-events: none; }
-.ap-dayfloat-pill { --ap-pill-h: calc(var(--leading-sm) + 8px); --ap-pill-border: 1px; padding-inline: var(--space-3); border-radius: var(--radius-full); background: var(--bg-200); border: 1px solid var(--line); box-shadow: var(--shadow-float); color: var(--ink); font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 500; white-space: nowrap; opacity: 0; transform: translateY(-4px); transition: opacity var(--duration-slow), transform var(--duration-slow); }
+.ap-dayfloat-pill { --ap-pill-h: calc(var(--leading-sm) + 8px); --ap-pill-border: 1px; --radius-pill: calc(var(--ap-pill-h) / 2); padding-inline: var(--space-3); border-radius: var(--radius-pill); background: var(--bg-200); border: 1px solid var(--line); box-shadow: var(--shadow-float); color: var(--ink); font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 500; white-space: nowrap; opacity: 0; transform: translateY(-4px); transition: opacity var(--duration-slow), transform var(--duration-slow); }
 .ap-dayfloat-shown .ap-dayfloat-pill { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .ap-dayfloat-pill { transition: none; transform: none; } }
 
@@ -2005,7 +2003,7 @@ pre.ap-termviewer-text { width: 80ch; font-family: var(--font-mono); font-size: 
 /* The space below it is its own padding, not a sticky offset: an offset would pull it up onto the message above. */
 .ap-tlstatus { position: sticky; bottom: 0; z-index: var(--z-raised); display: flex; justify-content: center; margin-top: var(--space-4); padding-bottom: var(--space-2); pointer-events: none; }
 /* A little less padding beside the round spinner, which looks further in than a letter's edge. */
-.ap-tlstatus-pill { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-1) calc(var(--space-3) - 2px); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--bg-200); color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); box-shadow: var(--shadow-float); }
+.ap-tlstatus-pill { --radius-pill: calc(var(--leading-sm) / 2 + var(--space-1) + 1px); display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-1) calc(var(--space-3) - 2px); border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--bg-200); color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); box-shadow: var(--shadow-float); }
 /* With a way out under it: the pill, then the button, stacked; the button takes taps, the row around it doesn't. */
 .ap-tlstatus-act { flex-direction: column; align-items: center; gap: var(--space-3); }
 .ap-tlstatus-act > :not(.ap-tlstatus-pill) { pointer-events: auto; }
