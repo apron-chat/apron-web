@@ -8,7 +8,7 @@
   var A = window.Apron, root = document.getElementById('root');
   function add(C, props, at) { return A.render(C, at || root, props || {}); }
   add(A.StatusBanner, { state: 'connected' });
-  add(A.StatusBanner, { state: 'reconnecting', action: A.html('<button type="button" class="ap-iconbtn" aria-label="Try again" title="Try again">↻</button>') });
+  add(A.StatusBanner, { state: 'reconnecting', action: A.html('<button type="button" class="ap-iconbtn ap-iconbtn-soft" aria-label="Try again" title="Try again">↻</button>') });
   add(A.StatusBanner, { state: 'offline' });
   // Without a state: a tone, a role and the words, such as a thread that's gone, or an error toast.
   add(A.StatusBanner, { children: A.html('Thread is not available'), icon: A.html('<button type="button" class="ap-iconbtn ap-iconbtn-soft ap-status-back" aria-label="Back to room" title="Back to room">‹</button>') });

@@ -5,7 +5,8 @@
 //   .qa/notices/notices.html
 //   .qa/notices/{light,dark,rtl}.png
 //
-// --no-shots skips the screenshots. It isn't a check, and CI doesn't run it.
+// --no-shots skips the screenshots. Either way it fails if a row can't draw or the page logs an error. It isn't a
+// check CI runs.
 
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,29 +30,29 @@ const html = `${out}/notices.html`;
 writeFileSync(html, page);
 console.log(`\nnotices: ${html}`);
 
-if (!process.argv.includes('--no-shots')) {
-	const browser = await chromium.launch({ executablePath: chromiumPath() });
-	let failed = false;
-	for (const [name, theme, dir] of [['light', 'light', 'ltr'], ['dark', 'dark', 'ltr'], ['rtl', 'light', 'rtl']]) {
-		const tab = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: theme });
-		const errors = [];
-		tab.on('pageerror', (e) => errors.push(e.message));
-		tab.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-		await tab.goto(pathToFileURL(html).href);
-		await tab.evaluate(([theme, dir]) => Object.assign(document.documentElement, { dir }).setAttribute('data-theme', theme), [theme, dir]);
-		await tab.evaluate(() => document.fonts.ready);
-		// Rows that couldn't draw say so in their cells.
-		const missing = await tab.evaluate(() =>
-			[...document.querySelectorAll('.nb-cell')]
-				.filter((cell) => /Couldn’t draw|Run npm run notices/.test(cell.textContent))
-				.map((cell) => `${cell.parentElement.querySelector('.nb-id').textContent}: ${cell.textContent.slice(0, 80)}`)
-		);
-		await tab.screenshot({ path: `${out}/${name}.png`, fullPage: true });
-		await tab.close();
-		for (const line of [...errors, ...new Set(missing)]) console.error(`notices (${name}): ${line}`);
-		failed ||= errors.length + missing.length > 0;
-		console.log(`notices: ${out}/${name}.png`);
-	}
-	await browser.close();
-	if (failed) process.exitCode = 1;
+const shots = !process.argv.includes('--no-shots');
+const browser = await chromium.launch({ executablePath: chromiumPath() });
+let failed = false;
+const views = [['light', 'light', 'ltr'], ['dark', 'dark', 'ltr'], ['rtl', 'light', 'rtl']];
+for (const [name, theme, dir] of shots ? views : views.slice(0, 1)) {
+	const tab = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: theme });
+	const errors = [];
+	tab.on('pageerror', (e) => errors.push(e.message));
+	tab.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+	await tab.goto(pathToFileURL(html).href);
+	await tab.evaluate(([theme, dir]) => Object.assign(document.documentElement, { dir }).setAttribute('data-theme', theme), [theme, dir]);
+	await tab.evaluate(() => document.fonts.ready);
+	// Rows that couldn't draw say so in their cells.
+	const missing = await tab.evaluate(() =>
+		[...document.querySelectorAll('.nb-cell')]
+			.filter((cell) => /Couldn’t draw|Run npm run notices/.test(cell.textContent))
+			.map((cell) => `${cell.parentElement.querySelector('.nb-id').textContent}: ${cell.textContent.slice(0, 80)}`)
+	);
+	if (shots) await tab.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+	await tab.close();
+	for (const line of [...errors, ...new Set(missing)]) console.error(`notices (${name}): ${line}`);
+	failed ||= errors.length + missing.length > 0;
+	if (shots) console.log(`notices: ${out}/${name}.png`);
 }
+await browser.close();
+if (failed) process.exitCode = 1;

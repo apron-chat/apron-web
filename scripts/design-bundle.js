@@ -42,7 +42,8 @@ for (const f of readdirSync('src/lib/design/previews')) {
 	// preview is one file; one that hasn't been generated is left out.
 	const page = readFileSync(`src/lib/design/previews/${f}`, 'utf8').replace(/<script src="([\w-]+\.js)"><\/script>/g, (_, js) => {
 		const path = `src/lib/design/previews/${js}`;
-		return existsSync(path) ? `<script>\n${readFileSync(path, 'utf8')}</script>` : '';
+		// Escaped as the bundle is, so markup in it can't close or comment out the <script>.
+		return existsSync(path) ? `<script>\n${readFileSync(path, 'utf8').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '\\x3C!--')}</script>` : '';
 	});
 	writeFileSync(`${dir}/preview.html`, page);
 }

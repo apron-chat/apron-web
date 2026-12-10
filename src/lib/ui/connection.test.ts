@@ -30,8 +30,9 @@ describe('connection state', () => {
 		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1 }), true)).toBe('Still trying to reconnect…');
 		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, error: 'WebSocket connection error' }), false)).toBe('Reconnecting…');
 		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, error: 'Refused' }), true)).toBe('Still disconnected: Refused');
-		// Signed out, without the server's reason.
-		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, held: true, error: 'Your session ended' }), false)).toBe('Signed out');
+		// Signed out: without the reason where Sign in takes them back, with it where it can't.
+		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, held: true, signInNeeded: 'email', error: 'Your session ended' }), false)).toBe('Signed out');
+		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, held: true, error: 'Sign in another way from the connect screen.' }), false)).toBe('Signed out: Sign in another way from the connect screen.');
 		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, retryAfterMs: 90_000 }), false)).toBe('Connection limited. Retrying in 2m…');
 		// Counting down from when the wait ends, which the snapshot's time left gives as it arrives.
 		const limited = snapshot({ status: 'reconnecting', disconnectedAt: 1, retryAfterMs: 90_000 });

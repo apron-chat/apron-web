@@ -736,7 +736,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* A card's quiet choice (Later, Not now) in its muted ink, full ink on hover. */
 :is(.ap-banner, .ap-nudge-actions) .ap-btn-ghost { color: var(--ink-muted); }
 :is(.ap-banner, .ap-nudge-actions) .ap-btn-ghost:hover:not(:disabled) { color: var(--ink); }
-/* Floating at the top centre of the page, over everything; on phones, across the top. */
+/* Floating at the top centre of the page, over everything, as wide as its words. */
 .ap-banner-float { position: fixed; z-index: var(--z-banner); top: var(--space-4); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(var(--toast-max-w), calc(100% - var(--space-8))); }
 /* Nudge — a small offer made once, when it's useful (turning on notifications at your first mention or reply); it can point at the control that changes it later */
 .ap-nudge { position: relative; display: grid; gap: var(--space-3); width: var(--nudge-w); max-width: 100%; box-sizing: border-box; padding: var(--space-3); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
