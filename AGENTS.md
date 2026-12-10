@@ -11,6 +11,7 @@ Run only the tests that cover what you changed. Leave the full suites for the fi
 - **e2e:** the specs serve `build/`, so build the preview once and rebuild after app changes: `APRON_PREVIEW=1 npx vite build`. Then run the specs for what you touched: `npx playwright test -c e2e/playwright.config.ts e2e/<spec>.spec.ts`.
 - **Broad UI changes:** use `npm run e2e:short` (about 3 min on 4 CPUs). It skips the slowest specs, tests tagged `@full` and the interop contract's check, but runs its scenes.
 - **Perf budget:** while iterating, check only the probes your change affects: `npm run qa -- budget --build build --only <probe>,<probe>`.
+- **Pills, toasts and cards:** `npm run notices` draws every notice on one sheet, at a wide and a phone width, and writes `.qa/notices/notices.html` with screenshots in light, dark and right to left (`--no-shots` skips them). Use it to review a change to any of them side by side; CI doesn't run it.
 
 **Final check**, once, before pushing for review or merging:
 

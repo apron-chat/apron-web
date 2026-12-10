@@ -719,12 +719,14 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-addedbar { --ground: color-mix(in srgb, var(--private-soft) 70%, var(--bg-100)); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) { --ink-muted: color-mix(in oklab, var(--ink) 70%, var(--ground)); --radius-nested: max(var(--radius-sm), calc(var(--nest-r) - var(--nest-inset))); }
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) :is(.ap-btn, .ap-iconbtn, .ap-pillbtn) { border-radius: var(--radius-nested); }
-:is(.ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { background: color-mix(in oklab, var(--ground), currentColor 10%); }
+:is(.ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { background: var(--wash); }
+/* An icon button that does something (retry, stop, back: IconButton) shows its shape with --wash; the × to dismiss stays bare. */
+:is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-iconbtn-soft { background: var(--wash); }
 /* An icon button (×, retry, stop) in any pill or card lifts to the page's own colour, one way everywhere. */
 :is(.ap-status, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-iconbtn:hover:not(:disabled) { background: var(--bg-100); color: var(--ink); box-shadow: var(--shadow-chosen); }
 @media (prefers-reduced-motion: reduce) { .ap-wait-fill { transition: none; } }
 /* ActionBanner — a floating notice that offers one thing to do (a new version: Reload), on the accent */
-.ap-banner { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--ground); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
+.ap-banner { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--nest-inset); background: var(--ground); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-banner-icon, .ap-nudge-icon { flex: none; display: grid; place-items: center; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-full); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 /* Its buttons stay at the top, on the title's line, however many lines the words take: a detail that comes and goes
    (an unsent message) never moves them under the pointer. */
@@ -736,9 +738,8 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* A card's quiet choice (Later, Not now) in its muted ink, full ink on hover. */
 :is(.ap-banner, .ap-nudge-actions) .ap-btn-ghost { color: var(--ink-muted); }
 :is(.ap-banner, .ap-nudge-actions) .ap-btn-ghost:hover:not(:disabled) { color: var(--ink); }
-/* Floating at the top centre of the page, over everything; on phones, across the top. */
+/* Floating at the top centre of the page, over everything, as wide as its words. */
 .ap-banner-float { position: fixed; z-index: var(--z-banner); top: var(--space-4); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(var(--toast-max-w), calc(100% - var(--space-8))); }
-@media (max-width: 719px) { .ap-banner-float { left: var(--space-4); right: var(--space-4); transform: none; width: auto; max-width: none; } }
 /* Nudge — a small offer made once, when it's useful (turning on notifications at your first mention or reply); it can point at the control that changes it later */
 .ap-nudge { position: relative; display: grid; gap: var(--space-3); width: var(--nudge-w); max-width: 100%; box-sizing: border-box; padding: var(--space-3); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); }
 .ap-nudge-pointer::after { content: ''; position: absolute; inset-inline-start: var(--ap-nudge-tip, var(--space-6)); bottom: -6px; width: 10px; height: 10px; background: var(--ground); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
@@ -1038,6 +1039,12 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 }
 .ap-connection-pill .ap-status { min-width: 0; }
 .ap-connection-pill .ap-status-text { flex: none; min-width: 0; }
+/* As a strip across a narrow pane: its dot or icon at the start, its words in the middle, its buttons at the end. */
+@container (max-width: 560px) {
+	.ap-connection-pill .ap-status-text { flex: 1; text-align: center; }
+	/* Two buttons at the end against one mark at the start: the words take one button's room at the start too, so they sit in the strip's middle. */
+	.ap-connection-pill .ap-status-text:has(+ .ap-iconbtn + .ap-iconbtn) { padding-inline-start: calc(var(--control-md) + var(--space-1)); }
+}
 /* An ask that holds back Send, such as to add who a message mentions: above the composer at any width, pointing at it. */
 .ap-shell-ask:not(:empty) { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
 .ap-mention-outside { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: var(--space-1_5) var(--space-2); padding-block: var(--space-1_5); padding-inline: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-200); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }

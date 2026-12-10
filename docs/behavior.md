@@ -116,7 +116,9 @@ rather than after the backoff; the network back between attempts also
 connects at once, and starts the backoff over. An explicit server retry window takes precedence, including a
 `retry_after` error about the connection as a whole (`data.retry_after`
 seconds); after such a `denied` error the client stops reconnecting, shows
-**Signed out** with the server's message, and waits for **Sign in**.
+**Signed out**, and waits for **Sign in**; the server's message follows only
+where Sign in can't take the user back (such as a server that no longer signs
+in the way they used, which says how to sign in instead).
 One window or tab of a browser connects to a server at a time
 (`src/lib/ui/server-claim.ts`): the one most recently shown with its client
 running holds a Web Lock named for the server, taken from any other window with
@@ -137,7 +139,7 @@ which a sign-in closes the account's oldest).
 When a newer version of the client is deployed (SvelteKit's version poll every
 5 minutes, at once on coming back after 5 minutes or more away, or a lazily
 loaded file that failed to load, when the check then finds a newer deploy), a
-notice at the top offers **Reload** or **Later**; it never reloads by itself.
+notice at the top, **New client update**, offers **Reload** and a ×; it never reloads by itself.
 A file that failed to load for a dropped connection instead shows a toast
 saying so, and the next click on what needed it tries again. Drafts' text is kept
 on this device unless history isn't, but staged files live only in memory, so
