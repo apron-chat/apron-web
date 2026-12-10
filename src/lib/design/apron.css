@@ -718,6 +718,12 @@ a.ap-embed-card:hover { background: var(--hover); }
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) { --ink-muted: color-mix(in oklab, var(--ink) 70%, var(--ground)); --radius-nested: max(var(--radius-sm), calc(var(--nest-r) - var(--nest-inset))); }
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) :is(.ap-btn, .ap-iconbtn, .ap-pillbtn) { border-radius: var(--radius-nested); }
 :is(.ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { background: var(--wash); }
+/* On a coloured ground (a private room's header, a message that mentions you, a selected message), controls hover and
+   press in --wash rather than the page's greys, which would sit grey on the colour. */
+:is(.ap-roomhead-private, .ap-msg-mention, .ap-msg-selected) { --hover: var(--wash); --pressed: var(--wash-strong); }
+/* A reaction there rests in --wash too, and hovers a step up. */
+:is(.ap-msg-mention, .ap-msg-selected) .ap-rchip:not(.ap-rchip-mine) { background: var(--wash); }
+:is(.ap-msg-mention, .ap-msg-selected) .ap-rchip:not(.ap-rchip-mine):hover:not([aria-disabled='true']) { background: var(--wash-strong); }
 /* An icon button that does something (retry, stop, back: IconButton) shows its shape with --wash; the × to dismiss stays bare. */
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-iconbtn-soft { background: var(--wash); }
 /* An icon button (×, retry, stop) in any pill or card lifts to the page's own colour, one way everywhere. */
