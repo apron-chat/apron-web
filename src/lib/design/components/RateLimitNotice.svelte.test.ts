@@ -31,13 +31,13 @@ describe('RateLimitNotice', () => {
 	it('says what the wait holds back and counts down to its end, the time a screen reader hears said once', () => {
 		const now = Date.now();
 		dom.render(RateLimitNotice, { scope: 'history', until: now + 17_000 });
-		expect(read()).toEqual({ shown: 'Loading history is paused. Loading again in 17s', heard: 'Loading history is paused. Loading again in 17 seconds' });
+		expect(read()).toEqual({ shown: 'Loading history is paused. Retrying again in 17s', heard: 'Loading history is paused. Retrying again in 17 seconds' });
 		expect(dom.byRole('status').querySelector('.ap-wait-time')?.getAttribute('aria-hidden')).toBe('true');
 		const ring = document.querySelector<SVGCircleElement>('.ap-wait-fill')!;
 		const full = Number(ring.getAttribute('stroke-dasharray'));
 		expect(Number(ring.getAttribute('stroke-dashoffset'))).toBe(0);
 		wait(5_000);
-		expect(read()).toEqual({ shown: 'Loading history is paused. Loading again in 12s', heard: 'Loading history is paused. Loading again in 17 seconds' });
+		expect(read()).toEqual({ shown: 'Loading history is paused. Retrying again in 12s', heard: 'Loading history is paused. Retrying again in 17 seconds' });
 		// The ring empties as the wait runs out.
 		expect(Number(ring.getAttribute('stroke-dashoffset'))).toBeCloseTo(full * 5 / 17);
 	});
@@ -55,7 +55,7 @@ describe('RateLimitNotice', () => {
 		dom.unmount();
 		// History waits as long say so the same way; a short wait has no ×.
 		dom.render(RateLimitNotice, { scope: 'history', until: now + 2 * 3_600_000, ondismiss });
-		expect(read().shown).toBe('Loading history is paused. Loading again in 2h 0m');
+		expect(read().shown).toBe('Loading history is paused. Retrying again in 2h 0m');
 		dom.unmount();
 		dom.render(RateLimitNotice, { scope: 'message', until: now + 28_000, ondismiss });
 		expect(dom.queryByRole('button', 'Dismiss')).toBeNull();
@@ -64,7 +64,7 @@ describe('RateLimitNotice', () => {
 	it('says when uploads are paused, and when they resume', () => {
 		const now = Date.now();
 		dom.render(RateLimitNotice, { scope: 'upload', until: now + 45_000 });
-		expect(read()).toEqual({ shown: 'Uploads are paused. Uploads resume in 45s.', heard: 'Uploads are paused. Uploads resume in 45 seconds.' });
+		expect(read()).toEqual({ shown: 'Uploads are paused. Try again in 45s', heard: 'Uploads are paused. Try again in 45 seconds' });
 	});
 });
 

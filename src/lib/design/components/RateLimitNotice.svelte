@@ -23,11 +23,11 @@
 	}
 	let { scope, until, ondismiss, class: className }: Props = $props();
 
-	/** What the wait holds back, then what happens when it's over: the time left goes after the second. */
+	/** What the wait holds back, then, quieter, when it's over (the time left goes after the second): one line where both fit, else the second whole on the next. */
 	const WORDS: Record<LimitScope, [string, string, string]> = {
-		history: ['Loading history is paused.', 'Loading again in', ''],
+		history: ['Loading history is paused.', 'Retrying again in', ''],
 		message: ['Sending is paused.', 'You can send again in', '.'],
-		upload: ['Uploads are paused.', 'Uploads resume in', '.']
+		upload: ['Uploads are paused.', 'Try again in', '']
 	};
 	const words = $derived(WORDS[scope]);
 	/** When this notice first showed this wait: the ring's full circle. */
