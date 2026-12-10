@@ -9,7 +9,7 @@
 	import { embedsLabel, serverOrigin } from '$lib/protocol/embeds';
 	import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 	import { compareLogIds } from '$lib/protocol/reducer';
-	import { destinationUrl, elsewhereUrl, readDestination, type Destination } from '$lib/ui/address';
+	import { destinationUrl, elsewhereUrl, readDestination, serverTabUrl, type Destination } from '$lib/ui/address';
 	import { readApronLink, writeApronLink, type ApronLink } from '$lib/ui/apron-link';
 	import type { Embed, MessageRecord } from '$lib/protocol/types';
 	import { isJsonObject, isSystemId, type Identity } from '$lib/protocol/types';
@@ -99,7 +99,7 @@
 	import DropZone from '$lib/design/components/DropZone.svelte';
 	import EmptyState from '$lib/design/components/EmptyState.svelte';
 	import Button from '$lib/design/components/Button.svelte';
-	import { ServerClaim } from '$lib/ui/server-claim';
+	import { ServerClaim, serverHeldElsewhere } from '$lib/ui/server-claim';
 	import FloatingDayPill from '$lib/design/components/FloatingDay.svelte';
 	import PanelToggle from '$lib/design/components/PanelToggle.svelte';
 	import { ViewKeeper } from '$lib/ui/view-keeper';
@@ -515,7 +515,8 @@
 	const linkedParents = new Map<string, string | null | undefined>();
 	/** The connect screen is up for a link's server: it can be cancelled even before this server is ready. */
 	let offeringLink = $state(false);
-	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own. */
+	/** The page opened on a link's server, offered, and hasn't connected anywhere yet: staying connects to its own,
+	 * unless another window has that (`stayAfterOffer`). */
 	let awaitingOffer = false;
 	/** How long a pushed room waits for its account and rooms before it is dropped. */
 	const PUSH_ROOM_WAIT_MS = 30_000;
@@ -616,6 +617,8 @@
 	let connectScheme = $state<Scheme | undefined>();
 	/** The connect screen opens at choosing a server (a new one, or a link's), rather than at signing in to the one in it. */
 	let connectChoosing = $state(false);
+	/** Opened from Connect to another server…: another server than this one opens in a new tab (`connectInNewTab`). */
+	let connectNewTab = $state(false);
 	let recentServers = $state<RecentServer[]>([]);
 	let passkeyUnavailable = $state<string | undefined>();
 	let highlightedId = $state<string | undefined>();
@@ -656,6 +659,7 @@
 			serverInput = server;
 			connectScheme = scheme;
 			connectChoosing = false;
+			connectNewTab = false;
 			connectOpen = true;
 		}
 	});
@@ -2016,8 +2020,9 @@
 	 * carrying the handle typed there. `signIn` asks for the sign-in the server
 	 * offers that this browser can use (signInScheme).
 	 */
-	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string } = {}): void {
+	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string; another?: boolean } = {}): void {
 		if (previewMode) return;
+		connectNewTab = Boolean(options.another);
 		connectScheme = options.scheme ?? (options.signIn ? signInScheme(session.server, passkeyUnavailable) : undefined);
 		// Asked to sign in here, it opens at signing in; otherwise at choosing the server (another, a link's, or this one again).
 		connectChoosing = !options.scheme && !options.signIn;
@@ -2040,18 +2045,36 @@
 
 	/**
 	 * The connect screen was cancelled: this window stays on its server. Opened on a link's server, offered, it hasn't
-	 * connected to it yet (`awaitingOffer`), and does now.
+	 * connected to it yet (`awaitingOffer`), and does now, unless another window has it: such as the one whose Connect
+	 * to another server… opened this tab. Then this one says so, as when another window takes it, and Use here takes it.
 	 */
 	function stayAfterOffer(): void {
 		connectOpen = false;
+		connectNewTab = false;
 		offeringLink = false;
 		if (!client) return;
 		serverInput = client.url;
-		// Not while another window has the server: Use here takes it back.
+		// Not once another window has taken it from this one (`elsewhere`): Use here takes it back.
 		if (awaitingOffer && !elsewhere) {
 			awaitingOffer = false;
-			client.start();
+			const chat = client;
+			const url = chat.url;
+			void serverHeldElsewhere(url).then((held) => {
+				// Moved on meanwhile (another server, or the connect screen again): that decides.
+				if (client !== chat || chat.url !== url || elsewhere || connectOpen) return;
+				if (held) elsewhere = url;
+				else chat.start();
+			});
 		}
+	}
+
+	/**
+	 * Connect, from Connect to another server…: the server opens in a new tab, which offers to connect to it as it
+	 * would for a link there, and this one goes back to its chat, connected as it was.
+	 */
+	function connectInNewTab(url: string): void {
+		window.open(serverTabUrl(window.location, url), '_blank', 'noopener');
+		stayAfterOffer();
 	}
 
 	/** Use here: this window takes its server back from the one that took it, and connects again. */
@@ -2339,6 +2362,7 @@
 			if (scheme) saveLastSignIn(client.url, scheme);
 		}
 		connectOpen = false;
+		connectNewTab = false;
 		offeringLink = false;
 		disconnected = false;
 		// Signed in here, however (a token or a code to its own server starts the client itself): nothing waits on the offer.
@@ -4845,6 +4869,7 @@
 		canCancel={!disconnected && (session.rooms.length > 0 || session.ready || offeringLink)} initialScheme={connectScheme}
 		initialError={links.failure?.error} initialChoosing={connectChoosing} linked={offeringLink && linked ? { server: linked.server, room: linked.room } : undefined}
 		onconnect={leaveBackend} onconnected={connected} oncancel={stayAfterOffer} onsignout={signedOut}
+		onnewtab={connectNewTab ? connectInNewTab : undefined}
 	/>
 {:else}
 <!-- A message row's embed, through the app's media gates; and the row being edited, in the editor loaded for it. -->
@@ -5176,7 +5201,7 @@
 	-->
 	{#if serverPaneHost.once(Boolean(serverPane.anchor), () => serverPane.close(), serverPane.anchor)}
 		{@const ServerPane = serverPaneHost.component!}
-		<ServerPane {client} {session} onnewserver={previewMode ? undefined : () => openConnect()} ondisconnect={previewMode ? undefined : disconnect} />
+		<ServerPane {client} {session} onnewserver={previewMode ? undefined : () => openConnect({ another: true })} ondisconnect={previewMode ? undefined : disconnect} />
 	{/if}
 	{#if profileCardHost.once(Boolean(profileCard.current), () => profileCard.close(), profileCard.current?.anchor)}
 		{@const ProfileCard = profileCardHost.component!}

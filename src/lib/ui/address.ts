@@ -84,6 +84,16 @@ export function elsewhereUrl(location: Pick<Location, 'origin' | 'pathname' | 's
 	return destinationUrl(`${location.origin}${location.pathname}${location.search}`, destination, defaultServer);
 }
 
+/**
+ * This app's URL for another server itself, to connect to in a new tab: as
+ * `elsewhereUrl`, but naming the server even when it is the page's default,
+ * since without a room the new tab would otherwise start on the server this
+ * browser was last on, the one this tab is connected to.
+ */
+export function serverTabUrl(location: Pick<Location, 'origin' | 'pathname' | 'search'>, server: string): string {
+	return destinationUrl(`${location.origin}${location.pathname}${location.search}`, { server }, '');
+}
+
 function fragmentParams(hash: string): URLSearchParams {
 	return new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
 }

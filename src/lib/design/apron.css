@@ -43,6 +43,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 /* A submit that now goes somewhere else (SignInForm's submitElsewhere): in ink, apart from the usual accent. */
 .ap-btn-primary.ap-btn-elsewhere { background: var(--ink); border-color: var(--ink); color: var(--bg-000); }
 .ap-btn-primary.ap-btn-elsewhere:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 82%, var(--bg-000)); border-color: color-mix(in srgb, var(--ink) 82%, var(--bg-000)); filter: none; }
+/* A submit that opens a new tab (SignInForm's submitNewTab): the new-tab icon after its label, a little smaller than the text. */
+.ap-btn-newtab .ap-icon { --ap-icon-size: 14px; }
 .ap-btn-ghost { background: transparent; border-color: transparent; color: var(--ink-muted); }
 .ap-btn-ghost:hover:not(:disabled) { color: var(--ink); }
 .ap-btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }
@@ -1834,6 +1836,8 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 .ap-connect-recent-starred svg { fill: currentColor; }
 .ap-connect-recent-item { font: inherit; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); text-align: start; cursor: pointer; }
 .ap-connect-recent-item:hover { background: var(--hover); }
+/* A recent server that opens in a new tab (Connect to another server…): the new-tab icon at the row's end. */
+.ap-connect-recent-newtab { display: inline-flex; margin-inline-start: auto; color: var(--ink-muted); --ap-icon-size: 14px; }
 .ap-connect-recent-more { align-self: flex-start; margin-inline-start: var(--space-2); font-size: var(--text-ui); }
 /* With a pointer, a row's star and × show while it is hovered or focused (and a star once set). */
 @media (hover: hover) {

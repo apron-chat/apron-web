@@ -55,12 +55,17 @@
 		oncancel: () => void;
 		/** Signing out starts a different session: the page drops what it held from this one. */
 		onsignout: SignOutHandler;
+		/**
+		 * Connect to another server…, while connected: choosing a server other than this one, the submit is Connect,
+		 * which opens it in a new tab (the server's address) and leaves this one connected. This server still goes on here.
+		 */
+		onnewtab?: (url: string) => void;
 		/** `bind:`: the address of the server the card shows, while it shows one (signing in), for the page to leave out of Recent. */
 		inCard?: string;
 	}
 	let {
 		client, session, serverInput = $bindable(), displayName = $bindable(), busy = $bindable(false), passkeyUnavailable, canCancel,
-		initialScheme, initialEmail, initialError, header, initialChoosing = false, onconnect, onconnected, oncancel, onsignout, inCard = $bindable()
+		initialScheme, initialEmail, initialError, header, initialChoosing = false, onconnect, onconnected, oncancel, onsignout, onnewtab, inCard = $bindable()
 	}: Props = $props();
 
 	// The initial choice follows the request or the current session; the segmented control owns it from then on.
@@ -144,6 +149,8 @@
 	$effect(() => {
 		inCard = step === 'sign-in' ? normalizedInput : undefined;
 	});
+	/** Choosing a server other than this one, from Connect to another server…: Connect opens it in a new tab (`onnewtab`). */
+	let opensTab = $derived(onnewtab !== undefined && step === 'choose' && !sameServer);
 	/** What the server offers for signing in or creating an account, in its order. */
 	let offered = $derived(known ? offeredSchemes(known) : []);
 	/** Those this client can drive here (passkeys only where the browser has them); none, and there is no way in. */
@@ -312,6 +319,11 @@
 		error = '';
 		if (continuesOnPage) {
 			void passkeyOnServerPage();
+			return;
+		}
+		if (opensTab) {
+			const normalized = checkedUrl();
+			if (normalized) onnewtab?.(normalized);
 			return;
 		}
 		const action = view.primary.action;
@@ -766,7 +778,7 @@
 	bind:token bind:email bind:code bind:name={() => (chosen === 'token' ? tokenName : displayName), (value) => (chosen === 'token' ? (tokenName = value) : (displayName = value))} askName={!passkeyLogin && !externalChosen && !reader}
 	sent={codeSentTo} onrestart={() => { codeSent = undefined; code = ''; error = ''; client.cancelSignInCode(); }}
 	hint={shownNotice || (quietPasskeyHint ? '' : hint)} hintTone={continuesOnPage && shownNotice ? 'warn' : undefined} error={errorText} {busy} submitWhileBusy={Boolean(pageAgain)}
-	submit={pageAgain ? 'Try again' : continuesOnPage ? `Continue on ${pageHost} ↗` : view.primary.label} submitElsewhere={pageAgain ? undefined : continuesOnPage ? `Continue on ${pageHost}, on the server’s sign-in page` : undefined} submitTestid={pageAgain ? 'sign-in-again' : view.primary.action}
+	submit={pageAgain ? 'Try again' : continuesOnPage ? `Continue on ${pageHost} ↗` : opensTab ? 'Connect' : view.primary.label} submitNewTab={!pageAgain && opensTab} submitElsewhere={pageAgain ? undefined : continuesOnPage ? `Continue on ${pageHost}, on the server’s sign-in page` : undefined} submitTestid={pageAgain ? 'sign-in-again' : opensTab ? 'connect-new-tab' : view.primary.action}
 	tokenTestid="connect-token-input" emailTestid="connect-email-input" codeTestid="connect-code-input" nameTestid="connect-name-input" passkeyChoiceTestid="passkey-choice"
 	secondary={continuesOnPage ? { label: 'Cancel', onclick: () => { pageOffer = undefined; notice = ''; } } : joinedAsGuest && view.phase === 'ready' ? { label: 'Stay a guest', onclick: finish } : canCancel ? { label: 'Cancel', onclick: () => { client.cancelPasskeyPrompt(); pageAbort?.abort(); greetings.cancel(); oncancel(); } } : codeBusy && pageAbort ? { label: 'Cancel', onclick: () => pageAbort?.abort() } : undefined}
 />
