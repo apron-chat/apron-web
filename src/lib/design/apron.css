@@ -717,9 +717,9 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-addedbar { --ground: color-mix(in srgb, var(--private-soft) 70%, var(--bg-100)); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) { --ink-muted: color-mix(in oklab, var(--ink) 70%, var(--ground)); --radius-nested: max(var(--radius-sm), calc(var(--nest-r) - var(--nest-inset))); }
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) :is(.ap-btn, .ap-iconbtn, .ap-pillbtn) { border-radius: var(--radius-nested); }
-:is(.ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { background: color-mix(in oklab, var(--ground), currentColor 10%); }
-/* An icon button that does something (retry, stop, back: IconButton) shows its shape with a soft fill of its own colour; the × to dismiss stays bare. */
-:is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-iconbtn-soft { background: color-mix(in oklab, currentColor 12%, transparent); }
+:is(.ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { background: var(--wash); }
+/* An icon button that does something (retry, stop, back: IconButton) shows its shape with --wash; the × to dismiss stays bare. */
+:is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-iconbtn-soft { background: var(--wash); }
 /* An icon button (×, retry, stop) in any pill or card lifts to the page's own colour, one way everywhere. */
 :is(.ap-status, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-iconbtn:hover:not(:disabled) { background: var(--bg-100); color: var(--ink); box-shadow: var(--shadow-chosen); }
 @media (prefers-reduced-motion: reduce) { .ap-wait-fill { transition: none; } }
@@ -1037,6 +1037,12 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 }
 .ap-connection-pill .ap-status { min-width: 0; }
 .ap-connection-pill .ap-status-text { flex: none; min-width: 0; }
+/* As a strip across a narrow pane: its dot or icon at the start, its words in the middle, its buttons at the end. */
+@container (max-width: 560px) {
+	.ap-connection-pill .ap-status-text { flex: 1; text-align: center; }
+	/* Two buttons at the end against one mark at the start: the words take one button's room at the start too, so they sit in the strip's middle. */
+	.ap-connection-pill .ap-status-text:has(+ .ap-iconbtn + .ap-iconbtn) { padding-inline-start: calc(var(--control-md) + var(--space-1)); }
+}
 /* An ask that holds back Send, such as to add who a message mentions: above the composer at any width, pointing at it. */
 .ap-shell-ask:not(:empty) { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-4) 0; }
 .ap-mention-outside { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: var(--space-1_5) var(--space-2); padding-block: var(--space-1_5); padding-inline: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-200); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }

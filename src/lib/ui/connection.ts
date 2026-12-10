@@ -43,7 +43,8 @@ export function statusLabel(snapshot: ClientSnapshot, stalled: boolean, retryLef
 	if (state === 'offline') return 'Offline';
 	if (state === 'reconnecting') {
 		const error = reconnectErrorOf(snapshot);
-		if (snapshot.held) return error ? `Signed out: ${error}` : 'Signed out';
+		// Signed out says enough: the server's own reason ("Your session ended") adds nothing a person acts on.
+		if (snapshot.held) return 'Signed out';
 		if (retryLeftMs && retryLeftMs > 0) return `${error || 'Connection limited'}. Retrying in ${retryAfterLabel(retryLeftMs)}…`;
 		if (error) return stalled ? (server ? `Can't reach ${server}: ${error}` : `Still disconnected: ${error}`) : error;
 		if (server) return stalled ? `Still trying to reach ${server}…` : `Reconnecting to ${server}…`;

@@ -64,6 +64,7 @@
 	--hover-inset: var(--bg-100);   /* a control on a row that's already raised (hovered, open or highlighted): back down to the page */
 	--hover-lift: brightness(1.08); /* a filled control (the accent, a thread card), which brightens instead: a filter */
 	--pressed: var(--bg-300);       /* a toggle that's on, a button whose menu or popover is open */
+	--wash: color-mix(in oklab, currentColor 10%, transparent); /* a control on a coloured ground (a pill, a card): its own colour, faint, over whatever is below, so it darkens a light ground and lightens a dark one, as multiply and screen would, without a blend */
 	--selected: color-mix(in srgb, var(--ink) 8%, transparent); /* the open room or thread, the open section: neutral, so it never reads as unread */
 	--chosen: var(--bg-100);        /* a chosen segment or choice, lifted off its track with --shadow-chosen */
 
