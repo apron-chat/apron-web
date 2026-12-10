@@ -82,11 +82,10 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-iconbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .ap-iconbtn-lg { width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-md); }
 .ap-iconbtn-round { border-radius: var(--radius-full); }
-.ap-iconbtn-sm { width: var(--control-sm); height: var(--control-sm); }
 /* The ×, one drawing wherever something closes or goes away: 14px, or 18px at 1.8 where the icons around it are (a
    36px button, the room header). Set here rather than at each ×, so none drifts to its own size again. */
 .ap-x { flex: none; width: 14px; height: 14px; stroke-width: 2; }
-:is(.ap-iconbtn-lg, .ap-roomhead) .ap-x { width: 18px; height: 18px; stroke-width: 1.8; }
+.ap-roomhead .ap-x { width: 18px; height: 18px; stroke-width: 1.8; }
 /* A pressed toggle, or the button whose menu is open. */
 .ap-iconbtn-on, .ap-iconbtn-on:hover:not(:disabled) { background: var(--pressed); color: var(--ink); }
 .ap-iconbtn-rec, .ap-iconbtn-rec:hover { color: var(--danger); }
@@ -697,7 +696,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-wait-ring { flex: none; width: 20px; height: 20px; margin: -1px calc((var(--control-md) - 20px) / 2); fill: none; stroke-width: 3; }
 .ap-wait-track { stroke: var(--line); }
 .ap-wait-fill { stroke: var(--warn); stroke-linecap: round; transition: stroke-dashoffset var(--duration-tick) linear; }
-.ap-wait-clock { flex: none; width: 16px; height: 16px; margin-inline: calc((var(--control-md) - 16px) / 2); color: var(--warn); }
+.ap-wait-clock { flex: none; width: 16px; height: 16px; margin: calc((var(--leading-ui) - 16px) / 2) calc((var(--control-md) - 16px) / 2); color: var(--warn); }
 /* Whole: it shares the line where it fits, else goes under, never broken mid-sentence. */
 .ap-wait-time { display: inline-block; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 
@@ -797,7 +796,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 /* A 20px disc in a --control-md slot. The @ sits low in its line in every face tried (0.6–1.25px): raised 1px, it's
    within half a pixel of the middle in each. */
 .ap-jumpbar-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-inline: calc((var(--control-md) - 20px) / 2); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: 1; font-weight: 600; }
-.ap-jumpbar-text { flex: 0 1 auto; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.ap-jumpbar-text { flex: 1 1 auto; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
 /* A pill's text button (Jump to mention): no border, in --pillbtn (ink unless the pill says), filled with it under the pointer. */
 .ap-pillbtn { flex: none; font: inherit; font-weight: 600; height: var(--control-md); padding: 0 var(--space-3); border: 0; background: transparent; color: var(--pillbtn, var(--ink)); cursor: pointer; }
 .ap-pillbtn:hover { background: var(--pillbtn, var(--ink)); color: var(--pillbtn-on, var(--ground)); }
@@ -830,7 +829,7 @@ a.ap-embed-card:hover { background: var(--hover); }
 .ap-roomhead-typing { color: var(--denim); }
 /* The back buttons: header icon buttons in the link's blue, which they keep under the pointer; their chevrons turn round under dir="rtl". */
 .ap-roomhead-back, .ap-shell-sidehead-return { color: var(--denim); }
-:where([dir='rtl']) :is(.ap-roomhead-back, .ap-shell-sidehead-return) svg { transform: scaleX(-1); }
+:where([dir='rtl']) :is(.ap-roomhead-back, .ap-shell-sidehead-return, .ap-status-back) svg { transform: scaleX(-1); }
 .ap-roomhead-back:hover:not(:disabled), .ap-shell-sidehead-return:hover:not(:disabled) { color: var(--denim); }
 @container (max-width: 560px) {
 	.ap-roomhead-text { flex-direction: column; align-items: stretch; gap: 0; }

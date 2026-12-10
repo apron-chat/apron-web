@@ -66,7 +66,7 @@
 		{#if closed}
 			<button bind:this={showButton} type="button" class="ap-iconbtn ap-embed-termbtn ap-embed-termshow" aria-label="Show terminal" title="Show" onclick={() => toggle(props.onshow, () => closeButton)}><Eye size={14} aria-hidden="true" /></button>
 		{:else if props.onclose}
-			<button bind:this={closeButton} type="button" class="ap-iconbtn ap-iconbtn-sm ap-embed-termbtn ap-embed-termclose" aria-label="Close terminal" title="Close" onclick={() => toggle(props.onclose, () => showButton)}><X class="ap-x" aria-hidden="true" /></button>
+			<button bind:this={closeButton} type="button" class="ap-iconbtn ap-embed-termbtn ap-embed-termclose" aria-label="Close terminal" title="Close" onclick={() => toggle(props.onclose, () => showButton)}><X class="ap-x" aria-hidden="true" /></button>
 		{/if}
 	</div>
 	{#if closed}<!-- Closed: no screen, so nothing draws or reads the stream. -->

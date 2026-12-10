@@ -24,10 +24,10 @@
 	let { scope, until, ondismiss, class: className }: Props = $props();
 
 	/** What the wait holds back, then, quieter, when it's over (the time left goes after the second): one line where both fit, else the second whole on the next. */
-	const WORDS: Record<LimitScope, [string, string, string]> = {
-		history: ['Loading history is paused.', 'Retrying in', ''],
-		message: ['Sending is paused.', 'Try again in', ''],
-		upload: ['Uploads are paused.', 'Try again in', '']
+	const WORDS: Record<LimitScope, [string, string]> = {
+		history: ['Loading history is paused.', 'Retrying in'],
+		message: ['Sending is paused.', 'Try again in'],
+		upload: ['Uploads are paused.', 'Try again in']
 	};
 	const words = $derived(WORDS[scope]);
 	/** When this notice first showed this wait: the ring's full circle. */
@@ -58,5 +58,5 @@
 			</svg>
 		{/if}
 	{/snippet}
-	{words[0]} <span class="ap-wait-time" aria-hidden="true">{words[1]} {waitLabel(left, long)}{words[2]}</span><span class="ap-sr">{words[1]} {spoken}{words[2]}</span>
+	{words[0]} <span class="ap-wait-time" aria-hidden="true">{words[1]} {waitLabel(left, long)}</span><span class="ap-sr">{words[1]} {spoken}</span>
 </StatusBanner>

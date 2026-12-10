@@ -4948,7 +4948,7 @@
 				<div class="ap-shell-banner">
 					<StatusBanner>
 						Thread is not available
-						{#snippet icon()}<IconButton label="Back to room" onclick={backToRoom}><ChevronLeft size={18} aria-hidden="true" /></IconButton>{/snippet}
+						{#snippet icon()}<IconButton label="Back to room" class="ap-status-back" onclick={backToRoom}><ChevronLeft size={18} aria-hidden="true" /></IconButton>{/snippet}
 					</StatusBanner>
 				</div>
 			{/if}

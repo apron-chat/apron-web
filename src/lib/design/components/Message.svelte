@@ -385,7 +385,7 @@
 		<div class="ap-notice-head">
 			{#if view.scope === 'private'}<Lock class="ap-icon" />{/if}
 			<span class="ap-notice-title">{view.sender.name}</span>{#if t.short}<time class="ap-notice-time" datetime={t.iso} title={t.exact}>{t.short}</time>{/if}
-			{#if on.dismiss}<button type="button" class="ap-iconbtn ap-iconbtn-sm ap-notice-dismiss" aria-label="Dismiss notice" title="Dismiss" onclick={() => on.dismiss?.(view)}><X class="ap-x" aria-hidden="true" /></button>{/if}
+			{#if on.dismiss}<button type="button" class="ap-iconbtn ap-notice-dismiss" aria-label="Dismiss notice" title="Dismiss" onclick={() => on.dismiss?.(view)}><X class="ap-x" aria-hidden="true" /></button>{/if}
 		</div>
 		<div class="ap-notice-body">{#if view.deleted}<span class="ap-msg-tomb">Message deleted</span>{:else}<div class={['ap-msg-text', !view.body?.markdown && 'ap-msg-plain']} {@attach view.body?.code && code}>{@html view.body?.html ?? ''}</div>{/if}</div>
 	</article>

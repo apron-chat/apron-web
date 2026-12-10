@@ -74,6 +74,6 @@
 		</button>
 	{/if}
 	{#if ondismiss}
-		<button type="button" class="ap-iconbtn ap-iconbtn-sm ap-description-close" aria-label="Hide description" title="Hide description" onclick={ondismiss}><X class="ap-x" aria-hidden="true" /></button>
+		<button type="button" class="ap-iconbtn ap-description-close" aria-label="Hide description" title="Hide description" onclick={ondismiss}><X class="ap-x" aria-hidden="true" /></button>
 	{/if}
 </section>
