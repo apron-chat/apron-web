@@ -1,4 +1,6 @@
 import { titled } from '$lib/naming';
+import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
+import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 
 /** Pings closer together than this play once. */
 const PING_GAP_MS = 2000;
@@ -58,7 +60,11 @@ export function tabTitle(unread: number, flash: boolean, place: TabPlace = {}): 
 
 /** A room as the tab title names it: its title, unprefixed, or for an untitled room `#` and its `room_id`, the way an id is written. */
 export function tabRoom(room: { id: string; title: string; namedForMembers?: true; record?: { title?: unknown } }): string {
-	return room.namedForMembers || titled(typeof room.record?.title === 'string' ? room.record.title : undefined) ? room.title : `#${room.id}`;
+	// The default room before its id is known has none to show: the client calls it "Default room".
+	if (room.namedForMembers || room.id === DEFAULT_ROOM_ID) return room.title;
+	const title = room.record?.title;
+	// As `roomTitle` decides whether the record names it, so the two agree on a title of only bidi overrides.
+	return typeof title === 'string' && titled(withoutBidiOverrides(title)) ? room.title : `#${room.id}`;
 }
 
 /**

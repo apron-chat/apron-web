@@ -210,5 +210,7 @@ describe('tab title', () => {
 		expect(tabRoom({ id: 'priv_1', title: 'Ada Lovelace', namedForMembers: true, record: {} })).toBe('Ada Lovelace');
 		expect(tabRoom({ id: 'eng', title: 'eng', record: { title: ' ' } })).toBe('#eng');
 		expect(tabRoom({ id: 'eng', title: 'eng' })).toBe('#eng');
+		expect(tabRoom({ id: 'eng', title: 'eng', record: { title: '\u202e' } })).toBe('#eng');
+		expect(tabRoom({ id: '', title: 'Default room' })).toBe('Default room');
 	});
 });

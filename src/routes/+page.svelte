@@ -1157,7 +1157,7 @@
 	});
 	/** How the connected server shows itself (§3.1): its title and avatar, never what it is known by (§1). */
 	let currentLook = $derived(client && session.server ? serverLook(session.server, client.url) : {});
-	/** The tab's title: the unread count, then the thread, room and server the window shows (none while choosing a server). */
+	/** The tab's title: the unread count, then the thread, room and server the window shows; none of them while choosing a server or while open in another window. */
 	let pageTitle = $derived(tabTitle(unreadAlerting, presence.titleFlash, elsewhere || connectOpen ? {} : {
 		server: currentLook.title ?? backendLabel,
 		room: activeRoom ? tabRoom(activeRoom) : undefined,

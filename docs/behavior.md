@@ -753,6 +753,15 @@ room** appears where the member list would let you add them, with whether they'r
 outside, or tabbing out closes it. Mentions inside a reply's quote only read,
 since the quote is the button that jumps to its message.
 
+The tab title says where you are, most specific first, since a narrow tab cuts
+off the end: the unread count, then the open thread, the room, the server, and
+Apron, as in `(3) Deploy checklist · general · Example · Apron`. A room shows its
+title, a private room named for its members their names, and only a room with no
+title its id, as `#room_id`: `#` and `@` are for ids, not titles or names. The
+server shows its title, else its address, and one called Apron isn't named twice.
+The connect screen, and a window that another window has taken the server from,
+say just Apron.
+
 A mention that lands while the tab is hidden or unfocused flashes the tab title
 and plays a soft chime. **Preferences** (the profile bar's one button) has a
 Notifications section that starts with **Notify me about**, one choice for desktop
