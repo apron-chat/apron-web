@@ -167,17 +167,20 @@ test.describe('a paste in a quote', () => {
 		await preview.open();
 		await preview.composer().click();
 		await page.keyboard.type('> ');
-		await page.evaluate(() => navigator.clipboard.writeText('one\n\ntwo\n- three'));
+		await page.evaluate(() => navigator.clipboard.writeText('one\n\n\ntwo\n- three\n\n\nfour'));
 		await page.keyboard.press('ControlOrMeta+v');
 		// Its lines as the field shows them (Chrome draws each after the first in a `<div>`).
 		const shown = () => preview.composer().evaluate((el) => (el as HTMLElement).innerText);
-		await expect.poll(shown).toBe('> one\n>\n> two\n> - three');
+		await expect.poll(shown).toBe('> one\n>\n>\n> two\n> - three\n>\n>\n> four');
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect.poll(shown).toBe('> ');
 		await page.keyboard.press('ControlOrMeta+v');
 		await page.keyboard.press('Enter');
-		expect((await preview.waitForSent('message', (p) => p.body?.text?.endsWith('three'))).body.text).toBe('> one\n>\n> two\n> - three');
+		expect((await preview.waitForSent('message', (p) => p.body?.text?.endsWith('four'))).body.text).toBe('> one\n>\n>\n> two\n> - three\n>\n>\n> four');
+		// Several blank lines in a row stay in the one quote: nothing of it shows outside.
 		await expect(page.locator('.ap-msg-text').last().locator('blockquote')).toHaveCount(1);
+		await expect(page.locator('.ap-msg-text').last().locator(':scope > :not(blockquote)')).toHaveCount(0);
+		await expect(page.locator('.ap-msg-text').last().locator('blockquote > p').last()).toHaveText('four');
 		await expect(page.locator('.ap-msg-text').last().locator('blockquote li')).toHaveText('three');
 	});
 
