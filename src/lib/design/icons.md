@@ -8,6 +8,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 |---|---|
 | `a-arrow-down` | design/components/DocViewer.svelte |
 | `a-arrow-up` | design/components/DocViewer.svelte |
+| `arrow-down` | design/components/JumpBar.svelte |
 | `at-sign` | design/components/ProfileCard.svelte |
 | `bell` | components/NotifyPrompt.svelte<br>design/components/RoomHeader.svelte |
 | `bell-off` | components/PauseNotifications.svelte<br>design/components/AddedBanner.svelte<br>design/components/ProfileBar.svelte<br>design/components/RoomHeader.svelte<br>design/components/RoomRow.svelte<br>design/components/SearchPanel.svelte |

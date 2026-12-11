@@ -323,7 +323,7 @@ export const SCENES: Scene[] = [
 			await page.getByTestId('message-list').evaluate((el) => (el.scrollTop = 0));
 			await expect(page.getByTestId('jump-button')).toBeVisible();
 			await preview.post('general', 'ada', { text: '@preview_guest can you look?', format: 'markdown', mentions: ['preview_guest'] });
-			await expect(page.getByTestId('jump-button')).toHaveText('Jump to mention');
+			await expect(page.getByTestId('jump-button')).toHaveAccessibleName('Jump to mention');
 			await look();
 			await preview.openRoom('engineering');
 			await expect(page.getByTestId('new-divider')).toBeVisible();
