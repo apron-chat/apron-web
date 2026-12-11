@@ -59,7 +59,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `panel-right` | design/components/PanelToggle.svelte |
 | `paperclip` | design/components/Composer.svelte |
 | `pause` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
-| `pencil` | design/components/AttachmentTile.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
+| `pencil` | design/components/AttachmentTile.svelte<br>design/components/Composer.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
 | `play` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
 | `plus` | components/ProfilePreferences.svelte<br>design/components/MemberList.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomItem.svelte<br>design/components/SidebarSection.svelte |
 | `refresh-cw` | components/UpdateNotice.svelte |
