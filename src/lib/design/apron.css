@@ -587,16 +587,18 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
  * text cut short, and an × (Cancel reply) at its end. Where the pane is narrow, "Replying to" is left to the icon (and
  * to screen readers) so the text keeps some room.
  */
-.ap-composer-reply { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-4) 0; padding: var(--space-0_5) var(--space-1) var(--space-0_5) var(--space-3); background: var(--bg-300); border: 1px solid var(--line-strong); border-bottom: 0; border-start-start-radius: var(--radius-lg); border-start-end-radius: var(--radius-lg); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); transition: border-color var(--duration-fast) ease; }
-.ap-composer-wrap:focus-within > .ap-composer-reply { border-color: var(--focus); }
+.ap-composer-reply { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-4) 0; padding-inline: var(--space-3) var(--space-0_5); background: var(--bg-300); border: 1px solid var(--line-strong); border-block-end: 0; border-start-start-radius: var(--radius-lg); border-start-end-radius: var(--radius-lg); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); }
+/* Lit as one with the field, whichever of them has the focus (the field, or the tab's ×). */
+.ap-composer-wrap:focus-within > :is(.ap-composer-reply, .ap-composer-replying) { border-color: var(--focus); }
 .ap-composer-reply-icon { flex: none; width: 15px; height: 15px; }
 .ap-composer-reply-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1_5); }
 .ap-composer-reply-label, .ap-composer-reply-text > .ap-avatar { flex: none; }
 .ap-composer-reply-who { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
 .ap-composer-reply-quote { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ap-composer-reply > .ap-iconbtn { flex: none; width: var(--control-sm); height: var(--control-sm); }
+.ap-composer-reply > .ap-iconbtn { flex: none; }
 .ap-composer-replying { margin-top: 0; border-start-start-radius: 0; border-start-end-radius: 0; }
-@media (max-width: 560px) {
+.ap-composer-reply:has(+ .ap-composer-disabled) { opacity: var(--opacity-disabled); }
+@container (max-width: 560px) {
 	.ap-composer-reply-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Previews of the draft's links, above the field; each can be removed before sending. */
@@ -1427,9 +1429,11 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-profedit-signout .ap-btn { color: var(--danger); }
 
 /* Motion — short and soft; all of it off when the viewer asks */
-.ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-composer, .ap-field { transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, border-radius var(--duration-slow) ease, color var(--duration-fast) ease; }
+.ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-composer, .ap-composer-reply, .ap-field { transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, border-radius var(--duration-slow) ease, color var(--duration-fast) ease; }
+/* The field's top corners square off as the reply's tab joins it, and round again as it goes, at once: faded, they would leave notches at the join. */
+.ap-composer { transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease; }
 @media (prefers-reduced-motion: reduce) {
-  .ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-composer, .ap-field { transition: none; }
+  .ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-composer, .ap-composer-reply, .ap-field { transition: none; }
   .ap-typing-dots i { animation: none; opacity: var(--opacity-dim); }
   .ap-composer-recdot, .ap-composer-livedot, .ap-composer-expand { animation: none; }
   .ap-msg-pinged { animation: none; }
