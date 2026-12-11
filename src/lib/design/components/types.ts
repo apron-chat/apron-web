@@ -279,6 +279,8 @@ export interface ComposerField {
 	 * class, `autocapitalize="none"`, `autocorrect="off"` and `spellcheck="false"` on it while the Command tag shows.
 	 */
 	command: boolean;
+	/** The field's accessible name: "Message", "Command", or "Edit message" where the Composer edits a sent message (`oncancel`). */
+	label: string;
 }
 
 /** What a MarkdownEditor gives your own `field`: its class, for the editor's look, and its name, placeholder and state. */
@@ -324,14 +326,6 @@ export function firstMessageField(replyTo: string | undefined, field: Omit<RoomF
 	return replyTo !== undefined
 		? { label: 'Reply', heading: `Reply to ${replyTo}`, placeholder: 'Your reply', ...field }
 		: { label: 'First message', heading: 'First message', placeholder: 'The thread’s first message', ...field };
-}
-
-/** What the MessageEditor gives your own `field`: put both on it, for the editor's look and the field's name. */
-export interface MessageEditorField {
-	/** The editor's field class, `ap-msgedit-field`. */
-	class: string;
-	/** The field's accessible name, "Edit message". */
-	label: string;
 }
 
 /** A room or thread a `#` can name, in the MentionPicker. */

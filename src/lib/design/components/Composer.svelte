@@ -158,13 +158,22 @@
 		expandTestid?: string;
 		/** `data-testid` on the full panel. */
 		panelTestid?: string;
+		/**
+		 * The Composer edits a message already sent, in its place: Send reads Save changes, Cancel sits beside it, and the
+		 * buttons sit in a row under the field, with the keys that save and cancel (`sendKeys`). Nothing above the field
+		 * shows but its `attachments`, the message's embeds.
+		 */
+		oncancel?: () => void;
 	}
 	let {
 		room, placeholder, value = $bindable(''), oninput, onsend, canSend, waitUntil, sending = false, canUpload, onfiles, accept, onattachdraft, disabled, canRecord, onrecord, onstoprecording, recording, recordingTime, thread, canCommand, live,
 		field, onemoji, emojiOpen, emojiButton = $bindable(), reply, replyText, oncancelreply, attachments, previews, preview, onremovepreview, picker,
 		replyTestid, attachmentsTestid, previewsTestid, fileInputTestid, commandTestid, liveTestid, emojiTestid, sendTestid, class: className,
-		onexpand, expanded = false, oncollapse, toolbar, rendered, previewing = false, onpreview, sendKeys, facts, expandTestid, panelTestid
+		onexpand, expanded = false, oncollapse, toolbar, rendered, previewing = false, onpreview, sendKeys, facts, expandTestid, panelTestid, oncancel
 	}: Props = $props();
+
+	/** It edits a sent message (`oncancel`). */
+	const editing = $derived(Boolean(oncancel));
 
 	const ph = $derived(placeholder || (thread ? `Reply in ${roomName(thread.name, thread.thread, { thread: true })}` : `Message ${room || ''}`));
 	/** `facts`, else the draft's own, read on every key. */
@@ -176,7 +185,7 @@
 	 * What `field` is drawn with, kept as one object while its parts are the same: a snippet reads its arguments
 	 * afresh at every use, and the field reads `disabled` several times a key.
 	 */
-	const fieldArgs = $derived({ placeholder: ph, disabled: !!disabled, command: cmd });
+	const fieldArgs = $derived({ placeholder: editing ? (placeholder ?? '') : ph, disabled: !!disabled, command: cmd, label: editing ? 'Edit message' : cmd ? 'Command' : 'Message' });
 	const sendable = $derived(canSend ?? (!draft.blank || !!attachments || !!live));
 	/** What's left of a wait on sending, while there is one. */
 	const waitLeft = $derived(waitUntil === undefined ? 0 : Math.max(0, waitUntil - secondNow()));
@@ -197,7 +206,7 @@
 	 * Past one line, by a line break or by wrapping: the field takes the box's whole width and the buttons sit in a row
 	 * under it (ap-composer-grown), as at the full panel's foot. Not while recording, whose line takes no typing.
 	 */
-	const grown = $derived(!expanded && !recording && (breaks || wrapped));
+	const grown = $derived(!expanded && !recording && (editing || breaks || wrapped));
 	/** The draft is past one line (`ap-composer-grown`), to make room for it. Reactive, as it changes with every key: read it only where that matters. */
 	export function isGrown(): boolean {
 		return grown;
@@ -286,7 +295,7 @@
 </script>
 
 <!-- One form, compact or the full panel (ap-composer-full, laid out by the stylesheet), so the field is never drawn anew between them. -->
-<div class={['ap-composer-box', expanded && 'ap-composer-full']} data-testid={expanded ? panelTestid : undefined}>
+<div class={['ap-composer-box', expanded && 'ap-composer-full', editing && 'ap-composer-editing']} data-testid={expanded ? panelTestid : undefined}>
 	{#if attachments}<Attachments testid={attachmentsTestid}>{@render attachments()}</Attachments>{/if}
 	{#if previews && previews.length > 0}
 		<div class="ap-composer-previews" data-testid={previewsTestid} aria-label="Link previews to send">
@@ -309,7 +318,7 @@
 				<button type="button" class="ap-iconbtn" aria-label="Cancel reply" title="Cancel reply (Esc)" onclick={oncancelreply}><X class="ap-x" aria-hidden="true" /></button>
 			</div>
 		{/if}
-		<form class={['ap-composer', reply && 'ap-composer-replying', disabled && 'ap-composer-disabled', cmd && 'ap-composer-cmd', grown && 'ap-composer-grown', expanded && previewing && rendered && 'ap-composer-previewing']} aria-label="Send a message" onsubmit={submit} bind:this={form}>
+		<form class={['ap-composer', reply && 'ap-composer-replying', disabled && 'ap-composer-disabled', cmd && 'ap-composer-cmd', grown && 'ap-composer-grown', expanded && previewing && rendered && 'ap-composer-previewing']} aria-label={editing ? 'Edit message' : 'Send a message'} onsubmit={submit} bind:this={form}>
 			{#if expanded}
 				<div class="ap-mdhead">
 					{#if !previewing}{@render toolbar?.()}{/if}
@@ -352,7 +361,7 @@
 				{#if live}<span class="ap-composer-cmdtag ap-composer-livetag" data-testid={liveTestid} title="Everyone sees this message as you type it; Send finishes it"><span class="ap-composer-livedot" aria-hidden="true"></span><span class="ap-pill-label">Live</span></span>{/if}
 				{#if field}{@render field(fieldArgs)}
 				{:else}
-					<textarea rows="1" dir="auto" placeholder={ph} {disabled} aria-label={cmd ? 'Command' : 'Message'} class={['ap-composer-field', className]} bind:value={() => value, (v) => { value = v; oninput?.(v); }}></textarea>
+					<textarea rows="1" dir="auto" placeholder={fieldArgs.placeholder} {disabled} aria-label={fieldArgs.label} class={['ap-composer-field', className]} bind:value={() => value, (v) => { value = v; oninput?.(v); }}></textarea>
 				{/if}
 			{/if}
 			{#if onemoji || expandable}
@@ -370,10 +379,13 @@
 					{/if}
 				</span>
 			{/if}
-			{#if expanded && sendKeys?.length && !recording}<span class="ap-composer-keys">{#each sendKeys as key, index (index)}<kbd>{key}</kbd>{/each} to send</span>{/if}
+			{#if editing}
+				{#if sendKeys?.length}<span class="ap-composer-keys">{#if !expanded}<kbd>Esc</kbd> to cancel · {/if}{#each sendKeys as key, index (index)}<kbd>{key}</kbd>{/each} to save</span>{/if}
+				<Button variant="ghost" size="sm" class="ap-composer-cancel" onclick={oncancel} label="Cancel" />
+			{:else if expanded && sendKeys?.length && !recording}<span class="ap-composer-keys">{#each sendKeys as key, index (index)}<kbd>{key}</kbd>{/each} to send</span>{/if}
 			<!-- Pressing Send leaves the focus in the field, so a phone's keyboard stays up between messages rather than dropping and coming back. -->
-			<Button type="submit" size="sm" variant="primary" class={waitLeft > 0 ? 'ap-composer-wait' : sending ? 'ap-composer-sending' : undefined} data-testid={sendTestid} onmousedown={(e) => e.preventDefault()} aria-label={waitLeft > 0 ? `Send again in ${waitWords(waitLeft, waitLeft >= LONG_WAIT_MS)}` : sending ? 'Sending…' : cmd ? 'Run command' : 'Send message'} disabled={disabled || recording || !sendable || waitLeft > 0 || sending}>
-				{#snippet children()}{#if waitLeft > 0}<Hourglass size={14} aria-hidden="true" />{waitLabel(waitLeft, waitLeft >= LONG_WAIT_MS)}{:else if sending}<span class="ap-composer-send-label">{cmd ? 'Run' : 'Send'}</span><span class="ap-composer-spin" aria-hidden="true"></span>{:else}{cmd ? 'Run' : 'Send'}{/if}{/snippet}
+			<Button type="submit" size="sm" variant="primary" class={waitLeft > 0 ? 'ap-composer-wait' : sending ? 'ap-composer-sending' : undefined} data-testid={sendTestid} onmousedown={(e) => e.preventDefault()} aria-label={editing ? undefined : waitLeft > 0 ? `Send again in ${waitWords(waitLeft, waitLeft >= LONG_WAIT_MS)}` : sending ? 'Sending…' : cmd ? 'Run command' : 'Send message'} title={editing && !sendable ? 'A message needs text or an attachment; delete it instead' : undefined} disabled={disabled || recording || !sendable || waitLeft > 0 || sending}>
+				{#snippet children()}{#if editing}Save changes{:else if waitLeft > 0}<Hourglass size={14} aria-hidden="true" />{waitLabel(waitLeft, waitLeft >= LONG_WAIT_MS)}{:else if sending}<span class="ap-composer-send-label">{cmd ? 'Run' : 'Send'}</span><span class="ap-composer-spin" aria-hidden="true"></span>{:else}{cmd ? 'Run' : 'Send'}{/if}{/snippet}
 			</Button>
 		</form>
 	</div>

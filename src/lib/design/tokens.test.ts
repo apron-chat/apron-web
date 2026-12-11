@@ -155,7 +155,7 @@ describe('apron.css', () => {
 	// So a tone (ap-tone-ok, -warn, -danger) wins over a note's own color, wherever the note's rule sits.
 	it('colors every note, hint, help and status line through --ap-tone, and whatever a component tones', () => {
 		/** Lines named so that aren't notes a tone applies to: they keep their color inside a toned section. */
-		const untoned = ['.ap-profcard-status', '.ap-emojipop-status', '.ap-checklist-note', '.ap-selbar-status', '.ap-menu-hint', '.ap-msgedit-hint'];
+		const untoned = ['.ap-profcard-status', '.ap-emojipop-status', '.ap-checklist-note', '.ap-selbar-status', '.ap-menu-hint'];
 		/** Each element a component's markup gives a tone class: its other classes. */
 		const toned = components().flatMap((markup) => [...markup.matchAll(/class=(?:"([^"]*\bap-tone-[^"]*)"|\{\[([^\]]*'ap-tone-[^\]]*)\]\})/g)])
 			.map(([, plain, list]) => [...(plain ?? list).matchAll(/\b(ap-(?!tone-)[a-z-]+)/g)].map(([, name]) => `.${name}`));

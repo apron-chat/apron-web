@@ -172,4 +172,19 @@ describe('MessageEditor', () => {
 		button('Save changes').click();
 		expect(onsave).toHaveBeenLastCalledWith('hi @bob and @Ada Lovelac', { removed: [photo] }, ['bob']);
 	});
+
+	it('is the composer: its emoji button, and Expand to the full panel, whose Escape closes the panel before a second cancels', () => {
+		const { oncancel } = render({ text: 'see these', embeds: [] });
+		expect(button('Insert emoji')).toBeDefined();
+		expect(button('Attach a file')).toBeUndefined();
+		button('Expand composer').click();
+		flushSync();
+		expect(button('Collapse composer')).toBeDefined();
+		dom.press(field(), 'Escape');
+		flushSync();
+		expect(oncancel).not.toHaveBeenCalled();
+		expect(button('Collapse composer')).toBeUndefined();
+		dom.press(field(), 'Escape');
+		expect(oncancel).toHaveBeenCalledOnce();
+	});
 });

@@ -1,26 +1,24 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import AttachmentTile from '$lib/design/components/AttachmentTile.svelte';
-	import DesignMessageEditor from '$lib/design/components/MessageEditor.svelte';
 	import type { EmbedEdits, UploadState } from '$lib/protocol/client';
 	import type { MentionPerson } from '$lib/protocol/markdown';
 	import type { Embed } from '$lib/protocol/types';
 	import { embedTile } from '$lib/ui/attachments';
 	import { directory } from '$lib/ui/directory.svelte';
-	import { handheld } from '$lib/ui/handheld';
 	import type { RoomSuggestion } from '$lib/ui/room-autocomplete';
-	import MessageField from './MessageField.svelte';
-	import type { MessageEditorField } from '$lib/design/components/types';
+	import { composing } from '$lib/design/components/compose';
+	import Composer from './Composer.svelte';
 
 	/**
-	 * Your message being edited, in place (the design system's
-	 * `MessageEditor`): its text over its embeds, shown as tiles as on a
-	 * draft. A tile's (x) leaves that embed out of the save and
-	 * an upload's name can be changed (its `title`, §4.8.4); nothing is sent
-	 * until Save, and Cancel or Escape drops it all. An upload still being
-	 * written can't be removed. The text is written as in the composer, with
-	 * mentions as chips and the same autocomplete (`MessageField`); who it
-	 * mentions is saved from its chips.
+	 * Your message being edited, in place, in the app's `Composer` (its `edit`):
+	 * the same field, with mentions as chips and the same autocomplete, the
+	 * emoji button, and Expand to the full panel with its formatting and
+	 * Preview. The message's embeds show over it as tiles as on a draft. A
+	 * tile's (x) leaves that embed out of the save and an upload's name can be
+	 * changed (its `title`, §4.8.4); nothing is sent until Save, and Cancel or
+	 * Escape drops it all. An upload still being written can't be removed. Who
+	 * it mentions is saved from its chips.
 	 */
 	interface Props {
 		text: string;
@@ -41,12 +39,11 @@
 	}
 	let { text, embeds, uploads, mentions: mentioned = [], people = [], rooms = [], onsave, oncancel, onmention }: Props = $props();
 
-	const onHandheld = handheld();
 	let value = $state(untrack(() => text));
 	let mentions = $state<string[]>([]);
-	let field = $state<MessageField | undefined>();
+	let composer = $state<Composer | undefined>();
 	// It opens with the focus, the caret at the end.
-	onMount(() => field?.focus(true));
+	onMount(() => composer?.focus(true));
 	/** Embeds removed and renamed so far, by `embedKey`; applied to the message as it is now when saved. */
 	let removed = $state<string[]>([]);
 	let titles = $state<Record<string, string>>({});
@@ -63,8 +60,15 @@
 	let canSave = $derived(Boolean(value.trim()) || shown.length > 0);
 	const writing = (embed: Embed): boolean => Boolean(embed.embed_id && uploads[embed.embed_id] && !uploads[embed.embed_id].failed);
 
+	/** Escape anywhere in it that nothing took first (a name being typed keeps its own) cancels. */
+	function keydown(event: KeyboardEvent): void {
+		if (event.key !== 'Escape' || composing(event) || event.defaultPrevented) return;
+		event.preventDefault();
+		oncancel();
+	}
+
+	/** The Composer's Send: the field is finished (`MessageField.finish`) before this. */
 	function save(): void {
-		field?.finish();
 		if (!canSave) return;
 		if (!changed) {
 			oncancel();
@@ -76,11 +80,10 @@
 	}
 </script>
 
-<DesignMessageEditor testid="message-editor" {value} {canSave} handheld={onHandheld} onsave={save} {oncancel} field={editable} attachments={shown.length > 0 ? tiles : undefined} />
-
-{#snippet editable({ class: className, label }: MessageEditorField)}
-	<MessageField bind:this={field} bind:value bind:mentions {people} {rooms} known={mentioned} class={className} aria-label={label} onsubmit={save} {onmention} />
-{/snippet}
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div data-testid="message-editor" onkeydown={keydown}>
+	<Composer bind:this={composer} bind:value bind:mentions {people} {rooms} {onmention} onsend={save} edit={{ embeds: shown.length > 0 ? tiles : undefined, canSave, known: mentioned, oncancel }} />
+</div>
 
 {#snippet tiles()}
 	{#each shown as embed, index (embed.embed_id ?? index)}

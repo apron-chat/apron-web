@@ -656,6 +656,20 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-composer-full .ap-composer > .ap-btn-primary { grid-area: send; margin: var(--space-1_5) var(--space-2); }
 .ap-composer-keys { grid-area: keys; justify-self: end; display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-composer-keys kbd { font: inherit; font-size: var(--text-xs); padding: 0 var(--space-1_5); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+/*
+ * A sent message being edited in its place (`oncancel`): the composer's box under the sender's name, always with its
+ * buttons in a row under the field, Cancel and the keys that save and cancel beside Save. Expanded, its full panel grows
+ * with the text in the timeline rather than taking the pane.
+ */
+.ap-composer-editing .ap-composer { margin: 2px 0 0; }
+.ap-composer-editing .ap-composer-grown { grid-template: "body body body body body body" auto "start end keys . cancel send" auto / auto auto auto minmax(0, 1fr) auto auto; }
+.ap-composer-editing .ap-composer-cancel { grid-area: cancel; }
+.ap-composer-editing .ap-composer-keys { font-size: var(--text-xs); }
+.ap-composer-editing.ap-composer-full { display: block; height: auto; max-height: none; }
+.ap-composer-editing.ap-composer-full .ap-composer { grid-template: "head head head head head" auto "body body body body body" minmax(0, 1fr) "start end keys cancel send" auto / auto auto minmax(0, 1fr) auto auto; }
+.ap-composer-editing.ap-composer-full :is(.ap-composer-field, .ap-composer-rendered) { min-height: 8lh; max-height: 60vh; }
+.ap-composer-editing.ap-composer-full .ap-composer-keys { justify-self: end; }
+.ap-composer-editing.ap-composer-full .ap-composer-cancel { margin-inline-start: var(--space-2); }
 
 /* RoomItem */
 .ap-room { font: inherit; display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); text-align: start; cursor: pointer; }
@@ -2441,15 +2455,6 @@ img.ap-anim-waiting { visibility: hidden; }
 .ap-attachment-renaming .ap-attachment-thumb img { width: 100%; max-width: none; }
 .ap-attachment-renaming .ap-attachment-label { padding-top: var(--space-1); padding-bottom: var(--space-1); }
 /* MessageEditor: a message being edited, in place; its text over its files, which can be removed or renamed, and Save */
-.ap-msgedit { display: flex; flex-direction: column; margin-top: 2px; background: var(--bg-200); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); }
-.ap-msgedit:focus-within { border-color: var(--focus); }
-.ap-msgedit .ap-attachments { padding: var(--space-3) var(--space-3) var(--space-1); }
-.ap-msgedit-field { display: block; width: 100%; box-sizing: border-box; min-height: calc(var(--leading-body) + 2 * var(--space-2)); max-height: 40vh; field-sizing: content; padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-body); line-height: var(--leading-body); resize: none; outline: none; }
-/* Your own field (`field`), such as a ComposerEditable with `ap-msgedit-field`: its autocomplete picker anchors above it. */
-.ap-msgedit-wrap { position: relative; }
-.ap-msgedit-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: 0 var(--space-2) var(--space-2) var(--space-3); }
-.ap-msgedit-hint { margin-inline-end: auto; font-size: var(--text-xs); line-height: var(--leading-sm); color: var(--ink-muted); }
-.ap-msgedit-hint kbd { font: inherit; font-weight: 600; color: var(--ink); }
 /* terminal (§4.8.6): a header, then the screen, 80 columns by 40 rows, which the app draws with xterm.js at the font that
    fits the box's width, and as tall as the rows written (it sets the height). Its ground is the terminal theme's. */
 .ap-embed.ap-embed-terminal { width: var(--embed-terminal-w); max-width: 100%; overflow: hidden; border: 1px solid var(--line); background: var(--bg-rail); }

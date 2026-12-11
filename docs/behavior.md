@@ -2014,7 +2014,10 @@ Embeds render by kind, in the design system's components ([PROTOCOL.md §4.8](ht
   previewed twice; where there's no card, the preview shows.
 
 With the `edit` capability, **Edit** on your own message opens it in place, in
-a box like the composer: its text, with its embeds above it as tiles like a
+the composer itself: the same field, emoji button and **Expand** to the full
+panel with its formatting and Preview (which, editing, grows with the text in
+the timeline rather than taking the pane, and whose Escape closes it before a
+second cancels), but no attach, voice or link previews. Its text shows with its embeds above it as tiles like a
 draft's files (an upload as its picture, audio with a player, or a file card;
 a terminal as a card with its title, saying "Live terminal" or "Terminal
 output"; live text in the body as "Live text", "Still arriving"; a link
