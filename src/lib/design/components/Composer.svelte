@@ -9,18 +9,21 @@
 	import Minimize from '@lucide/svelte/icons/minimize-2';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Paperclip from '@lucide/svelte/icons/paperclip';
+	import Reply from '@lucide/svelte/icons/reply';
 	import Smile from '@lucide/svelte/icons/smile';
 	import Square from '@lucide/svelte/icons/square';
+	import X from '@lucide/svelte/icons/x';
 	import { untrack, type Snippet } from 'svelte';
 	import type { ClassValue } from 'svelte/elements';
 	import Attachments from './Attachments.svelte';
+	import Avatar from './Avatar.svelte';
 	import Button from './Button.svelte';
 	import Embed from './Embed.svelte';
 	import EmbedRemove from './EmbedRemove.svelte';
 	import WritePreview from './WritePreview.svelte';
 	import { secondNow } from './clock.svelte';
 	import { draftFacts, type DraftFacts } from './compose';
-	import type { ComposerField, EmbedProps } from './types';
+	import type { ComposerField, EmbedProps, MediaSrc } from './types';
 	import { LONG_WAIT_MS, roomName, waitLabel, waitWords } from './util';
 
 	/** What a command's field is set to, while the Command tag shows (`commandField`). */
@@ -85,8 +88,11 @@
 		emojiOpen?: boolean;
 		/** The emoji button's element, where a picker anchors; `bind:emojiButton`. */
 		emojiButton?: HTMLButtonElement;
-		/** The message being replied to: "Replying to {name}: {text}" above the field, with Cancel reply. */
-		reply?: { name?: string; text: string };
+		/**
+		 * The message being replied to: a tab joined to the top of the field, "Replying to", the sender's face and name, then
+		 * one line of its text, cut short, with an × that cancels the reply.
+		 */
+		reply?: { name?: string; text: string; avatar?: MediaSrc; hue?: number };
 		/** Replaces the reply's text after the name, such as with its mentions drawn as chips. */
 		replyText?: Snippet;
 		oncancelreply?: () => void;
@@ -281,12 +287,6 @@
 
 <!-- One form, compact or the full panel (ap-composer-full, laid out by the stylesheet), so the field is never drawn anew between them. -->
 <div class={['ap-composer-box', expanded && 'ap-composer-full']} data-testid={expanded ? panelTestid : undefined}>
-	{#if reply}
-		<div class="ap-composer-reply" data-testid={replyTestid} role="status">
-			<span class="ap-composer-reply-text">Replying to {#if reply.name}<bdi>{reply.name}</bdi>: <bdi>{#if replyText}{@render replyText()}{:else}{reply.text}{/if}</bdi>{:else}<bdi>{reply.text}</bdi>{/if}</span>
-			<Button variant="ghost" size="sm" aria-label="Cancel reply" onclick={oncancelreply} label="Cancel reply" />
-		</div>
-	{/if}
 	{#if attachments}<Attachments testid={attachmentsTestid}>{@render attachments()}</Attachments>{/if}
 	{#if previews && previews.length > 0}
 		<div class="ap-composer-previews" data-testid={previewsTestid} aria-label="Link previews to send">
@@ -301,7 +301,15 @@
 	<!-- The picker anchors to the field's row and grows upward. -->
 	<div class="ap-composer-wrap">
 		{@render picker?.()}
-		<form class={['ap-composer', disabled && 'ap-composer-disabled', cmd && 'ap-composer-cmd', grown && 'ap-composer-grown', expanded && previewing && rendered && 'ap-composer-previewing']} aria-label="Send a message" onsubmit={submit} bind:this={form}>
+		<!-- The reply, a tab on the field's top edge: part of what's being written, not a line floating over the timeline. -->
+		{#if reply}
+			<div class="ap-composer-reply" data-testid={replyTestid} role="status">
+				<Reply class="ap-composer-reply-icon" aria-hidden="true" />
+				<span class="ap-composer-reply-text"><span class="ap-composer-reply-label">Replying to</span>{' '}{#if reply.name}<Avatar name={reply.name} src={reply.avatar} hue={reply.hue} size="xs" /><bdi class="ap-composer-reply-who">{reply.name}</bdi><span class="ap-sr">:</span>{' '}{/if}<bdi class="ap-composer-reply-quote">{#if replyText}{@render replyText()}{:else}{reply.text}{/if}</bdi></span>
+				<button type="button" class="ap-iconbtn" aria-label="Cancel reply" title="Cancel reply (Esc)" onclick={oncancelreply}><X class="ap-x" aria-hidden="true" /></button>
+			</div>
+		{/if}
+		<form class={['ap-composer', reply && 'ap-composer-replying', disabled && 'ap-composer-disabled', cmd && 'ap-composer-cmd', grown && 'ap-composer-grown', expanded && previewing && rendered && 'ap-composer-previewing']} aria-label="Send a message" onsubmit={submit} bind:this={form}>
 			{#if expanded}
 				<div class="ap-mdhead">
 					{#if !previewing}{@render toolbar?.()}{/if}

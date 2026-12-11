@@ -581,9 +581,24 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-composer-spin { position: absolute; inset: 0; margin: auto; width: 10px; height: 10px; border-radius: var(--radius-full); border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: ap-hide 0s 300ms reverse both, ap-spin .8s linear infinite; }
 @keyframes ap-hide { to { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .ap-spinner { animation-duration: 2.4s; } .ap-composer-spin { animation-duration: 0s, 2.4s; } }
-/* Above the field: the message being replied to, with Cancel reply */
-.ap-composer-reply { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); }
-.ap-composer-reply-text { min-width: 0; overflow-wrap: anywhere; }
+/*
+ * The message being replied to: a tab on the field's top edge, its border running on into the field's and lighting with
+ * it, so it reads as part of the draft. One line: the reply icon, "Replying to", the sender's face and name, then their
+ * text cut short, and an × (Cancel reply) at its end. Where the pane is narrow, "Replying to" is left to the icon (and
+ * to screen readers) so the text keeps some room.
+ */
+.ap-composer-reply { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) var(--space-4) 0; padding: var(--space-0_5) var(--space-1) var(--space-0_5) var(--space-3); background: var(--bg-300); border: 1px solid var(--line-strong); border-bottom: 0; border-start-start-radius: var(--radius-lg); border-start-end-radius: var(--radius-lg); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); transition: border-color var(--duration-fast) ease; }
+.ap-composer-wrap:focus-within > .ap-composer-reply { border-color: var(--focus); }
+.ap-composer-reply-icon { flex: none; width: 15px; height: 15px; }
+.ap-composer-reply-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1_5); }
+.ap-composer-reply-label, .ap-composer-reply-text > .ap-avatar { flex: none; }
+.ap-composer-reply-who { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
+.ap-composer-reply-quote { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-composer-reply > .ap-iconbtn { flex: none; width: var(--control-sm); height: var(--control-sm); }
+.ap-composer-replying { margin-top: 0; border-start-start-radius: 0; border-start-end-radius: 0; }
+@media (max-width: 560px) {
+	.ap-composer-reply-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 /* Previews of the draft's links, above the field; each can be removed before sending. */
 .ap-composer-previews { display: flex; gap: var(--space-3); overflow-x: auto; padding: var(--space-3) var(--space-4) var(--space-2); }
 .ap-composer-preview { position: relative; flex: 0 1 320px; min-width: 0; }

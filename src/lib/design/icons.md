@@ -63,7 +63,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `play` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
 | `plus` | components/ProfilePreferences.svelte<br>design/components/MemberList.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomItem.svelte<br>design/components/SidebarSection.svelte |
 | `refresh-cw` | components/UpdateNotice.svelte |
-| `reply` | design/components/Icons.svelte |
+| `reply` | design/components/Composer.svelte<br>design/components/Icons.svelte |
 | `rotate-cw` | components/ConnectionNotice.svelte |
 | `search` | design/components/RoomHeader.svelte<br>design/components/SearchPanel.svelte |
 | `settings` | design/components/ProfileBar.svelte |
@@ -88,4 +88,4 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `users` | design/components/MentionPicker.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RoomHeader.svelte |
 | `video` | design/apron.css .ap-media-ask-video |
 | `wrap-text` | design/components/DocViewer.svelte |
-| `x` | components/MessageField.svelte<br>design/components/AttachmentTile.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/DismissButton.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |
+| `x` | components/MessageField.svelte<br>design/components/AttachmentTile.svelte<br>design/components/Composer.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/DismissButton.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |

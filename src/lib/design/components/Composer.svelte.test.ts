@@ -11,6 +11,13 @@ function render(props: Record<string, unknown>, component: typeof Composer | typ
 }
 
 const send = () => dom.queryByRole<HTMLButtonElement>('button', /^(Send message|Run command)$/)!;
+/** An element's words as a screen reader reads them: what's hidden from it (aria-hidden) left out. */
+function spoken(element: Element): string {
+	const copy = element.cloneNode(true) as Element;
+	for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+	return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
+
 /** The Command tag a command draft shows. */
 const commandTag = () => queryByText('Command');
 
@@ -129,7 +136,10 @@ describe('Composer', () => {
 			preview: createRawSnippet((index: () => number) => ({ render: () => `<div class="ap-embed">preview ${index()}</div>` })),
 			onremovepreview
 		});
-		expect(dom.byRole('status', /^Replying to Ada/).textContent).toContain('Replying to Ada: rendered');
+		const quote = dom.byRole('status', /^Replying to/);
+		// Read as a screen reader would, without the face's initials; the sender's face sits in the tab, with their name.
+		expect(spoken(quote)).toBe('Replying to Ada: rendered');
+		expect(quote.querySelector('.ap-avatar')?.textContent).toBe('A');
 		dom.button('Cancel reply').click();
 		expect(oncancelreply).toHaveBeenCalledOnce();
 		expect(document.querySelector('[aria-label="Files to send"]')?.textContent).toBe('tile');
@@ -201,7 +211,7 @@ describe('Composer', () => {
 		});
 		const panel = document.querySelector<HTMLElement>('[data-testid="panel"]')!;
 		expect(panel.querySelector('[role="toolbar"]')).not.toBeNull();
-		expect(panel.querySelector('.ap-composer-reply')?.textContent).toContain('Replying to Ada');
+		expect(spoken(panel.querySelector('.ap-composer-reply')!)).toBe('Replying to Ada: Lunch?');
 		expect(panel.querySelector('[aria-label="Files to send"]')?.textContent).toBe('tile');
 		expect(panel.querySelector('.ap-composer-keys')?.textContent).toBe('CtrlEnter to send');
 		expect(dom.queryByRole('button', 'Expand composer')).toBeNull();

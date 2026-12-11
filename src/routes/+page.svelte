@@ -23,7 +23,7 @@
 	import JumpBar from '$lib/components/JumpBar.svelte';
 	import TimelineMessage from '$lib/components/TimelineMessage.svelte';
 	import EmbedItem from '$lib/components/embeds/Embed.svelte';
-	import type { Face, MessageEmbed, MessageHandlers, MessageTestids } from '$lib/design/components/types';
+	import type { Face, MediaSrc, MessageEmbed, MessageHandlers, MessageTestids } from '$lib/design/components/types';
 	import { linkedRoomIn, messageView, sourceEmbed, type LinkedRoom, type MessageCaps, type MessageContext, type MessageRow, type MessageView } from '$lib/ui/message-view';
 	import { decorateCode } from '$lib/ui/copy-code';
 	import { emojiAnchor, emojiPicker, type EmojiPickerRequest } from '$lib/ui/emoji-picker.svelte';
@@ -81,7 +81,7 @@
 	import { ReadPositions } from '$lib/ui/read-positions';
 	import { RoomOrder } from '$lib/ui/room-order.svelte';
 	import { mayEditText, SHARED_TEXT } from '$lib/protocol/editors';
-	import { embedsOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
+	import { embedsOf, hueOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
 	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
@@ -3733,12 +3733,13 @@
 		return link.room ? linkedRoomIn(session.rooms, listedRooms, link.room) : undefined;
 	}
 
-	function replyPreview(id: string): { name?: string; text: string; origin?: TextOrigin } {
+	function replyPreview(id: string): { name?: string; text: string; avatar?: MediaSrc; hue?: number; origin?: TextOrigin } {
 		const target = quotes.resolve(id);
 		if (!target) return { text: quotes.lookingUp(id) ? 'Loading…' : 'Message not loaded' };
 		if (target.deleted) return { text: 'Message deleted' };
 		const origin = directory.remoteOn ? directory.textOrigin(target.from, mentionsOf(target)) : undefined;
-		return { name: senderName(target), text: messageSnippet(target), ...(origin ? { origin } : {}) };
+		const hue = hueOf(directory.person(target.from)?.user_id);
+		return { name: senderName(target), text: messageSnippet(target), avatar: directory.avatar(target.from), ...(hue !== undefined ? { hue } : {}), ...(origin ? { origin } : {}) };
 	}
 
 	/**
