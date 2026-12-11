@@ -810,7 +810,7 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
    within half a pixel of the middle in each. */
 .ap-jumpbar-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-inline: calc((var(--control-md) - 20px) / 2); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: 1; font-weight: 600; }
 .ap-jumpbar-text { flex: 1 1 auto; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-/* The jump: a round arrow in the end slot, pointing the way the mention is, in the accent's wash. Its hit area covers the
+/* The jump: a round arrow in the end slot, pointing down to the mention, in the accent's wash. Its hit area covers the
    whole pill (::after, anchored to the pill), so the pill is the button; under the pointer the arrow fills with the accent. */
 .ap-jumpbar-at { position: relative; cursor: pointer; }
 .ap-jumpbar-go { position: static; flex: none; color: var(--accent); }

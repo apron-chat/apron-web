@@ -101,7 +101,6 @@
   row('L5', 'The day', 'FloatingDay', live(A.FloatingDay, { label: 'Monday, 12 October', shown: true }));
   row('L6', 'Jump to mention', 'JumpBar, docked', live(A.JumpBar, { docked: true, count: 5, mentions: 2 }), true);
   row('L7', 'Jump to mention, one', 'JumpBar, docked', live(A.JumpBar, { docked: true, count: 1, mentions: 1 }), true);
-  row('L7b', 'Jump to mention, above', 'JumpBar, docked, up', live(A.JumpBar, { docked: true, mentions: 1, up: true }), true);
   row('L8', 'Thread is not available', 'StatusBanner, in the page', live(A.StatusBanner, { children: A.html('Thread is not available'), icon: A.html('<button type="button" class="ap-iconbtn ap-iconbtn-soft ap-status-back" aria-label="Back to room" title="Back to room">' + CHEVRON + '</button>') }, 'ap-shell-banner'), true);
 
   group('Cards', 'what asks something of you, or a new version');
