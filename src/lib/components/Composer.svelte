@@ -124,8 +124,8 @@
 		sending?: boolean;
 		/**
 		 * It edits a message already sent, in place of the draft (the page's MessageEditor): `onsend` saves, Escape no picker or
-		 * full panel took cancels, and its files are the message's embeds (`edit.embeds`). It sends no link previews, has
-		 * no commands, and attaches nothing new.
+		 * full panel took cancels, and the message's embeds show before the files attached to it (`files`). It sends no
+		 * link previews and has no commands.
 		 */
 		edit?: {
 			/** The message's embeds over the field, as tiles. */
@@ -348,7 +348,7 @@
 			onfiles?.(files);
 			return;
 		}
-		void linkPreviews.prefetch(event.clipboardData?.getData('text/plain') ?? '');
+		if (!edit) void linkPreviews.prefetch(event.clipboardData?.getData('text/plain') ?? '');
 	}
 
 	/** Microphone: record, then hand the clip over as an audio file. */
@@ -395,7 +395,7 @@
 	{reply}
 	{replyText}
 	{oncancelreply}
-	attachments={edit ? edit.embeds : files.length > 0 ? staged : undefined}
+	attachments={(edit?.embeds || files.length > 0) ? attached : undefined}
 	previews={previewCards}
 	{preview}
 	onremovepreview={(index) => dismissPreview(previews[index]?.url ?? '')}
@@ -408,7 +408,7 @@
 	emojiTestid="emoji-button"
 	sendTestid="send-button"
 	onexpand={canExpand ? expand : undefined}
-	onattachdraft={canUpload && draftType && !live && !command ? attachDraft : undefined}
+	onattachdraft={canUpload && draftType && !live && !command && !edit ? attachDraft : undefined}
 	{expanded}
 	bind:this={design}
 	oncollapse={() => setExpanded(false)}
@@ -427,7 +427,7 @@
 
 {#snippet editable({ placeholder, disabled, label }: ComposerField)}
 	{#if edit}
-		<MessageField bind:this={field} bind:value bind:mentions {people} {rooms} known={edit.known} {disabled} newlineOnEnter={expanded} aria-label={label} onsubmit={send} onkey={key} {onmention} />
+		<MessageField bind:this={field} bind:value bind:mentions {people} {rooms} known={edit.known} {disabled} newlineOnEnter={expanded} aria-label={label} onsubmit={send} onkey={key} {onmention} onpaste={paste} />
 	{:else}
 		<MessageField bind:this={field} bind:value {pane} bind:mentions {people} {outsiders} {quiet} {rooms} {placeholder} {disabled} newlineOnEnter={expanded} id="message-input" data-testid="message-input" pickerTestid="mention-picker" onsubmit={send} onkey={key} {oninput} oncleared={cleared} {onmention} {outsideLabel} onpaste={paste} commands={offersCommands ? commands : undefined} />
 	{/if}
@@ -436,7 +436,8 @@
 {#snippet formatting()}{#if formatToolbar.component}{@const FormatToolbar = formatToolbar.component}<FormatToolbar apply={(change) => field?.apply(change) ?? false} {disabled} />{/if}{/snippet}
 {#snippet rendered()}{#if draftPreview.component}{@const DraftPreview = draftPreview.component}<DraftPreview text={value} links />{/if}{/snippet}
 {#snippet replyText()}{@const quoted = edit ? edit.quote : reply}<MentionText text={quoted?.text ?? ''} origin={quoted?.origin} />{/snippet}
-{#snippet staged()}
+{#snippet attached()}
+	{@render edit?.embeds?.()}
 	{#each files as staged (staged.id)}
 		<StagedFile {staged} onrename={(title) => onrename?.(staged.id, title)} onremove={() => { onunstage?.(staged.id); focus(); }} />
 	{/each}

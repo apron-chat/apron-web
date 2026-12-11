@@ -35,11 +35,13 @@ export interface EditDraft {
 	removed: string[];
 	/** Embeds renamed, by the same key: the new `title`. */
 	titles: Record<string, string>;
+	/** Files attached as it is edited, added after the embeds it keeps. */
+	files: StagedFile[];
 }
 
 /** The edit has changed something: closing it loses that. */
 export function editChanged(edit: EditDraft): boolean {
-	return edit.text !== edit.base || edit.removed.length > 0 || Object.keys(edit.titles).length > 0;
+	return edit.text !== edit.base || edit.removed.length > 0 || Object.keys(edit.titles).length > 0 || edit.files.length > 0;
 }
 
 /** Where drafts are kept between visits (`DraftKeeper`): what a pane first opened this visit starts from. */

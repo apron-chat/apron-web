@@ -1072,6 +1072,41 @@ test.describe('editing in the composer', () => {
 	});
 });
 
+test.describe('files attached while editing', () => {
+	test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload'] } });
+
+	test('a pasted image is attached to the message being edited, not the draft, and goes with the save', async ({ preview, page }) => {
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('add a picture');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('add a picture');
+		await expect(mine).toBeVisible();
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
+		await expect(editor).toBeFocused();
+		await editor.evaluate((field) => {
+			// A 1×1 PNG, as a copied screenshot pastes.
+			const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+			const data = new DataTransfer();
+			data.items.add(new File([png], 'image.png', { type: 'image/png' }));
+			field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+		});
+		const staged = page.getByTestId('message-editor').getByTestId('staged-files');
+		await expect(staged.getByRole('button', { name: 'Remove image.png' })).toBeVisible();
+		await page.keyboard.press('Enter');
+		const sent = await preview.waitForSent('message', (p) => p.message_id !== undefined && (p.body?.embeds ?? []).some((embed: { kind?: string }) => embed.kind === 'upload'));
+		expect(sent.body.text).toBe('add a picture');
+		await expect(page.getByTestId('message-editor')).toHaveCount(0);
+		await expect(page.getByTestId('staged-files')).toHaveCount(0);
+		await expect(mine.getByRole('figure', { name: 'image.png' })).toBeVisible();
+	});
+});
+
 test.describe('an edit in progress', () => {
 	test.use(DEVICES.desktop);
 

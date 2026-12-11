@@ -5,7 +5,7 @@ import { RequestTimeout } from '$lib/protocol/client-internals';
 import { WriteError } from '$lib/protocol/embeds';
 import type { JsonObject, MessageRecord } from '$lib/protocol/types';
 import { dropFiles, filesBack, holdFiles, REATTACH_TRIES, sendWithFiles, type FilesHost } from './queued-files';
-import type { QueuedMessage } from './storage';
+import type { QueuedEdit, QueuedMessage } from './storage';
 
 let count = 0;
 /** What each file held in a test is kept by: done before the clock is moved. */
@@ -25,17 +25,18 @@ function record(embeds: JsonObject[], extra: Partial<MessageRecord> = {}): Messa
 
 interface Fake {
 	host: FilesHost;
-	chat: { send: ReturnType<typeof vi.fn>; writeFiles: ReturnType<typeof vi.fn>; reattachUploads: ReturnType<typeof vi.fn> };
-	updates: QueuedMessage[];
+	chat: { send: ReturnType<typeof vi.fn>; editMessage: ReturnType<typeof vi.fn>; writeFiles: ReturnType<typeof vi.fn>; reattachUploads: ReturnType<typeof vi.fn> };
+	updates: Array<QueuedMessage | QueuedEdit>;
 }
 
-function fake(options: { send?: JsonObject; write?: () => Promise<void>; message?: MessageRecord; reattach?: JsonObject; uploaded?: Promise<void> } = {}): Fake {
+function fake(options: { send?: JsonObject; edit?: JsonObject; write?: () => Promise<void>; message?: MessageRecord; reattach?: JsonObject; uploaded?: Promise<void> } = {}): Fake {
 	const chat = {
 		send: vi.fn(() => ({ promise: Promise.resolve(options.send ?? { message_id: 'msg1', embeds: [{ embed_id: 'e1', kind: 'upload', write_url: 'https://up/e1' }] }) })),
+		editMessage: vi.fn(() => ({ promise: Promise.resolve(options.edit ?? { message_id: 'msg0', embeds: [{ embed_id: 'e0', kind: 'upload', url: 'https://f/e0' }, { embed_id: 'e1', kind: 'upload', write_url: 'https://up/e1' }] }) })),
 		writeFiles: vi.fn(options.write ?? (() => Promise.resolve())),
 		reattachUploads: vi.fn(() => ({ sent: Promise.resolve(options.reattach ?? { embeds: [{ embed_id: 'e2', kind: 'upload', write_url: 'https://up/e2' }] }), uploaded: options.uploaded ?? Promise.resolve() }))
 	};
-	const updates: QueuedMessage[] = [];
+	const updates: Array<QueuedMessage | QueuedEdit> = [];
 	const host: FilesHost = { chat: chat as unknown as ChatClient, update: (next) => updates.push(next), message: async () => options.message };
 	return { host, chat, updates };
 }
@@ -55,6 +56,18 @@ describe('sendWithFiles', () => {
 		expect(written).toMatchObject([{ embedId: 'e1', writeUrl: 'https://up/e1', title: 'shot.png', width: 4 }]);
 		expect(written[0].preview).toMatch(/^blob:/);
 		expect(chat.reattachUploads).not.toHaveBeenCalled();
+	});
+
+	it('an edit is saved with its files added after the embeds it keeps, and writes them, its message the one edited', async () => {
+		const { files, kept } = holdFiles(`e-test-${++count}`, [{ file: new File(['png'], 'shot.png', { type: 'image/png' }), title: 'shot.png' }], false);
+		keeping.push(kept);
+		const action: QueuedEdit = { kind: 'edit', id: 'edit-1', at: 1, target: 'msg0', text: 'look again', mentions: ['ada'], edits: { removed: [{ embed_id: 'old', kind: 'upload' }] }, about: { text: 'look' }, files };
+		const { host, chat, updates } = fake();
+		await expect(sendWithFiles(host, 'r1', action, {})).resolves.toEqual({});
+		expect(chat.send).not.toHaveBeenCalled();
+		expect(chat.editMessage).toHaveBeenCalledWith('msg0', 'look again', undefined, { removed: [{ embed_id: 'old', kind: 'upload' }], added: [{ kind: 'upload', title: 'shot.png' }] }, ['ada'], 'edit-1');
+		expect(updates.at(-1)?.posted).toMatchObject({ message: 'msg0', request: 'edit-1', embeds: ['e1'] });
+		expect(chat.writeFiles.mock.calls[0][0]).toMatchObject([{ embedId: 'e1', writeUrl: 'https://up/e1' }]);
 	});
 
 	it('goes after the link previews it was sent with', async () => {

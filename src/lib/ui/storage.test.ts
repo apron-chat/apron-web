@@ -316,6 +316,14 @@ describe('kept drafts', () => {
 		expect(loadDraft('room')?.draft.queued).toEqual([{ kind: 'message', id: 'q1', at: 1, text: '', files, posted }]);
 	});
 
+	it('keeps a queued edit’s files too', () => {
+		const files = [{ key: 'e1/0', title: 'a.png', type: 'image/png', size: 3 }];
+		const posted = { message: 'm1', request: 'e1', embeds: ['x1'], at: 5 };
+		const edit = { kind: 'edit', id: 'e1', at: 1, target: 'm1', text: 'hi', about: { text: 'hey' }, files, posted };
+		values.set('apron.draft:room', JSON.stringify({ text: '', queued: [edit] }));
+		expect(loadDraft('room')?.draft.queued).toEqual([edit]);
+	});
+
 	it('reads a file it can’t make sense of as gone: the message is refused as it goes, rather than sent without it', () => {
 		values.set('apron.draft:room', JSON.stringify({ text: '', queued: [{ kind: 'message', id: 'q1', at: 1, text: 'hi', files: [{ key: 'q1/0' }] }] }));
 		expect(loadDraft('room')?.draft.queued).toEqual([{ kind: 'message', id: 'q1', at: 1, text: 'hi', files: [] }]);

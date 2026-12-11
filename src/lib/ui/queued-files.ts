@@ -16,7 +16,7 @@ import type { SendOptions, UploadFile } from '$lib/protocol/client-types';
 import { uploadEmbeds, WriteError } from '$lib/protocol/embeds';
 import { isJsonObject, type JsonObject, type MessageBody, type MessageRecord } from '$lib/protocol/types';
 import { runStore } from './idb';
-import { noteQueuedFilesKept, type QueuedFile, type QueuedMessage, type QueuedPosting } from './storage';
+import { noteQueuedFilesKept, type QueuedEdit, type QueuedFile, type QueuedMessage, type QueuedPosting } from './storage';
 
 const DB = 'apron-outbox';
 const STORE = 'files';
@@ -152,7 +152,7 @@ export async function sweepFiles(live: ReadonlySet<string>, now = false): Promis
 export interface FilesHost {
 	readonly chat: ChatClient;
 	/** The action as it now is, with where its files got to: kept in its place in the queue. */
-	update(action: QueuedMessage): void;
+	update(action: QueuedMessage | QueuedEdit): void;
 	/** The message `messageId`, loaded back to if it isn't loaded: undefined if it can't be. */
 	message(messageId: string): Promise<MessageRecord | undefined>;
 }
@@ -182,10 +182,10 @@ async function writing(written: Promise<void>): Promise<void> {
 
 /**
  * Posts `action` to `roomId` with its files and writes them, going on from where it got to (`posted`): settles once
- * every file is written. A file gone from this device, or refused, is a refusal (it waits for you); anything else is
+ * every file is written. An edit is saved with them added after the embeds it keeps, and goes on as a message would. A file gone from this device, or refused, is a refusal (it waits for you); anything else is
  * a try to make again in a moment (`RequestTimeout`), the connection's loss as the connection's.
  */
-export async function sendWithFiles(host: FilesHost, roomId: string, action: QueuedMessage, options: SendOptions): Promise<unknown> {
+export async function sendWithFiles(host: FilesHost, roomId: string, action: QueuedMessage | QueuedEdit, options: SendOptions): Promise<unknown> {
 	const { chat } = host;
 	const files = action.files?.length ? await uploadFiles(action.files) : undefined;
 	if (!files) throw new Error('The attached file is no longer on this device');
@@ -200,13 +200,16 @@ export async function sendWithFiles(host: FilesHost, roomId: string, action: Que
 	// had. Not once a write from it was tried: that one's spent, and a server answering the request again as it first
 	// did would give it again, so what's unwritten is attached again instead.
 	if (!posted || (posted.request === action.id && !posted.wrote && posted.at > Date.now() - SAME_REQUEST_MS)) {
-		const result = await chat.send(roomId, action.text, 'markdown', { ...options, embeds: [...(options.embeds ?? []), ...uploadEmbeds(files)], requestId: action.id }).promise;
+		const result = action.kind === 'edit'
+			? await chat.editMessage(action.target, action.text, undefined, { ...action.edits, added: uploadEmbeds(files) }, action.mentions, action.id).promise
+			: await chat.send(roomId, action.text, 'markdown', { ...options, embeds: [...(options.embeds ?? []), ...uploadEmbeds(files)], requestId: action.id }).promise;
 		const listed = uploadsIn(result).slice(-files.length);
 		if (!posted) {
-			if (typeof result.message_id !== 'string') throw new Error('The server didn’t accept the attachment');
+			const id = action.kind === 'edit' ? action.target : result.message_id;
+			if (typeof id !== 'string') throw new Error('The server didn’t accept the attachment');
 			// Posted, whatever it listed: noted first, so it's never posted again. A file it didn't list is attached again below.
 			const embeds = listed.length === files.length ? listed.map((each) => each.embedId) : files.map(() => '');
-			save({ message: result.message_id, request: action.id, embeds, at: Date.now() });
+			save({ message: id, request: action.id, embeds, at: Date.now() });
 		}
 		if (listed.length === files.length) for (const { embedId, writeUrl } of listed) if (writeUrl) writes.set(embedId, writeUrl);
 	}
@@ -219,7 +222,8 @@ export async function sendWithFiles(host: FilesHost, roomId: string, action: Que
 		return !embed?.url;
 	};
 	let message = writes.size === files.length ? undefined : await host.message(at.message);
-	if (message?.deleted && action.text.trim()) return {}; // Deleted since, with its text: nothing to attach to.
+	// Deleted since, with its text (an edit's always had some, or another embed): nothing to attach to.
+	if (message?.deleted && (action.kind === 'edit' || action.text.trim())) return {};
 	at.embeds.forEach((embedId, index) => {
 		const writeUrl = writes.get(embedId);
 		if (writeUrl) toWrite.push({ ...files[index], embedId, writeUrl });

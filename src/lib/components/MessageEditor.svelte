@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import type { EditDraft } from '$lib/ui/pane-drafts.svelte';
+	import type { EditDraft, StagedFile } from '$lib/ui/pane-drafts.svelte';
 	import type { TextOrigin } from '$lib/ui/directory.svelte';
 	import AttachmentTile from '$lib/design/components/AttachmentTile.svelte';
-	import type { EmbedEdits, UploadState } from '$lib/protocol/client';
+	import type { EmbedEdits, MediaTypes, UploadState } from '$lib/protocol/client';
 	import type { MentionPerson } from '$lib/protocol/markdown';
 	import type { Embed } from '$lib/protocol/types';
 	import { embedTile } from '$lib/ui/attachments';
@@ -19,7 +19,9 @@
 	 * Preview. The message's embeds show over it as tiles as on a draft. A
 	 * tile's (x) leaves that embed out of the save and an upload's name can be
 	 * changed (its `title`, §4.8.4); nothing is sent until Save, and Cancel or
-	 * Escape drops it all. An upload still being written can't be removed. Who
+	 * Escape drops it all. An upload still being written can't be removed.
+	 * Files attached (picked, pasted, dropped or recorded) show after them, and
+	 * are added to it as it is saved, as they would be to a draft. Who
 	 * it mentions is saved from its chips. What it has got to is `draft`'s, which
 	 * the page keeps per pane, so going elsewhere and back finds it as it was.
 	 */
@@ -41,15 +43,20 @@
 		people?: MentionPerson[];
 		/** Rooms and threads a `#` can name. */
 		rooms?: RoomSuggestion[];
-		/** The new text, the embed changes if there are any, and who the new text mentions (`body.mentions`, §3.5). */
-		onsave: (text: string, edits: EmbedEdits | undefined, mentions: string[]) => void;
+		/** The new text, the embed changes if there are any, who the new text mentions (`body.mentions`, §3.5), and the files attached. */
+		onsave: (text: string, edits: EmbedEdits | undefined, mentions: string[], files: StagedFile[]) => void;
 		oncancel: () => void;
 		/** The mention picker opened: a moment to refresh who can be named. */
 		onmention?: () => void;
+		/** Files can be attached (`embed:upload`), of these types (`Composer`'s). */
+		canUpload?: boolean;
+		uploadLimits?: MediaTypes;
+		/** Picked, pasted or recorded files, to stage onto `draft.files`. */
+		onfiles?: (files: File[]) => void;
 	}
-	let { text, draft: given, quote, onjump, embeds, uploads, mentions: mentioned = [], people = [], rooms = [], onsave, oncancel, onmention }: Props = $props();
+	let { text, draft: given, quote, onjump, embeds, uploads, mentions: mentioned = [], people = [], rooms = [], onsave, oncancel, onmention, canUpload = false, uploadLimits, onfiles }: Props = $props();
 
-	const own = $state<EditDraft>(untrack(() => ({ id: '', base: text, text, mentions: [], removed: [], titles: {} })));
+	const own = $state<EditDraft>(untrack(() => ({ id: '', base: text, text, mentions: [], removed: [], titles: {}, files: [] })));
 	const draft = untrack(() => given ?? own);
 	let composer = $state<Composer | undefined>();
 	// It opens with the focus, the caret at the end.
@@ -65,9 +72,9 @@
 		const title = titles[embedKey(embed)];
 		return title !== undefined && title !== embedTile(embed, directory.mediaGate).name ? [{ embed, title }] : [];
 	}));
-	let changed = $derived(draft.text !== text || shown.length !== embeds.length || renamed.length > 0);
+	let changed = $derived(draft.text !== text || shown.length !== embeds.length || renamed.length > 0 || draft.files.length > 0);
 	/** A message keeps text or an embed (§3.5); emptied, it's deleted instead. */
-	let canSave = $derived(Boolean(draft.text.trim()) || shown.length > 0);
+	let canSave = $derived(Boolean(draft.text.trim()) || shown.length > 0 || draft.files.length > 0);
 	const writing = (embed: Embed): boolean => Boolean(embed.embed_id && uploads[embed.embed_id] && !uploads[embed.embed_id].failed);
 
 	/** Focuses the field, the caret where it was. */
@@ -101,14 +108,17 @@
 		}
 		const dropped = embeds.filter((embed) => removed.includes(embedKey(embed)));
 		const edits: EmbedEdits = { ...(dropped.length ? { removed: dropped } : {}), ...(renamed.length ? { renamed } : {}) };
-		onsave(draft.text, dropped.length || renamed.length ? edits : undefined, draft.mentions);
+		onsave(draft.text, dropped.length || renamed.length ? edits : undefined, draft.mentions, draft.files);
 	}
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <!-- Adds nothing to the layout: the composer lays out in the pane as it does for a draft, its full panel too. -->
 <div data-testid="message-editor" style:display="contents" onkeydown={keydown}>
-	<Composer bind:this={composer} bind:value={draft.text} bind:mentions={draft.mentions} {people} {rooms} {onmention} onsend={save} edit={{ embeds: shown.length > 0 ? tiles : undefined, canSave, known: mentioned, quote, onjump, oncancel }} />
+	<Composer bind:this={composer} bind:value={draft.text} bind:mentions={draft.mentions} {people} {rooms} {onmention} onsend={save} {canUpload} {uploadLimits} files={draft.files} {onfiles}
+		onunstage={(id) => { draft.files = draft.files.filter((file) => file.id !== id); }}
+		onrename={(id, title) => { draft.files = draft.files.map((file) => (file.id === id ? { ...file, title } : file)); }}
+		edit={{ embeds: shown.length > 0 ? tiles : undefined, canSave, known: mentioned, quote, onjump, oncancel }} />
 </div>
 
 {#snippet tiles()}
@@ -117,7 +127,7 @@
 		{@const tile = embedTile(embed, directory.mediaGate)}
 		{@const name = titles[key] ?? tile.name}
 		<AttachmentTile {name} detail={tile.detail} kind={tile.kind} src={tile.src} labelTestid="edit-attachment"
-			onrename={tile.renamable ? (title) => (draft.titles[key] = title) : undefined}
-			onremove={writing(embed) ? undefined : () => (draft.removed = [...draft.removed, key])} />
+			onrename={tile.renamable ? (title) => { draft.titles[key] = title; } : undefined}
+			onremove={writing(embed) ? undefined : () => { draft.removed = [...draft.removed, key]; }} />
 	{/each}
 {/snippet}

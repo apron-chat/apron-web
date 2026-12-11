@@ -60,13 +60,12 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 200)
 /** A line of what `action` does: its text, the text it deletes, or the reactions it changes and on what. */
 function previewOf(action: QueuedAction): string {
 	switch (action.kind) {
-		case 'message': {
+		case 'message':
+		case 'edit': {
 			// Its files after its text, by name: a pasted image's alone.
 			const files = action.files?.map((file) => file.title).join(', ');
 			return [oneLine(markdownText(action.text)), files].filter(Boolean).join(' · ');
 		}
-		case 'edit':
-			return oneLine(markdownText(action.text));
 		case 'delete':
 			return oneLine(action.about.text);
 		case 'reactions': {

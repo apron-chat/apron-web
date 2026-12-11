@@ -241,11 +241,11 @@ brings what it did, so it shows once answered); a message whose own copy
 arrives before its answer shows once, in its unsent row (`tailClaims`, from
 `sent.since`, where the room was as it first went; the page keys the message by
 that row's key, `landedAs`, so the row is the same one); `send-queue.ts` merges what joins the queue with what it
-replaces, a refused edit included; a message's files (`files`, `queued-files.ts`,
+replaces, a refused edit included (two edits' files all go); a message's or an edit's files (`files`, `queued-files.ts`,
 loaded on demand: the blobs in IndexedDB `apron-outbox` keyed `<action id>/<n>`, or
 in memory only when drafts aren't kept; swept once a visit, `apron.queuedFiles`
 saying there may be some) go by `sendWithFiles`, with no protocol of their own: the
-message is posted as its queued request, which the server does once (§1.2) and whose
+message is posted (an edit saved, with them added after the embeds it keeps: `EmbedEdits.added`) as its queued request, which the server does once (§1.2) and whose
 answer again lists each write still to be had; where it went is kept on the action
 (`posted`: the message, its upload embeds, the request), so a reload goes on from
 there and its marks move onto the posted row; until written, each file shows from

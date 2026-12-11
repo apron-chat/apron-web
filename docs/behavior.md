@@ -2023,11 +2023,15 @@ reply's goes to the message replied to. The edit is kept with its room or
 thread as its draft is: going elsewhere and back finds it as it was (for this
 visit; a reload asks first once it changed something). Reply, a command from the
 reference, or a queued message taken back to edit, all of which change the
-draft, end the edit first, asking whether to discard it if it changed anything;
-files can't be dropped on the pane meanwhile. If the message is deleted, what the
-edit changed goes to the draft. It is the same field, emoji button and **Expand** to the full panel
+draft, end the edit first, asking whether to discard it if it changed anything.
+If the message is deleted, what the edit changed goes to the draft, files
+attached to it included. It is the same field, emoji button and **Expand** to the full panel
 with its formatting and Preview (whose Escape closes it before a second
-cancels), but no attach, voice or link previews. Its text shows with its embeds above it as tiles like a
+cancels), and attach and voice as for a draft, but no link previews or
+commands. Files picked, pasted (in the field or on the timeline), dropped on the
+pane or recorded while it is open attach to the edit, not the draft, after the
+message's own embeds (not on someone else's message that only shares its text
+with you, nor without `embed:upload`). Its text shows with its embeds above it as tiles like a
 draft's files (an upload as its picture, audio with a player, or a file card;
 a terminal as a card with its title, saying "Live terminal" or "Terminal
 output"; live text in the body as "Live text", "Still arriving"; a link
@@ -2041,7 +2045,11 @@ name, for a server that keeps embeds as given; a server that hosts the file
 keeps its own `og`, and the timeline shows the `title`). **Cancel** or Escape
 drops it all, and Save with nothing changed just closes. Save is off once
 neither text nor an embed is left (delete the message instead), and an upload
-still being written has no (x).
+still being written has no (x). Files attached go with the save as upload
+embeds after those it keeps ([PROTOCOL.md §4.8.2](https://github.com/shazow/apron/blob/main/PROTOCOL.md#482-embed-identity)), each then written to the
+`write_url` its answer lists, as a new message's are: through the room's queue,
+connected or not, kept on this device until written, so the edit's mark says
+where it got to.
 
 Outside the editor, each embed on your own messages shows an **(x)** on its
 corner while hovered (always on touch screens), which saves the message without

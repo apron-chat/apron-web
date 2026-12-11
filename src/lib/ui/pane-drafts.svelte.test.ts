@@ -30,7 +30,7 @@ describe('PaneDrafts', () => {
 		const drafts = new PaneDrafts({ keeps: () => true, knows: () => true, load: (key) => kept.get(key), changed: (key, read) => void kept.set(key, read(key)) });
 		drafts.open('lobby');
 		drafts.text = 'half a thought';
-		drafts.edit = { id: 'm1', base: 'hi', text: 'hi', mentions: [], removed: [], titles: {} };
+		drafts.edit = { id: 'm1', base: 'hi', text: 'hi', mentions: [], removed: [], titles: {}, files: [] };
 		expect(drafts.unsent).toBe(false);
 		drafts.edit.text = 'hi there';
 		expect(editChanged(drafts.edit)).toBe(true);
