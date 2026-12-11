@@ -1157,10 +1157,13 @@
 	});
 	/** How the connected server shows itself (§3.1): its title and avatar, never what it is known by (§1). */
 	let currentLook = $derived(client && session.server ? serverLook(session.server, client.url) : {});
-	/** The tab's title: the unread count, then the thread, room and server the window shows; none of them while choosing a server or while open in another window. */
+	/**
+	 * The tab's title: the unread count, then the thread, room and server the window shows; none of them while choosing
+	 * a server or while open in another window, and no room on a server without rooms (capability `rooms`).
+	 */
 	let pageTitle = $derived(tabTitle(unreadAlerting, presence.titleFlash, elsewhere || connectOpen ? {} : {
 		server: currentLook.title ?? backendLabel,
-		room: activeRoom ? tabRoom(activeRoom) : undefined,
+		room: activeRoom && (!session.server || session.canManageRooms) ? tabRoom(activeRoom) : undefined,
 		thread: threadRoom?.title
 	}));
 	// A recent server keeps how its latest `server` frame shows it, for the connect screen while it isn't connected.

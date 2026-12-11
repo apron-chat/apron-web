@@ -376,3 +376,13 @@ test.describe('a link to another server', () => {
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 	});
 });
+
+test.describe('the tab title on a server without rooms', () => {
+	test.use(DEVICES.desktop);
+
+	test('names only the server, its one room going without saying', async ({ preview, page }) => {
+		await preview.openRoot({ server: { capabilities: ['history', 'status'] } });
+		await expect(page.getByRole('button', { name: 'Default room' })).toBeVisible();
+		await expect(page).toHaveTitle('server.apron.chat · Apron');
+	});
+});

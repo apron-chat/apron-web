@@ -757,7 +757,8 @@ The tab title says where you are, most specific first, since a narrow tab cuts
 off the end: the unread count, then the open thread, the room, the server, and
 Apron, as in `(3) Deploy checklist · general · Example · Apron`. A room shows its
 title, a private room named for its members their names, and only a room with no
-title its id, as `#room_id`: `#` and `@` are for ids, not titles or names. The
+title its id, as `#room_id`: `#` and `@` are for ids, not titles or names. On a
+server without rooms (no capability `rooms`) the title leaves the room out. The
 server shows its title, else its address, and one called Apron isn't named twice.
 The connect screen, and a window that another window has taken the server from,
 say just Apron.
