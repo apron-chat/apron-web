@@ -7,7 +7,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
    one that fills its row, list or track (--focus-offset-inset), where an outer ring would be clipped or cross its
    neighbours. A field rings its own border, which takes the color too (.ap-field); the composer and a message being
    edited light their frame instead, and a panel's handle its border. */
-:where(.ap-btn, .ap-cmdref-use, .ap-embed-remove, .ap-link, .ap-dialog-titlebtn, .ap-thread, .ap-composer-field, .ap-embed-card, .ap-embed-url, .ap-actions-btn, .ap-pillbtn, .ap-jumpfab, .ap-sect-toggle, .ap-roomhead-back, .ap-roomhead-crumb, .ap-profile-me, .ap-shell-sidehead-return, .ap-shell-sidehead-open, .ap-field, .ap-reply, .ap-choice-item, .ap-msg-check, .ap-msg-who, .ap-member-who, .ap-iconbtn, .ap-foldpill, .ap-rchip, .ap-switch, .ap-description-toggle, .ap-attachment-rename, .ap-viewer-btn, .ap-embed-ogcard, .ap-embed-imagelink, .ap-embed-playtoggle, button.ap-mention, a.ap-linkchip, .ap-pick-chip-remove, .ap-audio-play, .ap-audio-rate, .ap-audio-seek, .ap-embed-audiotitle, .ap-task, .ap-spoiler):focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+:where(.ap-btn, .ap-cmdref-use, .ap-embed-remove, .ap-link, .ap-dialog-titlebtn, .ap-thread, .ap-composer-field, .ap-embed-card, .ap-embed-url, .ap-actions-btn, .ap-jumpfab, .ap-sect-toggle, .ap-roomhead-back, .ap-roomhead-crumb, .ap-profile-me, .ap-shell-sidehead-return, .ap-shell-sidehead-open, .ap-field, .ap-reply, .ap-choice-item, .ap-msg-check, .ap-msg-who, .ap-member-who, .ap-iconbtn, .ap-foldpill, .ap-rchip, .ap-switch, .ap-description-toggle, .ap-attachment-rename, .ap-viewer-btn, .ap-embed-ogcard, .ap-embed-imagelink, .ap-embed-playtoggle, button.ap-mention, a.ap-linkchip, .ap-pick-chip-remove, .ap-audio-play, .ap-audio-rate, .ap-audio-seek, .ap-embed-audiotitle, .ap-task, .ap-spoiler):focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 :where(.ap-room, .ap-room-exit, .ap-room-join, .ap-menu-item, .ap-seg-item, .ap-connect-recent-item, .ap-font-option, .ap-font-load, .ap-preferences-nav button, .ap-profedit-upload, .ap-profcard-action):focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset-inset); }
 /* The people picker's field rings itself while its input has the keyboard, as a field does. */
 .ap-pick-field:has(.ap-pick-input:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); border-color: var(--focus); }
@@ -709,16 +709,16 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
  * - quiet words are the ink mixed into the ground, so they keep the ground's hue and their contrast on it;
  * - in a card, a control under the pointer is the ground with a tenth of its own colour: a deeper peach on peach, deeper
  *   plum on plum, never grey on a hue;
- * - in a pill, which is grey, a text button (.ap-pillbtn) under the pointer inverts (its colour fills it) and a round icon button
- *   lifts to the page's ground: a darker grey on grey would barely show.
+ * - in a pill, which is grey, a round icon button under the pointer lifts to the page's ground: a darker grey on grey
+ *   would barely show.
  */
 .ap-status { --ground: var(--bg-200); --nest-r: var(--radius-pill); --nest-inset: var(--pill-inset); }
-.ap-jumpbar { --ground: var(--bg-200); --nest-r: var(--radius-pill); --nest-inset: var(--pill-inset); --pillbtn: var(--accent); --pillbtn-on: var(--on-accent); }
+.ap-jumpbar { --ground: var(--bg-200); --nest-r: var(--radius-pill); --nest-inset: var(--pill-inset); }
 .ap-banner { --ground: var(--accent-soft); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 .ap-nudge, .ap-selbar { --ground: var(--bg-200); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 .ap-addedbar { --ground: color-mix(in srgb, var(--private-soft) 70%, var(--bg-100)); --nest-r: var(--radius-lg); --nest-inset: var(--space-2); }
 :is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) { --ink-muted: color-mix(in oklab, var(--ink) 70%, var(--ground)); --radius-nested: max(var(--radius-sm), calc(var(--nest-r) - var(--nest-inset))); }
-:is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) :is(.ap-btn, .ap-iconbtn, .ap-pillbtn) { border-radius: var(--radius-nested); }
+:is(.ap-status, .ap-jumpbar, .ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) :is(.ap-btn, .ap-iconbtn) { border-radius: var(--radius-nested); }
 :is(.ap-banner, .ap-nudge, .ap-selbar, .ap-addedbar) .ap-btn:not(.ap-btn-primary):hover:not(:disabled) { background: var(--wash); }
 /* On a coloured ground (a private room's header, a message that mentions you, a selected message), controls hover and
    press in --wash rather than the page's greys, which would sit grey on the colour. */
@@ -803,16 +803,19 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-actions-menu .ap-actions-sep { align-self: stretch; width: auto; height: 1px; margin: var(--space-1) 0; }
 
 /* JumpBar — bar above the composer, or a floating button */
-/* A pill like StatusBanner's: the @ in its lead slot and Jump to mention each --pill-inset from the edge, the words cut
+/* A pill like StatusBanner's: the @ in its lead slot and the jump's arrow each --pill-inset from the edge, the words cut
    short between them rather than wrapping. On the mention's rust throughout, as the message it lands on is. */
 .ap-jumpbar { display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; height: calc(var(--control-md) + 2 * var(--pill-inset)); margin: 0 var(--space-4); padding: calc(var(--pill-inset) - 1px); background: var(--ground); border: 1px solid color-mix(in oklab, var(--ground), var(--accent) 45%); border-radius: var(--radius-pill); box-shadow: var(--shadow-float); font-size: var(--text-ui); line-height: var(--leading-ui); }
 /* A 20px disc in a --control-md slot. The @ sits low in its line in every face tried (0.6–1.25px): raised 1px, it's
    within half a pixel of the middle in each. */
 .ap-jumpbar-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-inline: calc((var(--control-md) - 20px) / 2); border-radius: var(--radius-full); background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); line-height: 1; font-weight: 600; }
 .ap-jumpbar-text { flex: 1 1 auto; min-width: 0; margin-inline-end: var(--space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-/* A pill's text button (Jump to mention): no border, in --pillbtn (ink unless the pill says), filled with it under the pointer. */
-.ap-pillbtn { flex: none; font: inherit; font-weight: 600; height: var(--control-md); padding: 0 var(--space-3); border: 0; background: transparent; color: var(--pillbtn, var(--ink)); cursor: pointer; }
-.ap-pillbtn:hover { background: var(--pillbtn, var(--ink)); color: var(--pillbtn-on, var(--ground)); }
+/* The jump: a round arrow in the end slot, pointing down to the mention, in the accent's wash. Its hit area covers the
+   whole pill (::after, anchored to the pill), so the pill is the button; under the pointer the arrow fills with the accent. */
+.ap-jumpbar-at { position: relative; cursor: pointer; }
+.ap-jumpbar-go { position: static; flex: none; color: var(--accent); }
+.ap-jumpbar-go::after { content: ''; position: absolute; inset: -1px; border-radius: var(--radius-pill); }
+.ap-jumpbar-at:hover .ap-jumpbar-go, .ap-jumpbar-go:focus-visible { background: var(--accent); color: var(--on-accent); }
 .ap-jumpfab { position: relative; width: var(--control-xl); height: var(--control-xl); display: grid; place-items: center; border-radius: var(--radius-full); border: 1px solid var(--line-strong); background: var(--bg-200); color: var(--ink); font-size: 18px; cursor: pointer; box-shadow: var(--shadow-float); }
 .ap-jumpfab:hover { background: var(--hover); }
 .ap-jumpfab-count { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); }
@@ -1409,9 +1412,9 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-profedit-signout .ap-btn { color: var(--danger); }
 
 /* Motion — short and soft; all of it off when the viewer asks */
-.ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-pillbtn, .ap-composer, .ap-field { transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, border-radius var(--duration-slow) ease, color var(--duration-fast) ease; }
+.ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-composer, .ap-field { transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, border-radius var(--duration-slow) ease, color var(--duration-fast) ease; }
 @media (prefers-reduced-motion: reduce) {
-  .ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-pillbtn, .ap-composer, .ap-field { transition: none; }
+  .ap-btn, .ap-room, .ap-thread, .ap-msg, .ap-rail-tile, .ap-actions-btn, .ap-profile-me, .ap-composer, .ap-field { transition: none; }
   .ap-typing-dots i { animation: none; opacity: var(--opacity-dim); }
   .ap-composer-recdot, .ap-composer-livedot, .ap-composer-expand { animation: none; }
   .ap-msg-pinged { animation: none; }
