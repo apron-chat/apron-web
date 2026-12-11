@@ -110,12 +110,13 @@ export class MessageSearch {
 
 	private async search(asked: SearchQuery, run: number): Promise<void> {
 		const { client, keeper } = this.host;
-		const aliases = client.snapshot().userAliases ?? {};
-		const test = queryMatcher(asked, { users: Object.values(client.snapshot().users), rooms: this.host.rooms, parentOf: (roomId) => client.roomRecord(roomId)?.parent_room_id, aliases });
+		const snapshot = client.snapshot();
+		const aliases = snapshot.userAliases ?? {};
+		const test = queryMatcher(asked, { users: Object.values(snapshot.users), rooms: this.host.rooms, parentOf: (roomId) => client.roomRecord(roomId)?.parent_room_id, aliases });
 		if (!test) return;
 		const loaded = client.storedRecords().messages.filter(test);
 		// Only the signed-in account's: each account's kept history is a database of its own.
-		const you = client.snapshot().you?.user_id;
+		const you = snapshot.you?.user_id;
 		const kept = keeper && you !== undefined ? await keeper.searchKept(client.url, you, test, () => run !== this.generation) : [];
 		if (run !== this.generation) return;
 		const found = newestMatches([kept, loaded]);

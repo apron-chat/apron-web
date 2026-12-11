@@ -122,6 +122,31 @@ describe('kept and recorded users', () => {
 		expect(reactions('50')).toBeUndefined();
 	});
 
+	it('keeps, of two IDs\' sets in one record, the one the server keeps after each change', async () => {
+		await connect();
+		const emojis = (id: string) => snapshot.rooms.find((room) => room.id === 'general')!.timeline.reactions[id]?.map(({ emoji, user_ids }) => ({ emoji, user_ids }));
+		const rename = (old: string, next: string) => socket.receive({ method: 'user', params: { new: { user_id: next }, old: { user_id: old } } });
+		// A move logs every set on a message in one record, so two IDs of one person can share a log_id.
+		const posted = (id: string, a: string, b: string) => {
+			socket.receive({ method: 'message', params: { message_id: id, log_id: id, room_id: 'general', from: { user_id: 'bob' }, body: { text: id } } });
+			socket.receive({ method: 'reactions', params: { log_id: `${id}1`, message_id: id, room_id: 'general', reactions: [{ from: { user_id: a }, emojis: ['👍'] }, { from: { user_id: b }, emojis: ['🎉'] }] } });
+		};
+		// Two accounts merged into a third: the first one's set moved first, and stood at the second merge.
+		posted('60', 'a1', 'b1');
+		rename('a1', 'c1');
+		rename('b1', 'c1');
+		expect(emojis('60')).toEqual([{ emoji: '👍', user_ids: ['c1'] }]);
+		posted('70', 'a2', 'b2');
+		rename('b2', 'c2');
+		rename('a2', 'c2');
+		expect(emojis('70')).toEqual([{ emoji: '🎉', user_ids: ['c2'] }]);
+		// A chain: at the first change the record held both, so the ID retired into stood, through the next.
+		posted('80', 'a3', 'b3');
+		rename('a3', 'b3');
+		rename('b3', 'c3');
+		expect(emojis('80')).toEqual([{ emoji: '🎉', user_ids: ['c3'] }]);
+	});
+
 	it('forgets a removed user (new of {}) with what they sent, reacted and joined, and unlinks a user_id retired into them', async () => {
 		await connect();
 		// Two users show as Ada L; one of them was a guest before, and posted as one.

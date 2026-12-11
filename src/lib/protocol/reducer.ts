@@ -156,6 +156,8 @@ export class ProtocolStore {
 	private readonly observers = new Set<(change: StoreChange) => void>();
 	/** Retired `user_id`s by the current one that replaced each (§3.3.3), as the client keeps them (`aliasSenders`). */
 	private senderAliases: ReadonlyMap<string, string> = new Map();
+	/** Each retired `user_id` by the IDs it was retired into, through later changes too, as this client was told (`noteRetired`). */
+	private readonly retiredTargets = new Map<string, Set<string>>();
 	/** Each message a timeline shows under its sender's current `user_id` (`shown`): the same object while that holds. */
 	private readonly shownAs = new WeakMap<MessageRecord, MessageRecord>();
 	/** The record each of those shows (`recorded`). */
@@ -210,6 +212,17 @@ export class ProtocolStore {
 		return shown;
 	}
 
+	/**
+	 * `old` was retired into `next` (§3.3.3), as told: so were the IDs retired into `old` before. Orders the sets of
+	 * two IDs of one person held at the same `log_id` (tieOrder).
+	 */
+	noteRetired(old: string, next: string): void {
+		for (const targets of this.retiredTargets.values()) if (targets.has(old)) targets.add(next);
+		const targets = this.retiredTargets.get(old) ?? new Set<string>();
+		targets.add(next);
+		this.retiredTargets.set(old, targets);
+	}
+
 	/** The record a message `shown` shows, as the server logged it; any other message is its own. */
 	recorded(message: MessageRecord): MessageRecord {
 		return this.recordOf.get(message) ?? message;
@@ -250,8 +263,8 @@ export class ProtocolStore {
 	 * of theirs counts as theirs.
 	 */
 	reactionSet(messageId: string, userId: string): ReactionSet | undefined {
-		const held = this.reactionSets.get(messageId)?.get(userId);
-		if (!this.senderAliases.size) return held;
+		const sets = this.reactionSets.get(messageId);
+		if (!sets || !this.senderAliases.size || !this.anyAliased(sets.keys())) return sets?.get(userId);
 		for (const set of this.currentSets(messageId) ?? []) if (set.from.user_id === userId) return set;
 		return undefined;
 	}
@@ -260,8 +273,8 @@ export class ProtocolStore {
 	 * A message's reaction sets by who each reactor is now (aliasSenders), as `shown` shows senders: a set held
 	 * under a retired ID counts as its current one's, and where both are held, the later one stands, as each set
 	 * replaces its user's (§4.7) and as a server that rewrites a merged account's records keeps it. At the same
-	 * `log_id` (one record holding both), the ID retired last stands, the current one above all: the newest one
-	 * the server knew them by when it logged them.
+	 * `log_id` (one record holding both, as a move logs every set on a message), as such a server keeps it
+	 * (tieOrder).
 	 */
 	private currentSets(messageId: string): Iterable<ReactionSet> | undefined {
 		const sets = this.reactionSets.get(messageId);
@@ -272,7 +285,7 @@ export class ProtocolStore {
 			const current = this.senderAliases.get(held);
 			const shown = current === undefined ? set : { ...set, from: { ...set.from, user_id: current } };
 			const kept = byUser.get(shown.from.user_id);
-			const order = kept ? compareLogIds(shown.log_id, kept.set.log_id) || this.retiredOrder(held, kept.held) : 1;
+			const order = kept ? compareLogIds(shown.log_id, kept.set.log_id) || this.tieOrder(held, kept.held) : 1;
 			if (order > 0) byUser.set(shown.from.user_id, { set: shown, held });
 		}
 		return Array.from(byUser.values(), (entry) => entry.set);
@@ -291,22 +304,26 @@ export class ProtocolStore {
 	}
 
 	/**
-	 * Which of two IDs of one person was retired later: positive for `left`. The client adds each retired ID
-	 * after those retired before it (aliasSenders); one not retired is current, later than all. Only for sets
-	 * at the same `log_id`, which are rare: it reads the aliases in order.
+	 * Which of two IDs of one person stands where one record holds both their sets: positive for `left`. A server
+	 * that rewrites a merged account's records keeps, at each change, the set of the ID retired into where the
+	 * record holds both, and otherwise moves the old ID's set to it. So the current ID stands over a retired one,
+	 * an ID over one that was retired into it (noteRetired), and otherwise the one retired first, whose set was
+	 * moved first and stood at the later change. Changes told together when a client resumes, each to the
+	 * current ID, newest first, and aliases restored from what this device kept, don't say which came first: for
+	 * those this can differ from the server. Only for sets at the same `log_id`, which are rare: it reads the
+	 * aliases in order.
 	 */
-	private retiredOrder(left: string, right: string): number {
-		const rank = (userId: string) => {
-			if (!this.senderAliases.has(userId)) return Infinity;
-			let index = 0;
-			for (const retired of this.senderAliases.keys()) {
-				if (retired === userId) return index;
-				index++;
-			}
-			return Infinity;
-		};
-		const order = rank(left) - rank(right);
-		return Number.isNaN(order) ? 0 : order;
+	private tieOrder(left: string, right: string): number {
+		const leftRetired = this.senderAliases.has(left);
+		const rightRetired = this.senderAliases.has(right);
+		if (!leftRetired || !rightRetired) return leftRetired === rightRetired ? 0 : leftRetired ? -1 : 1;
+		if (this.retiredTargets.get(right)?.has(left)) return 1;
+		if (this.retiredTargets.get(left)?.has(right)) return -1;
+		for (const retired of this.senderAliases.keys()) {
+			if (retired === left) return 1;
+			if (retired === right) return -1;
+		}
+		return 0;
 	}
 
 	/**
@@ -595,6 +612,7 @@ export class ProtocolStore {
 		this.homes.clear();
 		this.memberships.clear();
 		this.membershipLogs.clear();
+		this.retiredTargets.clear();
 	}
 
 	/**
