@@ -54,3 +54,23 @@ export function expandTask(edit: TextEdit): TextEdit | undefined {
 	const caret = from + written.length;
 	return { text: text.slice(0, from) + written + text.slice(start), start: caret, end: caret };
 }
+
+/** A quote's start on a line: any indentation, then one `>` or more (each with the space after it, if any). */
+const QUOTE = /^[ \t]*(?:>[ \t]?)+/;
+
+/**
+ * Text pasted at `start` on a quoted line, its own lines quoted too, so all of it stays in the quote: each line after the
+ * first is opened as the caret's line is (`> `, `> > `), a blank one with the bare `>`, to keep the quote going past it.
+ * The last line is opened whatever it holds, for the rest of the caret's line or what's typed next. Undefined for one
+ * line, a caret before the quote's `>`, a line that isn't quoted, or a line in a code block.
+ */
+export function quotePasted(text: string, start: number, pasted: string): string | undefined {
+	const lines = pasted.replace(/\r\n?/g, '\n').split('\n');
+	if (lines.length < 2) return undefined;
+	const from = text.lastIndexOf('\n', start - 1) + 1;
+	const opens = QUOTE.exec(text.slice(from, start))?.[0];
+	if (!opens || fencedAt(text, from)) return undefined;
+	const quote = opens.trimEnd();
+	const last = lines.length - 1;
+	return lines.map((line, at) => (at === 0 ? line : line || at === last ? `${quote} ${line}` : quote)).join('\n');
+}

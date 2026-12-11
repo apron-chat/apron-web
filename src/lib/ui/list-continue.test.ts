@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { continueList, expandTask } from './list-continue';
+import { continueList, expandTask, quotePasted } from './list-continue';
 
 /** The text with `|` for the caret, and the change at it, the same way. */
 function enter(marked: string): string | undefined {
@@ -69,5 +69,39 @@ describe('expandTask', () => {
 		expect(typed('see [] |')).toBeUndefined();
 		expect(typed('[]|')).toBeUndefined();
 		expect(typed('```\n[] |')).toBeUndefined();
+	});
+});
+
+/** The text with `|` for the caret, and what pasting `pasted` there puts in, quoted. */
+function paste(marked: string, pasted: string): string | undefined {
+	return quotePasted(marked.replace('|', ''), marked.indexOf('|'), pasted);
+}
+
+describe('quotePasted', () => {
+	it('quotes every line pasted on a quoted line', () => {
+		expect(paste('> |', 'one\ntwo\nthree')).toBe('one\n> two\n> three');
+		expect(paste('before\n> said |', 'one\r\ntwo')).toBe('one\n> two');
+	});
+
+	it('opens each line as the caret line is: nested, unspaced or indented', () => {
+		expect(paste('> > |', 'one\ntwo')).toBe('one\n> > two');
+		expect(paste('>>|', 'one\ntwo')).toBe('one\n>> two');
+		expect(paste('  > |', 'one\ntwo')).toBe('one\n  > two');
+	});
+
+	it('keeps blank lines in the quote with a bare `>`, and opens the last line for what follows', () => {
+		expect(paste('> |', 'one\n\ntwo')).toBe('one\n>\n> two');
+		expect(paste('> |rest', 'one\n')).toBe('one\n> ');
+	});
+
+	it('quotes a quote pasted in a quote one level deeper', () => {
+		expect(paste('> |', '> one\n> two')).toBe('> one\n> > two');
+	});
+
+	it('leaves one line, a line not quoted, a caret before the `>`, and a code block alone', () => {
+		expect(paste('> |', 'one')).toBeUndefined();
+		expect(paste('plain |', 'one\ntwo')).toBeUndefined();
+		expect(paste('|> quoted', 'one\ntwo')).toBeUndefined();
+		expect(paste('```\n> |', 'one\ntwo')).toBeUndefined();
 	});
 });

@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { mentionClass, mentionLabel, type Mention, type MentionPerson } from '$lib/protocol/markdown';
 import { chipTasks, chipText, collapseMentions, deleteAtTask, draftLength, draftMentions, draftText, insertMention, insertText, mentionQuery, normalizeDraft, partLength, unchip, type DraftChip, type DraftPart } from './draft';
-import { continueList, expandTask } from './list-continue';
+import { continueList, expandTask, quotePasted } from './list-continue';
 import { outsideRoles, roomRoles, searchRoles, type RoleSuggestion } from './role-mentions';
 import { isAutocompleteDismissed, type DismissedAutocomplete } from './autocomplete-dismiss';
 import { emojiQuery as findEmojiQuery, searchEmoji, withCustomEmoji, type EmojiQuery, type EmojiSuggestion } from './emoji-autocomplete';
@@ -217,6 +217,8 @@ export class DraftField {
 	 * by the next change published (`commit`), whatever it is.
 	 */
 	private pasting = false;
+	/** A paste being typed in again, its lines quoted (`quotePaste`): the change it makes is still a paste. */
+	private requoting = false;
 	/** The pane `lost` is kept for (`DraftHost.pane`). */
 	private lostPane: string | undefined;
 	/** The drafts kept to restore for the other panes, each shown again as the field comes back to its pane. */
@@ -610,12 +612,46 @@ export class DraftField {
 	 */
 	beforeinput = (event: InputEvent): void => {
 		const type = event.inputType;
+		if (this.requoting) return;
 		this.pasting = type === 'insertFromPaste' || type === 'insertFromDrop' || type === 'insertFromPasteAsQuotation';
 		if (event.isComposing) return;
+		if (type === 'insertFromPaste' && this.quotePaste(event)) {
+			event.preventDefault();
+			return;
+		}
 		const forward = event.inputType === 'deleteContentForward';
 		if ((forward || event.inputType === 'deleteContentBackward') && this.deleteTask(forward)) event.preventDefault();
 		else if (event.inputType === 'deleteContentBackward' && this.backspaceChip()) event.preventDefault();
 	};
+
+	/**
+	 * Lines pasted on a quoted line are quoted too (`quotePasted`), so all of them stay in the quote: typed in, as the
+	 * browser would paste them, so its Undo takes the paste back whole. False for any other paste, which is the browser's.
+	 */
+	private quotePaste(event: InputEvent): boolean {
+		const field = this.element;
+		// A plain-text field gets it as `data` (Chrome); a rich one, as `dataTransfer`.
+		const pasted = event.data ?? event.dataTransfer?.getData('text/plain');
+		if (!field || this.host.disabled || !pasted || !/[\r\n]/.test(pasted)) return false;
+		const { parts, caret, anchor } = readDraft(field);
+		if (caret === undefined) return false;
+		const quoted = quotePasted(positionText(parts), Math.min(caret, anchor ?? caret), pasted);
+		if (quoted === undefined) return false;
+		// The selection set again, as it is: Chrome would otherwise take this as more of what was typed before it (the
+		// quote's `> `), and Undo would take that out with the paste.
+		const selection = document.getSelection();
+		const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+		if (selection && range) {
+			selection.removeAllRanges();
+			selection.addRange(range);
+		}
+		this.requoting = true;
+		try {
+			return document.execCommand('insertText', false, quoted);
+		} finally {
+			this.requoting = false;
+		}
+	}
 
 	/**
 	 * Copying a selection with a checkbox in it copies its Markdown (`- [ ] `), which the browser would leave out (the

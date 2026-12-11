@@ -159,6 +159,29 @@ test.describe('line breaks in the composer', () => {
 	});
 });
 
+test.describe('a paste in a quote', () => {
+	test.use(DEVICES.desktop);
+
+	test('quotes every pasted line, so all of it goes out in the quote, and one Undo takes it back', async ({ preview, page, context }) => {
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('> ');
+		await page.evaluate(() => navigator.clipboard.writeText('one\n\ntwo\n- three'));
+		await page.keyboard.press('ControlOrMeta+v');
+		// Its lines as the field shows them (Chrome draws each after the first in a `<div>`).
+		const shown = () => preview.composer().evaluate((el) => (el as HTMLElement).innerText);
+		await expect.poll(shown).toBe('> one\n>\n> two\n> - three');
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect.poll(shown).toBe('> ');
+		await page.keyboard.press('ControlOrMeta+v');
+		await page.keyboard.press('Enter');
+		expect((await preview.waitForSent('message', (p) => p.body?.text?.endsWith('three'))).body.text).toBe('> one\n>\n> two\n> - three');
+		await expect(page.locator('.ap-msg-text').last().locator('blockquote')).toHaveCount(1);
+		await expect(page.locator('.ap-msg-text').last().locator('blockquote li')).toHaveText('three');
+	});
+});
+
 test.describe('a command in the composer', () => {
 	test.use(DEVICES.desktop);
 
