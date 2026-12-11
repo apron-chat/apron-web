@@ -319,7 +319,12 @@
 		const key = draftKey(roomId);
 		// After an edit whose files are being readied, so that what it merges with follows it.
 		afterFiling(key, () => {
+			// A delete drops what waited to change its message: files an edit of it attached go with it.
+			const before = drafts.queuedIn(key).flatMap(queuedFilesOf);
 			drafts.queue(key, action);
+			const after = new Set(drafts.queuedIn(key).flatMap(queuedFilesOf).map((file) => file.key));
+			const dropped = before.filter((file) => !after.has(file.key));
+			if (dropped.length) dropQueuedFiles(dropped);
 			outbox.flush();
 		});
 	}
