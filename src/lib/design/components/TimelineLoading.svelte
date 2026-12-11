@@ -21,20 +21,26 @@
 		notice?: Snippet;
 		/** Beside the pill, under it: a way out of the wait, such as a button to connect elsewhere. */
 		action?: Snippet;
+		/** In place of the spinner, such as a check for "Back online" once the wait is over. */
+		icon?: Snippet;
+		/** A `data-testid` for the pill. */
+		testid?: string;
 		/** Classes for its outermost element, added to its own. */
 		class?: ClassValue;
 	}
-	let { label, rows = 0, float = false, top = false, notice, action, class: className }: Props = $props();
+	let { label, rows = 0, float = false, top = false, notice, action, icon, testid, class: className }: Props = $props();
 
 	/** Widths that vary like real messages, the same on every render so nothing shimmers into a new shape. */
 	const WIDTHS = [['30%', '78%'], ['22%', '64%'], ['26%', '88%'], ['18%', '52%'], ['28%', '70%'], ['24%', '60%']];
 </script>
 
+<!-- The pill itself, one way in every place it shows: its spinner (or `icon`) and its words. -->
+{#snippet face(role?: 'status')}<span {role} class="ap-tlstatus-pill" data-testid={testid}>{#if icon}{@render icon()}{:else}<span class="ap-spinner" aria-hidden="true"></span>{/if}{label}</span>{/snippet}
 {#snippet pill(pillClass?: ClassValue)}
 	<!-- At the foot of the timeline, where new messages will appear; sticky, so it stays in view while reading back. -->
 	{#if notice}<div class={['ap-tlstatus', pillClass]}>{@render notice()}</div>
-	{:else if action}<div class={['ap-tlstatus', 'ap-tlstatus-act', pillClass]}><span role="status" class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span>{@render action()}</div>
-	{:else}<div role="status" class={['ap-tlstatus', pillClass]}><span class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span></div>{/if}
+	{:else if action}<div class={['ap-tlstatus', 'ap-tlstatus-act', pillClass]}>{@render face('status')}{@render action()}</div>
+	{:else}<div role="status" class={['ap-tlstatus', pillClass]}>{@render face()}</div>{/if}
 {/snippet}
 
 {#if rows > 0}
@@ -52,11 +58,11 @@
 		{@render pill()}
 	</div>
 {:else if top}
-	<div role="status" class={['ap-tlstatus-top', className]}><span class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span></div>
+	<div role="status" class={['ap-tlstatus-top', className]}>{@render face()}</div>
 {:else if float}
 	<!-- Zero-height anchor: the pill floats on it, in the gap above the composer, and takes no space. -->
 	{#if notice}<div class={['ap-tlstatus-float', className]}>{@render notice()}</div>
-	{:else}<div role="status" class={['ap-tlstatus-float', className]}><span class="ap-tlstatus-pill"><span class="ap-tlstatus-spin" aria-hidden="true"></span>{label}</span></div>{/if}
+	{:else}<div role="status" class={['ap-tlstatus-float', className]}>{@render face()}</div>{/if}
 {:else}
 	{@render pill(className)}
 {/if}

@@ -78,11 +78,12 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
 ## `qa budget`: the perf budget in CI
 
 Timings swing by tens of percent between runs and machines; counts don't. `qa budget` loads a preview build
-and runs every perf probe (3 runs, medians, under reduced motion so animations don't count per frame), then
+and runs every perf probe (once, under reduced motion so animations don't count per frame; a probe over budget runs
+`--recheck` (2) more times and its medians decide; `--update` records medians of 3), then
 checks the counts against `scripts/qa/perf-budget.json`: layouts, style recalcs and JS function calls per
 probe; requests, startup JS, DOM nodes and heap per load; gzipped bundle sizes. CI runs it on every pull
-request (`perf-budget` in `.github/workflows/ci.yml`), split across three runners with `--shard 1/3` to
-`3/3`: each checks its share of the probes, and the first the bundle's size.
+request (`perf-budget` in `.github/workflows/ci.yml`), on one runner. `--shard 1/3` to `3/3` splits it across
+machines if it grows: each checks its share of the probes, and the first the bundle's size.
 
 ```sh
 APRON_PREVIEW=1 npm run build && npm run qa -- budget         # check the build in build/
@@ -203,6 +204,9 @@ npx playwright show-report .qa/e2e/report                    # after a run: trac
 they assert on), the files `FULL_ONLY` in `e2e/playwright.config.ts` names, and tests tagged `@full`. Tag a test or `describe` `{ tag: '@full' }` when it is
 slow for what it adds between iterations: many viewports, axe, or real timers.
 Results, traces and the report go to `.qa/e2e/`. There are no retries: a test that fails once is a finding.
+A failed test's trace keeps its actions, console and network, with a screenshot and the page's ARIA snapshot; CI's
+also keeps DOM snapshots and a screencast. To chase a flake, run its test with them and many times over:
+`E2E_TRACE=full npx playwright test -c e2e/playwright.config.ts e2e/<spec>.spec.ts:<line> --repeat-each 30`.
 
 | Spec | Checks |
 |---|---|

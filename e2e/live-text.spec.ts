@@ -1,3 +1,4 @@
+import { TERMINAL_DEMO } from '../src/lib/preview/live-demos';
 import { DEVICES, expect, test, type Preview } from './fixtures';
 
 /**
@@ -78,6 +79,7 @@ test.describe('a terminal embed', () => {
 	});
 
 	test('/embed-terminal answers with a recipe, then plays the preview’s demo', async ({ preview, page }) => {
+		await page.clock.install();
 		await preview.open();
 		await preview.composer().click();
 		await page.keyboard.insertText('/embed-terminal demo build');
@@ -85,7 +87,9 @@ test.describe('a terminal embed', () => {
 		await expect(page.getByText('stty cols 80 rows 40', { exact: false })).toBeVisible();
 		const terminal = terminalOf(preview);
 		await expect(terminal.locator('.ap-embed-termtitle')).toHaveText('demo build');
-		await expect(terminal.locator('.ap-embed-detail')).toHaveText('Finished', { timeout: 15_000 });
+		// The demo plays on the page's timers, after a wait for a PUT that can't come: run them on rather than wait them out.
+		await page.clock.runFor(2_000 + TERMINAL_DEMO.reduce((total, step) => total + step.wait, 0));
+		await expect(terminal.locator('.ap-embed-detail')).toHaveText('Finished');
 		await expect(terminal.locator('.xterm-rows')).toContainText('PASS 3 packages');
 	});
 });
@@ -445,13 +449,14 @@ test.describe('live typing (/live)', () => {
 
 	test('Send before the server took the message gives the draft back when it refuses it', async ({ preview, page }) => {
 		await preview.open();
-		// The server answers a live message's post late, and refuses it.
+		// The server answers a live message's post late, and refuses it: once the test says so, after Send, rather than
+		// on a timer, which could fire before a slow machine has typed and sent the message (the post goes at `/live`).
 		await page.evaluate(() => {
 			const server = (window as any).__apronPreview;
 			const message = server.message.bind(server);
 			server.message = (socket: unknown, params: any, reply: unknown, fail: (text: string) => void) => {
 				if (!params.body?.embeds?.some((embed: { kind?: string }) => embed.kind === 'append')) return message(socket, params, reply, fail);
-				setTimeout(() => fail('Not now'), 800);
+				(window as any).__refuseLive = () => fail('Not now');
 			};
 		});
 		await preview.composer().click();
@@ -461,6 +466,8 @@ test.describe('live typing (/live)', () => {
 		await page.keyboard.type('keep me');
 		await page.keyboard.press('Enter');
 		await expect(preview.composer()).toHaveText('');
+		await page.waitForFunction(() => (window as any).__refuseLive !== undefined);
+		await page.evaluate(() => (window as any).__refuseLive());
 		await expect(preview.composer()).toHaveText('keep me');
 		await expect(page.getByTestId('live-tag')).toHaveCount(0);
 		expect((await preview.sent('message')).filter((params) => params.message_id !== undefined)).toHaveLength(0);

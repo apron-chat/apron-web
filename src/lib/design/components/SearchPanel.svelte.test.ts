@@ -113,7 +113,7 @@ describe('SearchPanel', () => {
 		expect(thread.textContent).toContain('in Engineering');
 		expect(thread.querySelector('[aria-label="2 unread replies"]')).not.toBeNull();
 		expect(room.querySelector('[aria-label="Room"]')).not.toBeNull();
-		expect(room.querySelector('[aria-label="Private"]')).not.toBeNull();
+		expect(room.querySelector('[aria-label="Private room"]')).not.toBeNull();
 		expect(room.textContent).toContain('14 members · active 3w ago');
 		// No buttons in an option, and nothing the interop suite finds rooms by.
 		expect(list.querySelector('button, [data-room], [data-thread], [data-join]')).toBeNull();

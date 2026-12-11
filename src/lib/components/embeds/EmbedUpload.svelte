@@ -7,6 +7,7 @@
 	import { directory } from '$lib/ui/directory.svelte';
 	import { docKindOf, docViewer } from '$lib/ui/doc-viewer.svelte';
 	import { mediaViewer } from '$lib/ui/media-viewer.svelte';
+	import { localMedia } from '$lib/ui/media-gate';
 	import { loadableOg } from './og';
 
 	/**
@@ -27,6 +28,8 @@
 	let title = $derived(embed.title || og.title || 'File');
 	/** An image's size as sent, until the server's `og` arrives with the finished upload. */
 	let size = $derived(upload?.width && upload.height ? `${upload.width} × ${upload.height}` : undefined);
+	/** The image as it is on this device, while it's written: only a page's own object URL. */
+	let local = $derived(!url && upload?.preview && localMedia(upload.preview) ? { src: upload.preview, width: upload.width, height: upload.height } : undefined);
 	/** What the viewer reads from the image's link (`mediaItemOf`). */
 	let viewer = $derived({ src: og.image?.url || undefined, title, alt: og.image?.alt || undefined, detail, width: og.image?.width, height: og.image?.height });
 	/** How the document viewer would show the file, where it shows such a file: Markdown rendered, plain text as written. */
@@ -35,5 +38,5 @@
 	let preview = $derived(url && kind ? (event: MouseEvent) => docViewer.show({ url: url!, title, kind: kind!, detail }, event.currentTarget as HTMLElement) : undefined);
 </script>
 
-<DesignEmbedUpload kind="upload" {url} title={embed.title} {og} progress={upload?.progress} failed={upload?.failed} detail={url ? undefined : size}
+<DesignEmbedUpload kind="upload" {url} title={embed.title} {og} progress={upload?.progress} failed={upload?.failed} {local} detail={url ? undefined : size}
 	{viewer} onview={(event) => mediaViewer.show(event.currentTarget as HTMLElement)} onpreview={preview} autoplay={animationSettings.autoplay} />

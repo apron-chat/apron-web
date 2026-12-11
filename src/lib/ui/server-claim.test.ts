@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SERVER_CLAIM_PREFIX, ServerClaim } from './server-claim';
+import { SERVER_CLAIM_PREFIX, ServerClaim, serverHeldElsewhere } from './server-claim';
 
 /** Exclusive locks with `steal`, as the browser's are shared by every window of an origin. */
 class FakeLocks {
@@ -129,5 +129,19 @@ describe('ServerClaim', () => {
 		const claim = new ServerClaim({ lost, locks: undefined, document: visibility() as unknown as Document });
 		claim.want(SERVER);
 		expect(claim.holds(SERVER)).toBe(false);
+	});
+});
+
+describe('serverHeldElsewhere', () => {
+	const locks = (names: string[]) => ({ query: async () => ({ held: names.map((name) => ({ name, mode: 'exclusive' })), pending: [] }) }) as unknown as LockManager;
+
+	it('says whether a window holds the server', async () => {
+		expect(await serverHeldElsewhere('wss://a.example/', locks([`${SERVER_CLAIM_PREFIX}wss://a.example/`]))).toBe(true);
+		expect(await serverHeldElsewhere('wss://a.example/', locks([`${SERVER_CLAIM_PREFIX}wss://b.example/`, 'apron-push']))).toBe(false);
+	});
+
+	it('says no one does without Web Locks, or when asking fails', async () => {
+		expect(await serverHeldElsewhere('wss://a.example/', undefined)).toBe(false);
+		expect(await serverHeldElsewhere('wss://a.example/', { query: async () => { throw new Error('gone'); } } as unknown as LockManager)).toBe(false);
 	});
 });

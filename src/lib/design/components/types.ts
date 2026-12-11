@@ -39,6 +39,11 @@ export interface EmbedProps {
 	/** upload, sender side only: 0–1 while the HTTP write to `write_url` is in flight (§4.8.3); `failed` if it never completed, a string saying why. */
 	progress?: number;
 	failed?: boolean | string;
+	/**
+	 * upload, sender side only, while pending: the image on this device (an object URL), shown in its place until the
+	 * server's copy arrives, with `progress` along its foot while it's written.
+	 */
+	local?: { src: string; width?: number; height?: number };
 	/** upload: a detail line under the file name: what it is (size, type) on a file card without og media, or ahead of Uploading… while pending. */
 	detail?: string;
 	/**
@@ -119,6 +124,40 @@ export interface ReactionChip {
 	title?: string;
 	/** What a screen reader hears, in place of the emoji, count and what a click does. */
 	label?: string;
+	/** Your change to it waits to be confirmed: dimmed, as it isn't so yet. */
+	pending?: boolean;
+}
+
+/**
+ * One of your actions the server hasn't confirmed yet, as a mark at the end of the row's text line (`PendingMarks`):
+ * `waiting` (grey clock) goes by itself; `retrying` (orange) goes again by itself after a wait; `failed` (red) needs you.
+ */
+export interface PendingMark {
+	/** Its action's id: what opening its menu names. */
+	id: string;
+	/** `sending` is a `waiting` one going now, connected: its answer not back yet. */
+	state: 'waiting' | 'sending' | 'retrying' | 'failed';
+	/** Its accessible name and tooltip, such as "Edit: queued". */
+	label: string;
+}
+
+/** One pending action's part of a PendingMenu: what it is and waits for, in its state's tone, and what you can do. */
+export interface PendingMenuSection {
+	/** Its action's id: what choosing an item names. */
+	id: string;
+	/** What it is ("Message", "Reaction"), top left; and its status ("Queued", "Retrying", "Failed"), top right. */
+	kind: string;
+	status: string;
+	/** One line of what it does, cut short to fit: its text, or the reaction and its message. */
+	preview?: string;
+	/** Whether it can be taken back: a trash button in its corner (Discard queued action), chosen as `discard`. */
+	discardable?: boolean;
+	/** Its request is out, its answer not back: a spinner in the corner, where the trash would be. */
+	busy?: boolean;
+	detail?: string;
+	tone: PendingMark['state'];
+	items: readonly { command: string; label: string }[];
+	note?: string;
 }
 
 /** One button of a MessageActions toolbar. A new field goes in DockedActions' FIELDS too (a type error until it does). */
@@ -501,6 +540,8 @@ export interface MessageUpload {
 	progress?: number;
 	/** The write failed: why, where the sender's client knows, else just that it did. */
 	failed?: string | true;
+	/** The image on this device, as an object URL, shown until the server's copy arrives. */
+	preview?: string;
 }
 
 /** One of a message's embeds (§4.8), as its row lists it. */
@@ -565,6 +606,10 @@ export interface MessageView {
 	writing?: boolean;
 	/** Its text waits for its writer to start (an `append` embed without `url`, §4.8.5): a quiet Waiting to stream… after it. */
 	waiting?: boolean;
+	/** Your actions on it not yet confirmed, oldest first: marks at the end of its text line, each opening its menu (`on.pending`). */
+	pending?: readonly PendingMark[];
+	/** Its text (or its tombstone) is yours not yet confirmed (unsent, an edit, a delete): dimmed slightly. */
+	unconfirmed?: boolean;
 	caps?: MessageCaps;
 }
 
@@ -592,6 +637,8 @@ export interface MessageHandlers {
 	edit?: (view: MessageView) => void;
 	delete?: (view: MessageView) => void;
 	startThread?: (view: MessageView) => void;
+	/** A pending mark (`view.pending`) was pressed: open its menu beside it. */
+	pending?: (view: MessageView, id: string, anchor: HTMLElement) => void;
 	/** Copy the message's link; resolves whether it was copied, and Copy link says so for a moment. */
 	copyLink?: (view: MessageView) => Promise<boolean>;
 	/** Copy text, under ⋯ below Copy link: the message's text as written (a markdown body's Markdown); resolves whether it was copied. */
@@ -635,6 +682,8 @@ export interface MessageTestids {
 	writing?: string;
 	/** The Waiting to stream… of a message whose text waits for its writer. */
 	waiting?: string;
+	/** Each pending mark (`PendingMarks`). */
+	pending?: string;
 	/** Its read receipts (`seenBy`). */
 	receipts?: string;
 }
@@ -793,6 +842,8 @@ export interface RecentBackend {
 	avatar?: MediaSrc;
 	/** Starred: kept at the top of the list until unstarred. */
 	starred?: boolean;
+	/** Picking it opens it in a new tab (Connect to another server…): a new-tab icon ends its row. */
+	newTab?: boolean;
 }
 
 /** The server in the connect screen's Server field, once it has answered: how it shows itself (§3.1), beside its address. */

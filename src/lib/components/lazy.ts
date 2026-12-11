@@ -29,6 +29,8 @@ export const selectionBar = part((m) => m.SelectionBar);
  */
 export const profileCardHost = part((m) => m.ProfileCard);
 export const reactorsPopover = part((m) => m.ReactorsPopover);
+/** A pending mark's menu (`pendingMenu`). */
+export const pendingMenuHost = part((m) => m.PendingMenu);
 export const serverPaneHost = part((m) => m.ServerPane);
 /** Older history loading from the server (`$lib/ui/backfill`), in the toasts above the composer. */
 export const jobBarHost = part((m) => m.JobBar);
@@ -40,6 +42,8 @@ export const draftPreview = part((m) => m.DraftPreview);
  * already a wait (a staged file says Preparing…, and Send waits for it), which this joins.
  */
 export const fileUpload = part((m) => m.prepareUpload);
+/** Not a component: a queued message's files (`$lib/ui/queued-files`), loaded once one is queued or found queued. */
+export const queuedFiles = part((m) => m.queuedFiles);
 /** Not a component: `dragRooms`, for dragging rooms; `roomDrag.whenLoaded()` waits for it without fetching it (Sidebar's `reorderable`). */
 export const roomDrag = part((m) => m.dragRooms);
 

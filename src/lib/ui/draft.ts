@@ -104,6 +104,8 @@ export interface Collapsed {
 const WORD = /[A-Za-z0-9_]/;
 /** An `@` or `#` right after one of these is text (Appendix A.3). */
 const BEFORE_ID = /[A-Za-z0-9]/;
+/** What `collapseMentions` looks at in text: a backtick (code), an `@` or a `#`. Global, for its `lastIndex`. */
+const MARKS = /[`@#]/g;
 
 /**
  * Turns a typed `@user_id` or `@name` into a chip once it is finished: an
@@ -138,6 +140,12 @@ export function collapseMentions(parts: DraftPart[], people: MentionPerson[], op
 		let last = 0;
 		let at = 0;
 		while (at < part.length) {
+			// Only a code span's backticks, an `@` or a `#` start anything: the text between is passed over at once, not a
+			// character at a time, which on every key would be the whole draft.
+			MARKS.lastIndex = at;
+			const mark = MARKS.exec(part);
+			if (!mark) break;
+			at = mark.index;
 			const char = part[at];
 			if (char === '`') {
 				let run = 1;

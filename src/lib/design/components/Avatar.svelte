@@ -27,11 +27,13 @@
 		remote?: string;
 	}
 	let { name, user_id, src, size = 'md', hue, status, statusLabel, remote }: Props = $props();
+	/** The image that didn't load (offline, say, with nothing cached): initials in its place until another comes. */
+	let broken = $state<string | undefined>();
 </script>
 
 {#snippet face()}
-	{#if src}
-		<img class="ap-avatar ap-avatar-{size}" alt="" {src} />
+	{#if src && src !== broken}
+		<img class="ap-avatar ap-avatar-{size}" alt="" {src} onerror={() => (broken = src)} />
 	{:else}
 		<span class={['ap-avatar', `ap-avatar-${size}`, hue !== undefined && 'ap-avatar-hued']} style:--avatar-hue={hue} aria-hidden="true">{initials(name || user_id || '?')}</span>
 	{/if}

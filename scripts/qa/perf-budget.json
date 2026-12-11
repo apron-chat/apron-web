@@ -5,50 +5,50 @@
 	"chromium": "156.0.8078.4",
 	"probes": {
 		"load": {
-			"requests": 23,
-			"startupJsKB": 1037.9,
+			"requests": 22,
+			"startupJsKB": 1063.7,
 			"domNodes": 547,
 			"layouts": 10,
 			"styleRecalcs": 18,
-			"calls": 181320,
+			"calls": 184214,
 			"heapMB": 8.4
 		},
 		"load-busy": {
-			"requests": 21,
-			"startupJsKB": 1010.5,
+			"requests": 20,
+			"startupJsKB": 1036.1,
 			"domNodes": 1163,
 			"layouts": 13,
 			"styleRecalcs": 16,
-			"calls": 1356450,
+			"calls": 1381754,
 			"heapMB": 10.9
 		},
 		"load-phone": {
-			"requests": 23,
-			"startupJsKB": 1037.9,
+			"requests": 22,
+			"startupJsKB": 1063.7,
 			"domNodes": 548,
 			"layouts": 10,
 			"styleRecalcs": 16,
-			"calls": 155353,
+			"calls": 157903,
 			"heapMB": 8.2
 		},
 		"load-phone-busy": {
-			"requests": 21,
-			"startupJsKB": 1010.5,
+			"requests": 20,
+			"startupJsKB": 1036.1,
 			"domNodes": 1164,
 			"layouts": 9,
 			"styleRecalcs": 15,
-			"calls": 1015160,
+			"calls": 1039823,
 			"heapMB": 10.6
 		},
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 81765
+			"calls": 85631
 		},
 		"send-message-busy": {
 			"layouts": 38,
-			"styleRecalcs": 13,
-			"calls": 256309
+			"styleRecalcs": 19,
+			"calls": 298282
 		},
 		"sidebar-collapse": {
 			"layouts": 3,
@@ -68,7 +68,7 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 62925
+			"calls": 64358
 		},
 		"open-preferences": {
 			"layouts": 3,
@@ -88,7 +88,12 @@
 		"type-composer": {
 			"layouts": 36,
 			"styleRecalcs": 6,
-			"calls": 28266
+			"calls": 28410
+		},
+		"type-composer-lines": {
+			"layouts": 17,
+			"styleRecalcs": 0,
+			"calls": 7204
 		},
 		"hover-messages": {
 			"layouts": 6,
@@ -107,15 +112,15 @@
 		}
 	},
 	"bundle": {
-		"jsGzipKB": 660.3,
-		"cssGzipKB": 34.3
+		"jsGzipKB": 670.3,
+		"cssGzipKB": 35.1
 	},
 	"production": {
 		"startupFiles": 14,
-		"startupJsKB": 946,
-		"startupJsBrotliKB": 261.5,
-		"startupAppJsBrotliKB": 219.2,
-		"jsBrotliKB": 531.4,
-		"appJsBrotliKB": 296.6
+		"startupJsKB": 961.2,
+		"startupJsBrotliKB": 269.6,
+		"startupAppJsBrotliKB": 225.1,
+		"jsBrotliKB": 539.2,
+		"appJsBrotliKB": 303.9
 	}
 }

@@ -79,6 +79,7 @@ test.describe('mentions in the composer and the message editor', () => {
 		await test.step('Backspace right after a chip gives back the name as text to edit', async () => {
 			await preview.composer().click();
 			await page.keyboard.type('@ad');
+			await preview.suggests(/Ada Lovelace/);
 			await page.keyboard.press('Tab');
 			await expect(chip(preview)).toHaveText('@Ada Lovelace');
 			// The first Backspace takes the space the pick put after the chip, the second reverts the chip.
@@ -101,6 +102,7 @@ test.describe('mentions in the composer and the message editor', () => {
 		await test.step('an edit shows its mentions as chips, autocompletes @ as the composer does, and saves body.mentions', async () => {
 			await preview.composer().click();
 			await page.keyboard.type('@ad');
+			await preview.suggests(/Ada Lovelace/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('hello');
 			await page.keyboard.press('Enter');
@@ -831,7 +833,7 @@ test.describe('link previews a message is sent with', () => {
 		await preview.page.clock.setFixedTime(NOW);
 	}
 
-	test('a link sent at once goes with its preview: the draft clears, and Send holds in the room until the message goes', async ({ preview, page }) => {
+	test('a link sent at once goes with its preview: the draft clears, and the message waits after the timeline until it goes', async ({ preview, page }) => {
 		await openStopped(preview);
 		let answer!: () => void;
 		const answered = new Promise<void>((resolve) => (answer = resolve));
@@ -844,31 +846,32 @@ test.describe('link previews a message is sent with', () => {
 		await page.keyboard.insertText(text);
 		await page.keyboard.press('Enter');
 		await expect(preview.composer()).toHaveText('');
-		// Send spins and holds, its name saying so; no toast, which is for a slow server.
-		await expect(page.getByRole('button', { name: 'Sending…', exact: true })).toBeDisabled();
+		// It shows after the timeline, waiting, with its mark once a moment has gone; Send stays free, and no toast.
+		await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText(text);
 		await page.clock.runFor(700);
+		await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])').getByTestId('pending-mark')).toBeVisible();
 		await expect(page.getByRole('status').filter({ hasText: 'Sending…' })).toHaveCount(0);
 
-		await test.step('what is typed meanwhile is a new draft, and Enter keeps it while the message waits', async () => {
+		await test.step('what is sent meanwhile waits after it, in order', async () => {
 			await page.keyboard.type('next one');
 			await page.keyboard.press('Enter');
-			await expect(preview.composer()).toHaveText('next one');
+			await expect(preview.composer()).toHaveText('');
+			await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])').locator('.ap-msg-text')).toHaveText([text, 'next one']);
 			expect(await sentWithText(preview, text)).toEqual([]);
 		});
 
-		await test.step('the preview arrives: the message goes with it, then the next one can', async () => {
+		await test.step('the preview arrives: the message goes with it, then the next one', async () => {
 			answer();
 			const sent = await preview.waitForSent('message', (p) => p.body?.text === text);
-			await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeEnabled();
 			expect(sent.body.embeds).toEqual([{ kind: 'link', url: VIDEO, og: { site_name: 'YouTube · Secession Studios', title: oembed.title, image: { url: THUMBNAIL, type: 'image/jpeg', width: 480, height: 360, alt: oembed.title } } }]);
-			await page.keyboard.press('Enter');
 			const next = await preview.waitForSent('message', (p) => p.body?.text === 'next one');
 			expect(next.body.embeds).toBeUndefined();
 			expect(await sentWithText(preview, text)).toHaveLength(1);
+			await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toHaveCount(0);
 		});
 	});
 
-	test('messages wait in more than one room at once, each holding Send only in its own', async ({ preview, page }) => {
+	test('messages wait in more than one room at once, each after its own timeline, and go in the order sent', async ({ preview, page }) => {
 		await openStopped(preview);
 		await page.route(OEMBED, () => {});
 		const first = `watch ${VIDEO}`;
@@ -879,23 +882,24 @@ test.describe('link previews a message is sent with', () => {
 		await preview.openRoom('engineering');
 		await preview.composer().click();
 		await page.keyboard.insertText(second);
-		// The wait in general holds Send there only.
 		await expect(page.getByRole('button', { name: 'Send message', exact: true })).toBeEnabled();
 		await page.keyboard.press('Enter');
 		await expect(preview.composer()).toHaveText('');
+		await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText(second);
 		await preview.openRoom('general');
-		await expect(page.getByRole('button', { name: 'Sending…', exact: true })).toBeDisabled();
+		await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText(first);
 		await preview.composer().click();
 		await page.keyboard.type('after');
 		await page.keyboard.press('Enter');
-		await expect(preview.composer()).toHaveText('after');
+		await expect(preview.composer()).toHaveText('');
 		expect(await sentWithText(preview, first)).toEqual([]);
 		expect(await sentWithText(preview, 'after')).toEqual([]);
 		await page.clock.runFor(PREVIEW_WAIT_MS);
 		await preview.waitForSent('message', (p) => p.body?.text === first);
-		await preview.waitForSent('message', (p) => p.body?.text === second);
-		await page.keyboard.press('Enter');
+		await page.clock.runFor(PREVIEW_WAIT_MS);
 		await preview.waitForSent('message', (p) => p.body?.text === 'after');
+		await page.clock.runFor(PREVIEW_WAIT_MS);
+		await preview.waitForSent('message', (p) => p.body?.text === second);
 	});
 
 	// The page carries on after a pagehide (it only lets waits go and keeps drafts); hidden last, as it stays hidden.
@@ -907,8 +911,8 @@ test.describe('link previews a message is sent with', () => {
 			await preview.composer().click();
 			await page.keyboard.insertText(text);
 			await page.keyboard.press('Enter');
-			// It waits, an earlier wait for the same link having run out or not: Send holds, and nothing has gone.
-			await expect(page.getByRole('button', { name: 'Sending…', exact: true })).toBeDisabled();
+			// It waits, an earlier wait for the same link having run out or not: after the timeline, and nothing has gone.
+			await expect(page.getByTestId('message-list').locator('article.ap-msg-unconfirmed:not([data-message-id])')).toContainText(text);
 			expect(await sentWithText(preview, text)).toEqual([]);
 		};
 
@@ -953,7 +957,8 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 	test.describe('on a computer', () => {
 		test.use(DEVICES.desktop);
 
-		test('Mention on a profile card goes after a selection no longer shown, never over it; Restore puts back a draft typed over, and swaps back', async ({ preview, page }) => {
+		test('Mention on a profile card goes after a selection no longer shown, never over it; Restore puts back a draft typed over, and swaps back', async ({ preview, page, context }) => {
+			await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 			await preview.open();
 			await preview.composer().click();
 			await page.keyboard.type(`${LINE} ${LINE}`);
@@ -991,6 +996,23 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 				await expect(bar(preview)).toHaveText(/35 words removed/);
 				await restore(preview).click();
 				expect(await draft(preview)).toBe(written);
+			});
+
+			await test.step('a longer text pasted over it: Restore puts it back all the same', async () => {
+				const pasted = `${LINE} ${LINE} ${LINE}`.replaceAll('reply', 'other reply');
+				await page.evaluate((text) => navigator.clipboard.writeText(text), pasted);
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('ControlOrMeta+v');
+				await expect.poll(() => draft(preview)).toBe(pasted);
+				// Less the words both start with (`A long paragraph of the`), which the paste didn't take out.
+				await expect(bar(preview)).toHaveText(/30 words removed/);
+				await restore(preview).click();
+				expect(await draft(preview)).toBe(written);
+				await expect(preview.composer().locator('.ap-mention[data-user-id="linus"]')).toBeVisible();
+				// The paste is offered back in turn; let it go, so what follows starts from the draft alone.
+				await expect(bar(preview)).toHaveText(/\d+ words removed/);
+				await bar(preview).getByRole('button', { name: 'Dismiss', exact: true }).click();
+				await expect(bar(preview)).toHaveCount(0);
 			});
 
 			await test.step('kept with its room: gone in another room with an empty draft, back on returning, and Restore works there', async () => {

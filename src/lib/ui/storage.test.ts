@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pushIdFor, loadLastSignIn, saveLastSignIn, loadLastAccount, saveLastAccount, forgetLastAccount, loadRecentServers, refreshRecentServer, rememberServer, starServer, forgetServer, hideDescription, showDescription, loadAppearance, loadClosedTerminals, saveTerminalClosed, loadShutMemberSections, saveShutMemberSections, loadSidebarFolds, saveSidebarFolds, loadHiddenDescriptions, loadAddedRooms, saveAddedRooms, loadThreadFolds, saveThreadFolds, loadRoomOrder, saveRoomOrder, descriptionHidden, descriptionUpdated, loadNotificationsEnabled, loadNotifyScopes, loadWebPushAccounts, notificationsChosen, loadWebPushOwner, saveAppearance, saveNotificationsEnabled, saveNotifyScopes, saveWebPushEnabled, saveWebPushOwner } from './storage';
+import { pushIdFor, loadLastSignIn, saveLastSignIn, loadLastAccount, saveLastAccount, forgetLastAccount, loadRecentServers, refreshRecentServer, rememberServer, starServer, forgetServer, hideDescription, showDescription, loadAppearance, loadClosedTerminals, saveTerminalClosed, loadShutMemberSections, saveShutMemberSections, loadSidebarFolds, saveSidebarFolds, loadHiddenDescriptions, loadAddedRooms, saveAddedRooms, loadThreadFolds, saveThreadFolds, loadRoomOrder, saveRoomOrder, descriptionHidden, descriptionUpdated, loadNotificationsEnabled, loadNotifyScopes, loadWebPushAccounts, notificationsChosen, loadWebPushOwner, saveAppearance, saveNotificationsEnabled, saveNotifyScopes, saveWebPushEnabled, saveWebPushOwner, loadDraft, UNADDED } from './storage';
 import { notifyAccount } from './notify-scopes';
 import { memoryStorage } from '$lib/test/storage';
 
@@ -305,5 +305,32 @@ describe('preference storage', () => {
 		expect(descriptionHidden(loadHiddenDescriptions(), 'general')).toBe(true);
 		expect(descriptionHidden(loadHiddenDescriptions(), 'random')).toBe(true);
 		expect(Object.keys(loadHiddenDescriptions())).toEqual(['general', 'design', 'random']);
+	});
+});
+
+describe('kept drafts', () => {
+	it('keeps a queued message’s files, and where it got to posting them', () => {
+		const files = [{ key: 'q1/0', title: 'a.png', type: 'image/png', size: 3, width: 4, height: 3 }];
+		const posted = { message: 'm1', request: 'q1', embeds: ['e1'], at: 5, reattached: 1 };
+		values.set('apron.draft:room', JSON.stringify({ text: '', queued: [{ kind: 'message', id: 'q1', at: 1, text: '', files, posted }] }));
+		expect(loadDraft('room')?.draft.queued).toEqual([{ kind: 'message', id: 'q1', at: 1, text: '', files, posted }]);
+	});
+
+	it('reads a file it can’t make sense of as gone: the message is refused as it goes, rather than sent without it', () => {
+		values.set('apron.draft:room', JSON.stringify({ text: '', queued: [{ kind: 'message', id: 'q1', at: 1, text: 'hi', files: [{ key: 'q1/0' }] }] }));
+		expect(loadDraft('room')?.draft.queued).toEqual([{ kind: 'message', id: 'q1', at: 1, text: 'hi', files: [] }]);
+	});
+
+	it('fails a message an earlier version queued people to add before, rather than sending it without them', () => {
+		const queued = [
+			{ kind: 'members', id: 'q1', at: 1, userIds: ['@carol'], names: ['Carol'] },
+			{ kind: 'message', id: 'q2', at: 1, text: 'hi @carol', mentions: ['@carol'] },
+			{ kind: 'message', id: 'q3', at: 2, text: 'and then' }
+		];
+		values.set('apron.draft:room', JSON.stringify({ text: '', queued }));
+		expect(loadDraft('room')?.draft.queued).toEqual([
+			{ kind: 'message', id: 'q2', at: 1, text: 'hi @carol', mentions: ['@carol'], failed: UNADDED },
+			{ kind: 'message', id: 'q3', at: 2, text: 'and then' }
+		]);
 	});
 });

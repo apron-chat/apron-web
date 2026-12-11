@@ -34,6 +34,8 @@ export interface ReactionChip {
 	label: string;
 	/** Everyone who reacted, you first, for the list a long press or right-click opens. */
 	reactors: Identity[];
+	/** Your change to it waits to be confirmed (queued, or going): dimmed. */
+	pending?: boolean;
 }
 
 /** Who reacted with this emoji: you first, then others in the summary's order. */

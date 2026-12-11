@@ -164,10 +164,11 @@ export class TimelineViewport {
 	/** The open pane has no messages yet: its first items with them render newest first (`ARRIVAL_ITEMS`). */
 	#arriving = $state(false);
 	/**
-	 * The pane and the count of items last measured for filling it (`watchFill`), while they still stand: the room is
-	 * another with each reaction, edit or receipt in it, which needs no measuring again. Not state, only a memo.
+	 * The pane and the count of items last measured for filling it (`watchFill`), and whether they did, while they still
+	 * stand: the room is another with each reaction, edit or receipt in it, which needs no measuring again. Not state,
+	 * only a memo.
 	 */
-	#fillMeasured: string | undefined;
+	#fillMeasured: { room: string; length: number; filled: boolean } | undefined;
 	/**
 	 * The observer watching the pane's last row, kept while that row stays last: a reaction, an edit or a receipt
 	 * makes the timeline anew, and watching the same row again would look through every row to find it.
@@ -320,7 +321,8 @@ export class TimelineViewport {
 	 * A thread's or a room's first page may not fill the pane, leaving nothing to
 	 * scroll back with: load older pages until it does or there are none. Not while
 	 * some of what it has are still to render (`reveal`): they may fill it. Measuring
-	 * lays the page out, so only once for each room and count of items.
+	 * lays the page out, so only once for each room and count of items, and not again
+	 * once it fills until it has fewer: each message that arrives would lay it out.
 	 */
 	watchFill(): void {
 		const host = this.#host;
@@ -332,14 +334,15 @@ export class TimelineViewport {
 				this.#fillMeasured = undefined;
 				return;
 			}
-			const measure = `${room.id} ${length}`;
-			if (measure === this.#fillMeasured) return;
+			const was = this.#fillMeasured;
+			if (was?.room === room.id && (was.length === length || (was.filled && length > was.length))) return;
 			untrack(() => {
 				tick().then(() => {
 					// Not while the pane isn't laid out (a phone showing the rooms list): it would never fill, and load every page.
 					if (!this.#shows(room.id, scroller) || !scroller.clientHeight) return;
-					this.#fillMeasured = measure;
-					if (scroller.scrollHeight <= scroller.clientHeight + OLDER_REPLIES_MARGIN_PX) void this.#loadOlder();
+					const filled = scroller.scrollHeight > scroller.clientHeight + OLDER_REPLIES_MARGIN_PX;
+					this.#fillMeasured = { room: room.id, length, filled };
+					if (!filled) void this.#loadOlder();
 				});
 			});
 		});

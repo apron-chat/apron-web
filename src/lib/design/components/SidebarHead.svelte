@@ -24,6 +24,8 @@
 		class?: ClassValue;
 	}
 	let { name, address, avatar, onopen, expanded = false, button = $bindable(), returnTo, onreturn, class: className }: Props = $props();
+	/** The image that didn't load (offline, say, with nothing cached): initials in its place until another comes. */
+	let broken = $state<string | undefined>();
 
 	/** The address's host (and a port that isn't the default), always shown, since a title and an avatar can be copied (§5.3). */
 	let host = $derived.by(() => {
@@ -40,7 +42,7 @@
 
 <!-- Who you're connected to: with `onopen`, a button that opens what else is known of it, and the way to another server. -->
 {#snippet server()}
-	{#if avatar}<img class="ap-shell-sidehead-avatar" src={avatar} alt="" />{:else}<span class="ap-shell-sidehead-avatar ap-shell-sidehead-initials" aria-hidden="true">{initials(name)}</span>{/if}
+	{#if avatar && avatar !== broken}<img class="ap-shell-sidehead-avatar" src={avatar} alt="" onerror={() => (broken = avatar)} />{:else}<span class="ap-shell-sidehead-avatar ap-shell-sidehead-initials" aria-hidden="true">{initials(name)}</span>{/if}
 	<span class="ap-shell-sidehead-text">
 		<span class="ap-shell-sidehead-nameline"><span class="ap-shell-sidehead-name">{name}</span>{#if onopen}<ChevronDown class="ap-shell-sidehead-chevron" size={14} strokeWidth={2} aria-hidden="true" />{/if}</span>
 		{#if subline}<span class="ap-shell-sidehead-host">{subline}</span>{/if}

@@ -213,28 +213,74 @@ reactive state behind it lives in `src/lib/ui` as small classes — `SessionView
 (the last authenticated view, held through a reconnect or primed from this device;
 `starting` while the first rooms aren't listed, `activeRoomHeld` while the open
 room shows its held copy, and the open room's thread cards from the same view;
-through a quiet reconnect, `steady`, `capabilities` and `passkeySession` keep
-what the last ready session had, so controls don't blink out with a short drop,
+through a reconnect, stalled or not (`reconnectingKept`), `steady`, `capabilities`
+and `passkeySession` keep what the last ready session had, as offline, so controls
+and what this device keeps don't go with a drop, short or long,
 and `reconnectQuiet` and `stalled` count from the client's `retryingSince`, when
 it began trying where someone could see it, not from the drop, or from the
 network's return; `offline` while the browser has no network, from
 `network.ts`'s `watchNetwork`, and `away` while signed in but not connected),
-`Outbox` (`outbox.svelte.ts`: does what `PaneDrafts` queued in each room while
-not connected, or while what was queued before still went (messages,
-reactions, edits, deletes, people to add: `QueuedAction` in `storage.ts`), in
-order, each as the request `id` it was queued with, marked `sent` (a message
-with its previews) once it first goes, so one the connection loses goes again
-as the same request; `client.send`, `react`, `editMessage` and `deleteMessage`
-take that `id`, and reject one lost so with `ConnectionLost`; one refused stays,
-`failed`, for Retry or Discard in `SendQueue.svelte`; `send-queue.ts` merges
-what joins the queue with what it replaces), `MentionTracker`,
+`Outbox` (`outbox.svelte.ts`: does what `PaneDrafts` queued in each room, which
+is everything you send, connected or not (messages, reactions, edits and
+deletes: `QueuedAction` in `storage.ts`), in order, each as the request
+`id` it was queued with, marked `sent` (a message with its previews) once it
+first goes, so one the connection loses goes again as the same request;
+`client.send`, `react`, `editMessage` and `deleteMessage` take that `id`, and
+reject one lost so with `ConnectionLost`; `outcome.ts`'s `outcomeOf` says, by
+error code alone, what became of one that didn't go (lost with the connection,
+unanswered, asked to wait, failed on, or refused, an unknown code included):
+each room's queue goes on its own, rooms side by side (`sending`, the ids going
+now); one refused stays, `failed`; one held back says why and until when
+(`holds`, by room: a server error, backing off from 5 s, or no answer in time
+holds back its own room's queue, until it has gone `AGAIN_TRIES` times, then it
+is `failed`, kept `sent` as it may have gone through; a wait the server asked
+for holds back every room's; `taken` ends a hold whose action was taken back);
+what's gone once waits, `later`, while its room catches up after a reconnect
+(the server answers its resend without a broadcast, §1.2, and the catch-up
+brings what it did, so it shows once answered); a message whose own copy
+arrives before its answer shows once, in its unsent row (`tailClaims`, from
+`sent.since`, where the room was as it first went; the page keys the message by
+that row's key, `landedAs`, so the row is the same one); `send-queue.ts` merges what joins the queue with what it
+replaces, a refused edit included; a message's files (`files`, `queued-files.ts`,
+loaded on demand: the blobs in IndexedDB `apron-outbox` keyed `<action id>/<n>`, or
+in memory only when drafts aren't kept; swept once a visit, `apron.queuedFiles`
+saying there may be some) go by `sendWithFiles`, with no protocol of their own: the
+message is posted as its queued request, which the server does once (§1.2) and whose
+answer again lists each write still to be had; where it went is kept on the action
+(`posted`: the message, its upload embeds, the request), so a reload goes on from
+there and its marks move onto the posted row; until written, each file shows from
+this device (the page's `queuedUploads`, by the unsent row's embed id and the posted
+message's, under the client's uploads in `shownUploads`, except where its write
+failed); a write lost, spent or expired is made anew by a save that attaches the
+file again in place of its pending embed (`client.reattachUploads`, a `saveMessage`
+whose `deleted: false` restores a tombstone), at most `REATTACH_TRIES`
+times before it is `failed`; a wait on uploads (`RateLimitError.scope`) holds back
+only its room (`Hold.ownRoom`)),
+`PendingIndex` (`pending-index.svelte.ts`: derived only from the queues and the
+holds; each action's state from `pending.ts`, grey `waiting`,
+orange `retrying`, red `failed`, and its menu (`pendingMenu`); indexed where it
+shows: each message's marks, through a signal of its own so only its row
+redraws, each pane's tail of unsent messages, and each sidebar row's count of
+what needs you, a room's with its threads', and what a screen reader hears of the
+last action refused after it waited (`said`); identity-stable throughout. The page
+overlays queued edits and deletes on the record a row draws (`shownRecord`),
+queued reactions on its chips (`withOwnReactions`), and draws the tail after the
+timeline's rows, in the same keyed list (`paneItems`, `itemKey`), as the
+timeline will draw it once it lands: after its day's divider, grouped by the
+item just before it as `buildRoomTimeline` groups (`isGrouped` after a message,
+at the time it was sent; never after a divider, card or line), and before the
+cards of threads with no anchor, which stay last; a mark going
+now, connected, is `sending`, a dashed circle; nothing dims or shows on a timer; `PendingMarks` (the design system's: a mark per action at the
+end of the text line, `--ap-marks` reserving their room) and `PendingMenu`
+(loaded on demand, a popover, or a bottom sheet listing the row's) show them,
+and `PendingCounts` the sidebar's), `MentionTracker`,
 `IncomingMessageTracker` (new messages from others, for notifications),
 `AppearanceSettings` (light or dark, and the theme: the premade ones, and reading a custom one's tokens; `theme-colors.ts` mixes a palette from a theme's base colors, and `src/lib/design/fonts.css` carries Recursive and Nunito for the themes that name them),
 `UnreadTracker`, `ReadPositions` (how far you have read each room and thread,
 kept on this device: where the New divider goes and the pane opens), `MessageSelection`, `FeedbackState`, `SidebarLayout`,
 `PaneDrafts` (the composer's text and reply per room and thread, and what's
-queued to send there, kept on this device with the draft; `queueSizes` for the
-sidebar's counts),
+queued to send there, kept on this device with the draft; `allQueued` for
+`PendingIndex`),
 `PagePresence` (whether the tab is attended, and the mention alert),
 `ProgressiveReveal` (long timelines paint newest-first), `FloatingDay`, and
 `TimelineViewport`, which holds the open pane's two of those and where its list
@@ -264,7 +310,9 @@ and `time.ts` read messages, `connection.ts` words the connection state, and
 `room-order.svelte.ts` keeps the sidebar's top-level rooms in an order of your own (`RoomOrder`, by account under `apron.roomOrder`), which the sidebar drags rooms in (`room-drag.ts`, on demand) and moves with Alt+↑/↓,
 `storage.ts` keeps everything remembered between visits under `apron.*` keys,
 Preferences and read positions included (on this device only; nothing is synced),
-`session-cache.ts` keeps `SessionView`'s held view in IndexedDB per server, trimmed to
+`session-cache.ts` keeps `SessionView`'s held view in IndexedDB per server (opened,
+as `queued-files.ts`'s is, by `idb.ts`; `push-store.ts` opens its own, so
+the two startup chunks don't share a third), trimmed to
 the last day's messages (`keptView`), which the page primes `SessionView` with
 (`prime`) before the next visit's session is ready: shown as a held view, never
 fed to the unread, mention or notification trackers, and replaced room by room

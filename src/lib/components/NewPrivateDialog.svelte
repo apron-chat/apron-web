@@ -22,6 +22,8 @@
 		session: SessionView;
 		/** False while starting one isn't allowed (signed in, capability `rooms`, not read-only): the form stays open but won't start. */
 		enabled: boolean;
+		/** Why it can't be done now, while the server can't be reached: said where an error would be. */
+		waiting?: string;
 		/** The server named the room being started, before it opens: it's one you started, not one someone added you to. */
 		onnamed?: (roomId: string) => void;
 		/** Open this private room: one you already had, or the one just started, with what couldn't be done in it (who wasn't added). */
@@ -29,7 +31,7 @@
 		/** It closed: done, or put away. */
 		onclose: () => void;
 	}
-	let { client, session, enabled, onnamed, onopen, onclose }: Props = $props();
+	let { client, session, enabled, waiting, onnamed, onopen, onclose }: Props = $props();
 
 	/** The most of your private rooms offered to leave at the limit; "and N more" for the rest. */
 	const FULL_SHOWN = 5;
@@ -119,6 +121,6 @@
 
 <PrivateRoomForm
 	bind:open bind:query bind:name {people} {chosen} {quota} {full} fullMore={atLimit ? Math.max(0, mine.length - FULL_SHOWN) : 0}
-	status={task.busy ? 'saving' : 'idle'} error={task.note} disabled={!enabled} listTestid="private-people"
+	status={task.busy ? 'saving' : 'idle'} error={task.note ?? waiting} disabled={!enabled} listTestid="private-people"
 	onpick={pick} onremove={pick} onopen={openExisting} onleaveroom={leave} onsubmit={start} {onclose}
 />

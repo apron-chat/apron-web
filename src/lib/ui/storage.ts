@@ -64,6 +64,8 @@ const KEY = {
 	 * (`HistoryKeeper.forget`); never written while local history isn't kept (Retention: Don't keep).
 	 */
 	lastAccount: 'apron.lastAccount',
+	/** `'1'` while files of queued messages may be kept on this device (`$lib/ui/queued-files`): what to look through for those no queue names. */
+	queuedFiles: 'apron.queuedFiles',
 	/** The terminal embeds closed on this device (`closedTerminals`), by `terminalKey`, closed longest ago first. Deleted with the history of the accounts they were closed by. */
 	closedTerminals: 'apron.closedTerminals',
 	/**
@@ -783,28 +785,67 @@ export type SavedDraft = { text: string; reply?: string; dismissed?: string[]; t
 export type QueuedAbout = { text: string; who?: string };
 
 /**
- * An action taken while the connection was down (or while earlier ones still wait), waiting to go once it's back, in
+ * An action you took (a message, a reaction, an edit or a delete), waiting to go, connected or not, in
  * its room's draft (`PaneDrafts`), in the order taken (`send-queue.ts` merges what replaces what). `id` is the request's
  * own (§1.2), kept so that one sent once already, whose answer the connection took with it, goes again as the same
- * request and the server doesn't do it twice. `failed`: the server refused it, and it waits for Retry or Discard.
+ * request and the server doesn't do it twice. `failed`: refused, or tried until it gave up (then still `sent`), it
+ * waits for you (Retry, Edit, Discard).
  */
-export type QueuedAction = QueuedMessage | QueuedReactions | QueuedEdit | QueuedDelete | QueuedMembers;
+export type QueuedAction = QueuedMessage | QueuedReactions | QueuedEdit | QueuedDelete;
 type QueuedBase = { id: string; at: number; failed?: string };
 
 /** A message. `editors`: it shares its text with whom it mentions. */
 export type QueuedMessage = QueuedBase & {
 	kind: 'message'; text: string; reply?: string; mentions?: string[]; dismissed?: string[]; editors?: boolean;
-	/** It went once as request `id`, with these link previews: it goes again exactly so, as the same request. */
-	sent?: { embeds: Embed[] };
+	/**
+	 * It went once as request `id`, with these link previews: it goes again exactly so, as the same request. `since`: the
+	 * room's newest message as it first went, so its own copy, newer, shows once if it arrives before the answer.
+	 */
+	sent?: { embeds: Embed[]; since?: string };
+	/** Its attached files, kept on this device (`queued-files.ts`) until written; and where writing them has got to. */
+	files?: QueuedFile[];
+	posted?: QueuedPosting;
 };
+/**
+ * A queued message's file, as it was made ready to send (`prepareUpload`), kept under `key` on this device: its
+ * `title` is the upload embed's (§4.8.4), and with an image, its size.
+ */
+export type QueuedFile = { key: string; title: string; type: string; size: number; width?: number; height?: number };
+/**
+ * A message with files, posted: as `message`, by request `request`, at `at`, its files' upload embeds `embeds`, in
+ * order. One not yet written is attached again (`reattachUploads`) when its write can't be had any more, at most
+ * `REATTACH_TRIES` times (`reattached`).
+ */
+/**
+ * Where a message with files got to: posted as `message`, by request `request`, each file's embed in order (empty for
+ * one the server didn't list), when, how often attached again, and whether a write from the request's answer was tried
+ * (`wrote`): once one was, its write is spent, and the request's answer again isn't to be trusted for another.
+ */
+export type QueuedPosting = { message: string; request: string; embeds: string[]; at: number; reattached?: number; wrote?: true };
 /** Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change. */
 export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; sent?: true };
 /** An edit of `target`'s text, with its mentions and its embeds' changes, as the editor saved it. */
 export type QueuedEdit = QueuedBase & { kind: 'edit'; target: string; text: string; mentions?: string[]; edits?: EmbedEdits; about: QueuedAbout; sent?: true };
 /** `target` deleted. */
 export type QueuedDelete = QueuedBase & { kind: 'delete'; target: string; about: QueuedAbout; sent?: true };
-/** People added to the room before the message after it, which mentions them (the line over the composer). */
-export type QueuedMembers = QueuedBase & { kind: 'members'; userIds: string[]; names: string[] };
+
+/** A kept message's files and where writing them got to, if any read as such. */
+function queuedFiles(value: JsonObject): Pick<QueuedMessage, 'files' | 'posted'> {
+	if (!Array.isArray(value.files)) return {};
+	const files = value.files.flatMap((file): QueuedFile[] => {
+		if (!isJsonObject(file) || typeof file.key !== 'string' || typeof file.title !== 'string' || typeof file.type !== 'string' || typeof file.size !== 'number') return [];
+		const size = typeof file.width === 'number' && typeof file.height === 'number' ? { width: file.width, height: file.height } : {};
+		return [{ key: file.key, title: file.title, type: file.type, size: file.size, ...size }];
+	});
+	// One of its files unreadable: rather than go without it, it reads as not a message with files (`queuedAction`).
+	if (files.length !== value.files.length || !files.length) return { files: [] };
+	const posted = value.posted;
+	if (!isJsonObject(posted) || typeof posted.message !== 'string' || typeof posted.request !== 'string' || typeof posted.at !== 'number' || !Array.isArray(posted.embeds) || !posted.embeds.every((each) => typeof each === 'string')) return { files };
+	return {
+		files,
+		posted: { message: posted.message, request: posted.request, embeds: posted.embeds as string[], at: posted.at, ...(typeof posted.reattached === 'number' ? { reattached: posted.reattached } : {}), ...(posted.wrote === true ? { wrote: true as const } : {}) }
+	};
+}
 
 /** What was kept of a queued action, if it reads as one. */
 function queuedAction(value: unknown): QueuedAction | undefined {
@@ -822,7 +863,10 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 			return {
 				...base, kind: 'message', text: value.text, ...(typeof value.reply === 'string' ? { reply: value.reply } : {}),
 				...(mentions.length ? { mentions } : {}), ...(dismissed.length ? { dismissed } : {}), ...(value.editors === true ? { editors: true } : {}),
-				...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds) ? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[] } } : {})
+				...(isJsonObject(value.sent) && Array.isArray(value.sent.embeds)
+					? { sent: { embeds: value.sent.embeds.filter(isJsonObject) as Embed[], ...(typeof value.sent.since === 'string' ? { since: value.sent.since } : {}) } }
+					: {}),
+				...queuedFiles(value)
 			};
 		}
 		case 'reactions':
@@ -835,12 +879,33 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 		}
 		case 'delete':
 			return target && about ? { ...base, kind: 'delete', target, about, ...sent } : undefined;
-		case 'members': {
-			const userIds = strings(value.userIds);
-			return userIds.length ? { ...base, kind: 'members', userIds, names: strings(value.names) } : undefined;
-		}
 	}
 	return undefined;
+}
+
+/** Message failed in place of the people an earlier version queued to add before it, which this one doesn't do. */
+export const UNADDED = 'The people it mentions weren’t added';
+
+/**
+ * What was kept of a queue. An earlier version queued the people a message mentions, to add, before it: this one adds
+ * them before queuing it, so such a message waits for you (Retry, Edit), rather than going without them.
+ */
+function queuedActions(list: unknown): QueuedAction[] {
+	const queued: QueuedAction[] = [];
+	let unadded = false;
+	for (const value of Array.isArray(list) ? list : []) {
+		if (isJsonObject(value) && value.kind === 'members') {
+			unadded = true;
+			continue;
+		}
+		const action = queuedAction(value);
+		if (!action) continue;
+		if (unadded && action.kind === 'message') {
+			unadded = false;
+			queued.push(action.failed === undefined && action.sent === undefined ? { ...action, failed: UNADDED } : action);
+		} else queued.push(action);
+	}
+	return queued;
 }
 
 /** The draft kept under `key` (the page's key for its room or thread), if any, and whose it is (`notifyAccount`). */
@@ -854,7 +919,7 @@ export function loadDraft(key: string): { draft: SavedDraft; owner?: string } | 
 			text: value.text, ...(reply ? { reply } : {}), ...(dismissed.length ? { dismissed } : {}),
 			...(typeof value.title === 'string' ? { title: value.title } : {}), ...(typeof value.base === 'string' ? { base: value.base } : {})
 		};
-		const queued = Array.isArray(value.queued) ? value.queued.map(queuedAction).filter((each) => each !== undefined) : [];
+		const queued = queuedActions(value.queued);
 		return { draft: { ...draft, ...(queued.length ? { queued } : {}) }, ...(typeof value.owner === 'string' ? { owner: value.owner } : {}) };
 	} catch {
 		return undefined;
@@ -900,6 +965,25 @@ export function saveDraft(key: string, draft: SavedDraft, owner: string): string
 /** Forgets the draft kept under `key`. */
 export function removeDraft(key: string): void {
 	remove(KEY.draftPrefix + key);
+}
+
+/** Whether files of queued messages may be kept on this device: once set, until a look through them finds none. */
+export function queuedFilesKept(): boolean {
+	return read(KEY.queuedFiles) === '1';
+}
+
+export function noteQueuedFilesKept(kept: boolean): void {
+	if (kept) write(KEY.queuedFiles, '1');
+	else remove(KEY.queuedFiles);
+}
+
+/** The files the messages queued in every draft kept on this device name (`QueuedFile.key`). */
+export function keptQueuedFileKeys(): Set<string> {
+	const keys = new Set<string>();
+	for (const key of draftKeys()) {
+		for (const action of loadDraft(key)?.draft.queued ?? []) if (action.kind === 'message') for (const file of action.files ?? []) keys.add(file.key);
+	}
+	return keys;
 }
 
 /** The keys of every draft kept on this device. */

@@ -2,7 +2,7 @@
 // window.Apron) and components/bundle.css (every token from tokens.css, both themes, then apron.css's component styles, then
 // rail.css's BackendRail and AppShell's rail column, which the app never renders and so doesn't import),
 // under dist-design/project/. Also index.d.ts and each components/<Name>/preview.html. Publish those files to the design system artifact.
-import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { build } from 'vite';
 
 const OUT = 'dist-design/project/components';
@@ -38,6 +38,13 @@ for (const f of readdirSync('src/lib/design/previews')) {
 	if (!f.endsWith('.html')) continue;
 	const dir = `${OUT}/${f.slice(0, -5)}`;
 	mkdirSync(dir, { recursive: true });
-	writeFileSync(`${dir}/preview.html`, readFileSync(`src/lib/design/previews/${f}`));
+	// A script beside the preview (Notices.html's notices-app.js, from `npm run notices`) goes inside it, so each
+	// preview is one file; one that hasn't been generated is left out.
+	const page = readFileSync(`src/lib/design/previews/${f}`, 'utf8').replace(/<script src="([\w-]+\.js)"><\/script>/g, (_, js) => {
+		const path = `src/lib/design/previews/${js}`;
+		// Escaped as the bundle is, so markup in it can't close or comment out the <script>.
+		return existsSync(path) ? `<script>\n${readFileSync(path, 'utf8').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '\\x3C!--')}</script>` : '';
+	});
+	writeFileSync(`${dir}/preview.html`, page);
 }
 console.log(`${OUT}/bundle.js  ${(js.length / 1024).toFixed(1)} KB · ${names.length} components`);

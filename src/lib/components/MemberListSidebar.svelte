@@ -60,9 +60,12 @@
 	function statusOf(person: Identity): string | undefined {
 		return directory.statusBeforeResume(person) ?? directory.status(person);
 	}
-	/** No network: no one can be seen to be online, so everyone shows offline, with no last seen to tell. */
+	/**
+	 * No network, or a way back that has stalled: no one can be seen to be online, so everyone shows offline, with no
+	 * last seen to tell, the same either way.
+	 */
 	const everyoneOffline = (): string => 'offline';
-	let shownStatus = $derived(session.offlineShown ? everyoneOffline : statusOf);
+	let shownStatus = $derived(session.offlineShown || session.reconnectNeedsAttention ? everyoneOffline : statusOf);
 	/**
 	 * The room's members, and whether the server has statuses: each the same value across snapshots until it
 	 * changes (the client keeps the members' array), unlike `room` and the capabilities, which are new with every
@@ -220,7 +223,7 @@
 	count={total}
 	sections={listing}
 	placeholder={!room && session.starting}
-	empty={!room ? 'Select a room to see its members.' : session.canManageRooms ? 'Loading members…' : 'Members are unavailable on this server.'}
+	empty={!room ? 'Select a room to see its members.' : !session.canManageRooms ? 'Members are unavailable on this server.' : session.readingLocally ? (session.offline ? 'Members load once you’re back online.' : 'Members load once reconnected.') : 'Loading members…'}
 	shut={[...shut]}
 	ontogglesection={toggleSection}
 	onprofile={(_, anchor) => openProfileFrom(anchor)}

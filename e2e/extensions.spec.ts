@@ -689,7 +689,7 @@ test.describe('commands (ext:command_list)', () => {
 			// The commands' code, held until `/` is typed: the list shows as it arrives, not only at the next key.
 			const held: (() => Promise<void>)[] = [];
 			let holding = true;
-			await page.route('**/_app/immutable/**/*.js', async (route) => {
+			await preview.routeScripts(async (route) => {
 				const response = await route.fetch();
 				const body = await response.text();
 				const go = () => route.fulfill({ response, body });

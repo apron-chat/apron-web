@@ -4,7 +4,7 @@ import { markdownText, mentionLabel, mentionSegments, renderPlain } from '$lib/p
 import { editedBy } from '$lib/protocol/editors';
 import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 import { systemScope, type Embed, type Identity, type MessageBody, type MessageRecord } from '$lib/protocol/types';
-import type { EmbedProps, Face, MessageCaps, MessageEmbed, MessageUpload, LinkCardPlace, MessageLinkCard, MessageMention, MessageReply, MessageSender, MessageView, ReactionChip as Chip } from '$lib/design/components/types';
+import type { EmbedProps, Face, MessageCaps, MessageEmbed, MessageUpload, LinkCardPlace, MessageLinkCard, MessageMention, MessageReply, MessageSender, MessageView, PendingMark, ReactionChip as Chip } from '$lib/design/components/types';
 import type { ReactionChip } from './reactions';
 import { placeLinksIn, readPlaceLink, writeApronLink, type ApronLink } from './apron-link';
 import { serverLabel } from './connection';
@@ -47,6 +47,10 @@ export interface MessageRow {
 	caps: MessageCaps;
 	/** Read receipts under it (`receiptsByMessage`): kept the same array while unchanged (`steadyReceipts`). */
 	seenBy?: Face[];
+	/** Your actions on it not yet confirmed (`PendingIndex.marks`): the same array while they're the same. */
+	pending?: readonly PendingMark[];
+	/** Its text or tombstone is yours not yet confirmed (an edit, a delete, or a message not yet sent). */
+	unconfirmed?: boolean;
 }
 
 /** What every row reads from: one object for the page, its fields read only where a row needs them. */
@@ -448,6 +452,8 @@ export function messageView(event: MessageRecord, row: MessageRow, context: Mess
 	if (row.selected) view.selected = true;
 	if (row.editing) view.editing = true;
 	if (row.seenBy?.length) view.seenBy = row.seenBy;
+	if (row.pending?.length) view.pending = row.pending;
+	if (row.unconfirmed) view.unconfirmed = true;
 	if (seen.editedBy && !system && context.editors) view.editedBy = seen.editedBy;
 	if (seen.edited) {
 		view.edited = true;
@@ -470,7 +476,7 @@ export function noticeView(notice: Notice): MessageView {
 	};
 }
 
-const KEYS = ['id', 'timestamp', 'time', 'grouped', 'deleted', 'system', 'scope', 'mention', 'pinged', 'highlighted', 'selecting', 'selected', 'editing', 'writing', 'waiting', 'editedBy', 'edited', 'editedAt'] as const;
+const KEYS = ['id', 'timestamp', 'time', 'grouped', 'deleted', 'system', 'scope', 'mention', 'pinged', 'highlighted', 'selecting', 'selected', 'editing', 'writing', 'waiting', 'editedBy', 'edited', 'editedAt', 'pending', 'unconfirmed'] as const;
 
 function sameFields<T extends object>(a: T | undefined, b: T | undefined): boolean {
 	if (a === b) return true;
@@ -488,7 +494,7 @@ function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined, s
 	return a.every((item, index) => same(item, b[index]));
 }
 
-const sameChip = (a: Chip, b: Chip) => a.emoji === b.emoji && a.count === b.count && a.mine === b.mine && a.title === b.title && a.label === b.label
+const sameChip = (a: Chip, b: Chip) => a.emoji === b.emoji && a.count === b.count && a.mine === b.mine && a.title === b.title && a.label === b.label && a.pending === b.pending
 	&& a.placeholder === b.placeholder && a.image?.src === b.image?.src && a.image?.width === b.image?.width && a.image?.height === b.image?.height;
 const samePart = (a: string | MessageMention, b: string | MessageMention) => (typeof a === 'string' || typeof b === 'string' ? a === b : sameFields(a, b));
 

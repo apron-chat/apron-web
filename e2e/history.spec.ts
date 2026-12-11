@@ -19,9 +19,10 @@ const you = { user_id: 'kept_1', name: 'Kept' };
 
 /**
  * A server with one room of `messages`, a guest sign-in that hands out a token, and a token resume. `server` adds to
- * its `server` frame, which it sends once `ready` lets it.
+ * its `server` frame, which it sends once `ready` lets it. With `guest`, the sign-in hands out no token: a guest's
+ * session, which this device keeps nothing of.
  */
-async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void>; createdAt?: string; floor?: () => string | undefined } = {}): Promise<void> {
+async function keptServer(page: Page, messages: Array<Record<string, unknown>>, frames: Frame[], options: { server?: Record<string, unknown>; ready?: () => Promise<void>; older?: () => Promise<void>; createdAt?: string; floor?: () => string | undefined; guest?: boolean } = {}): Promise<void> {
 	await page.route(OFFSITE, (route) => route.abort());
 	await page.routeWebSocket(/.*/, (ws) => {
 		const latest = () => String(messages.at(-1)!.log_id);
@@ -36,7 +37,7 @@ async function keptServer(page: Page, messages: Array<Record<string, unknown>>, 
 			const params = frame.params ?? {};
 			switch (frame.method) {
 				case 'ping': return ws.send(JSON.stringify({ method: 'pong' }));
-				case 'auth': return reply({ you, token: 'kept-token' });
+				case 'auth': return reply(options.guest ? { you } : { you, token: 'kept-token' });
 				case 'room_list': return reply({ joined: [general()], users: [you, messages[0].from ?? ada] });
 				case 'history': {
 					const after = params.after === undefined ? -Infinity : Number(params.after);
@@ -245,13 +246,17 @@ test('a quote of a message further back finds it from the server when followed, 
 	await expect(nothing).toHaveText('Message not loaded');
 	const quoted = page.locator(`article[data-message-id="${messages[2].message_id}"]`);
 	await expect(quoted).toHaveCount(0);
+	// What the room has loaded is kept on this device by now, as it is a moment after it opens: the job fills what is
+	// kept from the server, and knows from the start about how far that is. (Followed sooner, it pages the room back as
+	// reading back does, and guesses from what the room has loaded: see the next test.)
+	await expect.poll(() => keptMessages(page)).toBeGreaterThan(0);
 	let release = () => {};
 	held = new Promise<void>((resolve) => (release = resolve));
 	await quote.click();
 	// On its way: how far it has got, of about how many, and a way to stop it.
 	const job = page.getByTestId('history-job');
 	await expect(job).toContainText(/Loading history from server: 0 of ~\d/);
-	await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Stop loading' })).toBeVisible();
 	held = undefined;
 	release();
 	await expect(quoted).toBeInViewport();
@@ -262,6 +267,33 @@ test('a quote of a message further back finds it from the server when followed, 
 	// Looked for back to where it would be, and it isn't there.
 	await nothing.click();
 	await expect(nothing).toHaveText('Message unavailable');
+});
+
+test('where this device keeps nothing, the bar says about how far it has to go before the first page comes', async ({ page }) => {
+	const base = process.env.E2E_URL;
+	await page.clock.install();
+	await page.clock.setFixedTime(NOW);
+	const start = NOW.getTime() - 2 * DAY;
+	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
+	const messages = Array.from({ length: 900 }, (_, n) => message(n));
+	messages[899] = { ...message(899), body: { text: 'Back to this' }, reply_to: { message_id: messages[2].message_id } } as typeof messages[number];
+	// Older pages wait for the test to let them go, once the room has opened.
+	let held: Promise<void> | undefined;
+	await keptServer(page, messages, [], { guest: true, older: () => held ?? Promise.resolve() });
+	await page.goto(`${base}/`);
+	const quote = page.locator('article').filter({ hasText: 'Back to this' }).getByTestId('reply-reference');
+	await expect(quote).toHaveText('Message not loaded');
+	let release = () => {};
+	held = new Promise<void>((resolve) => (release = resolve));
+	await quote.click();
+	// Paged as reading back does, the first page on its way: about how far, by the pace of what the room has loaded.
+	const job = page.getByTestId('history-job');
+	await expect(job).toHaveText(/^Loading history from server: 0 of ~\d[\d,]* messages$/);
+	expect(await keptServers(page)).toBe(0);
+	held = undefined;
+	release();
+	await expect(page.locator(`article[data-message-id="${messages[2].message_id}"]`)).toBeInViewport();
+	await expect(job).toHaveCount(0);
 });
 
 test('a jump far back draws the message and what is around it, and leaves what lies between behind Load history gap', async ({ page }) => {
@@ -336,7 +368,7 @@ test('a load of older history stops when cancelled, keeping what it loaded', asy
 	held = new Promise<void>(() => {});
 	await quote.click();
 	await expect(page.getByTestId('history-job')).toBeVisible();
-	await page.getByRole('button', { name: 'Cancel' }).click();
+	await page.getByRole('button', { name: 'Stop loading' }).click();
 	await expect(page.getByTestId('history-job')).toHaveCount(0);
 	await expect(quote).toHaveText('Message not loaded');
 });
@@ -494,6 +526,9 @@ test('reading on back while the page before is on its way, the reader stays wher
 	await keptServer(page, messages, frames, { older: () => held ?? Promise.resolve() });
 	await page.goto(`${base}/`);
 	await expect(page.getByText('Message 599', { exact: true })).toBeVisible();
+	// The room opens with two pages, 500 to 599: both drawn before reading back. Read back sooner, the second page could
+	// still be on its way, and land above the reader as they scroll, with the reader kept where they were.
+	await expect(page.getByText('Message 500', { exact: true })).toBeAttached();
 	const list = page.getByTestId('message-list');
 	const older = () => frames.filter((frame) => frame.method === 'history' && frame.params?.before !== undefined).length;
 	const asked = older();

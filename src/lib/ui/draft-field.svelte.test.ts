@@ -2,7 +2,7 @@
 import { flushSync } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { MentionPerson } from '$lib/protocol/markdown';
-import { countWords, DraftField, LOSS_MIN_WORDS, SWAP_MIN_WORDS } from './draft-field.svelte';
+import { countWords, DraftField, LOSS_MIN_WORDS, readDraft, SWAP_MIN_WORDS } from './draft-field.svelte';
 import { commandCompletion, commandInfo } from './command-autocomplete';
 import type { CommandOffer, OfferedCommand } from './command-query';
 
@@ -179,6 +179,21 @@ describe('DraftField', () => {
 		f.lines('one<div><br></div>');
 		expect(f.value()).toBe('one\n');
 		f.lines('one<div>two</div>');
+		expect(f.value()).toBe('one\ntwo');
+		f.done();
+	});
+
+	it('starts a block’s line only where the text before it hasn’t ended one: a chip ends none, an empty text node changes nothing', () => {
+		const f = field({ value: false });
+		f.lines('one\n<div>two</div>');
+		expect(f.value()).toBe('one\ntwo');
+		f.lines('one\n<span data-user-id="alan" contenteditable="false">Alan Turing</span><div>two</div>');
+		expect(f.value()).toBe('one\n@alan\ntwo');
+		f.element.innerHTML = 'one\n';
+		f.element.append(document.createTextNode(''));
+		f.element.insertAdjacentHTML('beforeend', '<div>two</div>');
+		f.draft.input(new InputEvent('input', { bubbles: true }));
+		flushSync();
 		expect(f.value()).toBe('one\ntwo');
 		f.done();
 	});
@@ -503,6 +518,51 @@ describe('DraftField', () => {
 		f.done();
 	});
 
+	it('keeps the draft a paste or a drop replaces, though what comes in is longer, and lets a typed change go by the net', () => {
+		const ten = 'one two three four five six seven eight nine ten';
+		const longer = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu';
+		const f = field({ value: true });
+		for (const inputType of ['insertFromPaste', 'insertFromDrop']) {
+			f.set(ten);
+			f.draft.beforeinput(new InputEvent('beforeinput', { inputType }));
+			f.lines(longer);
+			expect(f.draft.loss, `${inputType}: 10 out, 12 in`).toMatchObject({ words: 10, text: ten });
+			f.draft.restore();
+			flushSync();
+			expect(f.value()).toBe(ten);
+			f.draft.forgetLoss();
+		}
+
+		// The same change typed (an input method's, say) is net of what it put in; the paste before it doesn't carry over.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertText' }));
+		f.lines(longer);
+		expect(f.draft.loss).toBeUndefined();
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(`${ten} and more`);
+		expect(f.draft.loss, 'a paste that adds to the draft takes nothing out').toBeUndefined();
+		f.lines(longer);
+		expect(f.draft.loss, 'the paste was the change before this one').toBeUndefined();
+
+		// A longer paste undone (the browser's own undo shortens the draft back to what's kept): nothing left to restore.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(longer);
+		expect(f.draft.loss).toMatchObject({ text: ten });
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'historyUndo' }));
+		f.lines(ten);
+		expect(f.draft.loss, 'undone').toBeUndefined();
+
+		// A paste that changes nothing leaves no mark on the change after it.
+		f.set(ten);
+		f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertFromPaste' }));
+		f.lines(ten);
+		f.lines(longer);
+		expect(f.draft.loss, 'typed, net of what it put in').toBeUndefined();
+		f.done();
+	});
+
 	it('counts words as the language splits them, one written without spaces too', () => {
 		expect(countWords('hello, world: two words')).toBe(4);
 		expect(countWords('今日は良い天気です')).toBeGreaterThan(1);
@@ -803,3 +863,61 @@ describe('DraftField: commands', () => {
 	});
 });
 
+describe('readDraft', () => {
+	/** A field holding `html`, in the document, so a selection can be in it. */
+	function holder(html: string): HTMLDivElement {
+		const root = document.createElement('div');
+		root.contentEditable = 'true';
+		root.innerHTML = html;
+		document.body.append(root);
+		return root;
+	}
+	/** The node at `path` (child indexes from `root`), as Chromium's selection named it. */
+	const at = (root: Node, path: number[]) => path.reduce<Node>((node, index) => node.childNodes[index], root);
+	const select = (focus: [Node, number], anchor: [Node, number] = focus) => document.getSelection()!.setBaseAndExtent(anchor[0], anchor[1], focus[0], focus[1]);
+
+	it('reads the field as Chromium leaves it after each kind of edit, the caret where it put it', () => {
+		// Each `innerHTML` and selection as Chromium left them in the composer (`contenteditable="plaintext-only"`).
+		const cases: Array<{ html: string; focus: number[]; offset: number; text: string; caret: number }> = [
+			// Shift+Enter twice between three lines.
+			{ html: 'one<div>two</div><div>three</div>', focus: [2, 0], offset: 5, text: 'one\ntwo\nthree', caret: 13 },
+			// A blank line typed between two.
+			{ html: 'one<div><br></div><div>three</div>', focus: [2, 0], offset: 5, text: 'one\n\nthree', caret: 10 },
+			// A new line at the end, then another: the caret on the last, empty one.
+			{ html: 'one<div><br></div>', focus: [1], offset: 0, text: 'one\n', caret: 4 },
+			{ html: 'one<div><br></div><div><br></div>', focus: [2], offset: 0, text: 'one\n\n', caret: 5 },
+			// Shift+Enter in the middle of a line.
+			{ html: 'one <div>two</div>', focus: [1, 0], offset: 0, text: 'one \ntwo', caret: 5 },
+			// Backspace at a line's start joins it to the one above.
+			{ html: 'onetwo', focus: [0], offset: 3, text: 'onetwo', caret: 3 },
+			// Lines put in at once by `insertText`, a blank one among them.
+			{ html: 'x<div>y</div><div><br></div><div>z</div>', focus: [3, 0], offset: 1, text: 'x\ny\n\nz', caret: 6 },
+			// Lines pasted (Ctrl+V), a blank one among them: one text node, its line breaks in it; into a line's block, the same.
+			{ html: 'start a\nb\n\nc end', focus: [0], offset: 16, text: 'start a\nb\n\nc end', caret: 16 },
+			{ html: 'one<div>twox\ny</div>', focus: [1, 0], offset: 6, text: 'one\ntwox\ny', caret: 10 },
+			// Ctrl+Z taking the last line back: the caret after the field's last child.
+			{ html: 'one<div>two</div>', focus: [], offset: 2, text: 'one\ntwo', caret: 7 },
+			// A letter typed at the top of a draft of lines.
+			{ html: 'Xone<div>two</div>', focus: [0], offset: 1, text: 'Xone\ntwo', caret: 1 },
+			// A break with a block after it: that break ends the line, and the block doesn't start another.
+			{ html: 'a<br><div>c</div>', focus: [2, 0], offset: 1, text: 'a\nc', caret: 3 }
+		];
+		for (const { html, focus, offset, text, caret } of cases) {
+			const root = holder(html);
+			select([at(root, focus), offset]);
+			const read = readDraft(root);
+			expect(read.parts.join(''), html).toBe(text);
+			expect([read.caret, read.anchor], html).toEqual([caret, caret]);
+			root.remove();
+		}
+	});
+
+	it('reads chips and checkboxes as `draw` leaves them, a selection from text to beside a chip', () => {
+		const chip = '<span class="ap-mention" contenteditable="false" data-user-id="grace" title="@grace">@Grace Hopper</span>';
+		const task = '<span class="ap-task-box" contenteditable="false" data-task=" " role="img"><span class="ap-task-chip"></span></span>';
+		const root = holder(`hi ${chip} there\nnext ${chip} ${task}milk`);
+		select([root, 4], [root.childNodes[0], 1]);
+		expect(readDraft(root)).toEqual({ parts: ['hi ', { id: 'grace' }, ' there\nnext ', { id: 'grace' }, ' ', { id: '', task: ' ' }, 'milk'], caret: 27, anchor: 1 });
+		root.remove();
+	});
+});

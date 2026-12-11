@@ -51,6 +51,7 @@ test.describe('signed in to an account', () => {
 			const tick = hint.getByTestId('mention-outside-add');
 			await preview.composer().click();
 			await page.keyboard.type('@gr');
+			await preview.suggests(/Grace Hopper/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('fyi');
 			await expect(hint).toContainText('Grace Hopper');
@@ -60,6 +61,7 @@ test.describe('signed in to an account', () => {
 			expect((await preview.sent('room_join')).map((p) => p.user_id)).toEqual(['linus']);
 
 			await page.keyboard.type('@gr');
+			await preview.suggests(/Grace Hopper/);
 			await page.keyboard.press('Tab');
 			await page.keyboard.type('join us');
 			await tick.check();
@@ -94,7 +96,7 @@ test.describe('signed in to an account', () => {
 			await expect(row).toHaveAccessibleName('Margaret Hamilton');
 			await row.click();
 			const banner = page.getByTestId('added-banner');
-			await expect(banner).toContainText('You were added to this private room.');
+			await expect(banner).toContainText('You were added to this room.');
 			await banner.getByRole('button', { name: 'Dismiss' }).click();
 			await expect(banner).toHaveCount(0);
 			await preview.openRoom('general');

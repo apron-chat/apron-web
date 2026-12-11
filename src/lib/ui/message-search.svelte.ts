@@ -30,6 +30,8 @@ export interface MessageSearchHost {
 	readonly rooms: readonly RoomSnapshot[];
 	/** Not connected: what's here is searched, and Load More from Server says it waits for the connection. */
 	readonly offline?: boolean;
+	/** Not connected because the browser has no network: what waits says so, rather than that it waits to reconnect. */
+	readonly noNetwork?: boolean;
 	/** What is typed, read (`parseQuery`). */
 	readonly query: SearchQuery;
 	/** Messages are what is searched now: otherwise it finds nothing, and asks nothing. */
@@ -88,7 +90,7 @@ export class MessageSearch {
 				const kept = this.searched.some((room) => this.retained.has(room.id));
 				return { note: this.loadError || (kept ? `Everything in ${where} back to your history retention is loaded, and searched. Change it in Preferences → History to search further back.` : `Everything the server has in ${where} is loaded, and searched.`) };
 			}
-			if (host.offline && !this.loading) return { note: 'Older messages load once you’re back online.' };
+			if (host.offline && !this.loading) return { note: host.noNetwork ? 'Older messages load once you’re back online.' : 'Older messages load once reconnected.' };
 			return { note: this.loadError || `Older messages in ${where} are on the server.`, label: 'Load More from Server', busy: this.loading, onclick: () => void this.loadMore() };
 		});
 		$effect(() => {

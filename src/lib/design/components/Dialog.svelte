@@ -84,9 +84,7 @@
 				{#if titleEnd}<div class="ap-dialog-titlerow">{@render named()}{@render titleEnd()}</div>{:else}{@render named()}{/if}
 				{#if subtitle}<p class="ap-dialog-sub">{subtitle}</p>{/if}
 			</div>
-			<button class="ap-iconbtn ap-dialog-close" type="button" aria-label={closeLabel} disabled={locked} onclick={() => dialog?.close()}>
-				<X class="ap-icon" />
-			</button>
+			<button type="button" class="ap-iconbtn ap-dialog-close" aria-label={closeLabel} title={closeLabel} disabled={locked} onclick={() => dialog?.close()}><X class="ap-x" aria-hidden="true" /></button>
 		</header>
 		<div class={['ap-dialog-body', flush && 'ap-dialog-body-flush']}>
 			{@render children()}

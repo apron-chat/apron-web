@@ -211,6 +211,12 @@ export class DraftField {
 	 * against it as the composition ends, not at each step of it, where turning kana into kanji shortens the text.
 	 */
 	private composedFrom: { parts: DraftPart[]; text: string } | undefined;
+	/**
+	 * The change on its way is a paste or a drop (`beforeinput`): it can put in more than it takes out, so it is looked at
+	 * whatever the lengths, and a loss counts every word it took out (`noteLoss`). Set at each `beforeinput`, and cleared
+	 * by the next change published (`commit`), whatever it is.
+	 */
+	private pasting = false;
 	/** The pane `lost` is kept for (`DraftHost.pane`). */
 	private lostPane: string | undefined;
 	/** The drafts kept to restore for the other panes, each shown again as the field comes back to its pane. */
@@ -464,11 +470,13 @@ export class DraftField {
 	}
 
 	/**
-	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more (`commit`, or a composition's end):
+	 * A typed change to `parts` that shortens the draft by `LOSS_MIN_CHARS` or more, or a paste or a drop of any length
+	 * (`commit`, or a composition's end):
 	 * when it took `LOSS_MIN_WORDS` or more out, net of what it put in, the draft as it was is kept to restore, unless
-	 * the one kept already holds more.
+	 * the one kept already holds more. A paste or a drop (`pasted`) counts every word it took out: what it puts in is
+	 * other writing, not the same words retyped, so a longer paste over the draft is a loss too.
 	 */
-	private noteLoss(parts: DraftPart[], beforeParts = this.shownParts, beforeText = this.shown?.text ?? ''): void {
+	private noteLoss(parts: DraftPart[], beforeParts = this.shownParts, beforeText = this.shown?.text ?? '', pasted = false): void {
 		// In caret positions, where the caret goes back to: the published text adds a space beside a chip.
 		const before = positionText(beforeParts);
 		if (this.lost && this.lost.length >= before.length) return;
@@ -477,7 +485,7 @@ export class DraftField {
 		// A loss when the words taken out, less those put in their place, reach the cutoff (markup taken off what stays
 		// isn't one); the bar names the words taken out, as it does a restore's.
 		const words = countWords(before.slice(from, to));
-		if (words - countWords(after.slice(from, after.length - (before.length - to))) >= LOSS_MIN_WORDS) this.setLoss({ parts: beforeParts, length: before.length, text: beforeText, caret: to, words });
+		if (words >= LOSS_MIN_WORDS && (pasted || words - countWords(after.slice(from, after.length - (before.length - to))) >= LOSS_MIN_WORDS)) this.setLoss({ parts: beforeParts, length: before.length, text: beforeText, caret: to, words });
 	}
 
 	/**
@@ -601,6 +609,8 @@ export class DraftField {
 	 * keyboards often send no Backspace keydown.
 	 */
 	beforeinput = (event: InputEvent): void => {
+		const type = event.inputType;
+		this.pasting = type === 'insertFromPaste' || type === 'insertFromDrop' || type === 'insertFromPasteAsQuotation';
 		if (event.isComposing) return;
 		const forward = event.inputType === 'deleteContentForward';
 		if ((forward || event.inputType === 'deleteContentBackward') && this.deleteTask(forward)) event.preventDefault();
@@ -1018,10 +1028,14 @@ export class DraftField {
 	private commit(root: HTMLElement, parts: DraftPart[], typed: boolean, loses = typed): void {
 		const text = draftText(parts);
 		const before = this.shown?.text;
-		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths.
-		if (loses && before !== undefined && before.length - text.length >= LOSS_MIN_CHARS) this.noteLoss(parts);
-		// Back as it was, by the browser's own undo, say: there's nothing left to restore.
-		else if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
+		// A change that takes a lot out keeps the draft as it was, to restore. Most keys compare two lengths; a paste,
+		// which can make the draft longer as it replaces it, is looked at whatever they are.
+		const pasted = this.pasting;
+		this.pasting = false;
+		// Back as it was, by the browser's own undo, say: there's nothing left to restore. Looked at first, since undoing
+		// a longer paste shortens the draft as a loss would.
+		if (this.lost !== undefined && text.length === this.lost.text.length && text === this.lost.text) this.setLoss(undefined);
+		else if (loses && before !== undefined && (before.length - text.length >= LOSS_MIN_CHARS || (pasted && before.length >= LOSS_MIN_CHARS))) this.noteLoss(parts, undefined, undefined, pasted);
 		if (typed) this.opened = undefined;
 		this.shownParts = parts;
 		this.shown = { field: root, text };
@@ -1122,9 +1136,9 @@ function roleChipTip(count: number, role: string, outside = false): string {
 
 /**
  * Reads the field back into draft parts, and the caret (the selection's
- * focus) and the selection's other end as positions in the draft text.
+ * focus) and the selection's other end as positions in the draft text. Exported for its tests.
  */
-function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | undefined; anchor: number | undefined } {
+export function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | undefined; anchor: number | undefined } {
 	const selection = document.getSelection();
 	const selected = selection !== null && selection.rangeCount > 0;
 	const focusNode = selected ? selection.focusNode : null;
@@ -1135,40 +1149,64 @@ function readDraft(root: HTMLElement): { parts: DraftPart[]; caret: number | und
 	let length = 0;
 	let caret: number | undefined;
 	let anchor: number | undefined;
-	const text = (chunk: string) => {
-		parts.push(chunk);
-		length += chunk.length;
-	};
+	/**
+	 * Whether the text so far ends a line (`draftText(parts).endsWith('\n')`), kept as it is read: working it out at each
+	 * block would join the draft so far once per line, on every key.
+	 */
+	let lineEnded = false;
+	// Read on every key, through every line of the draft (each its own `<div>`, as Chrome writes them): plain loops, with
+	// no call per node but `walk`'s for each block.
 	const walk = (node: Node) => {
-		node.childNodes.forEach((child, index) => {
+		const children = node.childNodes;
+		const count = children.length;
+		for (let index = 0; index < count; index++) {
+			const child = children[index];
 			if (node === focusNode && index === focusOffset) caret = length;
 			if (node === anchorNode && index === anchorOffset) anchor = length;
 			if (child.nodeType === Node.TEXT_NODE) {
 				if (child === focusNode) caret = length + focusOffset;
 				if (child === anchorNode) anchor = length + anchorOffset;
-				text(child.textContent ?? '');
+				const chunk = child.textContent ?? '';
+				parts.push(chunk);
+				length += chunk.length;
+				if (chunk) lineEnded = chunk.endsWith('\n');
 			} else if (child instanceof HTMLElement) {
-				const chip = chipOf(child);
+				// A chip carries its `data-*`: an element with no attributes (a line's block) is none.
+				const chip = child.hasAttributes() ? chipOf(child) : undefined;
+				const tag = child.tagName;
 				if (chip) {
 					parts.push(chip);
 					length += partLength(chip);
-				} else if (child.tagName === 'BR') {
+					lineEnded = false;
+				} else if (tag === 'BR') {
 					// A break that ends its block is the browser's placeholder for an empty line, not a line.
-					if (index < node.childNodes.length - 1) text('\n');
+					if (index < count - 1) {
+						parts.push('\n');
+						length += 1;
+						lineEnded = true;
+					}
 				} else {
-					const block = /^(DIV|P)$/.test(child.tagName);
-					if (block && length > 0 && !draftText(parts).endsWith('\n')) text('\n');
+					const block = tag === 'DIV' || tag === 'P';
+					if (block && length > 0 && !lineEnded) {
+						parts.push('\n');
+						length += 1;
+						lineEnded = true;
+					}
 					const start = length;
 					walk(child);
 					// A block holding only its placeholder break is an empty line (Chrome draws a blank line typed between
 					// two as `<div><br></div>`): with more after it, it ends its own line, so the next block doesn't take its
 					// line break for its own. Ending the field, it is the line the caret sits on, which the break before it made.
-					if (block && length === start && index < node.childNodes.length - 1) text('\n');
+					if (block && length === start && index < count - 1) {
+						parts.push('\n');
+						length += 1;
+						lineEnded = true;
+					}
 				}
 			}
-		});
-		if (node === focusNode && focusOffset >= node.childNodes.length && caret === undefined) caret = length;
-		if (node === anchorNode && anchorOffset >= node.childNodes.length && anchor === undefined) anchor = length;
+		}
+		if (node === focusNode && focusOffset >= count && caret === undefined) caret = length;
+		if (node === anchorNode && anchorOffset >= count && anchor === undefined) anchor = length;
 	};
 	walk(root);
 	return { parts: normalizeDraft(parts), caret, anchor };

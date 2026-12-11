@@ -1,0 +1,185 @@
+/**
+ * Everything you did that the server hasn't confirmed yet, indexed for where it shows: the marks on each message it
+ * changes (edits, deletes, reactions), the unsent messages after each pane's timeline (its tail), and each sidebar
+ * row's count of what needs you. It is derived only from the panes' queues (`PaneDrafts.allQueued`, which
+ * hold everything you send, connected or not), and what holds each queue back (`Outbox.holds`). `update` takes them afresh; what it gives stays the same object while it's the same, and
+ * a message's marks are read through their own signal, so a change to one message's marks redraws only its row.
+ */
+import type { Hold } from './outbox.svelte';
+import { pendingLabel, pendingState, type PendingItem } from './pending';
+import type { QueuedAction } from './storage';
+
+/** How long after it's refused a screen reader hears an action was, and for how long it's there to hear. */
+const SAY_AFTER_MS = 100;
+const SAID_MS = 10_000;
+
+/** A pending item, and where it is. */
+export interface IndexedItem extends PendingItem {
+	readonly roomId: string;
+}
+
+export interface PendingInput {
+	readonly queues: ReadonlyMap<string, readonly QueuedAction[]>;
+	/** What holds each key's queue back, by key (`Outbox.holds`). */
+	readonly holds: ReadonlyMap<string, Hold>;
+	/** The room `key` is for, and the room it's counted under in the sidebar (a thread's parent): undefined if it's elsewhere. */
+	place(key: string): { roomId: string; sidebarRoom: string } | undefined;
+}
+
+const NONE: readonly IndexedItem[] = Object.freeze([]);
+const NO_TARGETS: ReadonlySet<string> = new Set();
+const NO_LISTS: ReadonlyMap<string, readonly IndexedItem[]> = new Map();
+const NO_COUNTS: Readonly<Record<string, number>> = Object.freeze({});
+
+class Box {
+	value = $state.raw<readonly IndexedItem[]>(NONE);
+}
+
+/** The same items, in the same order. */
+function same(a: readonly IndexedItem[], b: readonly IndexedItem[]): boolean {
+	return a.length === b.length && a.every((item, at) => item === b[at]);
+}
+
+/** `next`, unless `previous` holds the same lists: then it's kept, and so is each list `previous` had alike. */
+function steadyLists(previous: ReadonlyMap<string, readonly IndexedItem[]>, next: Map<string, IndexedItem[]>): ReadonlyMap<string, readonly IndexedItem[]> {
+	if (!next.size) return NO_LISTS;
+	let changed = next.size !== previous.size;
+	const lists = new Map<string, readonly IndexedItem[]>();
+	for (const [key, list] of next) {
+		const was = previous.get(key);
+		if (was && same(was, list)) lists.set(key, was);
+		else {
+			lists.set(key, list);
+			changed = true;
+		}
+	}
+	return changed ? lists : previous;
+}
+
+export class PendingIndex {
+	/** The messages with marks: read when a message has none, so one that gets its first is drawn again. */
+	targets = $state.raw<ReadonlySet<string>>(NO_TARGETS);
+	/** Each pane's unsent messages, oldest first, by key. */
+	tails = $state.raw<ReadonlyMap<string, readonly IndexedItem[]>>(NO_LISTS);
+	/** How many need you (red) in each room and thread, by room id: a room's include its threads'. */
+	counts = $state.raw<Readonly<Record<string, number>>>(NO_COUNTS);
+	/**
+	 * What a screen reader hears of the item refused last that had been waiting (not one refused before it was seen): emptied, then said a moment later (so the same words are heard again),
+	 * then emptied after `SAID_MS`, so it isn't read out of turn.
+	 */
+	said = $state('');
+	readonly #saying = new Set<ReturnType<typeof setTimeout>>();
+	readonly #marks = new Map<string, Box>();
+	/** Each item last made, by action id: made again only once its action, state, or hold changes. */
+	#items = new Map<string, IndexedItem>();
+	/** What needs you, in the order it was taken, with the sidebar room it counts under. */
+	#failed: { item: IndexedItem; sidebarRoom: string }[] = [];
+
+	/** Ends what's waiting to be said: when the page goes. */
+	close(): void {
+		this.#hush();
+	}
+
+	#hush(): void {
+		for (const timer of this.#saying) clearTimeout(timer);
+		this.#saying.clear();
+	}
+
+	#say(item: IndexedItem): void {
+		this.#hush();
+		this.said = '';
+		const later = (ms: number, then: () => void) => {
+			const timer = setTimeout(() => {
+				this.#saying.delete(timer);
+				then();
+			}, ms);
+			this.#saying.add(timer);
+		};
+		later(SAY_AFTER_MS, () => (this.said = pendingLabel(item)));
+		later(SAID_MS, () => (this.said = ''));
+	}
+
+	/** The pending items changing `messageId`, oldest first. */
+	marks(messageId: string): readonly IndexedItem[] {
+		const box = this.#marks.get(messageId);
+		if (box) return box.value;
+		void this.targets;
+		return NONE;
+	}
+
+	/** `key`'s unsent messages, oldest first. */
+	tail(key: string): readonly IndexedItem[] {
+		return this.tails.get(key) ?? NONE;
+	}
+
+	/** The oldest item counted under `roomId` (a room's threads' too): one that needs you. */
+	oldest(roomId: string): IndexedItem | undefined {
+		return this.#failed.find(({ item, sidebarRoom }) => sidebarRoom === roomId || item.roomId === roomId)?.item;
+	}
+
+	/** The item for action `id`, if it's pending. */
+	item(id: string): IndexedItem | undefined {
+		return this.#items.get(id);
+	}
+
+	update(input: PendingInput): void {
+		const items = new Map<string, IndexedItem>();
+		const rateLimit = [...input.holds.values()].find((each) => each.rateLimited && !each.ownRoom);
+		let refused: IndexedItem | undefined;
+		const make = (key: string, roomId: string, action: QueuedAction): IndexedItem => {
+			const state = pendingState(action, input.holds.get(key));
+			// Its own hold while retrying; or, waiting, a wait the server asked of every room.
+			const hold = state === 'retrying' ? input.holds.get(key) : state === 'waiting' ? rateLimit : undefined;
+			const was = this.#items.get(action.id);
+			const item = was && was.action === action && was.state === state && was.hold === hold && was.key === key
+				? was
+				: { key, roomId, action, state, ...(hold ? { hold } : {}) };
+			items.set(action.id, item);
+			if (state === 'failed' && was && was.state !== 'failed') refused = item;
+			return item;
+		};
+		const marks = new Map<string, IndexedItem[]>();
+		const tails = new Map<string, IndexedItem[]>();
+		const counts: Record<string, number> = {};
+		const failed: { item: IndexedItem; sidebarRoom: string }[] = [];
+		for (const [key, actions] of input.queues) {
+			const place = input.place(key);
+			if (!place) continue;
+			for (const action of actions) {
+				const item = make(key, place.roomId, action);
+				// A message after the timeline, until it's posted with its files still to write: then on its own row.
+				const target = action.kind === 'message' ? action.posted?.message : action.target;
+				if (target === undefined) tails.set(key, [...(tails.get(key) ?? []), item]);
+				else marks.set(target, [...(marks.get(target) ?? []), item]);
+				if (item.state !== 'failed') continue;
+				failed.push({ item, sidebarRoom: place.sidebarRoom });
+				for (const room of new Set([place.roomId, place.sidebarRoom])) counts[room] = (counts[room] ?? 0) + 1;
+			}
+		}
+		this.#items = items;
+		if (refused) this.#say(refused);
+		this.#failed = failed.sort((a, b) => a.item.action.at - b.item.action.at);
+		this.tails = steadyLists(this.tails, tails);
+		const was = this.counts;
+		const rooms = Object.keys(counts);
+		const sameCounts = rooms.length === Object.keys(was).length && rooms.every((room) => was[room] === counts[room]);
+		if (!sameCounts) this.counts = rooms.length ? counts : NO_COUNTS;
+		// Each message's marks, through its own box: one that loses its last is emptied before it goes, so its row hears.
+		for (const [messageId, box] of this.#marks) {
+			if (marks.has(messageId)) continue;
+			box.value = NONE;
+			this.#marks.delete(messageId);
+		}
+		let targetsChanged = false;
+		for (const [messageId, list] of marks) {
+			const box = this.#marks.get(messageId);
+			if (!box) {
+				const made = new Box();
+				made.value = list;
+				this.#marks.set(messageId, made);
+				targetsChanged = true;
+			} else if (!same(box.value, list)) box.value = list;
+		}
+		if (targetsChanged || this.targets.size !== marks.size) this.targets = marks.size ? new Set(marks.keys()) : NO_TARGETS;
+	}
+}

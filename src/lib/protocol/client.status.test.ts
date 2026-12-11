@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDLE_RETRY_MS, type ChatClient, type ClientSnapshot } from './client';
 import { REQUEST_TIMEOUT_MS } from './client-internals';
 import { requestPasskey } from './webauthn';
-import { FakeSocket, settle, startClient, type ClientHarness } from '$lib/test/client';
+import { FakeSocket, afterBackoff, settle, startClient, type ClientHarness } from '$lib/test/client';
 
 vi.mock('./webauthn', () => ({ requestPasskey: vi.fn(), signalPasskeyLabel: vi.fn() }));
 
@@ -237,6 +237,77 @@ describe('idle reports', () => {
 });
 
 describe('mutes', () => {
+	/** Signed in to an account that can pause, then the connection goes; the next one isn't open yet. */
+	async function signedInThenDropped(): Promise<void> {
+		await greet(['rooms', 'status'], { user_id: 'guest_1' }, ['token', 'guest']);
+		client.useToken('apron_token');
+		vi.advanceTimersByTime(0);
+		socket = FakeSocket.latest();
+		await greet(['rooms', 'status'], { user_id: 'ada', name: 'Ada' }, ['token', 'guest']);
+		socket.drop();
+	}
+	const mutes = () => statuses().filter((params) => 'mute' in params);
+
+	it('pauses at once while the connection is away, and asks the server at the next sign-in', async () => {
+		await signedInThenDropped();
+		await client.setMute(3600);
+		await client.setMute(true, 'ops');
+		// Shown at once, with nothing sent: there is no connection.
+		expect(snapshot.mutedUntil).toBe(Date.now() + 3_600_000);
+		expect(snapshot.roomMutes).toEqual({ ops: true });
+		socket = afterBackoff(socket);
+		await greet(['rooms', 'status'], { user_id: 'ada', name: 'Ada' }, ['token', 'guest']);
+		expect(mutes()).toEqual([{ mute: 3600 }, { room_id: 'ops', mute: true }]);
+		// What the server had in effect, sent after the sign-in, doesn't undo what waits to go.
+		socket.receive({ method: 'status', params: { mute: false } });
+		socket.receive({ method: 'status', params: { room_id: 'ops', mute: false } });
+		expect(snapshot.mutedUntil).toBe(Date.now() + 3_600_000);
+		expect(snapshot.roomMutes).toEqual({ ops: true });
+		for (const frame of socket.sent.filter((sent) => sent.method === 'status')) socket.receive({ id: frame.id, result: {} });
+		await settle();
+		// Taken: from here the server's word holds again.
+		socket.receive({ method: 'status', params: { room_id: 'ops', mute: false } });
+		expect(snapshot.roomMutes).toBeUndefined();
+		expect(snapshot.mutedUntil).toBe(Date.now() + 3_600_000);
+	});
+
+	it('undoes a pause asked for while away that the server refuses, back to what it said', async () => {
+		await signedInThenDropped();
+		await client.setMute(true, 'ops');
+		expect(snapshot.roomMutes).toEqual({ ops: true });
+		socket = afterBackoff(socket);
+		await greet(['rooms', 'status'], { user_id: 'ada', name: 'Ada' }, ['token', 'guest']);
+		socket.receive({ method: 'status', params: { room_id: 'ops', mute: 60 } });
+		expect(snapshot.roomMutes).toEqual({ ops: true });
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+		await answer(tooMany(5));
+		expect(warn).toHaveBeenCalled();
+		expect(snapshot.roomMutes).toEqual({ ops: Date.now() + 60_000 });
+	});
+
+	it('keeps a pause asked for while away through another drop, and drops it for another account', async () => {
+		await signedInThenDropped();
+		await client.setMute(true);
+		socket = afterBackoff(socket);
+		socket.open();
+		socket.receive({ method: 'server', params: { apron: 11, auth: ['token', 'guest'], capabilities: ['rooms', 'status'] } });
+		// Gone again before signing in: still shown, still waiting.
+		socket.drop();
+		expect(snapshot.mutedUntil).toBe(true);
+		socket = afterBackoff(socket);
+		await greet(['rooms', 'status'], { user_id: 'bo', name: 'Bo' }, ['token', 'guest']);
+		// Signed in as someone else: theirs isn't Ada's, and nothing goes.
+		expect(mutes()).toEqual([]);
+		expect(snapshot.mutedUntil).toBeUndefined();
+	});
+
+	it('says a guest can’t pause, connected or not', async () => {
+		await greet();
+		await expect(client.setMute(true)).rejects.toThrow('Sign in to pause notifications');
+		socket.drop();
+		await expect(client.setMute(true)).rejects.toThrow('Sign in to pause notifications');
+	});
+
 	it('keeps a room\'s mute from the server\'s status for it (§4.5), joined or not', async () => {
 		socket.open();
 		socket.receive({ method: 'server', params: { apron: 11, auth: ['guest'], capabilities: ['rooms', 'status'] } });

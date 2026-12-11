@@ -147,6 +147,9 @@ describe('HistoryKeeper', () => {
 		clients.push(client);
 		const keeper = new HistoryKeeper({ indexedDB, locks: null });
 		await keeper.restore(saved(client));
+		// The client says it has what was kept, for a page reading it before it connects (`keptTimeline`).
+		expect(client.snapshot().keptRestores).toBe(1);
+		expect(client.keptTimeline('general')?.order.length).toBeGreaterThan(0);
 		// Another tab writes a message this one never had.
 		const ghost = { message_id: '1710000000099', log_id: '1710000000099', room_id: 'general', from: { user_id: 'ada' } };
 		await writeHistory(db, { changes: [], whole: [{ room: 'general', messages: [ghost], reactions: [], memberships: [] }], rooms: [], dropped: [], meta }, new Set());
@@ -584,6 +587,22 @@ describe('HistoryKeeper', () => {
 		client.restart();
 		await waitFor(() => client.snapshot().authenticated);
 		expect(runs).toBe(2);
+	});
+
+	it('restores at once when started with no network, which connecting waits for', () => {
+		vi.stubGlobal('navigator', { onLine: false });
+		try {
+			const server = new MemoryProtocolServer();
+			const client = new ChatClient(URL, 'Ada', server.factory);
+			clients.push(client);
+			let runs = 0;
+			client.beforeFreshSession(async () => { runs++; });
+			client.start();
+			expect(runs).toBe(1);
+			expect(client.snapshot().status).not.toBe('connecting');
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('writes nothing for a guest', async () => {

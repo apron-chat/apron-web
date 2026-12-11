@@ -4,6 +4,9 @@ import { NOW } from '../scripts/qa/lib/helpers.js';
 /** Any URL off this machine. */
 export const OFFSITE = /^https?:\/\/(?!127\.0\.0\.1[:/]|localhost[:/])/;
 
+/** Where the scripted server's uploads are written (§4.8.3): a test routes these itself, else they're refused as offsite. */
+export const UPLOADS = 'https://uploads.e2e.invalid/write';
+
 /**
  * What a test changes about the scripted server: `server` frame fields (§3.1), fields of `you` (§3.3), and a `token`
  * its `auth` answers with, which makes the session an account's rather than a guest's. With a `token`, a guest `auth` after
@@ -45,8 +48,26 @@ export type MockOptions = {
 	deliver?: (frame: Record<string, unknown>) => void;
 	/** Set by `mockServer` once the page connects: closes the connection, as a network going would. */
 	drop?: () => void;
-	/** Answers the messages sent (`message`, §4.4) as taken, with a new `message_id`; without it, refuses them as it does anything it doesn't know. */
+	/** While it says so, the server can't be reached: each connection closes as soon as it opens, as with a network that has no way through. */
+	unreachable?: () => boolean;
+	/** While it says so, a connection opens and then hears nothing, as on a network that lets the handshake through and no more. */
+	silent?: () => boolean;
+	/**
+	 * Answers the messages sent (`message`, §4.4) as taken, with a new `message_id`, and a write URL under `UPLOADS` for
+	 * each new upload; without it, refuses them as it does anything it doesn't know.
+	 */
 	takeMessages?: boolean;
+	/**
+	 * With `takeMessages`: each message taken is broadcast before its answer, as a server's is (§4.4), with a `message_id`
+	 * by the tests' clock, and kept in General's `history`; the same request again is answered as it was (§1.2).
+	 */
+	echoMessages?: boolean;
+	/** Asked as each message is sent: an error to answer it with instead (a refusal, or the server failing on it), or none. */
+	messageError?: () => { code: number; message: string; data?: unknown } | undefined;
+	/** Given, each message's answer waits until it calls `answer`, as a slow server's would. */
+	holdMessages?: (answer: () => void) => void;
+	/** Holds each `history` answer until the test calls `answer`, as a slow catch-up would. */
+	holdHistory?: (answer: () => void) => void;
 };
 
 /**
@@ -62,8 +83,13 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 	await page.route(OFFSITE, (route) => route.abort());
 	let auths = 0;
 	let posted = 0;
+	/** What each message request was answered with, by its `id` (`echoMessages`). */
+	const answered = new Map<unknown, unknown>();
+	if (options.echoMessages) options.history ??= [];
 	await page.routeWebSocket(/.*/, (ws) => {
 		options.opened?.push(ws.url());
+		if (options.unreachable?.()) return void ws.close();
+		if (options.silent?.()) return;
 		let you: Record<string, unknown> = { user_id: 'guest_1', name: 'Guest 1', status: 'online', ...options.you };
 		// Complete objects, as the listing carries them: the shown status, and `seen` with a shown `offline`.
 		const ada = { user_id: 'ada', name: 'Ada', status: 'offline', seen: String(NOW.getTime() - 2 * 60 * 60 * 1000) };
@@ -121,11 +147,55 @@ export async function mockServer(page: Page, options: MockOptions = {}): Promise
 				}
 				// Idle reports (§4.5.3): taken, and kept nowhere.
 				case 'status': return reply({});
-				case 'history': return reply({ messages: frame.params?.room_id === 'general' ? history : [], more: false, latest_log_id: latest, history_log_id: oldest });
-				case 'message':
+				case 'history': {
+					// From `after` on (inclusive, §4.3), when given: a catch-up asks only for what it missed.
+					const after = frame.params?.after;
+					const messages = frame.params?.room_id !== 'general' ? [] : after === undefined ? history : history.filter((each) => BigInt(each.log_id) >= BigInt(after));
+					const bounds = messages.length ? { first_log_id: String(messages[0].log_id), last_log_id: String(messages.at(-1)!.log_id) } : {};
+					const answer = () => reply({ messages, ...bounds, more: false, latest_log_id: latest, history_log_id: oldest });
+					return options.holdHistory ? options.holdHistory(answer) : answer();
+				}
+				case 'message': {
+					// A save of your message (§4.4) with `echoMessages`: each new upload in it made, as a post's are.
+					if (options.takeMessages && options.echoMessages && frame.params?.message_id !== undefined) {
+						const record = options.history?.find((each) => each.message_id === frame.params.message_id) as Record<string, any> | undefined;
+						if (!record) return ws.send(JSON.stringify({ id: frame.id, error: { code: -32602, message: 'No such message' } }));
+						posted += 1;
+						const results: Array<Record<string, unknown>> = [];
+						const embeds = (Array.isArray(frame.params.body?.embeds) ? frame.params.body.embeds : []).map((embed: Record<string, unknown>, index: number) => {
+							if (embed?.kind !== 'upload' || embed.embed_id !== undefined) return embed;
+							const made = { embed_id: `u${posted}-${index}`, kind: 'upload', write_url: `${UPLOADS}/m${posted}/${index}` };
+							results.push(made);
+							return { ...embed, embed_id: made.embed_id };
+						});
+						record.body = { ...frame.params.body, embeds };
+						delete record.deleted;
+						ws.send(JSON.stringify({ method: 'message', params: record }));
+						return reply({ message_id: record.message_id, ...(results.length ? { embeds: results } : {}) });
+					}
 					if (!options.takeMessages || frame.params?.message_id !== undefined) break;
-					posted += 1;
-					return reply({ message_id: `m${posted}` });
+					const answer = () => {
+						const error = options.messageError?.();
+						if (error) return ws.send(JSON.stringify({ id: frame.id, error }));
+						if (options.echoMessages && answered.has(frame.id)) return reply(answered.get(frame.id));
+						posted += 1;
+						const embeds: unknown[] = Array.isArray(frame.params?.body?.embeds) ? frame.params.body.embeds : [];
+						const uploads = embeds.filter((embed) => (embed as { kind?: unknown; embed_id?: unknown } | null)?.kind === 'upload' && (embed as { embed_id?: unknown }).embed_id === undefined);
+						const results = uploads.map((_, index) => ({ embed_id: `u${posted}-${index}`, kind: 'upload', write_url: `${UPLOADS}/m${posted}/${index}` }));
+						const messageId = options.echoMessages ? String(NOW.getTime() + posted) : `m${posted}`;
+						const result = { message_id: messageId, ...(results.length ? { embeds: results } : {}) };
+						if (options.echoMessages) {
+							let upload = 0;
+							const stored = embeds.map((embed) => (uploads.includes(embed) ? { ...(embed as object), embed_id: results[upload++].embed_id } : embed));
+							const record = { message_id: messageId, log_id: messageId, room_id: frame.params?.room_id, from: { user_id: you.user_id }, body: { ...frame.params?.body, ...(stored.length ? { embeds: stored } : {}) } };
+							options.history!.push(record);
+							answered.set(frame.id, result);
+							ws.send(JSON.stringify({ method: 'message', params: record }));
+						}
+						reply(result);
+					};
+					return options.holdMessages ? options.holdMessages(answer) : answer();
+				}
 			}
 			if (frame.id !== undefined) ws.send(JSON.stringify({ id: frame.id, error: { code: -32601, message: `Not in the mock: ${frame.method}` } }));
 		});

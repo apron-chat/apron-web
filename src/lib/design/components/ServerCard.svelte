@@ -52,6 +52,8 @@
 		mode = 'popover', top, left, width, height, name, address, avatar, description, connection, you, onprofile, protocol, oncopyaddress,
 		onnewserver, ondisconnect, onclose, class: className, testid, onkeydown, onfocusout, element = $bindable(), offsetHeight = $bindable(0)
 	}: Props = $props();
+	/** The image that didn't load (offline, say, with nothing cached): initials in its place until another comes. */
+	let broken = $state<string | undefined>();
 
 	/** The address's host (and a port that isn't the default), beside how the connection stands. */
 	const host = $derived.by(() => {
@@ -65,7 +67,7 @@
 
 <Popover label={`Server: ${name}`} {mode} {top} {left} {width} {height} class={['ap-servcard', className]} {testid} {onkeydown} {onfocusout} {onclose} bind:element bind:offsetHeight>
 	<div class="ap-servcard-who">
-		{#if avatar}<img class="ap-servcard-avatar" src={avatar} alt="" />{:else}<span class="ap-servcard-avatar ap-servcard-initials" aria-hidden="true">{initials(name)}</span>{/if}
+		{#if avatar && avatar !== broken}<img class="ap-servcard-avatar" src={avatar} alt="" onerror={() => (broken = avatar)} />{:else}<span class="ap-servcard-avatar ap-servcard-initials" aria-hidden="true">{initials(name)}</span>{/if}
 		<div class="ap-servcard-names">
 			<span class="ap-servcard-name" title={name}>{name}</span>
 			<span class="ap-servcard-state">

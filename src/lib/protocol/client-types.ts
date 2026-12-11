@@ -249,6 +249,8 @@ export interface UploadState {
 	progress?: number;
 	/** Why the write failed; the server then publishes the message without the embed. */
 	failed?: string;
+	/** The file itself on this device, as an object URL, to show while it's written: an image's. */
+	preview?: string;
 }
 
 /** A file for an upload embed, with an image's dimensions when known. */
@@ -258,6 +260,8 @@ export interface UploadFile {
 	title?: string;
 	width?: number;
 	height?: number;
+	/** The file as an object URL, shown in its place while it's written (`UploadState.preview`). */
+	preview?: string;
 }
 
 export interface PendingOperation {
@@ -375,6 +379,11 @@ export interface ClientSnapshot {
 	 * server lists: a link to a room missing from one should wait for the fresh listing. Absent when none is.
 	 */
 	keptListings?: string[];
+	/**
+	 * How many times what this device kept has been brought in (`ChatClient.restore`): what reads `keptTimeline`, which
+	 * isn't in the snapshot, reads it again as this changes. Absent before the first.
+	 */
+	keptRestores?: number;
 	/**
 	 * When this client received the change of each other user's shown status
 	 * from one it showed (not `offline`, not `""`) to `offline`, in epoch
@@ -498,7 +507,8 @@ export interface MessagePatch {
 	 * to a server with capability `ext`.
 	 */
 	ext?: JsonObject;
-	deleted?: true;
+	/** `true` replaces it with a tombstone; `false` saves a tombstone back with `body` (a tombstone otherwise stays one). */
+	deleted?: boolean;
 }
 
 /**

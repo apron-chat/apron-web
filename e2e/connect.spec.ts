@@ -100,6 +100,61 @@ test.describe('the server pane', () => {
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	});
 
+	test('Connect to another server… connects to another in a new tab, this one staying connected; this one goes on here', async ({ preview, page, context }) => {
+		await preview.openRoot({ server: { title: 'Mock Chat' } });
+		await preview.openConnect();
+		const form = page.getByRole('form', { name: 'Sign in' });
+		// This server, still in the field: Continue, here.
+		await expect(form.getByTestId('continue')).toHaveText('Continue');
+		await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
+		const connect = form.getByRole('button', { name: 'Connect, in a new tab', exact: true });
+		await expect(connect).toHaveText('Connect');
+		await expect(connect.locator('svg')).toBeVisible();
+		const [tab] = await Promise.all([context.waitForEvent('page'), connect.click()]);
+		// The new tab names only the server, and this one is back at its chat, connected.
+		await expect.poll(() => tab.url()).toMatch(/#server=wss:\/\/scene\.apron\.chat\/piper$/);
+		await expect(form).toBeHidden();
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		await tab.close();
+		// Back to this server in the field: Continue again, going on here.
+		await preview.openConnect();
+		await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
+		await expect(connect).toBeVisible();
+		await page.getByTestId('server-url-input').fill('wss://server.apron.chat/');
+		await expect(form.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+	});
+
+	test('Connect to another server…: a recent server opens in a new tab too, marked so; this one goes on here', async ({ preview, page, context }) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('apron.recentServers', JSON.stringify([{ url: 'wss://server.apron.chat/', title: 'Demo' }, { url: 'wss://work.example/', title: 'Work' }]));
+		});
+		await preview.openRoot();
+		await preview.openConnect();
+		const recent = page.getByRole('group', { name: 'Recent servers' });
+		const work = recent.getByRole('button', { name: /^Work/ });
+		await expect(work.getByRole('img', { name: 'Opens in a new tab' })).toBeVisible();
+		const own = recent.getByRole('button', { name: /wss:\/\/server\.apron\.chat\// });
+		await expect(own).toBeVisible();
+		await expect(own.getByRole('img')).toHaveCount(0);
+		const [tab] = await Promise.all([context.waitForEvent('page'), work.click()]);
+		await expect.poll(() => tab.url()).toMatch(/#server=wss:\/\/work\.example\/$/);
+		await expect(page.getByRole('form', { name: 'Sign in' })).toBeHidden();
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		await tab.close();
+		// This server, picked, goes on here.
+		await preview.openConnect();
+		await own.click();
+		await expect(page.getByTestId('connect-server')).toBeVisible();
+	});
+
+	test('Disconnect’s connect screen connects here, in this tab', async ({ preview, page }) => {
+		await preview.openRoot();
+		await head(preview).getByRole('button', { name: /^Server: / }).click();
+		await page.getByTestId('server-pane').getByRole('button', { name: 'Disconnect', exact: true }).click();
+		await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
+		await expect(page.getByRole('form', { name: 'Sign in' }).getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+	});
+
 	test('opens from the keyboard and closes on Escape, Edit profile opening Preferences at Profile, where Enter in an unchanged Display name sends nothing and a changed one saves', async ({ preview, page }) => {
 		const sent: Record<string, any>[] = [];
 		await preview.openRoot({ token: 'account-session', sent });
@@ -375,7 +430,7 @@ test.describe('a link to a server not used here', () => {
 		expect(after.filter((frame) => frame.method === 'me')).toEqual([]);
 	});
 
-	test('connects nowhere while it asks, taking no other window’s server, and Cancel connects to its own', async ({ preview, page, context }) => {
+	test('connects nowhere while it asks, taking no other window’s server, nor on Cancel, which leaves Use here to take it', async ({ preview, page, context }) => {
 		const opened: string[] = [];
 		await preview.openRoot({ opened });
 		const own = opened[0];
@@ -400,12 +455,21 @@ test.describe('a link to a server not used here', () => {
 		expect(tabOpened).toEqual([]);
 		expect(await tab.evaluate(() => (window as unknown as { locksAsked: string[] }).locksAsked)).toEqual([]);
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
-		// Cancel: this tab stays on its own server, and connects to it now.
+		// Cancel: this tab stays on its own server, which the first window has, so it says so rather than take it.
 		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
 		await expect(form).toHaveCount(0);
+		const elsewhere = tab.getByTestId('open-elsewhere');
+		await expect(elsewhere).toBeVisible();
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+		await expect(page.getByTestId('open-elsewhere')).toHaveCount(0);
+		expect(tabOpened).toEqual([]);
+		expect(await tab.evaluate(() => (window as unknown as { locksAsked: string[] }).locksAsked)).toEqual([]);
+		// Use here takes it, as from any window that has it.
+		await elsewhere.getByRole('button', { name: 'Use here' }).click();
 		await expect(tab.getByTestId('connection-status')).toHaveText('Connected');
 		expect(tabOpened).toEqual([own]);
 		expect(await tab.evaluate(() => (window as unknown as { locksAsked: string[] }).locksAsked)).toEqual([`apron-connection:${own}`]);
+		await expect(page.getByTestId('open-elsewhere')).toBeVisible();
 	});
 
 	test('says when the address isn’t an Apron server, and Cancel stays where the page was', async ({ preview, page }) => {

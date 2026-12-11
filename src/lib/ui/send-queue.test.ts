@@ -43,9 +43,16 @@ describe('joinQueue', () => {
 		expect(ids(queue)).toEqual(['q1', 'd1']);
 	});
 
-	it('puts messages and adds of people on the end', () => {
-		const queue = joinQueue([message('q1')], { kind: 'members', id: 'a1', at: 0, userIds: ['bo'], names: ['Bo'] });
-		expect(ids(joinQueue(queue, message('q2')))).toEqual(['q1', 'a1', 'q2']);
+	it('takes over a refused edit, and a delete drops what was refused on its message', () => {
+		const refused = edit('e1', 'one', { failed: 'No', sent: true, edits: { removed: [{ kind: 'link', url: 'https://a.example/' }] } });
+		const queue = joinQueue([refused, message('q1')], edit('e2', 'two'));
+		expect(queue).toEqual([edit('e2', 'two', { edits: { removed: [{ kind: 'link', url: 'https://a.example/' }] } }), message('q1')]);
+		const failed = reactions('r1', ['❤️'], [], { failed: 'No' });
+		expect(ids(joinQueue([refused, failed, edit('e3', 'x', { sent: true })], { kind: 'delete', id: 'd1', at: 0, target: 'm1', about }))).toEqual(['e3', 'd1']);
+	});
+
+	it('puts messages on the end', () => {
+		expect(ids(joinQueue([message('q1')], message('q2')))).toEqual(['q1', 'q2']);
 	});
 });
 
@@ -56,6 +63,11 @@ describe('canTakeBack', () => {
 		expect(canTakeBack(reactions('r1', ['👍'], [], { sent: true }))).toBe(false);
 		expect(canTakeBack(reactions('r2', ['👍'], [], { sent: true, failed: 'No' }))).toBe(true);
 		expect(canTakeBack(edit('e1', 'Hi'))).toBe(true);
+	});
+
+	it('keeps a message posted with its files still to write: refused, it can only go again or be discarded', () => {
+		const posted = { message: 'm1', request: 'q1', embeds: ['e1'], at: 1 };
+		expect(canTakeBack({ kind: 'message', id: 'q1', at: 0, text: '', files: [], posted, failed: 'The file didn’t upload' })).toBe(false);
 	});
 });
 

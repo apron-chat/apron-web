@@ -225,7 +225,7 @@ describe('SessionView through a reconnect', () => {
 		session.dispose();
 	});
 
-	it('keeps what it showed of the session while reconnecting quietly, not once it needs someone', () => {
+	it('keeps what it showed of the session while reconnecting, stalled too, as offline', () => {
 		vi.useFakeTimers();
 		onTestFinished(() => { vi.useRealTimers(); });
 		const session = new SessionView();
@@ -239,12 +239,17 @@ describe('SessionView through a reconnect', () => {
 		expect(session.capabilities['embed:upload']).toBe(true);
 		expect(session.passkeySession).toBe(true);
 		expect(session.signInMethods).toEqual(['token']);
-		// Stalled: it says so, and stops pretending.
+		// Stalled: it says so, and keeps all the rest, so what this device keeps for the account still reads.
 		vi.advanceTimersByTime(10_000);
 		flushSync();
 		expect(session.stalled).toBe(true);
-		expect(session.steady).toBe(false);
-		expect(session.passkeySession).toBe(false);
+		expect(session.reconnectNeedsAttention).toBe(true);
+		expect(session.steady).toBe(true);
+		expect(session.passkeySession).toBe(true);
+		expect(session.signInMethods).toEqual(['token']);
+		expect(session.capabilities.status).toBe(true);
+		// Nothing that needs the server there and then is offered: it's read locally by now.
+		expect(session.reachable).toBe(false);
 		session.dispose();
 	});
 
@@ -301,6 +306,43 @@ describe('SessionView with no network', () => {
 		expect(session.reconnectQuiet).toBe(false);
 		vi.advanceTimersByTime(10_000);
 		expect(session.stalled).toBe(true);
+		session.dispose();
+	});
+
+	it('reads what this device holds once a way back outlasts its first moments, the browser online or not', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		expect(session.readingLocally).toBe(false);
+		// A bad connection: the browser says it's online, but the way back takes a while.
+		expect(session.reachable).toBe(true);
+		session.apply(dropped(Date.now()), client());
+		expect([session.offline, session.readingLocally]).toEqual([false, false]);
+		// Expected back in a moment: what needs the server can still be asked, and waits that moment.
+		expect(session.reachable).toBe(true);
+		vi.advanceTimersByTime(RECONNECT_QUIET_MS);
+		expect([session.offline, session.readingLocally]).toEqual([false, true]);
+		expect(session.reachable).toBe(false);
+		// Back: it reads the server's again.
+		session.apply(live(), client());
+		expect(session.readingLocally).toBe(false);
+		// Offline, at once.
+		session.setNetwork(true);
+		session.apply(dropped(Date.now()), client());
+		expect([session.offline, session.readingLocally]).toEqual([true, true]);
+		expect(session.reachable).toBe(false);
+		session.dispose();
+	});
+
+	it('is not reading locally once disconnected on purpose', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		session.apply({ ...blankSnapshot(), status: 'offline' }, client());
+		vi.advanceTimersByTime(RECONNECT_QUIET_MS);
+		expect(session.readingLocally).toBe(false);
 		session.dispose();
 	});
 

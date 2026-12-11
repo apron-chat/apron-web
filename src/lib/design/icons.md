@@ -14,11 +14,12 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `bold` | components/FormatToolbar.svelte |
 | `check` | /src/routes/+page.svelte<br>design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/PeoplePicker.svelte |
 | `chevron-down` | design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte<br>design/components/ThreadDescription.svelte |
-| `chevron-left` | design/components/MediaViewer.svelte<br>design/components/RoomHeader.svelte |
+| `chevron-left` | /src/routes/+page.svelte<br>design/components/MediaViewer.svelte<br>design/components/RoomHeader.svelte |
 | `chevron-right` | design/components/MediaViewer.svelte<br>design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte |
 | `chevron-up` | design/components/DescriptionSheet.svelte |
-| `circle-alert` | components/SendQueue.svelte |
-| `clock` | components/SendQueue.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomItem.svelte |
+| `circle-alert` | design/components/PendingCounts.svelte<br>design/components/PendingMarks.svelte |
+| `circle-dashed` | design/components/PendingMarks.svelte |
+| `clock` | design/components/PendingMarks.svelte<br>design/components/RateLimitNotice.svelte |
 | `cloud-off` | components/OfflineBanner.svelte<br>design/components/ProfileBar.svelte |
 | `code` | components/FormatToolbar.svelte |
 | `copy` | design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/ProfileCard.svelte |
@@ -26,7 +27,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `download` | design/components/DocViewer.svelte |
 | `ellipsis` | components/InstallPrompt.svelte<br>design/components/FoldPill.svelte<br>design/components/MessageActions.svelte<br>design/components/RoomHeader.svelte |
 | `ellipsis-vertical` | components/InstallPrompt.svelte |
-| `external-link` | design/components/EmbedTerminal.svelte<br>design/components/MediaViewer.svelte<br>design/components/SignInForm.svelte |
+| `external-link` | design/components/ConnectPage.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/MediaViewer.svelte<br>design/components/SignInForm.svelte |
 | `eye` | design/components/EmbedTerminal.svelte |
 | `eye-off` | components/FormatToolbar.svelte |
 | `file` | design/components/AttachmentTile.svelte<br>design/components/EmbedUpload.svelte |
@@ -44,7 +45,7 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `list-checks` | components/EditorsPrompt.svelte<br>components/FormatToolbar.svelte |
 | `list-ordered` | components/FormatToolbar.svelte |
 | `lock` | design/components/LinkCard.svelte<br>design/components/Message.svelte<br>design/components/PrivateIntro.svelte<br>design/components/RoomHeader.svelte<br>design/components/RoomRow.svelte<br>design/components/SearchPanel.svelte<br>design/components/ThreadMarker.svelte |
-| `log-in` | design/components/RoomRow.svelte |
+| `log-in` | components/ConnectionNotice.svelte<br>design/components/RoomRow.svelte |
 | `log-out` | design/components/AddedBanner.svelte<br>design/components/RoomHeader.svelte<br>design/components/RoomRow.svelte |
 | `maximize-2` | design/components/Composer.svelte<br>design/components/EmbedTerminal.svelte |
 | `message-circle` | design/components/MemberList.svelte<br>design/components/ProfileCard.svelte |
@@ -57,18 +58,18 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `panel-right` | design/components/PanelToggle.svelte |
 | `paperclip` | design/components/Composer.svelte |
 | `pause` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
-| `pencil` | components/SendQueue.svelte<br>design/components/AttachmentTile.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
+| `pencil` | design/components/AttachmentTile.svelte<br>design/components/Icons.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte |
 | `play` | design/components/AudioPlayer.svelte<br>design/components/EmbedUpload.svelte |
 | `plus` | components/ProfilePreferences.svelte<br>design/components/MemberList.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomItem.svelte<br>design/components/SidebarSection.svelte |
 | `refresh-cw` | components/UpdateNotice.svelte |
 | `reply` | design/components/Icons.svelte |
-| `rotate-cw` | components/SendQueue.svelte |
+| `rotate-cw` | components/ConnectionNotice.svelte |
 | `search` | design/components/RoomHeader.svelte<br>design/components/SearchPanel.svelte |
 | `settings` | design/components/ProfileBar.svelte |
 | `share` | components/InstallPrompt.svelte |
 | `smile` | design/components/Composer.svelte |
 | `smile-plus` | design/components/Icons.svelte<br>design/components/ReactionBar.svelte |
-| `square` | design/components/Composer.svelte |
+| `square` | components/JobBar.svelte<br>design/components/Composer.svelte |
 | `square-check-big` | design/components/Icons.svelte |
 | `square-code` | components/FormatToolbar.svelte |
 | `square-plus` | components/InstallPrompt.svelte |
@@ -76,7 +77,8 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `strikethrough` | components/FormatToolbar.svelte |
 | `text-align-start` | design/components/DescriptionSheet.svelte<br>design/components/RoomHeader.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ThreadLines.svelte |
 | `text-quote` | components/FormatToolbar.svelte |
-| `trash` | design/components/Icons.svelte |
+| `timer-reset` | design/components/PendingMarks.svelte |
+| `trash` | design/components/Icons.svelte<br>design/components/PendingMenu.svelte |
 | `triangle-alert` | design/components/ProfileCard.svelte |
 | `unlink` | design/components/Icons.svelte |
 | `user-minus` | design/components/MemberList.svelte |
@@ -85,4 +87,4 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `users` | design/components/MentionPicker.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RoomHeader.svelte |
 | `video` | design/apron.css .ap-media-ask-video |
 | `wrap-text` | design/components/DocViewer.svelte |
-| `x` | components/JobBar.svelte<br>components/MessageField.svelte<br>components/OfflineBanner.svelte<br>components/SendQueue.svelte<br>components/Toasts.svelte<br>design/components/AddedBanner.svelte<br>design/components/AttachmentTile.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RateLimitNotice.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |
+| `x` | components/MessageField.svelte<br>design/components/AttachmentTile.svelte<br>design/components/ConnectPage.svelte<br>design/components/CopyButton.svelte<br>design/components/Dialog.svelte<br>design/components/DismissButton.svelte<br>design/components/EmbedRemove.svelte<br>design/components/EmbedTerminal.svelte<br>design/components/Message.svelte<br>design/components/PeoplePicker.svelte<br>design/components/RoomForm.svelte<br>design/components/RoomHeader.svelte<br>design/components/TerminalViewer.svelte<br>design/components/ThreadDescription.svelte<br>design/components/ViewerDialog.svelte |

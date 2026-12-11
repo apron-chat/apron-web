@@ -37,10 +37,10 @@ describe('ThreadCard', () => {
 		render({ count: 4, private: true, lastReplyId: String(Date.now() - hour) });
 		expect(document.body.textContent).not.toContain('4 messages');
 		expect(one('[data-testid="thread-unread"]')).toBeNull();
-		expect(dom.queryByRole('img', 'Private')).not.toBeNull();
+		expect(dom.queryByRole('img', 'Private room')).not.toBeNull();
 		dom.unmount();
 		render({ count: 4, lastReplyId: String(Date.now() - hour) }, { unread: 2, mentions: 1 });
-		expect(dom.queryByRole('img', 'Private')).toBeNull();
+		expect(dom.queryByRole('img', 'Private room')).toBeNull();
 		expect(one('[data-testid="thread-unread"]')?.getAttribute('aria-label')).toBe('2 unread replies, a mention of you');
 		expect(one('[data-testid="thread-last-reply"]')?.textContent).toBe('1h');
 	});

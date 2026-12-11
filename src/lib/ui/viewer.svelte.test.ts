@@ -1,11 +1,8 @@
 // @vitest-environment jsdom
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page, pushes } from '$lib/test/app-page.svelte';
+import { page, pushes, resetAppPage } from '$lib/test/app-page.svelte';
 import { backCloses, Viewer } from './viewer.svelte';
-
-vi.mock('$app/state', async () => ({ page: (await import('$lib/test/app-page.svelte')).page }));
-vi.mock('$app/navigation', async () => ({ pushState: (await import('$lib/test/app-page.svelte')).pushState }));
 
 /** A viewer's open state, its history entry, and the Back its closing goes, which lands only when `land` says. */
 function viewer(key: 'doc' | 'media' = 'doc') {
@@ -31,6 +28,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	resetAppPage();
 });
 
 /** The Back `history.back()` asked for lands, a moment after: the page's state goes back to the entry before. */

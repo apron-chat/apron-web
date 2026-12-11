@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import Avatar from './Avatar.svelte';
 import * as dom from '$lib/test/dom';
@@ -25,6 +26,14 @@ describe('Avatar', () => {
 		const image = document.querySelector('img')!;
 		expect([image.getAttribute('src'), image.alt]).toEqual(['https://chat.example/bob.png', '']);
 		expect(document.body.textContent).toBe('');
+	});
+
+	it('shows initials in place of an image that doesn’t load, as offline with nothing kept', () => {
+		dom.render(Avatar, { name: 'Bob', hue: 30, src: media('https://chat.example/bob.png') });
+		document.querySelector('img')!.dispatchEvent(new Event('error'));
+		flushSync();
+		expect(document.querySelector('img')).toBeNull();
+		expect(byText('B').classList.contains('ap-avatar-hued')).toBe(true);
 	});
 
 	it('draws xs, for a face inside a line of small text, without a status, which it is too small to carry', () => {

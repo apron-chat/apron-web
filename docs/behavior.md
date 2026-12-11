@@ -116,7 +116,9 @@ rather than after the backoff; the network back between attempts also
 connects at once, and starts the backoff over. An explicit server retry window takes precedence, including a
 `retry_after` error about the connection as a whole (`data.retry_after`
 seconds); after such a `denied` error the client stops reconnecting, shows
-**Signed out** with the server's message, and waits for **Sign in**.
+**Signed out**, and waits for **Sign in**; the server's message follows only
+where Sign in can't take the user back (such as a server that no longer signs
+in the way they used, which says how to sign in instead).
 One window or tab of a browser connects to a server at a time
 (`src/lib/ui/server-claim.ts`): the one most recently shown with its client
 running holds a Web Lock named for the server, taken from any other window with
@@ -137,11 +139,12 @@ which a sign-in closes the account's oldest).
 When a newer version of the client is deployed (SvelteKit's version poll every
 5 minutes, at once on coming back after 5 minutes or more away, or a lazily
 loaded file that failed to load, when the check then finds a newer deploy), a
-notice at the top offers **Reload** or **Later**; it never reloads by itself.
+notice at the top, **New client update**, offers **Reload** and a ×; it never reloads by itself.
 A file that failed to load for a dropped connection instead shows a toast
-saying so, and the next click on what needed it tries again. Drafts live only in memory, so while
-any room or thread has unsent text or files it adds that reloading clears your
-unsent message.
+saying so, and the next click on what needed it tries again. Drafts' text is kept
+on this device unless history isn't, but staged files live only in memory, so
+while any room or thread has unsent files (or text, where drafts aren't kept) it
+adds that reloading clears your unsent message.
 
 A reload, or opening the app again, picks up where you were. With a session
 saved on this device (a passkey or email account; a guest's isn't kept), the
@@ -173,7 +176,8 @@ name in the account bar says "Reconnecting…" instead, with everything kept on
 screen, and once back the pill says it's checking. A drop that stalls, or one
 that needs you, adds a pill with the status and Try Again, centred on the room
 header's bottom edge as offline's is (on a phone, a row above the header); the
-account bar keeps to "Reconnecting…". The way back says nothing at all for its first 1.5 seconds, counted
+account bar keeps to "Reconnecting…". Nothing else changes with it: the controls, who you
+are and the history this device keeps stay as they were, as offline. The way back says nothing at all for its first 1.5 seconds, counted
 from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
 back to it. Most reconnects are done by then, so they show nothing. A tab
@@ -193,10 +197,10 @@ loading show as a pill at the top of the timeline, "Loading earlier messages…"
 (or replies), over where the day floats (which steps aside meanwhile); it takes
 no space either.
 
-Through a quiet reconnect the page stays as it was (a guest who only reads
+Through a reconnect the page stays as it was, however long it takes, as offline (a guest who only reads
 keeps reading): the rooms' and member list's + buttons, the Online and Offline headings, the Private section and the
 profile bar's note stay up, and the composer still takes typing; what is sent
-meanwhile waits above it for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
+meanwhile shows in place and waits for the connection, as offline (below). Only the account bar says it: "Reconnecting…" under your name, on the same dimmed ground as offline's, and your own dot a ring
 broken into dashes, its tooltip the connection's state, in place of your status
 until the connection is back. Screen readers hear it as the account bar shows it: not
 for those first moments, nor while a hidden tab waits (the status says nothing
@@ -206,6 +210,23 @@ the drop stays listed: Other Rooms, Other Threads, and the room's thread cards,
 until the new connection's listings replace them, so the open room shows what
 came meanwhile without waiting on its thread listing again, and an open
 thread's reply count stays while it catches up.
+A room or thread with nothing to show yet, connected or not (after a reload whose
+connection hangs, say), shows what this device kept of it at once, until its
+live history replaces it. A reload on a connection too bad to answer within 3
+seconds opens the app the service worker cached rather than waiting for the
+browser to give up.
+A way back that outlasts its first moments reads what the page has, as offline
+does (below), whatever the browser says of its network (a bad connection looks
+online to it): a room or thread opens as it was, or as this device kept it, and
+nothing shows as loading; one with neither says "Not available yet – Loads once
+reconnected". This holds after a reload that can't reach the server too.
+Reading the latest of what shows then moves your read position, as connected,
+and your read cursor goes to the server at the next sign-in. What needs the
+server's answer there and then says when it can be at once, rather than waiting
+for its request to give up: Join and Leave toast "Join once reconnected" (or
+"once you’re back online" offline), Create room and a new private conversation
+open with their form disabled and saying so, and editing a description waits.
+A pane whose members were never listed says "Members load once reconnected".
 
 **Offline**: when the browser says it has no network (`navigator.onLine`, its `offline`
 and `online` events) and the connection has gone with it, the page doesn't
@@ -228,51 +249,106 @@ Meanwhile the page keeps everything it had:
   loading.
   The start screen, with no room open, says "Offline – Connects once you’re
   back online".
-- **The send queue.** The composer takes typing, replies and mentions, and
-  messages, reactions, edits and deletes are done as online, but each goes on
-  the room's queue above the composer ("2 waiting to send", then "Sending 2…"
-  once connected) instead of into the timeline, which shows none of it until
-  it has gone. A row says what it is: a message's text; "React 👍" (struck
-  through for one taken back) and the message, sender first; "Edit" and the new
-  text; "Delete" and the message; "Add Ada, Bo" for whom a message mentions
-  who isn't in the room, queued before it when the line over the composer is
-  ticked. Each has **Discard**, and a message **Edit**, which takes it off the
-  queue and back into the message box (after anything typed there). Editing a
-  message again while its edit waits starts from the queued text. Past
-  two, only the latest two show, with "Show N more" (and "Show less") at
-  the head; shown, the list scrolls past about five rows. The room's row in
-  the sidebar counts what's queued in it and its threads (a clock and the
-  number). What changes the same message merges: reacting again changes the
-  one reaction row (none, set back to what it was), a second edit takes the
-  first's place, a delete drops the reactions and edits waiting for it. Files,
-  commands, starting a thread, removing a reply reference, ticking a task and
-  joining wait for the connection ("Files send once you’re back online"),
-  dimmed with a tooltip saying they're "available when you’re back online";
-  Reply, Copy and Quote work. The queue is kept with the room's draft, on this
-  device when drafts are, so a reload keeps it, and a draft with something
-  queued is never dropped to make room for others. Back online, each room's
-  go in the order they were done, one at a time; the one going can't be taken
-  back meanwhile, nor one that went once and lost its answer (its Edit and
-  Discard dim, saying it goes again as it was), and what's done there while
-  some are still to go goes after them. Each goes as one request (`id`), a message with the link previews it
-  would have had, so one the connection loses goes again as the same request,
-  which the server answers without doing it twice (§1.2): a message, reaction,
-  edit or delete done online whose connection goes before the answer joins the
-  queue too. One the server refuses stays, marked "Couldn’t send:" and the
-  server's words, with **Retry** (as a new request) and **Discard**, and the
-  rest go on; an add refused for some keeps only those; one rate limited goes
-  once the wait is over; one the server doesn't answer in time goes again as
-  the same request a few seconds later; one cut off by Disconnect waits for
-  the next connection. A reaction, edit or delete in a room read without
-  joining goes as it would have online (a message there waits to be sent once
-  joined: "Join once you’re back online"); an edit or delete of a message from
-  before a reload whose room hasn't loaded yet loads back to it first. One for
-  a room that is no longer joined (nor listed, for a reaction, edit or delete)
-  says "That room is no longer here".
+- **What you do waits in place.** The composer takes typing, replies and
+  mentions, and messages, reactions, edits and deletes are done as online:
+  everything you send goes through the room's queue, connected or not, and
+  shows where it will be, as it will be, until the server confirms it. A
+  message shows after the timeline, under your name with no time, whatever
+  arrives meanwhile, until the timeline has it: grouped under your last
+  message, or after the day's divider, as the timeline will show it, so it
+  lands without moving anything; an edit shows its new text in
+  place; a delete shows "Message deleted"; a reaction shows on its chip. Until the
+  server confirms it, what's unconfirmed is dimmed slightly from the first (only
+  that part: the new text, the tombstone, the chip, the row), and a mark for each action waiting
+  on the row sits at the end of its text line, oldest first, side by side, in
+  the slot the edited dot uses (that slot is only for "edited" and your
+  unconfirmed actions): a grey clock while it waits to go by itself (not tried
+  yet, or waiting for the connection, a drop mid-send included); a grey dashed
+  circle while it's going, connected, its answer not back; an orange
+  clock with an arrow while it waits to go again by itself (the server asked to
+  wait; the server failed on it, tried again after 5 s, then 10 s, doubling; or
+  it didn't answer in time, tried again after 5 s); a red ⓘ once it needs you
+  (refused, or failed on or unanswered five times, when its menu adds "May
+  have gone through"). Nothing waits on a timer or fades: what you do shows
+  dimmed and marked at once, the mark changes as its state does, and once
+  confirmed it is undimmed and unmarked together, so nothing dims after
+  showing as done. Each mark is a button opening its menu: the kind of
+  action at its top left (Message, Edit, Delete, Reaction), its
+  status at its top right (Queued, Sending, Retrying, Failed, in its mark's
+  colour) and beside it a trash button, **Discard queued action**, that takes
+  it back, or a spinner in its place while a try is out, a quoted line of what it does (its text, the text
+  it deletes, or the reaction and its message), then the server's words if it
+  gave any ("Error: Message too large"). Below, grey offers **Edit** until it
+  has gone once (a message back into the message box, after anything typed there; an edit's
+  editor, from the queued text), orange **Retry now** unless the server
+  asked for the wait; red offers **Retry** (as a new request if refused, as the
+  same one if it may have gone through) and **Edit**. On a phone the menu is a bottom sheet listing every action
+  waiting on the row. A refusal is said once to a screen reader; a message you
+  send is read out once, as its row is added: it lands in that same row, which
+  neither moves nor is drawn again (a follower is as tall without its time as
+  with it), so it isn't read out again. What changes the
+  same message merges: reacting again changes the one reaction (none, set back
+  to what it was), a second edit takes the first's place (a refused one's too),
+  a delete drops the reactions and edits waiting for it, or refused. In
+  the sidebar each room and thread row with something that needs you has a
+  red count beside its +; a room's includes its threads'. It takes you to the
+  oldest, in the order done (a message at the end of its pane, a change on its
+  message, its thread opened for it), and opens its menu. What goes by itself
+  isn't counted. A message's files (a pasted picture, say) go with it through
+  the queue, online too: queued, it shows each picture as it is on this device;
+  once connected it is posted and each file written, its picture showing with
+  its progress along the foot until the server's copy replaces it, and its
+  mark moving onto the posted message until the last file is written (still
+  from this device after a reload, or a write that failed and goes again). A
+  write lost or cut short is retried by attaching the file again (at most 3
+  times, as each starts one of your uploads; then red, "The file didn’t
+  upload", with Retry for 3 more). A file the server refuses (too large, a
+  type it doesn't take) is red with its reason. Up to 100 MB of files can wait
+  on this device; past that, Send says "Too much is waiting to send" and the
+  draft stays while the connection is away, and connected, the file goes all
+  the same, held for the visit only. A file this device couldn't keep (no room
+  left) says "The file won’t outlast a reload" where it waits. A posted message can't be taken back to edit, only discarded
+  (its files then don't arrive); one taken back to edit before it went brings
+  its files back into the message box. A wait the server asks for on uploads
+  holds back only that room's queue. Commands with files (`/emoji add`), a
+  first post that joins the room, and typing live still send at once.
+  Commands, starting a thread,
+  removing a reply reference, ticking a task, joining, and a message that
+  would add whom it mentions (the line over the composer, ticked: "Add people
+  once you’re back online") wait for the
+  connection, dimmed with a tooltip
+  saying they're "available when you’re back online"; Reply, Copy and Quote
+  work. The queue is kept with the room's draft, on this device when drafts
+  are (its files beside it; with Retention set to Don’t keep, neither outlasts
+  the visit, and clearing an account's history, turning keeping off or signing
+  out without keeping it takes its queued files off this device at once), so a reload keeps it, and a draft with something queued is never
+  dropped to make room for others. Each room's go in the order they were done,
+  one at a time, rooms side by side, so a message waiting for its link
+  previews holds up no other room; the one going can't be taken back while its
+  try is out (a message still waiting for its previews can), and one that went
+  once and lost its answer can be discarded between tries but not edited (the
+  server may have it), and what's done there while some are still to go goes after them. One
+  the server failed on or didn't answer in time holds back only its own room's;
+  a wait the server asked for holds back every room's, as it would refuse them
+  too: what waits in other rooms says "Rate limited". Taking back an action that
+  holds its room ends the wait. A message whose own copy arrives before the
+  server's answer shows once. Each goes as one request (`id`), a message with the link
+  previews it would have had, so one the connection loses goes again as the
+  same request, which the server answers without doing it twice (§1.2): after
+  its room has caught up, which brings what it did, so it shows once answered. One
+  the server refuses stays, red, and the rest go on; an answer this client
+  doesn't know counts as refused. One cut
+  off by Disconnect waits for the next connection. A reaction, edit or delete
+  in a room read without joining goes as it would have online (a message there
+  waits to be sent once joined: "Join once you’re back online"); an edit or
+  delete of a message from before a reload whose room hasn't loaded yet loads
+  back to it first. One for a room that is no longer joined (nor listed, for a
+  reaction, edit or delete) says "That room is no longer here".
 - **Search local history** searches what is here; "Load more" for a room's
   older messages says they load once you're back online.
 - **The member list** shows everyone offline, under the one Offline heading,
-  with no last seen: no one can be seen to be online.
+  with no last seen: no one can be seen to be online. So does a way back that
+  has stalled.
 
 Once connected and the open room has caught up, after a drop the page had
 shown (offline, or a way back that needed you), a pill above the composer says
@@ -356,9 +432,12 @@ name that is the user's own `user_id` needs no handle beside it). A handle that
 merely differs from the name says nothing more, so it isn't shown; one that is
 shown is needed, so it stays whole, giving way only after the name and the role
 badges. The profile card always shows the `@user_id`, and the mention picker
-lists it to pick by. Without an avatar, a
+lists it to pick by. Without an avatar, or with one that doesn't load (offline,
+when its server didn't let the browser keep it), a
 person's initials sit on a muted tint whose hue is hashed from their `user_id`,
-so the same person has the same color on every client. A user's `roles`
+so the same person has the same color on every client; a server's avatar falls
+back to its initials the same way. Avatars load as the browser's cache says:
+fetched again only when the server's headers ask for it. A user's `roles`
 ([PROTOCOL.md §3.3](https://github.com/shazow/apron/blob/main/PROTOCOL.md#33-identity)),
 such as "admin" or "bot", show as small outlined badges beside the name in
 message headers and the member list, never as part of it, so no name can pass
@@ -571,7 +650,7 @@ typing row), the messages just above the composer stay in view, pushed up
 rather than covered: at the latest message it stays there, and scrolled back,
 the view moves with the edge. Resizing the window keeps the view where it is.
 Not while the mouse is on the messages and you aren't typing below them, such as
-when a reaction queued offline brings up the send queue: the messages stay where
+when a message you send shows after the timeline: the messages stay where
 they are, so a second click lands on the same one, and follow the latest again
 once the mouse leaves them, unless you scroll meanwhile.
 
@@ -735,7 +814,12 @@ the client applies as it arrives; any it doesn't send is off. Adding a
 passkey or an email address to the signed-in connection isn't a sign-in, a
 guest's included, nor is a repeat `auth` as the user the connection is
 already signed in as: the mutes stand. A lost connection keeps the pause
-until the next sign-in, so it doesn't flicker off while reconnecting. The client works out when the
+until the next sign-in, so it doesn't flicker off while reconnecting. A pause,
+resume or room mute asked for while the connection is away (offline, or
+reconnecting), or whose request went with the connection, shows at once and goes
+to the server, as the same request, at the next sign-in; what the server says of
+it meanwhile waits under it, and shows again if the server refuses it. Signing
+out, another account or another server drops it. The client works out when the
 pause ends as it arrives, and resumes on its own then. While paused, the row
 reads "Paused until 14:30" (or "until tomorrow 9:00", "until you resume"),
 the profile bar's gear carries a small bell-off badge, and nothing notifies
@@ -1676,7 +1760,9 @@ keywords, and with `ext:emoji` the server's custom emoji first, by key, `alt`
 and tags, which insert their key. A key in a message, a description, a
 welcome or the server's description shows as its image, at the height of the
 line, once the catalog has arrived (it is fetched the first time a key shows
-or a picker opens); keys in code stay text. The composer's emoji button (always there: emoji are text) opens the
+or a picker opens, and kept on this device, so it shows at once next time, even
+offline, while the server's replaces it; a fetch that fails is tried again after
+30 seconds, then twice as long each time, up to 10 minutes); keys in code stay text. The composer's emoji button (always there: emoji are text) opens the
 same full picker and inserts the emoji at the caret, over any selection,
 leaving mention chips and command mode as they were. The picker is
 [emoji-mart](https://github.com/missive/emoji-mart), drawn by `EmojiPopover`

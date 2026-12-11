@@ -16,6 +16,7 @@ export { default as SignInLinkDialog } from './SignInLinkDialog.svelte';
 // Hosts that draw nothing until their state (eager) asks, rendered from then on (`Lazy.once`): the page's popovers.
 export { default as ProfileCard } from './ProfileCard.svelte';
 export { default as ReactorsPopover } from './ReactorsPopover.svelte';
+export { default as PendingMenu } from './PendingMenu.svelte';
 export { default as ServerPane } from './ServerPane.svelte';
 // What only a click or typing shows: the composer's autocomplete, the selection's bar, adding members, the install offer,
 // the line offering to add who a message mentions, and the ask whether they may edit it.
@@ -31,6 +32,8 @@ export { default as FormatToolbar } from './FormatToolbar.svelte';
 export { default as DraftPreview } from './DraftPreview.svelte';
 // Readying a file attached to a draft for upload: an image shrunk and stripped of its metadata.
 export { prepareUpload } from '$lib/ui/images';
+// A queued message's files: kept on this device, shown, and written once it goes (`$lib/ui/queued-files`).
+export * as queuedFiles from '$lib/ui/queued-files';
 // Older history loading from the server, above the composer: drawn once a job first shows.
 export { default as JobBar } from './JobBar.svelte';
 // Dragging a room in the sidebar (Sidebar's `reorderable`), which waits for this chunk rather than asking for it.

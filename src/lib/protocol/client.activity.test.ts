@@ -213,6 +213,32 @@ describe('read cursors', () => {
 		started.client.stop();
 	});
 
+	it('sends what was read while the connection was away once signed in again, the furthest only', async () => {
+		const first = latest();
+		await first.greet(['history', 'rooms', 'activity'], { ...account, room: { room_id: 'general', log_id: '10', title: 'General', latest_log_id: '10', history_log_id: '10' } });
+		await first.reply('history', { more: false, latest_log_id: '10', history_log_id: '10' });
+		const reads = (peer: FakeSocket) => peer.sent.filter((frame) => frame.method === 'activity').map((frame) => frame.params);
+		first.drop();
+		// Read offline, or while reconnecting: nothing to send it on, so it waits; an earlier one changes nothing.
+		client.markRead('general', '33');
+		client.markRead('general', '35');
+		client.markRead('general', '34');
+		client.markRead('lobby', '40');
+		const second = await nextSocket(first);
+		await second.greet(['history', 'rooms', 'activity'], { ...account, room: { room_id: 'general', log_id: '10', title: 'General', latest_log_id: '10', history_log_id: '10' } });
+		expect(reads(second)).toEqual([{ room_id: 'general', read_message_id: '35' }, { room_id: 'lobby', read_message_id: '40' }]);
+	});
+
+	it('holds no read cursor while away for a server that kept none when last connected', async () => {
+		const first = latest();
+		await first.greet(['history', 'rooms'], { ...account, room: { room_id: 'general', log_id: '10', title: 'General', latest_log_id: '10', history_log_id: '10' } });
+		first.drop();
+		client.markRead('general', '33');
+		const second = await nextSocket(first);
+		await second.greet(['history', 'rooms', 'activity'], { ...account, room: { room_id: 'general', log_id: '10', title: 'General', latest_log_id: '10', history_log_id: '10' } });
+		expect(second.sent.filter((frame) => frame.method === 'activity')).toEqual([]);
+	});
+
 	it('drops the read cursors waiting when another identity signs in', async () => {
 		const first = latest();
 		await first.greet(['history', 'rooms', 'activity'], { room: { room_id: 'general', log_id: '10', title: 'General', latest_log_id: '10', history_log_id: '10' }, you: { user_id: 'alice' }, token: 'alice-token', auth: ['token', 'guest'] });

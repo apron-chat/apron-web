@@ -32,6 +32,8 @@
 		backfill: Backfill;
 		/** Not connected: what's here is searched, and Load More from Server waits for the connection. */
 		offline?: boolean;
+		/** Not connected because the browser has no network: what waits says so, rather than that it waits to reconnect. */
+		noNetwork?: boolean;
 		/** The rooms shown: joined, or open without joining. */
 		rooms: RoomSnapshot[];
 		/** The rooms listed to join (`room_list` `not_joined`, §4.2.1), and each room's threads listed to join. */
@@ -58,7 +60,7 @@
 		onhistory?: () => void;
 		onclose: () => void;
 	}
-	let { client, mode: opening, keeper, backfill, offline = false, rooms, listed = [], threadsListed = {}, unread = {}, mentions = {}, canList = false, roomSuggestions, note, initial = '', keys, onopen, onopenroom, kept, onhistory, onclose }: Props = $props();
+	let { client, mode: opening, keeper, backfill, offline = false, noNetwork = false, rooms, listed = [], threadsListed = {}, unread = {}, mentions = {}, canList = false, roomSuggestions, note, initial = '', keys, onopen, onopenroom, kept, onhistory, onclose }: Props = $props();
 
 	let open = $state(true);
 	let mode = $state(untrack(() => opening));
@@ -80,6 +82,7 @@
 		get keeper() { return keeper; },
 		get backfill() { return backfill; },
 		get offline() { return offline; },
+		get noNetwork() { return noNetwork; },
 		get rooms() { return rooms; },
 		get query() { return parsed; },
 		get active() { return mode === 'messages'; }
