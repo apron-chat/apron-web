@@ -148,6 +148,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-msg-pinged { animation: ap-ping .9s ease-out 1; }
 @keyframes ap-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
 .ap-msg-highlighted, .ap-msg-highlighted:hover { background: var(--bg-300); }
+/* The message the composer is editing: marked, as a reply's quote is, while its text shows as sent until saved. */
+.ap-msg-editing, .ap-msg-editing:hover { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 /* The dock's slot (Message.svelte), which the toolbar moves into: no box of its own, so the toolbar sits as it would in the row. */
 .ap-msg-dock { display: contents; }
 .ap-msg-actions { position: absolute; top: calc(var(--space-1) - var(--ap-actions-h)); inset-inline-end: var(--space-2); z-index: var(--z-float); visibility: hidden; }
@@ -656,20 +658,6 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-composer-full .ap-composer > .ap-btn-primary { grid-area: send; margin: var(--space-1_5) var(--space-2); }
 .ap-composer-keys { grid-area: keys; justify-self: end; display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--ink-muted); }
 .ap-composer-keys kbd { font: inherit; font-size: var(--text-xs); padding: 0 var(--space-1_5); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
-/*
- * A sent message being edited in its place (`oncancel`): the composer's box under the sender's name, always with its
- * buttons in a row under the field, Cancel and the keys that save and cancel beside Save. Expanded, its full panel grows
- * with the text in the timeline rather than taking the pane.
- */
-.ap-composer-editing .ap-composer { margin: 2px 0 0; }
-.ap-composer-editing .ap-composer-grown { grid-template: "body body body body body body" auto "start end keys . cancel send" auto / auto auto auto minmax(0, 1fr) auto auto; }
-.ap-composer-editing .ap-composer-cancel { grid-area: cancel; }
-.ap-composer-editing .ap-composer-keys { font-size: var(--text-xs); }
-.ap-composer-editing.ap-composer-full { display: block; height: auto; max-height: none; }
-.ap-composer-editing.ap-composer-full .ap-composer { grid-template: "head head head head head" auto "body body body body body" minmax(0, 1fr) "start end keys cancel send" auto / auto auto minmax(0, 1fr) auto auto; }
-.ap-composer-editing.ap-composer-full :is(.ap-composer-field, .ap-composer-rendered) { min-height: 8lh; max-height: 60vh; }
-.ap-composer-editing.ap-composer-full .ap-composer-keys { justify-self: end; }
-.ap-composer-editing.ap-composer-full .ap-composer-cancel { margin-inline-start: var(--space-2); }
 
 /* RoomItem */
 .ap-room { font: inherit; display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-muted); text-align: start; cursor: pointer; }

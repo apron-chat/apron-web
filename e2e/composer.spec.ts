@@ -240,50 +240,6 @@ test.describe('role mentions in the composer', () => {
 	});
 });
 
-test.describe('the message editor\u2019s picker', () => {
-	test.use({ viewport: { width: 1280, height: 480 } });
-
-	test('opens below the field where the timeline has no room above it, and stays in view', async ({ preview, page }) => {
-		await preview.open();
-		await preview.composer().click();
-		await page.keyboard.type('edit me');
-		await page.keyboard.press('Enter');
-		const mine = preview.message('edit me');
-		await expect(mine).toBeVisible();
-		// Messages after it, so it can be scrolled to the top of the timeline and edited there.
-		for (let n = 1; n <= 16; n++) await preview.post('general', 'grace', `filler ${n}`);
-		await expect(preview.message('filler 16')).toBeVisible();
-		await mine.evaluate((row) => row.scrollIntoView({ block: 'start' }));
-		await expect(async () => {
-			await mine.hover();
-			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
-		}).toPass();
-		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
-		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
-		await expect(editor).toBeFocused();
-		await page.keyboard.type(' @');
-		const list = page.getByTestId('message-editor').getByRole('listbox');
-		await expect(list).toBeVisible();
-		const [box, timeline] = await Promise.all([list.boundingBox(), page.locator('.ap-timeline').boundingBox()]);
-		// Whole in the timeline that clips it, below the field, which opening it didn't move.
-		expect(box!.y).toBeGreaterThanOrEqual(timeline!.y);
-		expect(box!.y + box!.height).toBeLessThanOrEqual(timeline!.y + timeline!.height);
-		await expect(list).toHaveClass(/ap-mpick-below/);
-		expect((await editor.boundingBox())!.y).toBeLessThan(box!.y);
-
-		// The Restore bar, where the picker went: below the field, in view.
-		await page.keyboard.press('Escape');
-		await page.keyboard.type(' and then a great many more words, enough to count as a real loss of writing if they were all lost at once by mistake.');
-		await page.keyboard.press('ControlOrMeta+a');
-		await page.keyboard.type('x');
-		const bar = page.getByTestId('message-editor').getByTestId('draft-undo');
-		await expect(bar).toHaveClass(/ap-mpick-below/);
-		await expect(bar).toBeInViewport({ ratio: 1 });
-		await bar.getByRole('button', { name: 'Restore', exact: true }).click();
-		await expect(editor).toContainText('a real loss of writing');
-	});
-});
-
 test.describe('Enter on a handheld device', () => {
 	test.use(DEVICES.phone);
 
@@ -1083,5 +1039,35 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 				await expect(preview.composer()).toBeFocused();
 			});
 		});
+	});
+});
+
+test.describe('editing in the composer', () => {
+	test.use(DEVICES.desktop);
+
+	test('takes the composer’s place, marking the row, and the draft comes back as it was once saved', async ({ preview, page }) => {
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('edit me');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('edit me');
+		await expect(mine).toBeVisible();
+		await preview.composer().click();
+		await page.keyboard.type('half a thought');
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
+		await expect(editor).toBeFocused();
+		await expect(preview.composer()).toHaveCount(0);
+		await expect(mine).toHaveClass(/ap-msg-editing/);
+		await expect(page.getByTestId('message-editor').getByRole('button', { name: 'Insert emoji' })).toBeVisible();
+		await page.keyboard.type(', edited');
+		await page.keyboard.press('Enter');
+		await preview.waitForSent('message', (p) => p.message_id !== undefined && p.body?.text === 'edit me, edited');
+		await expect(preview.composer()).toHaveText('half a thought');
+		await expect(mine).not.toHaveClass(/ap-msg-editing/);
 	});
 });

@@ -11,7 +11,7 @@
 	import Composer from './Composer.svelte';
 
 	/**
-	 * Your message being edited, in place, in the app's `Composer` (its `edit`):
+	 * Your message being edited, in the app's `Composer` (its `edit`), in place of the draft:
 	 * the same field, with mentions as chips and the same autocomplete, the
 	 * emoji button, and Expand to the full panel with its formatting and
 	 * Preview. The message's embeds show over it as tiles as on a draft. A
@@ -60,6 +60,16 @@
 	let canSave = $derived(Boolean(value.trim()) || shown.length > 0);
 	const writing = (embed: Embed): boolean => Boolean(embed.embed_id && uploads[embed.embed_id] && !uploads[embed.embed_id].failed);
 
+	/** Its full panel is open, to make room for it. Reactive. */
+	export function isExpanded(): boolean {
+		return composer?.isExpanded() ?? false;
+	}
+
+	/** Its text is past one line, to make room for it. Reactive. */
+	export function isGrown(): boolean {
+		return composer?.isGrown() ?? false;
+	}
+
 	/** Escape anywhere in it that nothing took first (a name being typed keeps its own) cancels. */
 	function keydown(event: KeyboardEvent): void {
 		if (event.key !== 'Escape' || composing(event) || event.defaultPrevented) return;
@@ -81,7 +91,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div data-testid="message-editor" onkeydown={keydown}>
+<!-- Adds nothing to the layout: the composer lays out in the pane as it does for a draft, its full panel too. -->
+<div data-testid="message-editor" style:display="contents" onkeydown={keydown}>
 	<Composer bind:this={composer} bind:value bind:mentions {people} {rooms} {onmention} onsend={save} edit={{ embeds: shown.length > 0 ? tiles : undefined, canSave, known: mentioned, oncancel }} />
 </div>
 

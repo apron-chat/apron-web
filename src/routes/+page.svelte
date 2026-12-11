@@ -623,6 +623,7 @@
 	let passkeyUnavailable = $state<string | undefined>();
 	let highlightedId = $state<string | undefined>();
 	let editingId = $state<string | undefined>();
+	let editor = $state<{ isExpanded(): boolean; isGrown(): boolean } | undefined>();
 	/** The Edit form for the open room or thread (its title and description). */
 	/** Search is open (`SearchDialog`), at its rooms and threads or at its messages. */
 	let searchMode = $state<'rooms' | 'messages' | undefined>();
@@ -838,6 +839,8 @@
 		const timeline = client.keptTimeline(room.id);
 		return timeline ? { ...room, timeline } : room;
 	});
+	/** The message being edited, in the composer's place (`MessageEditor`). */
+	let editingEvent = $derived(editingId ? (paneRoom?.timeline.events[editingId] ?? resolveMessage(editingId)) : undefined);
 	/** The live thread or room whose older pages load as the reader scrolls back: not a copy held from before. */
 	let olderSource = $derived(activeThread ? threadRoom : session.activeRoomHeld ? undefined : session.room(session.activeRoomId));
 	/** What's new in the rooms and threads other than the one being read, as the rooms list counts it: the phone header's back button shows it. */
@@ -1340,7 +1343,10 @@
 	 * Whether it is past one line is asked only in a short window, as it is asked again with every key. With no composer
 	 * (a selection, a read-only pane), it stays.
 	 */
-	let descriptionMakesWay = $derived(Boolean(composer?.isExpanded() || (appHeight < SHORT_PANE_PX && composer?.isGrown())));
+	let descriptionMakesWay = $derived.by(() => {
+		const box = editor ?? composer;
+		return Boolean(box?.isExpanded() || (appHeight < SHORT_PANE_PX && box?.isGrown()));
+	});
 	/**
 	 * The open pane's first lines show and are cut off. Only while they show: gone (put away, or making way for the
 	 * composer), they're measured no more, and what they last said is no guide; back, they're measured again at once.
@@ -4873,16 +4879,8 @@
 		onnewtab={connectNewTab ? connectInNewTab : undefined}
 	/>
 {:else}
-<!-- A message row's embed, through the app's media gates; and the row being edited, in the editor loaded for it. -->
+<!-- A message row's embed, through the app's media gates. -->
 {#snippet messageEmbed(item: MessageEmbed)}{@const embed = sourceEmbed(item.embed)}{#if embed}<EmbedItem {embed} upload={item.upload} detail={item.detail} />{/if}{/snippet}
-{#snippet editMessage(view: MessageView)}
-	{@const MessageEditor = messageEditor.component}
-	{@const event = rowEvent(view)}
-	<!-- From an edit still queued for it, if any: the row shows the server's text until that goes. -->
-	{@const queued = event && queuedEdit(drafts.queuedIn(draftKey(event.room_id)), event.message_id)}
-	<!-- Someone else's message that shares its text with you (`ext:editors`): only the text is yours to change. -->
-	{#if MessageEditor && event}<MessageEditor text={queued?.text ?? textOf(event)} embeds={view.caps?.textOnly ? NO_EMBEDS : embedsOf(event)} uploads={session.uploads} mentions={queued?.mentions ?? event.body?.mentions} {people} rooms={roomSuggestions} onsave={(text, edits, mentions) => saveEdit(event, text, edits, view.caps?.textOnly ? undefined : mentions)} oncancel={endEdit} onmention={refreshMembers} />{/if}
-{/snippet}
 <!-- The pane's history waiting as the server asked, where its messages will appear: it loads by itself at zero. -->
 {#snippet historyNotice()}{#if historyWait}<RateLimitNotice scope="history" until={historyWait.until} />{/if}{/snippet}
 {#snippet membersToggle()}<PanelToggle bind:this={memberListToggle} side="right" panel="member list" open={memberListOpen} ontoggle={toggleMemberList} />{/snippet}
@@ -5021,7 +5019,7 @@
 				{/if}
 				<!-- What you sent, after it. -->
 				{#each heldTail as item (item.key)}
-					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
+					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} embed={messageEmbed} />
 				{/each}
 				{:else if timeline.length === 0 && !privateIntro && !paneTail.length}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />
@@ -5057,7 +5055,6 @@
 								row={() => (item.kind === 'unsent' ? tailView(item) : messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext))}
 								on={messageHandlers}
 								testids={MESSAGE_TESTIDS}
-								editor={(view) => (view.editing && messageEditor.component ? editMessage : undefined)}
 								embed={messageEmbed}
 							/>
 						{/if}
@@ -5127,6 +5124,18 @@
 						/>
 					{/if}
 				</div>
+				{#if editingEvent && messageEditor.component}
+					<!-- Your message being edited, in the composer in place of the draft, which waits as it was. -->
+					{@const MessageEditor = messageEditor.component}
+					{@const event = editingEvent}
+					{@const textOnly = capsFor(event).textOnly}
+					<!-- From an edit still queued for it, if any: the row shows the server's text until that goes. -->
+					{@const queued = queuedEdit(drafts.queuedIn(draftKey(event.room_id)), event.message_id)}
+					{#key event.message_id}
+						<!-- Someone else's message that shares its text with you (`ext:editors`): only the text is yours to change. -->
+						<MessageEditor bind:this={editor} text={queued?.text ?? textOf(event)} embeds={textOnly ? NO_EMBEDS : embedsOf(event)} uploads={session.uploads} mentions={queued?.mentions ?? event.body?.mentions} {people} rooms={roomSuggestions} onsave={(text, edits, mentions) => saveEdit(event, text, edits, textOnly ? undefined : mentions)} oncancel={endEdit} onmention={refreshMembers} />
+					{/key}
+				{:else}
 				<Composer
 					bind:this={composer}
 					bind:value={drafts.text}
@@ -5151,6 +5160,7 @@
 					onmention={refreshMembers}
 					waitUntil={composerWait}
 				/>
+				{/if}
 			{/if}
 		{:else}
 			<NoRoom {session} server={serverLabel(client?.url ?? serverInput)} onconnect={() => openConnect()} onchangeserver={previewMode ? undefined : disconnect} />

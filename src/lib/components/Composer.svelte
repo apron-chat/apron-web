@@ -122,7 +122,7 @@
 		/** A message sent from here is still on its way (waiting for its link previews): Send spins, and holds. */
 		sending?: boolean;
 		/**
-		 * It edits a message already sent, in its place (the page's MessageEditor): `onsend` saves, Escape no picker or
+		 * It edits a message already sent, in place of the draft (the page's MessageEditor): `onsend` saves, Escape no picker or
 		 * full panel took cancels, and its files are the message's embeds (`edit.embeds`). It sends no link previews, has
 		 * no commands, and attaches nothing new.
 		 */
@@ -151,9 +151,7 @@
 	/** The full panel's Write or Preview. */
 	let previewing = $state(false);
 	/** Shown at the full panel's foot; not on a phone or tablet, whose keyboard has no Ctrl and whose Enter starts a line anyway. */
-	const panelKeys = handheld() ? undefined : [onMac() ? '⌘' : 'Ctrl', 'Enter'];
-	/** The keys that send, or save an edit, where the Composer shows them: an edit shows Enter until its full panel opens. */
-	let sendKeys = $derived(edit && !expanded && panelKeys ? ['Enter'] : panelKeys);
+	const sendKeys = handheld() ? undefined : [onMac() ? '⌘' : 'Ctrl', 'Enter'];
 
 	let recording = $derived(recorder.phase === 'recording');
 	/**
