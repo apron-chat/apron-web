@@ -103,6 +103,13 @@ describe('quotePasted', () => {
 		expect(paste('plain |', 'one\ntwo')).toBeUndefined();
 		expect(paste('|> quoted', 'one\ntwo')).toBeUndefined();
 		expect(paste('```\n> |', 'one\ntwo')).toBeUndefined();
+		expect(paste('> |> said', 'one\ntwo')).toBeUndefined();
+		expect(paste('    > |', 'one\ntwo'), 'four spaces: a code block').toBeUndefined();
+	});
+
+	it('quotes a paste in a code block inside the quote', () => {
+		expect(paste('> ```\n> |', 'one\ntwo')).toBe('one\n> two');
+		expect(paste('```\n> ```\n> |', 'one\ntwo'), 'in a fence outside the quote').toBeUndefined();
 	});
 });
 
@@ -143,5 +150,13 @@ describe('continueQuote', () => {
 		expect(enterQuote('|> said')).toBeUndefined();
 		expect(enterQuote('> |> said')).toBeUndefined();
 		expect(enterQuote('```\n> said|')).toBeUndefined();
+	});
+
+	it('carries the quote on in a code block inside it', () => {
+		expect(enterQuote('> ```\n> code|')).toBe('> ```\n> code\n> |');
+	});
+
+	it('keeps what is after the caret on an empty line it ends, as typing the change does', () => {
+		expect(enterQuote('> said\n> |  ')).toBe('> said\n\n|  ');
 	});
 });

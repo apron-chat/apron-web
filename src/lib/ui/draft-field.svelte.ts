@@ -609,7 +609,8 @@ export class DraftField {
 	/**
 	 * Backspace against a chip turns it back into the text it showed, to edit.
 	 * Handled as the delete it asks for rather than the key, since phone
-	 * keyboards often send no Backspace keydown.
+	 * keyboards often send no Backspace keydown. Lines pasted on a quoted line
+	 * are quoted too (`quotePaste`).
 	 */
 	beforeinput = (event: InputEvent): void => {
 		const type = event.inputType;
