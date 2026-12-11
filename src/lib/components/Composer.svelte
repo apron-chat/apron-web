@@ -22,7 +22,7 @@
 	import DesignComposer from '$lib/design/components/Composer.svelte';
 	import MessageField from './MessageField.svelte';
 	import { VoiceRecorder, type VoiceFormat } from '$lib/ui/voice-recorder.svelte';
-	import type { ComposerField } from '$lib/design/components/types';
+	import type { ComposerField, MediaSrc } from '$lib/design/components/types';
 	import { draftPreview, formatToolbar } from './lazy';
 
 	/** How long typing pauses before the draft's links are looked up; a paste looks them up at once. */
@@ -98,7 +98,7 @@
 		 * The message being replied to, when there is one: its sender and first line, or why it can't be shown; and where
 		 * its text was written, for a remote user's (`Directory.textOrigin`).
 		 */
-		reply?: { name?: string; text: string; origin?: TextOrigin };
+		reply?: { name?: string; text: string; avatar?: MediaSrc; hue?: number; origin?: TextOrigin };
 		oninput: () => void;
 		onsend: () => void;
 		/** Picked or pasted files, or a finished voice clip, to attach to the draft. */
