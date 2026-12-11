@@ -1480,11 +1480,18 @@ the **…** before its **+**; the **…**, or the heading again, shows them all.
 **Other Rooms** folds alike, to nothing, as its rooms have no news. Each starts
 open and stays as you left it, on this device.
 
-**Rooms** and **Private** list their rooms in an order kept on this device, per
+**Rooms** lists its rooms in an order kept on this device, per
 account on each server, rather than the order a server happens to send them in,
 which may differ from one visit to the next. A room takes the next place the
 first time it's listed, so a new one goes last and nothing you arranged moves.
-Drag a room by its row to another place in its own section: with a mouse it
+**Private** lists its rooms most recently active first, by the newest `log_id`
+known in the room or in a thread of it you've joined; those with none known go
+last, and ties keep the order kept on this device. While the pointer or keyboard
+focus is on the Private list its rows hold still, a room that just got a message
+moving up once it leaves, so nothing slides out from under a click; a new one
+leads at once. Private's rooms aren't dragged, and Alt+↑/↓ on one opens the room
+above or below the open one, as it does anywhere else.
+Drag a room by its row to another place in Rooms: with a mouse it
 lifts once the pointer has moved a few pixels (a click that drifts stays a
 click); on a touch screen hold it for a moment and it
 lifts (a tap still opens it, and a swipe still scrolls). While it's carried
@@ -1501,7 +1508,7 @@ nothing scrolls under a pointer that isn't near either. A
 drag starts only from the room's own row, not its threads, its **+** or its **…**, and never opens the room. Dragging
 is ready a few seconds after the page opens, or as soon as the pointer comes over the rooms (its code loads apart from
 the page's); before then a press on a row only picks it. From the
-keyboard, Alt+↑ or Alt+↓ on a room moves it a place (as in the WAI-ARIA
+keyboard, Alt+↑ or Alt+↓ on a room in Rooms moves it a place (as in the WAI-ARIA
 rearrangeable listbox; its row names the keys as `aria-keyshortcuts`), the keyboard staying on it and the move announced. In a
 folded section a room moves among the ones shown, the hidden ones keeping their
 places. Threads keep their own order, most recently active first.

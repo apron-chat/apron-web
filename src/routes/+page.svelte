@@ -4780,8 +4780,8 @@
 			return;
 		}
 		// Alt+↑/↓ (⌥ on a Mac): the room or thread above or below the open one in the rooms list, and with Shift the
-		// room, past any threads, from anywhere but a dialog or a field other than the composer. On a room's row Alt+↑/↓
-		// moves it instead: the Sidebar's reorderKey takes it first. A room listed to join opens to read, as a click does.
+		// room, past any threads, from anywhere but a dialog or a field other than the composer. On a row in Rooms Alt+↑/↓
+		// moves it instead: the Sidebar's reorderKey takes it first (Private's rows, in order of activity, step as anywhere else). A room listed to join opens to read, as a click does.
 		// With nowhere to go (an end of the list), the key is the field's or the page's as usual.
 		if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.ctrlKey && !event.metaKey && !event.defaultPrevented && client && !connectOpen && !modalOpen()) {
 			const origin = keyOrigin(event);

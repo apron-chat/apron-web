@@ -339,6 +339,55 @@ describe('Sidebar', () => {
 		session.dispose();
 	});
 
+	it('lists Private most recently active first, holding still while the pointer is on it, and not moved by Alt+↑/↓', () => {
+		const client = new Proxy({ listRooms: () => Promise.resolve(), url: 'ws://fake.test/' }, { get: (target, key) => (key in target ? target[key as keyof typeof target] : () => undefined) }) as unknown as ChatClient;
+		const room = (id: string, title: string, fields: Partial<RoomSnapshot> = {}): RoomSnapshot => ({ ...general, id, title, private: true, timeline: createTimeline(id), ...fields }) as RoomSnapshot;
+		// Kept on this device in another order: activity comes first.
+		saveRoomOrder('acct', ['bo', 'cy', 'di']);
+		const order = new RoomOrder();
+		order.load('acct');
+		const session = new SessionView();
+		const rooms = [general, room('bo', 'Bo', { latestLogId: '5' }), room('cy', 'Cy', { latestLogId: '9' }), room('di', 'Di')];
+		session.apply(live({ rooms }), client);
+		dom.render(Sidebar, { client, session, backendLabel: 'fake.test', account: 'acct', order, threads: [], mentions: {}, unread: {}, displayName: 'Ada', onroom: vi.fn(), onthread: vi.fn(), onopenthread: vi.fn(), onjoin: vi.fn(), onleavethread: vi.fn(), oncreateroom: vi.fn(), onnewthread: vi.fn(), onnewprivate: vi.fn(), onsignout: vi.fn(), onconnect: vi.fn() } as never);
+		flushSync();
+		const listed = () => [...document.querySelectorAll<HTMLElement>('[data-testid="private-list"] button[data-room]')].map((button) => button.dataset.room);
+		expect(listed()).toEqual(['cy', 'bo', 'di']);
+		expect(document.querySelector('[data-testid="private-list"] button[data-room="cy"]')?.hasAttribute('aria-keyshortcuts')).toBe(false);
+
+		// A message in Di while the pointer is on the list: it moves up once the pointer leaves.
+		const list = document.querySelector<HTMLElement>('[data-testid="private-list"] .ap-roomlist')!;
+		list.dispatchEvent(new PointerEvent('pointerenter'));
+		session.apply(live({ rooms: [general, rooms[1], rooms[2], room('di', 'Di', { latestLogId: '12' })] }), client);
+		flushSync();
+		expect(listed()).toEqual(['cy', 'bo', 'di']);
+		list.dispatchEvent(new PointerEvent('pointerleave'));
+		flushSync();
+		expect(listed()).toEqual(['di', 'cy', 'bo']);
+
+		// A new room leads at once while held.
+		list.dispatchEvent(new PointerEvent('pointerenter'));
+		session.apply(live({ rooms: [general, rooms[1], rooms[2], room('di', 'Di', { latestLogId: '12' }), room('ed', 'Ed')] }), client);
+		flushSync();
+		expect(listed()).toEqual(['ed', 'di', 'cy', 'bo']);
+		list.dispatchEvent(new PointerEvent('pointerleave'));
+		flushSync();
+		expect(listed()).toEqual(['di', 'cy', 'bo', 'ed']);
+
+		// A reply in a joined thread of Bo counts as Bo's activity.
+		session.apply(live({ rooms: [general, rooms[1], rooms[2], room('di', 'Di', { latestLogId: '12' }), room('t1', 'Plans', { parentRoomId: 'bo', latestLogId: '14' })] }), client);
+		flushSync();
+		expect(listed()).toEqual(['bo', 'di', 'cy']);
+
+		const bo = document.querySelector<HTMLElement>('[data-testid="private-list"] button[data-room="bo"]')!;
+		bo.focus();
+		bo.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+		flushSync();
+		expect(listed()).toEqual(['bo', 'di', 'cy']);
+		expect(loadRoomOrder('acct')).toEqual(['bo', 'cy', 'di', 'general', 'ed']);
+		session.dispose();
+	});
+
 	it('on a phone, folds the open room’s threads when it’s picked, staying in the list rather than going back to the room', () => {
 		const width = Object.getOwnPropertyDescriptor(window, 'innerWidth');
 		Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });

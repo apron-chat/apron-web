@@ -153,8 +153,8 @@ test.describe('startup, with the code that loads on demand held back', { tag: '@
 		await expect(preview.heading()).toHaveText('engineering');
 
 		await chunks.release();
-		await expect(rooms.locator('.ap-roomlist[data-reorderable]').first()).toBeAttached();
-		await expect(rooms.locator('.ap-roomlist:not([data-reorderable])')).toHaveCount(0);
+		await expect(rooms.getByTestId('room-list').locator('.ap-roomlist[data-reorderable]')).toBeAttached();
+		await expect(rooms.getByTestId('private-list').locator('.ap-roomlist[data-reorderable]')).toHaveCount(0);
 	});
 });
 

@@ -1,6 +1,7 @@
 import type { ChatClient } from '$lib/protocol/client';
 import type { ClientSnapshot, RoomSnapshot } from '$lib/protocol/client-types';
 import { UNSUPPORTED } from '$lib/protocol/client-internals';
+import { compareLogIds } from '$lib/protocol/reducer';
 import type { Identity } from '$lib/protocol/types';
 import { notPrivate } from './created';
 import { addMembers, couldNotAdd, type Refusal } from './members';
@@ -55,6 +56,34 @@ export function directRoomWith(rooms: readonly RoomSnapshot[], you: string | und
 export function quietestFirst<T extends Pick<RoomSnapshot, 'latestLogId'>>(rooms: readonly T[]): T[] {
 	const at = (room: T) => (room.latestLogId === undefined ? -1 : Number(room.latestLogId));
 	return [...rooms].sort((a, b) => at(a) - at(b));
+}
+
+/**
+ * The Private section's order: most recently active first, by the newest `log_id` known in the room or in a thread of it
+ * you've joined (`threadsOf`, by parent). Rooms with none known go last; ties keep the order given (the one kept on this
+ * device), so the list holds still between renders.
+ */
+export function recentFirst<T extends Pick<RoomSnapshot, 'id' | 'latestLogId'>>(
+	rooms: readonly T[], threadsOf?: ReadonlyMap<string, readonly Pick<RoomSnapshot, 'joined' | 'latestLogId'>[]>
+): T[] {
+	// Each room's newest worked out once, not at every comparison.
+	const keyed = rooms.map((room, index) => {
+		let at = room.latestLogId;
+		for (const thread of threadsOf?.get(room.id) ?? []) {
+			if (thread.joined && thread.latestLogId !== undefined && (at === undefined || compareLogIds(thread.latestLogId, at) > 0)) at = thread.latestLogId;
+		}
+		return { room, at, index };
+	});
+	keyed.sort((a, b) => {
+		if (a.at !== b.at) {
+			if (a.at === undefined) return 1;
+			if (b.at === undefined) return -1;
+			const order = compareLogIds(b.at, a.at);
+			if (order) return order;
+		}
+		return a.index - b.index;
+	});
+	return keyed.map((entry) => entry.room);
 }
 
 /** The end of a private room's line that a narrow header leaves off ("Private room – only you and Bob"). */
