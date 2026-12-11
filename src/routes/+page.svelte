@@ -123,7 +123,7 @@
 	import { SignInLinks } from '$lib/ui/link-controller.svelte';
 	import { findProposal } from '$lib/protocol/proposals';
 	import { dayKeyOf, dayLabelOf, idMillis, isGrouped } from '$lib/ui/time';
-	import { showTitleAgain, tabTitle } from '$lib/ui/attention';
+	import { showTitleAgain, tabRoom, tabTitle } from '$lib/ui/attention';
 	import { trackKeyboard } from '$lib/ui/viewport';
 	import { linkPreviews, PREVIEW_WAIT_MS } from '$lib/ui/link-previews';
 	import { carriesFiles, fileDrop, pastedFiles } from '$lib/ui/file-transfer';
@@ -1157,6 +1157,16 @@
 	});
 	/** How the connected server shows itself (§3.1): its title and avatar, never what it is known by (§1). */
 	let currentLook = $derived(client && session.server ? serverLook(session.server, client.url) : {});
+	/**
+	 * The tab's title: the unread count, then the thread, room and server the window shows; none of them while choosing
+	 * a server or while open in another window, and no room on a server without rooms (capability `rooms`) while it
+	 * shows only its one room: once messages bring others, the room tells the tabs apart.
+	 */
+	let pageTitle = $derived(tabTitle(unreadAlerting, presence.titleFlash, elsewhere || connectOpen ? {} : {
+		server: currentLook.title ?? backendLabel,
+		room: activeRoom && (!session.server || session.canManageRooms || session.rooms.length > 1) ? tabRoom(activeRoom) : undefined,
+		thread: threadRoom?.title
+	}));
 	// A recent server keeps how its latest `server` frame shows it, for the connect screen while it isn't connected.
 	$effect(() => {
 		const url = client?.url;
@@ -4825,7 +4835,7 @@
 <svelte:document onclick={mediaAskClick} onvisibilitychange={() => { presence.visibilityChanged(); refreshNotificationPermission(); if (document.visibilityState === 'hidden') { keepView(); releasePreviewWaits(); void historyKeeper?.flush(); draftKeeper.flush(); } }} />
 
 <svelte:head>
-	<title>{tabTitle(unreadAlerting, presence.titleFlash)}</title>
+	<title>{pageTitle}</title>
 	<meta name="description" content="Apron, a chat frontend for the Apron Chat Protocol." />
 	<!-- Its text, set as text: whom the pane's messages mention who isn't here, greyed (absentMentionsCss). -->
 	<svelte:element this={'style'}>{absentMentionsStyle}</svelte:element>

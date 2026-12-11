@@ -25,6 +25,8 @@ test.describe('signed in to an account', () => {
 			await preview.waitForSent('room_join', (p) => p.user_id === 'linus');
 			await expect(card).toBeHidden();
 			await expect(preview.heading()).toHaveText(/^Linus/);
+			// The tab says whom it's with.
+			await expect(page).toHaveTitle('Linus · apron-preview.invalid · Apron');
 			await expect(page.getByTestId('private-list').locator('button[aria-current="page"]')).toHaveAccessibleName('Linus');
 			await expect(page.getByTestId('room-list').getByText('Linus')).toHaveCount(0);
 			await expect(preview.composer()).toHaveAttribute('aria-placeholder', 'Message Linus');
