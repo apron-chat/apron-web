@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { mentionClass, mentionLabel, type Mention, type MentionPerson } from '$lib/protocol/markdown';
 import { chipTasks, chipText, collapseMentions, deleteAtTask, draftLength, draftMentions, draftText, insertMention, insertText, mentionQuery, normalizeDraft, partLength, unchip, type DraftChip, type DraftPart } from './draft';
-import { continueList, expandTask, quotePasted } from './list-continue';
+import { continueList, continueQuote, expandTask, quotePasted } from './list-continue';
 import { outsideRoles, roomRoles, searchRoles, type RoleSuggestion } from './role-mentions';
 import { isAutocompleteDismissed, type DismissedAutocomplete } from './autocomplete-dismiss';
 import { emojiQuery as findEmojiQuery, searchEmoji, withCustomEmoji, type EmojiQuery, type EmojiSuggestion } from './emoji-autocomplete';
@@ -518,7 +518,7 @@ export class DraftField {
 	}
 
 	/**
-	 * Makes a change at a bare caret (`continueList`, `expandTask`) as typing it would: the text it replaces is selected
+	 * Makes a change at a bare caret (`continueList`, `continueQuote`, `expandTask`) as typing it would: the text it replaces is selected
 	 * and the new text typed over it, so the browser's Undo takes it back and the chips around it stay as they are. The
 	 * change keeps everything after the caret; false when it makes none.
 	 */
@@ -600,8 +600,9 @@ export class DraftField {
 			event.preventDefault();
 			const send = this.host.newlineOnEnter ? event.ctrlKey || event.metaKey : enterAction(event, this.onHandheld) === 'send';
 			if (send) this.host.submit();
-			// A new line on a list item carries the list on (a task unticked), or ends it on an empty one.
-			else if (!this.typeChange(continueList)) document.execCommand('insertText', false, '\n');
+			// A new line on a list item or a quoted line carries the list or the quote on (a task unticked), or ends it on
+			// an empty one.
+			else if (!this.typeChange(continueList) && !this.typeChange(continueQuote)) document.execCommand('insertText', false, '\n');
 		}
 	};
 

@@ -35,6 +35,39 @@ export function continueList(edit: TextEdit): TextEdit | undefined {
 	return { text: `${text.slice(0, start)}\n${next}${text.slice(start)}`, start: caret, end: caret };
 }
 
+/** A quote's start on a line: any indentation, then one `>` or more (each with the space after it, if any). */
+const QUOTE = /^[ \t]*(?:>[ \t]?)+/;
+
+/**
+ * A new line typed on a quoted line that isn't a list item (`continueList` takes those) carries the quote on: the same
+ * `>`s, a space after, ready to type. On a quoted line with nothing in it yet the quote ends instead, one level of it:
+ * its last `>` goes, after a blank line (in the outer quote, if any) when the line above has text, which the line typed
+ * next would otherwise join. Undefined, for a plain line break, anywhere else: a selection, a line that isn't quoted,
+ * a caret in among its `>`s, or a line in a code block.
+ */
+export function continueQuote(edit: TextEdit): TextEdit | undefined {
+	const { text, start, end } = edit;
+	if (start !== end) return undefined;
+	const from = text.lastIndexOf('\n', start - 1) + 1;
+	const lineEnd = text.indexOf('\n', start);
+	const line = text.slice(from, lineEnd < 0 ? text.length : lineEnd);
+	const opens = QUOTE.exec(line)?.[0];
+	if (!opens || start - from < opens.length || fencedAt(text, from)) return undefined;
+	const quote = opens.trimEnd();
+	if (!line.slice(opens.length).trim()) {
+		const outer = quote.slice(0, quote.lastIndexOf('>')).trimEnd();
+		const kept = outer.trim() ? outer : '';
+		const above = from > 0 ? text.slice(text.lastIndexOf('\n', from - 2) + 1, from - 1) : '';
+		const apart = above.replace(QUOTE, '').trim() ? `${kept}\n` : '';
+		const ended = `${apart}${kept ? `${kept} ` : ''}`;
+		const after = from + ended.length;
+		return { text: text.slice(0, from) + ended + text.slice(from + line.length), start: after, end: after };
+	}
+	const next = `${quote} `;
+	const caret = start + 1 + next.length;
+	return { text: `${text.slice(0, start)}\n${next}${text.slice(start)}`, start: caret, end: caret };
+}
+
 /**
  * A checklist item typed short, at a line's start (under any indentation or quotes): `[]`, `[ ]`, `-[]`, `- []` or
  * `-[ ]`, then a space. Written out as `- [ ] `, the caret after it; the rest of the line stays. Undefined anywhere
@@ -54,9 +87,6 @@ export function expandTask(edit: TextEdit): TextEdit | undefined {
 	const caret = from + written.length;
 	return { text: text.slice(0, from) + written + text.slice(start), start: caret, end: caret };
 }
-
-/** A quote's start on a line: any indentation, then one `>` or more (each with the space after it, if any). */
-const QUOTE = /^[ \t]*(?:>[ \t]?)+/;
 
 /**
  * Text pasted at `start` on a quoted line, its own lines quoted too, so all of it stays in the quote: each line after the

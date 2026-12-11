@@ -180,6 +180,22 @@ test.describe('a paste in a quote', () => {
 		await expect(page.locator('.ap-msg-text').last().locator('blockquote')).toHaveCount(1);
 		await expect(page.locator('.ap-msg-text').last().locator('blockquote li')).toHaveText('three');
 	});
+
+	test('a new line carries the quote on, and a second one on the empty line leaves it', async ({ preview, page }) => {
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('> one');
+		await page.keyboard.press('Shift+Enter');
+		await page.keyboard.type('two');
+		await page.keyboard.press('Shift+Enter');
+		await page.keyboard.press('Shift+Enter');
+		await page.keyboard.type('reply');
+		await page.keyboard.press('Enter');
+		expect((await preview.waitForSent('message', (p) => p.body?.text?.endsWith('reply'))).body.text).toBe('> one\n> two\n\nreply');
+		const sent = page.locator('.ap-msg-text').last();
+		await expect(sent.locator('blockquote')).toHaveText('one\ntwo');
+		await expect(sent.locator(':scope > p')).toHaveText('reply');
+	});
 });
 
 test.describe('a command in the composer', () => {
