@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MessageRecord } from '$lib/protocol/types';
 import { UnreadTracker, countElsewhere, mutedMentions, sameCounts } from './unread.svelte';
-import { tabTitle } from './attention';
+import { tabRoom, tabTitle } from './attention';
 import { messageRecord, roomSnapshot as room } from '$lib/test/builders';
 
 const me = { user_id: 'guest_me', name: 'sam' };
@@ -191,5 +191,21 @@ describe('tab title', () => {
 		expect(tabTitle(3, false)).toBe('(3) Apron');
 		expect(tabTitle(1200, false)).toBe('(999+) Apron');
 		expect(tabTitle(3, true)).toBe('@ You were mentioned');
+	});
+
+	it('names the thread, room and server, most specific first', () => {
+		expect(tabTitle(0, false, { server: 'Example' })).toBe('Example · Apron');
+		expect(tabTitle(0, false, { server: 'Example', room: '#general' })).toBe('#general · Example · Apron');
+		expect(tabTitle(2, false, { server: 'Example', room: '#general', thread: 'Deploy checklist' })).toBe('(2) Deploy checklist · #general · Example · Apron');
+		expect(tabTitle(3, true, { server: 'Example', room: '#general' })).toBe('@ You were mentioned');
+	});
+
+	it('says Apron once when the server has no name of its own', () => {
+		expect(tabTitle(0, false, { server: 'Apron', room: '#general' })).toBe('#general · Apron');
+	});
+
+	it('names a private room for its members by them, without a #', () => {
+		expect(tabRoom({ title: 'general' })).toBe('#general');
+		expect(tabRoom({ title: 'Ada Lovelace', namedForMembers: true })).toBe('Ada Lovelace');
 	});
 });

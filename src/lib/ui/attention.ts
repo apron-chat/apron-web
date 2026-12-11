@@ -33,10 +33,30 @@ export function playPing(now = Date.now()): void {
 	}
 }
 
-/** The tab title: unread count first, so it survives a narrow tab. */
-export function tabTitle(unread: number, flash: boolean): string {
+/** Where you are, for the tab title. Each part is left out when there's none. */
+export interface TabPlace {
+	/** The server's title, else its address as people read it. */
+	server?: string;
+	/** The open room's name: `#name`, or, for a private room named for its members, their names. */
+	room?: string;
+	/** The open thread's name. */
+	thread?: string;
+}
+
+/**
+ * The tab title, most specific first, since a narrow tab cuts off the end: the unread count, then the thread, room
+ * and server, then Apron. `(3) Deploy checklist · #general · Example · Apron`; a mention while you're away flashes it.
+ */
+export function tabTitle(unread: number, flash: boolean, place: TabPlace = {}): string {
 	if (flash) return '@ You were mentioned';
-	return unread > 0 ? `(${unread > 999 ? '999+' : unread}) Apron` : 'Apron';
+	const server = place.server && place.server !== 'Apron' ? place.server : undefined;
+	const title = [place.thread, place.room, server, 'Apron'].filter(Boolean).join(' · ');
+	return unread > 0 ? `(${unread > 999 ? '999+' : unread}) ${title}` : title;
+}
+
+/** A room as the tab title names it: `#` and its name, or, named for its members, just their names. */
+export function tabRoom(room: { title: string; namedForMembers?: true }): string {
+	return room.namedForMembers ? room.title : `#${room.title}`;
 }
 
 /**
