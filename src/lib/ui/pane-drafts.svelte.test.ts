@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PaneDrafts, type DraftStore, type StagedFile } from './pane-drafts.svelte';
+import { PaneDrafts, editChanged, type DraftStore, type StagedFile } from './pane-drafts.svelte';
 import type { SavedDraft } from './storage';
 
 function staged(id: string): StagedFile {
@@ -22,6 +22,28 @@ describe('PaneDrafts', () => {
 		expect([drafts.current, drafts.text, drafts.reply]).toEqual([undefined, '', undefined]);
 		drafts.open('thread');
 		expect(drafts.text).toBe('in thread');
+	});
+
+	it('keeps each pane its own edit beside its draft, which a reload would lose once it changed something', () => {
+		// The store keeps text, so only the edit counts as unsent.
+		const kept = new Map<string, SavedDraft>();
+		const drafts = new PaneDrafts({ keeps: () => true, knows: () => true, load: (key) => kept.get(key), changed: (key, read) => void kept.set(key, read(key)) });
+		drafts.open('lobby');
+		drafts.text = 'half a thought';
+		drafts.edit = { id: 'm1', base: 'hi', text: 'hi', mentions: [], removed: [], titles: {}, files: [] };
+		expect(drafts.unsent).toBe(false);
+		drafts.edit.text = 'hi there';
+		expect(editChanged(drafts.edit)).toBe(true);
+		drafts.open('thread');
+		expect(drafts.edit).toBeUndefined();
+		expect(drafts.unsent).toBe(true);
+		drafts.open('lobby');
+		expect([drafts.text, drafts.edit?.id, drafts.edit?.text]).toEqual(['half a thought', 'm1', 'hi there']);
+		drafts.edit = undefined;
+		drafts.open('thread');
+		drafts.open('lobby');
+		expect(drafts.edit).toBeUndefined();
+		expect(drafts.unsent).toBe(false);
 	});
 
 	it('adds text to a pane’s draft, open or not, after what is there, keeping the reply it has', () => {

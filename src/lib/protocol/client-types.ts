@@ -520,6 +520,8 @@ export interface EmbedEdits {
 	removed?: Embed[];
 	/** New titles, such as an upload's file name (§4.8.4). */
 	renamed?: Array<{ embed: Embed; title: string }>;
+	/** New embeds, after those kept: an upload's (`uploadEmbeds`) has its write in the result (§4.8.3). */
+	added?: Embed[];
 }
 
 export interface CreateRoomOptions {

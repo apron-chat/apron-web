@@ -35,6 +35,13 @@ describe('joinQueue', () => {
 		expect(queue[0]).toMatchObject({ text: 'two', mentions: ['ada'], edits: { removed: [{ kind: 'link', url: 'https://a.example/' }], renamed: [{ embed: { kind: 'link', url: 'https://b.example/' }, title: 'B' }] } });
 	});
 
+	it('a second edit keeps the files the first attached, before its own', () => {
+		const file = (key: string) => ({ key, title: `${key}.png`, type: 'image/png', size: 1 });
+		const queue = joinQueue([edit('e1', 'one', { files: [file('e1/0')] })], edit('e2', 'two', { files: [file('e2/0')] }));
+		expect(queue).toEqual([edit('e2', 'two', { files: [file('e1/0'), file('e2/0')] })]);
+		expect(joinQueue([edit('e1', 'one', { files: [file('e1/0')] })], edit('e2', 'two'))).toEqual([edit('e2', 'two', { files: [file('e1/0')] })]);
+	});
+
 	it('drops what waited to change a message it deletes', () => {
 		let queue = joinQueue([], reactions('r1', ['👍'], []));
 		queue = joinQueue(queue, edit('e1', 'one'));
@@ -68,6 +75,7 @@ describe('canTakeBack', () => {
 	it('keeps a message posted with its files still to write: refused, it can only go again or be discarded', () => {
 		const posted = { message: 'm1', request: 'q1', embeds: ['e1'], at: 1 };
 		expect(canTakeBack({ kind: 'message', id: 'q1', at: 0, text: '', files: [], posted, failed: 'The file didn’t upload' })).toBe(false);
+		expect(canTakeBack(edit('e1', 'Hi', { files: [], posted, failed: 'The file didn’t upload' }))).toBe(false);
 	});
 });
 

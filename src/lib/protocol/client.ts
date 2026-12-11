@@ -2105,8 +2105,9 @@ export class ChatClient {
 	 * Replaces the text (and optionally the format) and keeps every other body
 	 * key. With `edits`, the embeds change in the same save: those removed are
 	 * left out, and those renamed get their new `title`; any it names that are
-	 * gone already are skipped. With `mentions`, they replace the body's
-	 * (§3.5): who the new text mentions, none leaving the key out.
+	 * gone already are skipped, and those `added` go after the rest (§4.8.2).
+	 * With `mentions`, they replace the body's (§3.5): who the new text
+	 * mentions, none leaving the key out.
 	 */
 	editMessage(messageId: string, text: string, format?: MessageFormat, edits?: EmbedEdits, mentions?: string[], requestId?: string): OperationHandle<MessageResult> {
 		const current = this.messageBase(messageId);
@@ -2116,16 +2117,18 @@ export class ChatClient {
 			if (named.length > 0) rest.mentions = named;
 			else delete rest.mentions;
 		}
-		if (!edits || !Array.isArray(embeds)) return this.saveMessage(messageId, { body: { ...rest, ...(embeds !== undefined ? { embeds } : {}) } }, requestId);
+		const added = edits?.added ?? [];
+		if (!edits || (!Array.isArray(embeds) && !added.length)) return this.saveMessage(messageId, { body: { ...rest, ...(embeds !== undefined ? { embeds } : {}) } }, requestId);
 		const removed = new Set((edits.removed ?? []).map(embedKey));
 		const titles = new Map((edits.renamed ?? []).map(({ embed, title }) => [embedKey(embed), title]));
-		const kept = embeds.flatMap((entry): JsonValue[] => {
+		const kept = (Array.isArray(embeds) ? embeds : []).flatMap((entry): JsonValue[] => {
 			if (!isJsonObject(entry)) return [entry];
 			const key = embedKey(entry);
 			if (removed.has(key)) return [];
 			const title = titles.get(key);
 			return [title === undefined ? entry : renamedEmbed(entry, title)];
 		});
+		kept.push(...(added as JsonValue[]));
 		return this.saveMessage(messageId, { body: kept.length ? { ...rest, embeds: kept } : rest }, requestId);
 	}
 

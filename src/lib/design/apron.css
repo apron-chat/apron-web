@@ -148,6 +148,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
 .ap-msg-pinged { animation: ap-ping .9s ease-out 1; }
 @keyframes ap-ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
 .ap-msg-highlighted, .ap-msg-highlighted:hover { background: var(--bg-300); }
+/* The message the composer is editing: marked, as a reply's quote is, while its text shows as sent until saved. */
+.ap-msg-editing, .ap-msg-editing:hover { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
 /* The dock's slot (Message.svelte), which the toolbar moves into: no box of its own, so the toolbar sits as it would in the row. */
 .ap-msg-dock { display: contents; }
 .ap-msg-actions { position: absolute; top: calc(var(--space-1) - var(--ap-actions-h)); inset-inline-end: var(--space-2); z-index: var(--z-float); visibility: hidden; }
@@ -593,6 +595,9 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-composer-reply-icon { flex: none; width: 15px; height: 15px; }
 .ap-composer-reply-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1_5); }
 .ap-composer-reply-label, .ap-composer-reply-text > .ap-avatar { flex: none; }
+/* The tab's text as a button (`onquote`): it goes to the message, and reads as text until pointed at. */
+.ap-composer-reply-jump { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ap-composer-reply-jump:hover .ap-composer-reply-quote, .ap-composer-reply-jump:focus-visible .ap-composer-reply-quote { text-decoration: underline; }
 .ap-composer-reply-who { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
 .ap-composer-reply-quote { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-composer-reply > .ap-iconbtn { flex: none; }
@@ -2441,15 +2446,6 @@ img.ap-anim-waiting { visibility: hidden; }
 .ap-attachment-renaming .ap-attachment-thumb img { width: 100%; max-width: none; }
 .ap-attachment-renaming .ap-attachment-label { padding-top: var(--space-1); padding-bottom: var(--space-1); }
 /* MessageEditor: a message being edited, in place; its text over its files, which can be removed or renamed, and Save */
-.ap-msgedit { display: flex; flex-direction: column; margin-top: 2px; background: var(--bg-200); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); }
-.ap-msgedit:focus-within { border-color: var(--focus); }
-.ap-msgedit .ap-attachments { padding: var(--space-3) var(--space-3) var(--space-1); }
-.ap-msgedit-field { display: block; width: 100%; box-sizing: border-box; min-height: calc(var(--leading-body) + 2 * var(--space-2)); max-height: 40vh; field-sizing: content; padding: var(--space-2) var(--space-3); border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-body); line-height: var(--leading-body); resize: none; outline: none; }
-/* Your own field (`field`), such as a ComposerEditable with `ap-msgedit-field`: its autocomplete picker anchors above it. */
-.ap-msgedit-wrap { position: relative; }
-.ap-msgedit-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: 0 var(--space-2) var(--space-2) var(--space-3); }
-.ap-msgedit-hint { margin-inline-end: auto; font-size: var(--text-xs); line-height: var(--leading-sm); color: var(--ink-muted); }
-.ap-msgedit-hint kbd { font: inherit; font-weight: 600; color: var(--ink); }
 /* terminal (§4.8.6): a header, then the screen, 80 columns by 40 rows, which the app draws with xterm.js at the font that
    fits the box's width, and as tall as the rows written (it sets the height). Its ground is the terminal theme's. */
 .ap-embed.ap-embed-terminal { width: var(--embed-terminal-w); max-width: 100%; overflow: hidden; border: 1px solid var(--line); background: var(--bg-rail); }

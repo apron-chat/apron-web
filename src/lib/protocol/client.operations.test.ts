@@ -276,6 +276,18 @@ describe('saves', () => {
 		expect(socket.request('message').params.body).toEqual({ text: 'bare', format: 'markdown' });
 	});
 
+	it('adds embeds after those an edit keeps, to a message with none as well', async () => {
+		await connect();
+		const notes = { embed_id: 'e2', kind: 'upload', title: 'notes.txt', url: 'https://chat.test/f/2' };
+		const upload = { kind: 'upload', title: 'cat.png' };
+		socket.receive({ method: 'message', params: message('100', { body: { text: 'see', format: 'markdown', embeds: [notes] } }) });
+		quiet(client.editMessage('100', 'see this', undefined, { added: [upload] }));
+		expect(socket.request('message').params.body).toEqual({ text: 'see this', format: 'markdown', embeds: [notes, upload] });
+		socket.receive({ method: 'message', params: message('101', { body: { text: 'bare', format: 'markdown' } }) });
+		quiet(client.editMessage('101', 'bare', undefined, { added: [upload] }));
+		expect(socket.request('message').params.body).toEqual({ text: 'bare', format: 'markdown', embeds: [upload] });
+	});
+
 	it('replaces body.mentions with those an edit names, drops them for none, and keeps them when not given', async () => {
 		await connect();
 		socket.receive({ method: 'message', params: message('100', { body: { text: '@ada hi', mentions: ['ada'] } }) });

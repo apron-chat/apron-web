@@ -16,11 +16,9 @@
 		row: () => MessageView;
 		on: MessageHandlers;
 		testids: MessageTestids;
-		/** In place of the body while this row is being edited, given its view. */
-		editor: (view: MessageView) => Snippet<[MessageView]> | undefined;
 		embed: Snippet<[MessageEmbed]>;
 	}
-	let { row, on, testids, editor, embed }: Props = $props();
+	let { row, on, testids, embed }: Props = $props();
 
 	// Set at once by the effect below, which first runs as the row is made, before anything draws.
 	let view = $state.raw() as MessageView;
@@ -29,4 +27,4 @@
 	});
 </script>
 
-<Message {view} {on} {testids} editor={editor(view)} {embed} />
+<Message {view} {on} {testids} {embed} />

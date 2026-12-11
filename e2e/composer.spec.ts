@@ -282,50 +282,6 @@ test.describe('role mentions in the composer', () => {
 	});
 });
 
-test.describe('the message editor\u2019s picker', () => {
-	test.use({ viewport: { width: 1280, height: 480 } });
-
-	test('opens below the field where the timeline has no room above it, and stays in view', async ({ preview, page }) => {
-		await preview.open();
-		await preview.composer().click();
-		await page.keyboard.type('edit me');
-		await page.keyboard.press('Enter');
-		const mine = preview.message('edit me');
-		await expect(mine).toBeVisible();
-		// Messages after it, so it can be scrolled to the top of the timeline and edited there.
-		for (let n = 1; n <= 16; n++) await preview.post('general', 'grace', `filler ${n}`);
-		await expect(preview.message('filler 16')).toBeVisible();
-		await mine.evaluate((row) => row.scrollIntoView({ block: 'start' }));
-		await expect(async () => {
-			await mine.hover();
-			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
-		}).toPass();
-		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
-		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
-		await expect(editor).toBeFocused();
-		await page.keyboard.type(' @');
-		const list = page.getByTestId('message-editor').getByRole('listbox');
-		await expect(list).toBeVisible();
-		const [box, timeline] = await Promise.all([list.boundingBox(), page.locator('.ap-timeline').boundingBox()]);
-		// Whole in the timeline that clips it, below the field, which opening it didn't move.
-		expect(box!.y).toBeGreaterThanOrEqual(timeline!.y);
-		expect(box!.y + box!.height).toBeLessThanOrEqual(timeline!.y + timeline!.height);
-		await expect(list).toHaveClass(/ap-mpick-below/);
-		expect((await editor.boundingBox())!.y).toBeLessThan(box!.y);
-
-		// The Restore bar, where the picker went: below the field, in view.
-		await page.keyboard.press('Escape');
-		await page.keyboard.type(' and then a great many more words, enough to count as a real loss of writing if they were all lost at once by mistake.');
-		await page.keyboard.press('ControlOrMeta+a');
-		await page.keyboard.type('x');
-		const bar = page.getByTestId('message-editor').getByTestId('draft-undo');
-		await expect(bar).toHaveClass(/ap-mpick-below/);
-		await expect(bar).toBeInViewport({ ratio: 1 });
-		await bar.getByRole('button', { name: 'Restore', exact: true }).click();
-		await expect(editor).toContainText('a real loss of writing');
-	});
-});
-
 test.describe('Enter on a handheld device', () => {
 	test.use(DEVICES.phone);
 
@@ -1125,5 +1081,125 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 				await expect(preview.composer()).toBeFocused();
 			});
 		});
+	});
+});
+
+test.describe('editing in the composer', () => {
+	test.use(DEVICES.desktop);
+
+	test('takes the composer’s place, marking the row, and the draft comes back as it was once saved', async ({ preview, page }) => {
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('edit me');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('edit me');
+		await expect(mine).toBeVisible();
+		await preview.composer().click();
+		await page.keyboard.type('half a thought');
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
+		await expect(editor).toBeFocused();
+		await expect(preview.composer()).toHaveCount(0);
+		await expect(mine).toHaveClass(/ap-msg-editing/);
+		await expect(page.getByTestId('message-editor').getByRole('button', { name: 'Insert emoji' })).toBeVisible();
+		await page.keyboard.type(', edited');
+		await page.keyboard.press('Enter');
+		await preview.waitForSent('message', (p) => p.message_id !== undefined && p.body?.text === 'edit me, edited');
+		await expect(preview.composer()).toHaveText('half a thought');
+		await expect(mine).not.toHaveClass(/ap-msg-editing/);
+	});
+});
+
+test.describe('files attached while editing', () => {
+	test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload'] } });
+
+	test('a pasted image is attached to the message being edited, not the draft, and goes with the save', async ({ preview, page }) => {
+		await preview.open();
+		await preview.composer().click();
+		await page.keyboard.type('add a picture');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('add a picture');
+		await expect(mine).toBeVisible();
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
+		await expect(editor).toBeFocused();
+		await editor.evaluate((field) => {
+			// A 1×1 PNG, as a copied screenshot pastes.
+			const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+			const data = new DataTransfer();
+			data.items.add(new File([png], 'image.png', { type: 'image/png' }));
+			field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+		});
+		const staged = page.getByTestId('message-editor').getByTestId('staged-files');
+		await expect(staged.getByRole('button', { name: 'Remove image.png' })).toBeVisible();
+		await page.keyboard.press('Enter');
+		const sent = await preview.waitForSent('message', (p) => p.message_id !== undefined && (p.body?.embeds ?? []).some((embed: { kind?: string }) => embed.kind === 'upload'));
+		expect(sent.body.text).toBe('add a picture');
+		await expect(page.getByTestId('message-editor')).toHaveCount(0);
+		await expect(page.getByTestId('staged-files')).toHaveCount(0);
+		await expect(mine.getByRole('figure', { name: 'image.png' })).toBeVisible();
+	});
+});
+
+test.describe('an edit in progress', () => {
+	test.use(DEVICES.desktop);
+
+	test('stays with its room while you go elsewhere, its tab goes to the message, and a reply asks before dropping it', async ({ preview, page }) => {
+		await preview.open();
+		await preview.post('general', 'grace', 'Can someone check the deploy checklist before Friday?');
+		await preview.composer().click();
+		await page.keyboard.type('edit me');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('edit me');
+		await expect(mine).toBeVisible();
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
+		await expect(editor).toBeFocused();
+		await page.keyboard.type(' later');
+
+		// Away and back: the edit is as it was.
+		await preview.openRoom('engineering');
+		await expect(editor).toHaveCount(0);
+		await expect(preview.composer()).toBeVisible();
+		await preview.openRoom('general');
+		await expect(editor).toHaveText('edit me later');
+
+		// The tab names the message and goes to it, the keyboard staying in the field.
+		const tab = page.getByTestId('message-editor').getByRole('button', { name: /Editing/ });
+		await expect(tab).toContainText('edit me');
+		await tab.click();
+		await expect(mine).toHaveClass(/ap-msg-highlighted/);
+
+		// Reply on another message asks before dropping the changed edit: kept, then dropped.
+		const other = preview.message('Can someone check the deploy checklist before Friday?');
+		const reply = async () => {
+			await expect(async () => {
+				await other.hover();
+				await expect(other.getByRole('button', { name: 'Reply to message', exact: true })).toBeVisible({ timeout: 1000 });
+			}).toPass();
+			await other.getByRole('button', { name: 'Reply to message', exact: true }).click();
+		};
+		let asked = '';
+		page.once('dialog', (dialog) => { asked = dialog.message(); void dialog.dismiss(); });
+		await reply();
+		await expect.poll(() => asked).toContain('Discard your changes');
+		await expect(editor).toHaveText('edit me later');
+		page.once('dialog', (dialog) => void dialog.accept());
+		await reply();
+		await expect(editor).toHaveCount(0);
+		await expect(page.getByTestId('reply-draft')).toBeVisible();
+		await expect(preview.composer()).toBeFocused();
 	});
 });

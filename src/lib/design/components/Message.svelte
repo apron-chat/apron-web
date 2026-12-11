@@ -26,7 +26,7 @@
 
 	/**
 	 * One message row, drawn from a MessageView. The header, body and reactions are its own; the quote, the messages,
-	 * rooms and threads its links point to, the embeds, the hover toolbar and the editor are parts it adds only to the
+	 * rooms and threads its links point to, the embeds and the hover toolbar are parts it adds only to the
 	 * rows that have them. The toolbar is the dock's (`message-dock.svelte.ts`), the only one, moved into whichever row a
 	 * pointer, focus or long press reaches; a row reached while another is using it shows none until reached again.
 	 */
@@ -34,12 +34,10 @@
 		view: MessageView;
 		on?: MessageHandlers;
 		testids?: MessageTestids;
-		/** In place of the body while the message is being edited, such as your MessageEditor. Pass it to that row only. */
-		editor?: Snippet<[MessageView]>;
 		/** Draws one embed, in place of the design system's Embed. */
 		embed?: Snippet<[MessageEmbed]>;
 	}
-	let { view, on = NONE, testids, editor, embed }: Props = $props();
+	let { view, on = NONE, testids, embed }: Props = $props();
 
 	/**
 	 * It holds the dock: its toolbar is in the row, in its slot. Not state: moving the toolbar between rows changes
@@ -74,8 +72,8 @@
 
 	const t = $derived(times(view.timestamp, view.time));
 	const quoted = $derived(Boolean(view.reply) && !view.deleted);
-	/** Marks of your actions not yet confirmed, at the end of its text line: none in its editor. */
-	const marked = $derived(Boolean(view.pending?.length) && !editor);
+	/** Marks of your actions not yet confirmed, at the end of its text line. */
+	const marked = $derived(Boolean(view.pending?.length));
 	const grouped = $derived(view.grouped && !quoted);
 	/** A check column: select mode, on a message you may pick. */
 	const checkable = $derived(Boolean(view.selecting && view.caps?.select));
@@ -401,7 +399,7 @@
 	{#snippet marks()}<PendingMarks marks={view.pending!} onopen={on.pending && ((id, anchor) => on.pending!(view, id, anchor))} testid={testids?.pending} />{/snippet}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<article
-		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held', (view.edited || view.editedBy) && view.body && !view.writing && !view.waiting && !view.deleted && !editor && 'ap-msg-is-edited', marked && 'ap-has-marks', view.unconfirmed && !editor && 'ap-msg-unconfirmed']}
+		class={['ap-msg', grouped && 'ap-msg-grouped', view.mention && 'ap-msg-mention', view.pinged && 'ap-msg-pinged', view.highlighted && 'ap-msg-highlighted', checkable && 'ap-msg-selectable', checkable && view.selected && 'ap-msg-selected', touch && !held && !view.selecting && 'ap-msg-dismissed', held && 'ap-msg-held', (view.edited || view.editedBy) && view.body && !view.writing && !view.waiting && !view.deleted && 'ap-msg-is-edited', marked && 'ap-has-marks', view.unconfirmed && 'ap-msg-unconfirmed', view.editing && 'ap-msg-editing']}
 		style:--ap-marks={marked ? view.pending!.length : undefined}
 		data-message-id={view.id}
 		data-timeline-item=""
@@ -440,7 +438,6 @@
 				</header>
 			{/if}
 			{#if view.deleted}<div class="ap-msg-tomb">Message deleted{#if marked}{@render marks()}{/if}</div>
-			{:else if editor}{@render editor(view)}
 			{:else}
 				<!-- An absent format is plain (§3.5); only an explicit `markdown` body is rendered as Markdown. -->
 				<!-- The edited dot, or who else saved its text (`ext:editors`), at the end of its last line: never while its live text is still coming, which no one else may save over. Its words are CSS's, so copying the text leaves them out. -->

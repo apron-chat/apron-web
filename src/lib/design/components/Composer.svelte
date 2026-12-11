@@ -9,6 +9,7 @@
 	import Minimize from '@lucide/svelte/icons/minimize-2';
 	import Mic from '@lucide/svelte/icons/mic';
 	import Paperclip from '@lucide/svelte/icons/paperclip';
+	import Pencil from '@lucide/svelte/icons/pencil';
 	import Reply from '@lucide/svelte/icons/reply';
 	import Smile from '@lucide/svelte/icons/smile';
 	import Square from '@lucide/svelte/icons/square';
@@ -93,7 +94,7 @@
 		 * one line of its text, cut short, with an × that cancels the reply.
 		 */
 		reply?: { name?: string; text: string; avatar?: MediaSrc; hue?: number };
-		/** Replaces the reply's text after the name, such as with its mentions drawn as chips. */
+		/** Replaces the reply's text after the name (or the edited message's, `editText`), such as with its mentions drawn as chips. */
 		replyText?: Snippet;
 		oncancelreply?: () => void;
 		/** The draft's files, above the field (in an <Attachments>): AttachmentTiles, each removable and maybe renamable. */
@@ -158,13 +159,26 @@
 		expandTestid?: string;
 		/** `data-testid` on the full panel. */
 		panelTestid?: string;
+		/**
+		 * The Composer edits a message already sent: "Editing" and the message's first line (`editText`) show with × on
+		 * the field's top edge in place of a reply, Send reads Save, and the keys shown save. Its `attachments` are the
+		 * message's embeds.
+		 */
+		oncancel?: () => void;
+		/** The first line of the message being edited (`oncancel`), on its tab after "Editing". */
+		editText?: string;
+		/** The tab's text, a reply's or an edit's, is a button that goes to the message it names. */
+		onquote?: () => void;
 	}
 	let {
 		room, placeholder, value = $bindable(''), oninput, onsend, canSend, waitUntil, sending = false, canUpload, onfiles, accept, onattachdraft, disabled, canRecord, onrecord, onstoprecording, recording, recordingTime, thread, canCommand, live,
 		field, onemoji, emojiOpen, emojiButton = $bindable(), reply, replyText, oncancelreply, attachments, previews, preview, onremovepreview, picker,
 		replyTestid, attachmentsTestid, previewsTestid, fileInputTestid, commandTestid, liveTestid, emojiTestid, sendTestid, class: className,
-		onexpand, expanded = false, oncollapse, toolbar, rendered, previewing = false, onpreview, sendKeys, facts, expandTestid, panelTestid
+		onexpand, expanded = false, oncollapse, toolbar, rendered, previewing = false, onpreview, sendKeys, facts, expandTestid, panelTestid, oncancel, editText, onquote
 	}: Props = $props();
+
+	/** It edits a sent message (`oncancel`). */
+	const editing = $derived(Boolean(oncancel));
 
 	const ph = $derived(placeholder || (thread ? `Reply in ${roomName(thread.name, thread.thread, { thread: true })}` : `Message ${room || ''}`));
 	/** `facts`, else the draft's own, read on every key. */
@@ -176,7 +190,7 @@
 	 * What `field` is drawn with, kept as one object while its parts are the same: a snippet reads its arguments
 	 * afresh at every use, and the field reads `disabled` several times a key.
 	 */
-	const fieldArgs = $derived({ placeholder: ph, disabled: !!disabled, command: cmd });
+	const fieldArgs = $derived({ placeholder: editing ? (placeholder ?? '') : ph, disabled: !!disabled, command: cmd, label: editing ? 'Edit message' : cmd ? 'Command' : 'Message' });
 	const sendable = $derived(canSend ?? (!draft.blank || !!attachments || !!live));
 	/** What's left of a wait on sending, while there is one. */
 	const waitLeft = $derived(waitUntil === undefined ? 0 : Math.max(0, waitUntil - secondNow()));
@@ -302,14 +316,23 @@
 	<div class="ap-composer-wrap">
 		{@render picker?.()}
 		<!-- The reply, a tab on the field's top edge: part of what's being written, not a line floating over the timeline. -->
-		{#if reply}
+		{#if editing}
+			<!-- An edit, a tab on the field's top edge as a reply is: the draft waits behind it. -->
+			<div class="ap-composer-reply" role="status">
+				<Pencil class="ap-composer-reply-icon" aria-hidden="true" />
+				{#snippet edited()}<span class="ap-composer-reply-label">Editing</span>{#if editText !== undefined}{' '}<bdi class="ap-composer-reply-quote">{#if replyText}{@render replyText()}{:else}{editText}{/if}</bdi>{/if}{/snippet}
+				{@render tabText(edited)}
+				<button type="button" class="ap-iconbtn" aria-label="Cancel editing" title="Cancel editing (Esc)" onclick={oncancel}><X class="ap-x" aria-hidden="true" /></button>
+			</div>
+		{:else if reply}
 			<div class="ap-composer-reply" data-testid={replyTestid} role="status">
 				<Reply class="ap-composer-reply-icon" aria-hidden="true" />
-				<span class="ap-composer-reply-text"><span class="ap-composer-reply-label">Replying to</span>{' '}{#if reply.name}<Avatar name={reply.name} src={reply.avatar} hue={reply.hue} size="xs" /><bdi class="ap-composer-reply-who">{reply.name}</bdi><span class="ap-sr">:</span>{' '}{/if}<bdi class="ap-composer-reply-quote">{#if replyText}{@render replyText()}{:else}{reply.text}{/if}</bdi></span>
+				{#snippet replied()}<span class="ap-composer-reply-label">Replying to</span>{' '}{#if reply?.name}<Avatar name={reply.name} src={reply.avatar} hue={reply.hue} size="xs" /><bdi class="ap-composer-reply-who">{reply.name}</bdi><span class="ap-sr">:</span>{' '}{/if}<bdi class="ap-composer-reply-quote">{#if replyText}{@render replyText()}{:else}{reply?.text}{/if}</bdi>{/snippet}
+				{@render tabText(replied)}
 				<button type="button" class="ap-iconbtn" aria-label="Cancel reply" title="Cancel reply (Esc)" onclick={oncancelreply}><X class="ap-x" aria-hidden="true" /></button>
 			</div>
 		{/if}
-		<form class={['ap-composer', reply && 'ap-composer-replying', disabled && 'ap-composer-disabled', cmd && 'ap-composer-cmd', grown && 'ap-composer-grown', expanded && previewing && rendered && 'ap-composer-previewing']} aria-label="Send a message" onsubmit={submit} bind:this={form}>
+		<form class={['ap-composer', (reply || editing) && 'ap-composer-replying', disabled && 'ap-composer-disabled', cmd && 'ap-composer-cmd', grown && 'ap-composer-grown', expanded && previewing && rendered && 'ap-composer-previewing']} aria-label={editing ? 'Edit message' : 'Send a message'} onsubmit={submit} bind:this={form}>
 			{#if expanded}
 				<div class="ap-mdhead">
 					{#if !previewing}{@render toolbar?.()}{/if}
@@ -352,7 +375,7 @@
 				{#if live}<span class="ap-composer-cmdtag ap-composer-livetag" data-testid={liveTestid} title="Everyone sees this message as you type it; Send finishes it"><span class="ap-composer-livedot" aria-hidden="true"></span><span class="ap-pill-label">Live</span></span>{/if}
 				{#if field}{@render field(fieldArgs)}
 				{:else}
-					<textarea rows="1" dir="auto" placeholder={ph} {disabled} aria-label={cmd ? 'Command' : 'Message'} class={['ap-composer-field', className]} bind:value={() => value, (v) => { value = v; oninput?.(v); }}></textarea>
+					<textarea rows="1" dir="auto" placeholder={fieldArgs.placeholder} {disabled} aria-label={fieldArgs.label} class={['ap-composer-field', className]} bind:value={() => value, (v) => { value = v; oninput?.(v); }}></textarea>
 				{/if}
 			{/if}
 			{#if onemoji || expandable}
@@ -370,11 +393,17 @@
 					{/if}
 				</span>
 			{/if}
-			{#if expanded && sendKeys?.length && !recording}<span class="ap-composer-keys">{#each sendKeys as key, index (index)}<kbd>{key}</kbd>{/each} to send</span>{/if}
+			{#if expanded && sendKeys?.length && !recording}<span class="ap-composer-keys">{#each sendKeys as key, index (index)}<kbd>{key}</kbd>{/each} to {editing ? 'save' : 'send'}</span>{/if}
 			<!-- Pressing Send leaves the focus in the field, so a phone's keyboard stays up between messages rather than dropping and coming back. -->
-			<Button type="submit" size="sm" variant="primary" class={waitLeft > 0 ? 'ap-composer-wait' : sending ? 'ap-composer-sending' : undefined} data-testid={sendTestid} onmousedown={(e) => e.preventDefault()} aria-label={waitLeft > 0 ? `Send again in ${waitWords(waitLeft, waitLeft >= LONG_WAIT_MS)}` : sending ? 'Sending…' : cmd ? 'Run command' : 'Send message'} disabled={disabled || recording || !sendable || waitLeft > 0 || sending}>
-				{#snippet children()}{#if waitLeft > 0}<Hourglass size={14} aria-hidden="true" />{waitLabel(waitLeft, waitLeft >= LONG_WAIT_MS)}{:else if sending}<span class="ap-composer-send-label">{cmd ? 'Run' : 'Send'}</span><span class="ap-composer-spin" aria-hidden="true"></span>{:else}{cmd ? 'Run' : 'Send'}{/if}{/snippet}
+			<Button type="submit" size="sm" variant="primary" class={waitLeft > 0 ? 'ap-composer-wait' : sending ? 'ap-composer-sending' : undefined} data-testid={sendTestid} onmousedown={(e) => e.preventDefault()} aria-label={editing ? 'Save changes' : waitLeft > 0 ? `Send again in ${waitWords(waitLeft, waitLeft >= LONG_WAIT_MS)}` : sending ? 'Sending…' : cmd ? 'Run command' : 'Send message'} title={editing && !sendable ? 'A message needs text or an attachment; delete it instead' : undefined} disabled={disabled || recording || !sendable || waitLeft > 0 || sending}>
+				{#snippet children()}{#if editing}Save{:else if waitLeft > 0}<Hourglass size={14} aria-hidden="true" />{waitLabel(waitLeft, waitLeft >= LONG_WAIT_MS)}{:else if sending}<span class="ap-composer-send-label">{cmd ? 'Run' : 'Send'}</span><span class="ap-composer-spin" aria-hidden="true"></span>{:else}{cmd ? 'Run' : 'Send'}{/if}{/snippet}
 			</Button>
 		</form>
 	</div>
 </div>
+
+<!-- A tab's text: with `onquote`, a button that goes to the message it names, the keyboard staying in the field. -->
+{#snippet tabText(content: Snippet)}
+	{#if onquote}<button type="button" class="ap-composer-reply-text ap-composer-reply-jump" title="Go to the message" onmousedown={(e) => e.preventDefault()} onclick={onquote}>{@render content()}</button>
+	{:else}<span class="ap-composer-reply-text">{@render content()}</span>{/if}
+{/snippet}

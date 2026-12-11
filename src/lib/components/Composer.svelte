@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import type { MentionPerson } from '$lib/protocol/markdown';
 	import type { RoomSuggestion } from '$lib/ui/room-autocomplete';
 	import type { CommandOffer } from '$lib/ui/command-query';
@@ -22,6 +22,7 @@
 	import DesignComposer from '$lib/design/components/Composer.svelte';
 	import MessageField from './MessageField.svelte';
 	import { VoiceRecorder, type VoiceFormat } from '$lib/ui/voice-recorder.svelte';
+	import { until } from '$lib/ui/timeline-viewport.svelte';
 	import type { ComposerField, MediaSrc } from '$lib/design/components/types';
 	import { draftPreview, formatToolbar } from './lazy';
 
@@ -50,7 +51,7 @@
 		 * without them. Emptied with the draft.
 		 */
 		dismissed?: string[];
-		placeholder: string;
+		placeholder?: string;
 		/**
 		 * Nothing can be written. The page never sets it: a draft is local, so the field takes typing whatever the
 		 * connection, and only Send waits for it (`holdSend`).
@@ -62,7 +63,7 @@
 		 */
 		holdSend?: boolean;
 		/** Attachments and voice clips (capability `embed:upload`, §4.8.4): each file goes out as an `upload` embed. */
-		canUpload: boolean;
+		canUpload?: boolean;
 		/**
 		 * The types of attachment the server takes and their limits, where it
 		 * states them (`ext.media.upload`, EXT.md §6): the file picker offers
@@ -99,16 +100,16 @@
 		 * its text was written, for a remote user's (`Directory.textOrigin`).
 		 */
 		reply?: { name?: string; text: string; avatar?: MediaSrc; hue?: number; origin?: TextOrigin };
-		oninput: () => void;
+		oninput?: () => void;
 		onsend: () => void;
 		/** Picked or pasted files, or a finished voice clip, to attach to the draft. */
-		onfiles: (files: File[]) => void;
+		onfiles?: (files: File[]) => void;
 		/** A staged file's (x): take it off the draft. */
-		onunstage: (id: string) => void;
+		onunstage?: (id: string) => void;
 		/** A staged file's new name, which it is sent with. */
-		onrename: (id: string, title: string) => void;
+		onrename?: (id: string, title: string) => void;
 		/** Escape while replying (`reply`) cancels it too. */
-		oncancelreply: () => void;
+		oncancelreply?: () => void;
 		/** Escape no picker took, before a reply's cancel, such as to put away an ask about the draft. True when it did something. */
 		onescape?: () => boolean;
 		/** ↑ in the empty field: the keyboard goes up to the messages. True when there was one to go to. */
@@ -121,8 +122,28 @@
 		waitUntil?: number;
 		/** A message sent from here is still on its way (waiting for its link previews): Send spins, and holds. */
 		sending?: boolean;
+		/**
+		 * It edits a message already sent, in place of the draft (the page's MessageEditor): `onsend` saves, Escape no picker or
+		 * full panel took cancels, and the message's embeds show before the files attached to it (`files`). It sends no
+		 * link previews and has no commands.
+		 */
+		edit?: {
+			/** The message's embeds over the field, as tiles. */
+			embeds?: Snippet;
+			/** A message keeps text or an embed (§3.5): Save is off once neither is left. */
+			canSave: boolean;
+			/** `user_id`s an `@` of which is a chip: who the message mentions now. */
+			known?: string[];
+			/** The message's first line, on the tab over the field, and where its text was written. */
+			quote?: { text: string; origin?: TextOrigin };
+			/** The tab's text: goes to the message. */
+			onjump?: () => void;
+			oncancel: () => void;
+		};
+		/** The reply's tab: its text goes to the message replied to. */
+		onjumpreply?: () => void;
 	}
-	let { value = $bindable(), pane, mentions = $bindable([]), dismissed = $bindable([]), placeholder, disabled = false, holdSend = false, canUpload, files = [], uploadLimits, canCommand = false, live, people, outsiders, quiet, rooms = [], commands, reply, oninput, onsend, onfiles, onunstage, onrename, oncancelreply, onescape, onup, onmention, outsideLabel, waitUntil, sending = false }: Props = $props();
+	let { value = $bindable(), pane, mentions = $bindable([]), dismissed = $bindable([]), placeholder, disabled = false, holdSend = false, canUpload, files = [], uploadLimits, canCommand = false, live, people, outsiders, quiet, rooms = [], commands, reply, oninput, onsend, onfiles, onunstage, onrename, oncancelreply, onescape, onup, onmention, outsideLabel, waitUntil, sending = false, edit, onjumpreply }: Props = $props();
 
 	/** The field: chips and autocomplete, as in the message editor. */
 	let field = $state<MessageField | undefined>();
@@ -167,22 +188,22 @@
 	let canRecord = $derived(canUpload && voice !== undefined && Boolean(navigator.mediaDevices?.getUserMedia));
 	/** What the field tells of the draft as it changes (`DraftField.facts`), where reading it would ask again on every key; the draft's own until the field is drawn. */
 	let facts = $derived(field?.facts() ?? draftFacts(value));
-	let command = $derived(canCommand && facts.command && !live);
+	let command = $derived(canCommand && facts.command && !live && !edit);
 	/** Commands are offered as they're typed only where they're sent as commands, and not while the draft is live text. */
-	let offersCommands = $derived(canCommand && !live && commands !== undefined);
+	let offersCommands = $derived(canCommand && !live && !edit && commands !== undefined);
 	let emojiOpen = $derived(emojiPicker.isOpenFor(emojiButton));
 	/**
-	 * Expand is offered once the draft has a second line and can be written; the design system's Composer leaves it
-	 * out for a command or live text.
+	 * Expand is offered once the draft has a second line and can be written, and always on an edit, whose formatting is
+	 * there; the design system's Composer leaves it out for a command or live text.
 	 */
-	let canExpand = $derived(!expanded && !disabled && facts.multiline);
+	let canExpand = $derived(!expanded && !disabled && (facts.multiline || Boolean(edit)));
 	/** Bumped when a fetched preview arrives, so the previews below are redrawn. */
 	let previewsArrived = $state(0);
 	/**
 	 * The draft where it may hold a link (every one previewed has `://`), else empty: what link previews read, so a
 	 * draft without a link doesn't look for them again on every key. A link in a spoiler gets none, which would show it.
 	 */
-	let linkText = $derived(facts.linked ? maskSpoilers(value) : '');
+	let linkText = $derived(facts.linked && !edit ? maskSpoilers(value) : '');
 	/** The previews last found: kept while typing finds the same ones, so their cards aren't drawn again on every key. */
 	let lastPreviews: LinkEmbed[] = NO_PREVIEWS;
 	/** The link embeds the draft will be sent with (a command takes none). */
@@ -208,8 +229,9 @@
 		if (facts.blank && untrack(() => dismissed.length)) dismissed = [];
 	});
 
-	export function focus(): void {
-		field?.focus();
+	/** Focuses the field, the caret where it was (or, with `end`, at the end). */
+	export function focus(end = false): void {
+		field?.focus(end);
 	}
 
 	/** The full panel is open, to make room for it. Reactive. */
@@ -277,10 +299,10 @@
 		const max = (type: string) => (uploadLimits ? mediaLimit(uploadLimits, type)?.max_bytes : undefined) ?? Infinity;
 		const taken = DRAFT_TYPES.filter((type) => !uploadLimits || mediaLimit(uploadLimits, type));
 		const type = taken.find((each) => size <= max(each));
-		onfiles([new File([value], 'message.md', { type: type ?? taken.reduce((a, b) => (max(b) > max(a) ? b : a)) })]);
+		onfiles?.([new File([value], 'message.md', { type: type ?? taken.reduce((a, b) => (max(b) > max(a) ? b : a)) })]);
 		if (!type) return;
 		value = '';
-		oninput();
+		oninput?.();
 	}
 
 	/** Opens or closes the full panel around the same field, and puts the keyboard back in it, where it was. */
@@ -300,7 +322,8 @@
 			// Taken: an ask about the draft went away, and the reply stays.
 		} else if (event.key === 'Escape' && expanded) setExpanded(false);
 		else if (expanded) return false;
-		else if (event.key === 'Escape' && reply) oncancelreply();
+		else if (event.key === 'Escape' && edit) edit.oncancel();
+		else if (event.key === 'Escape' && reply) oncancelreply?.();
 		else if (!(event.key === 'ArrowUp' && !value && files.length === 0 && onup?.())) return false;
 		event.preventDefault();
 		return true;
@@ -322,20 +345,27 @@
 		const files = pastedFiles(event.clipboardData);
 		if (canUpload && !disabled && !recording && files.length) {
 			event.preventDefault();
-			onfiles(files);
+			onfiles?.(files);
 			return;
 		}
-		void linkPreviews.prefetch(event.clipboardData?.getData('text/plain') ?? '');
+		if (!edit) void linkPreviews.prefetch(event.clipboardData?.getData('text/plain') ?? '');
 	}
 
 	/** Microphone: record, then hand the clip over as an audio file. */
 	function startRecording(): void {
 		if (disabled || !canRecord || !voice) return;
-		void recorder.start(voice, (clip) => onfiles([clip]));
+		void recorder.start(voice, (clip) => onfiles?.([clip]));
 	}
 
 	function stopRecording(send = true): void {
 		recorder.stop(send);
+	}
+
+	/** Stops a recording under way, its clip going to the draft's files as Stop would: resolves once it is there. */
+	export async function finishRecording(): Promise<void> {
+		if (recorder.phase === 'idle') return;
+		stopRecording();
+		await until(() => recorder.phase === 'idle', 2000);
 	}
 </script>
 
@@ -344,7 +374,7 @@
 	{placeholder}
 	{value}
 	{disabled}
-	canSend={holdSend ? false : undefined}
+	canSend={edit ? edit.canSave : holdSend ? false : undefined}
 	{canCommand}
 	{live}
 	{canUpload}
@@ -365,7 +395,7 @@
 	{reply}
 	{replyText}
 	{oncancelreply}
-	attachments={files.length > 0 ? staged : undefined}
+	attachments={(edit?.embeds || files.length > 0) ? attached : undefined}
 	previews={previewCards}
 	{preview}
 	onremovepreview={(index) => dismissPreview(previews[index]?.url ?? '')}
@@ -378,7 +408,7 @@
 	emojiTestid="emoji-button"
 	sendTestid="send-button"
 	onexpand={canExpand ? expand : undefined}
-	onattachdraft={canUpload && draftType && !live && !command ? attachDraft : undefined}
+	onattachdraft={canUpload && draftType && !live && !command && !edit ? attachDraft : undefined}
 	{expanded}
 	bind:this={design}
 	oncollapse={() => setExpanded(false)}
@@ -390,18 +420,26 @@
 	{facts}
 	expandTestid="composer-expand"
 	panelTestid="composer-panel"
+	oncancel={edit?.oncancel}
+	editText={edit?.quote?.text}
+	onquote={edit ? edit.onjump : onjumpreply}
 />
 
-{#snippet editable({ placeholder, disabled }: ComposerField)}
-	<MessageField bind:this={field} bind:value {pane} bind:mentions {people} {outsiders} {quiet} {rooms} {placeholder} {disabled} newlineOnEnter={expanded} id="message-input" data-testid="message-input" pickerTestid="mention-picker" onsubmit={send} onkey={key} {oninput} oncleared={cleared} {onmention} {outsideLabel} onpaste={paste} commands={offersCommands ? commands : undefined} />
+{#snippet editable({ placeholder, disabled, label }: ComposerField)}
+	{#if edit}
+		<MessageField bind:this={field} bind:value bind:mentions {people} {rooms} known={edit.known} {disabled} newlineOnEnter={expanded} aria-label={label} onsubmit={send} onkey={key} {onmention} onpaste={paste} />
+	{:else}
+		<MessageField bind:this={field} bind:value {pane} bind:mentions {people} {outsiders} {quiet} {rooms} {placeholder} {disabled} newlineOnEnter={expanded} id="message-input" data-testid="message-input" pickerTestid="mention-picker" onsubmit={send} onkey={key} {oninput} oncleared={cleared} {onmention} {outsideLabel} onpaste={paste} commands={offersCommands ? commands : undefined} />
+	{/if}
 {/snippet}
 <!-- The full panel's parts, loaded on demand as it first opens: until they come, it is a tall field with Send. -->
 {#snippet formatting()}{#if formatToolbar.component}{@const FormatToolbar = formatToolbar.component}<FormatToolbar apply={(change) => field?.apply(change) ?? false} {disabled} />{/if}{/snippet}
 {#snippet rendered()}{#if draftPreview.component}{@const DraftPreview = draftPreview.component}<DraftPreview text={value} links />{/if}{/snippet}
-{#snippet replyText()}<MentionText text={reply?.text ?? ''} origin={reply?.origin} />{/snippet}
-{#snippet staged()}
+{#snippet replyText()}{@const quoted = edit ? edit.quote : reply}<MentionText text={quoted?.text ?? ''} origin={quoted?.origin} />{/snippet}
+{#snippet attached()}
+	{@render edit?.embeds?.()}
 	{#each files as staged (staged.id)}
-		<StagedFile {staged} onrename={(title) => onrename(staged.id, title)} onremove={() => { onunstage(staged.id); focus(); }} />
+		<StagedFile {staged} onrename={(title) => onrename?.(staged.id, title)} onremove={() => { onunstage?.(staged.id); focus(); }} />
 	{/each}
 {/snippet}
 {#snippet preview(index: number)}<Embed embed={previews[index]} />{/snippet}

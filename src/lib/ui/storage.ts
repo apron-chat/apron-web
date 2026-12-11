@@ -824,12 +824,23 @@ export type QueuedFile = { key: string; title: string; type: string; size: numbe
 export type QueuedPosting = { message: string; request: string; embeds: string[]; at: number; reattached?: number; wrote?: true };
 /** Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change. */
 export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; sent?: true };
-/** An edit of `target`'s text, with its mentions and its embeds' changes, as the editor saved it. */
-export type QueuedEdit = QueuedBase & { kind: 'edit'; target: string; text: string; mentions?: string[]; edits?: EmbedEdits; about: QueuedAbout; sent?: true };
+/**
+ * An edit of `target`'s text, with its mentions and its embeds' changes, as the editor saved it: with files attached,
+ * those as a message's (`files`, `posted`), each added as an upload embed as it's saved.
+ */
+export type QueuedEdit = QueuedBase & {
+	kind: 'edit'; target: string; text: string; mentions?: string[]; edits?: EmbedEdits; about: QueuedAbout; sent?: true;
+	files?: QueuedFile[];
+	posted?: QueuedPosting;
+};
+/** The files a queued action attaches, kept on this device until written. */
+export function queuedFilesOf(action: QueuedAction): readonly QueuedFile[] {
+	return (action.kind === 'message' || action.kind === 'edit') && action.files ? action.files : [];
+}
 /** `target` deleted. */
 export type QueuedDelete = QueuedBase & { kind: 'delete'; target: string; about: QueuedAbout; sent?: true };
 
-/** A kept message's files and where writing them got to, if any read as such. */
+/** A kept message's or edit's files and where writing them got to, if any read as such. */
 function queuedFiles(value: JsonObject): Pick<QueuedMessage, 'files' | 'posted'> {
 	if (!Array.isArray(value.files)) return {};
 	const files = value.files.flatMap((file): QueuedFile[] => {
@@ -875,7 +886,7 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 			if (!target || !about || typeof value.text !== 'string') return undefined;
 			const mentions = Array.isArray(value.mentions) ? { mentions: strings(value.mentions) } : {};
 			const edits = isJsonObject(value.edits) ? { edits: value.edits as EmbedEdits } : {};
-			return { ...base, kind: 'edit', target, text: value.text, ...mentions, ...edits, about, ...sent };
+			return { ...base, kind: 'edit', target, text: value.text, ...mentions, ...edits, about, ...sent, ...queuedFiles(value) };
 		}
 		case 'delete':
 			return target && about ? { ...base, kind: 'delete', target, about, ...sent } : undefined;
@@ -977,11 +988,11 @@ export function noteQueuedFilesKept(kept: boolean): void {
 	else remove(KEY.queuedFiles);
 }
 
-/** The files the messages queued in every draft kept on this device name (`QueuedFile.key`). */
+/** The files the messages and edits queued in every draft kept on this device name (`QueuedFile.key`). */
 export function keptQueuedFileKeys(): Set<string> {
 	const keys = new Set<string>();
 	for (const key of draftKeys()) {
-		for (const action of loadDraft(key)?.draft.queued ?? []) if (action.kind === 'message') for (const file of action.files ?? []) keys.add(file.key);
+		for (const action of loadDraft(key)?.draft.queued ?? []) for (const file of queuedFilesOf(action)) keys.add(file.key);
 	}
 	return keys;
 }

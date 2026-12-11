@@ -61,7 +61,7 @@ describe('MessageEditor', () => {
 		button('Remove Fix the cert').click();
 		flushSync();
 		button('Save changes').click();
-		expect(onsave).toHaveBeenCalledWith('see these', { removed: [link], renamed: [{ embed: photo, title: 'dusk over the ridge' }] }, []);
+		expect(onsave).toHaveBeenCalledWith('see these', { removed: [link], renamed: [{ embed: photo, title: 'dusk over the ridge' }] }, [], []);
 	});
 
 	it('closes without saving when nothing changed, cancels on Escape, and saves text alone without embed edits', () => {
@@ -76,7 +76,7 @@ describe('MessageEditor', () => {
 		field().textContent = 'new words';
 		field().dispatchEvent(new InputEvent('input', { bubbles: true }));
 		dom.press(field(), 'Enter');
-		expect(onsave).toHaveBeenCalledWith('new words', undefined, []);
+		expect(onsave).toHaveBeenCalledWith('new words', undefined, [], []);
 	});
 
 	it('needs text or an embed to save, and keeps an upload being written', () => {
@@ -115,7 +115,7 @@ describe('MessageEditor', () => {
 		expect(field().querySelector('[data-user-id="alan"]')?.textContent).toBe('@Alan Turing');
 
 		dom.press(field(), 'Enter');
-		expect(onsave).toHaveBeenCalledWith('@ada see these cc @alan ', undefined, ['ada', 'alan']);
+		expect(onsave).toHaveBeenCalledWith('@ada see these cc @alan ', undefined, ['ada', 'alan'], []);
 	});
 
 	it('suggests roles after people, giving them the room people leave, and a space after a role\u2019s prefix closes the picker so Enter saves', () => {
@@ -134,7 +134,7 @@ describe('MessageEditor', () => {
 		typeAtEnd('wn ');
 		expect(options()).toEqual([]);
 		dom.press(field(), 'Enter');
-		expect(onsave).toHaveBeenCalledWith('hi @own ', undefined, []);
+		expect(onsave).toHaveBeenCalledWith('hi @own ', undefined, [], []);
 	});
 
 	it('opens a message as written: a name in plain text stays text, and nothing changed cancels', () => {
@@ -154,7 +154,7 @@ describe('MessageEditor', () => {
 		button('Remove image.png').click();
 		flushSync();
 		button('Save changes').click();
-		expect(onsave).toHaveBeenLastCalledWith('hi @bob and @ada', { removed: [photo] }, ['bob', 'ada']);
+		expect(onsave).toHaveBeenLastCalledWith('hi @bob and @ada', { removed: [photo] }, ['bob', 'ada'], []);
 
 		// Backspace right after Ada's chip turns it back into text.
 		const range = document.createRange();
@@ -170,6 +170,72 @@ describe('MessageEditor', () => {
 		field().dispatchEvent(new InputEvent('input', { bubbles: true }));
 		flushSync();
 		button('Save changes').click();
-		expect(onsave).toHaveBeenLastCalledWith('hi @bob and @Ada Lovelac', { removed: [photo] }, ['bob']);
+		expect(onsave).toHaveBeenLastCalledWith('hi @bob and @Ada Lovelac', { removed: [photo] }, ['bob'], []);
+	});
+
+	it('is the composer: its emoji button, and Expand to the full panel, whose Escape closes the panel before a second cancels', () => {
+		const { oncancel } = render({ text: 'see these', embeds: [] });
+		expect(button('Insert emoji')).toBeDefined();
+		expect(button('Attach a file')).toBeUndefined();
+		button('Expand composer').click();
+		flushSync();
+		expect(button('Collapse composer')).toBeDefined();
+		dom.press(field(), 'Escape');
+		flushSync();
+		expect(oncancel).not.toHaveBeenCalled();
+		expect(button('Collapse composer')).toBeUndefined();
+		dom.press(field(), 'Escape');
+		expect(oncancel).toHaveBeenCalledOnce();
+	});
+
+	it('opens from and writes to the edit it is given, kept by the page per pane; the tab names the message and goes to it', () => {
+		const draft = $state({ id: 'm1', base: 'see these', text: 'see these, edited', mentions: [] as string[], removed: ['e2'], titles: {}, files: [] });
+		const onjump = vi.fn();
+		const { onsave } = render({ draft, quote: { text: 'see these' }, onjump });
+		expect(field().textContent).toBe('see these, edited');
+		expect(button('Remove notes.txt')).toBeUndefined();
+		typeAtEnd('!');
+		expect(draft.text).toBe('see these, edited!');
+		button('Remove image.png').click();
+		flushSync();
+		expect(draft.removed).toEqual(['e2', 'e1']);
+		const tab = document.querySelector<HTMLButtonElement>('.ap-composer-reply-jump')!;
+		expect(tab.textContent).toContain('Editing');
+		expect(tab.textContent).toContain('see these');
+		tab.click();
+		expect(onjump).toHaveBeenCalledOnce();
+		button('Save changes').click();
+		expect(onsave).toHaveBeenCalledWith('see these, edited!', { removed: [photo, notes] }, [], []);
+	});
+
+	it('attaches a pasted file as the composer would: shown after the embeds, removable, and saved with the edit', () => {
+		const shot = new File(['words'], 'shot.txt', { type: 'text/plain' });
+		const draft = $state({ id: 'm1', base: 'see these', text: 'see these', mentions: [] as string[], removed: [] as string[], titles: {}, files: [] as Array<{ id: string; file: File; prepared: Promise<{ file: File }> }> });
+		const onfiles = vi.fn((files: File[]) => (draft.files = [...draft.files, ...files.map((file, index) => ({ id: `s${index}`, file, prepared: Promise.resolve({ file }) }))]));
+		const { onsave } = render({ draft, canUpload: true, onfiles });
+		const paste = new Event('paste', { bubbles: true, cancelable: true });
+		Object.defineProperty(paste, 'clipboardData', { value: { items: [{ kind: 'file', getAsFile: () => shot }], getData: () => '' } });
+		field().dispatchEvent(paste);
+		flushSync();
+		expect(paste.defaultPrevented).toBe(true);
+		expect(onfiles).toHaveBeenCalledWith([shot]);
+		const names = [...document.querySelectorAll('[data-testid="staged-files"] [aria-label^="Remove "]')].map((node) => node.getAttribute('aria-label'));
+		expect(names).toEqual(['Remove image.png', 'Remove notes.txt', 'Remove Fix the cert', 'Remove shot.txt']);
+		button('Save changes').click();
+		expect(onsave).toHaveBeenCalledWith('see these', undefined, [], draft.files);
+		button('Remove shot.txt').click();
+		flushSync();
+		expect(draft.files).toEqual([]);
+	});
+
+	it('takes no files where they can’t be attached: a paste is left to the field', () => {
+		const onfiles = vi.fn();
+		render({ onfiles });
+		const paste = new Event('paste', { bubbles: true, cancelable: true });
+		Object.defineProperty(paste, 'clipboardData', { value: { items: [{ kind: 'file', getAsFile: () => new File(['png'], 'shot.png', { type: 'image/png' }) }], getData: () => '' } });
+		field().dispatchEvent(paste);
+		expect(paste.defaultPrevented).toBe(false);
+		expect(onfiles).not.toHaveBeenCalled();
+		expect(button('Attach file')).toBeUndefined();
 	});
 });

@@ -25,8 +25,8 @@ function goneOnce(action: QueuedAction): boolean {
  * Discard may take that one out between tries (`midAttempt`).
  */
 export function canTakeBack(action: QueuedAction): boolean {
-	// A message posted with its files still to write is there: only its files go on, so it can't come back to edit.
-	if (action.kind === 'message' && action.posted) return false;
+	// A message (or an edit) posted with its files still to write is there: only its files go on, so it can't come back to edit.
+	if ((action.kind === 'message' || action.kind === 'edit') && action.posted) return false;
 	return action.failed !== undefined || !goneOnce(action);
 }
 
@@ -89,7 +89,12 @@ function joinEdit(queue: readonly QueuedAction[], action: QueuedEdit): QueuedAct
 	if (at === -1) return [...queue, action];
 	const earlier = queue[at] as QueuedEdit;
 	const edits = mergeEdits(earlier.edits, action.edits);
-	const merged: QueuedEdit = { ...action, ...(edits ? { edits } : {}), ...(action.mentions === undefined && earlier.mentions !== undefined ? { mentions: earlier.mentions } : {}) };
+	// The files either attached all go, the first's first.
+	const files = [...(earlier.files ?? []), ...(action.files ?? [])];
+	const merged: QueuedEdit = {
+		...action, ...(edits ? { edits } : {}), ...(action.mentions === undefined && earlier.mentions !== undefined ? { mentions: earlier.mentions } : {}),
+		...(files.length ? { files } : {})
+	};
 	// In the first one's place: what was queued after it went after it.
 	return queue.map((each, index) => (index === at ? merged : each));
 }

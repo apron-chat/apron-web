@@ -12,7 +12,6 @@ import JumpBar from './JumpBar.svelte';
 import MemberList from './MemberList.svelte';
 import MentionPicker from './MentionPicker.svelte';
 import MenuButton from './MenuButton.svelte';
-import MessageEditor from './MessageEditor.svelte';
 import Nudge from './Nudge.svelte';
 import Popover from './Popover.svelte';
 import ProfileCard from './ProfileCard.svelte';
@@ -175,7 +174,6 @@ const rows: Row[] = [
 	['UnreadCount', UnreadCount, { unread: 2, mentions: 0, testid: 'count' }, { count: () => labelled('2 unread messages') }],
 	['Attachments', Attachments, { files: [{ name: 'a.png' }], testid: 'files' }, { files: () => labelled('Files to send') }],
 	['MentionPicker', MentionPicker, { people: [{ user_id: 'ada' }], testid: 'picker' }, { picker: () => dom.byRole('listbox', 'Mention someone') }],
-	['MessageEditor', MessageEditor, { value: 'hi', testid: 'editor' }, { editor: () => byLabel('Edit message').parentElement! }],
 	['Nudge', Nudge, { title: 'Get notified?', testid: 'nudge' }, { nudge: () => dom.byRole('dialog', 'Get notified?') }]
 ];
 

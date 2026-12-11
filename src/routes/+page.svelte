@@ -5,7 +5,7 @@
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { passkeySupportError } from '$lib/protocol/webauthn';
-	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type UploadState, type WebSocketFactory } from '$lib/protocol/client';
+	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type SendOptions, type UploadState, type WebSocketFactory } from '$lib/protocol/client';
 	import { embedsLabel, serverOrigin } from '$lib/protocol/embeds';
 	import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 	import { compareLogIds } from '$lib/protocol/reducer';
@@ -91,7 +91,7 @@
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
 	import { NARROW_MAX, WIDE_MIN } from '$lib/ui/breakpoints';
 	import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
-	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedFile, type QueuedMessage, type QueuedReactions, type RecentServer, keptQueuedFileKeys, queuedFilesKept } from '$lib/ui/storage';
+	import { loadDisplayName, loadMemberListPrefs, loadNotificationsEnabled, notificationsChosen, installOfferAnswered, answerInstallOffer, loadRecentReactions, saveRecentReactions, loadRecentServers, loadServerUrl, loadSidebarPrefs, refreshRecentServer, rememberServer, saveDisplayName, saveLastSignIn, saveMemberListPrefs, saveServerUrl, saveNotificationsEnabled, saveSidebarPrefs, loadNotifyScopes, saveNotifyScopes, NOTIFY_SCOPES_KEY, HIDDEN_DESCRIPTIONS_KEY, INSTALL_OFFER_KEY, loadAddedRooms, saveAddedRooms, saveLastAccount, loadHiddenDescriptions, hideDescription, showDescription, descriptionHidden, descriptionUpdated, type QueuedAbout, type QueuedAction, type QueuedDelete, type QueuedEdit, type QueuedFile, type QueuedMessage, type QueuedReactions, type RecentServer, keptQueuedFileKeys, queuedFilesKept, queuedFilesOf } from '$lib/ui/storage';
 	import TimelineLoading from '$lib/design/components/TimelineLoading.svelte';
 	import RateLimitNotice from '$lib/design/components/RateLimitNotice.svelte';
 	import SystemLine from '$lib/design/components/SystemLine.svelte';
@@ -127,7 +127,7 @@
 	import { trackKeyboard } from '$lib/ui/viewport';
 	import { linkPreviews, PREVIEW_WAIT_MS } from '$lib/ui/link-previews';
 	import { carriesFiles, fileDrop, pastedFiles } from '$lib/ui/file-transfer';
-	import { PaneDrafts, pageDrafts, type StagedFile } from '$lib/ui/pane-drafts.svelte';
+	import { PaneDrafts, editChanged, pageDrafts, type StagedFile } from '$lib/ui/pane-drafts.svelte';
 	import { DraftKeeper, draftServer, isPaneDraftKey } from '$lib/ui/draft-keeper.svelte';
 	import { RoomEdit, type EditedRoom } from '$lib/ui/room-edit.svelte';
 	import { backCloses } from '$lib/ui/viewer.svelte';
@@ -237,7 +237,7 @@
 		sent: (_key, action) => {
 			if (waited.delete(action.id)) sentQueued += 1;
 			// Written: what kept its files here lets them go.
-			if (action.kind === 'message' && action.files?.length) dropQueuedFiles(action.files);
+			if (queuedFilesOf(action).length) dropQueuedFiles(queuedFilesOf(action));
 		}
 	});
 	/** What the outbox's wait for a message's previews is kept under in `previewWaits`: no room's, so no Send holds for it. */
@@ -256,13 +256,7 @@
 					...(embeds.length ? { embeds } : {}), ...(action.editors ? { ext: SHARED_TEXT } : {}), requestId: action.id
 				};
 				if (!action.files) return client.send(roomId, action.text, 'markdown', options).promise;
-				// With files: posted, then each written, going on from where it got to (`posted`, kept in its place).
-				const chat = client;
-				const { sendWithFiles } = await queuedFiles.load().catch(() => {
-					throw new RequestTimeout('message');
-				});
-				const message = async (id: string) => (await loadedTo(chat, roomId, id), chat.message(id));
-				return sendWithFiles({ chat, update: (next) => drafts.replaceQueued(key, next), message }, roomId, action, options);
+				return sendQueuedFiles(client, roomId, action, key, options);
 			}
 			case 'reactions':
 			case 'edit':
@@ -271,8 +265,19 @@
 				// link to it would be, since saving it builds on it. Not there, back to the room's start: a delete of it is done.
 				// From before the retention, it isn't loaded, and the server answers for it.
 				if (action.kind !== 'reactions' && (await loadedTo(client, roomId, action.target)) === 'absent' && action.kind === 'delete') return {};
+				// An edit that attaches files writes them as a message's do.
+				if (action.kind === 'edit' && action.files) return sendQueuedFiles(client, roomId, action, key, {});
 				return changeRequest(client, action).promise;
 		}
+	}
+
+	/** A queued message or edit with files: saved, then each written, going on from where it got to (`posted`, kept in its place). */
+	async function sendQueuedFiles(chat: ChatClient, roomId: string, action: QueuedMessage | QueuedEdit, key: string, options: SendOptions): Promise<unknown> {
+		const { sendWithFiles } = await queuedFiles.load().catch(() => {
+			throw new RequestTimeout('message');
+		});
+		const message = async (id: string) => (await loadedTo(chat, roomId, id), chat.message(id));
+		return sendWithFiles({ chat, update: (next) => drafts.replaceQueued(key, next), message }, roomId, action, options);
 	}
 
 	/**
@@ -311,8 +316,17 @@
 	 */
 	function change(roomId: string, action: QueuedReactions | QueuedEdit | QueuedDelete): void {
 		if (!client || (!canCompose && !canQueue)) return;
-		drafts.queue(draftKey(roomId), action);
-		outbox.flush();
+		const key = draftKey(roomId);
+		// After an edit whose files are being readied, so that what it merges with follows it.
+		afterFiling(key, () => {
+			// A delete drops what waited to change its message: files an edit of it attached go with it.
+			const before = drafts.queuedIn(key).flatMap(queuedFilesOf);
+			drafts.queue(key, action);
+			const after = new Set(drafts.queuedIn(key).flatMap(queuedFilesOf).map((file) => file.key));
+			const dropped = before.filter((file) => !after.has(file.key));
+			if (dropped.length) dropQueuedFiles(dropped);
+			outbox.flush();
+		});
 	}
 
 	/** What a queued row quotes of the message it changes: its sender, and a line of it. */
@@ -326,7 +340,7 @@
 	let swept = false;
 	/** The files every queue here names. */
 	function queuedFileKeys(): string[] {
-		return [...drafts.allQueued.values()].flat().flatMap((action) => (action.kind === 'message' ? (action.files ?? []).map((file) => file.key) : []));
+		return [...drafts.allQueued.values()].flat().flatMap((action) => queuedFilesOf(action).map((file) => file.key));
 	}
 	$effect(() => {
 		if (!session.ready || !session.roomsListed || !client) {
@@ -622,7 +636,9 @@
 	let recentServers = $state<RecentServer[]>([]);
 	let passkeyUnavailable = $state<string | undefined>();
 	let highlightedId = $state<string | undefined>();
-	let editingId = $state<string | undefined>();
+	/** The message the open pane's composer is editing (`drafts.edit`), kept with the pane's draft. */
+	let editingId = $derived(drafts.edit?.id);
+	let editor = $state<{ isExpanded(): boolean; isGrown(): boolean; focus(): void } | undefined>();
 	/** The Edit form for the open room or thread (its title and description). */
 	/** Search is open (`SearchDialog`), at its rooms and threads or at its messages. */
 	let searchMode = $state<'rooms' | 'messages' | undefined>();
@@ -838,6 +854,8 @@
 		const timeline = client.keptTimeline(room.id);
 		return timeline ? { ...room, timeline } : room;
 	});
+	/** The message being edited, in the composer's place (`MessageEditor`). */
+	let editingEvent = $derived(editingId ? (paneRoom?.timeline.events[editingId] ?? resolveMessage(editingId)) : undefined);
 	/** The live thread or room whose older pages load as the reader scrolls back: not a copy held from before. */
 	let olderSource = $derived(activeThread ? threadRoom : session.activeRoomHeld ? undefined : session.room(session.activeRoomId));
 	/** What's new in the rooms and threads other than the one being read, as the rooms list counts it: the phone header's back button shows it. */
@@ -1001,7 +1019,7 @@
 	 * Files dropped on the conversation or pasted outside the field attach to the open pane's draft, whatever the
 	 * connection: staging is local, as typing is, and sending waits for it.
 	 */
-	let canAttach = $derived(session.activeRoomId !== undefined && !session.readOnly && session.capabilities['embed:upload'] && !selection.active && !composingLive);
+	let canAttach = $derived(session.activeRoomId !== undefined && !session.readOnly && session.capabilities['embed:upload'] && !selection.active && !composingLive && !(editingEvent && capsFor(editingEvent).textOnly));
 	/** Files are being dragged over the conversation. */
 	let dropping = $state(false);
 	/** Files dropped on the conversation pane's `<main>`. */
@@ -1350,7 +1368,10 @@
 	 * Whether it is past one line is asked only in a short window, as it is asked again with every key. With no composer
 	 * (a selection, a read-only pane), it stays.
 	 */
-	let descriptionMakesWay = $derived(Boolean(composer?.isExpanded() || (appHeight < SHORT_PANE_PX && composer?.isGrown())));
+	let descriptionMakesWay = $derived.by(() => {
+		const box = editor ?? composer;
+		return Boolean(box?.isExpanded() || (appHeight < SHORT_PANE_PX && box?.isGrown()));
+	});
 	/**
 	 * The open pane's first lines show and are cut off. Only while they show: gone (put away, or making way for the
 	 * composer), they're measured no more, and what they last said is no guide; back, they're measured again at once.
@@ -1416,8 +1437,8 @@
 		context: () => ({ replying: drafts.reply !== undefined, attaching: drafts.files.length > 0, room: paneRoom !== undefined && paneRoom.id !== DEFAULT_ROOM_ID }),
 		caps: () => ({ rooms: session.canManageRooms, members: memberChangesOk, append: session.capabilities['embed:append'] }),
 		loadReference: () => commandReference.load(),
-		put: (name) => composer?.putCommand(name),
-		focus: () => composer?.focus(),
+		put: (name) => void leaveEdit().then((left) => left && composer?.putCommand(name)),
+		focus: () => (editor ?? composer)?.focus(),
 		error: (cause, fallback) => feedback.error(cause, fallback)
 	});
 	/** The order of the sidebar's top-level rooms, kept on this device for the account. */
@@ -1784,10 +1805,10 @@
 		untrack(() => loadThread(room.id));
 	});
 
+	// The message being edited went (deleted, or not to be found once its pane has loaded): what the edit changed goes to
+	// the draft, after anything typed there, rather than being lost.
 	$effect(() => {
-		if (editingId && !timeline.some((item) => item.kind === 'message' && item.event.message_id === editingId && !item.event.deleted)) {
-			untrack(endEdit);
-		}
+		if (editingId && (editingEvent?.deleted || (!editingEvent && paneRoom?.loaded))) untrack(editGone);
 	});
 
 	// At the latest while pinned there, anchored at the pane's bottom edge, and watching whether the latest shows.
@@ -2702,7 +2723,7 @@
 		session.chooseRoom(client, room.id);
 		setDestination(room.id, undefined);
 		closeRooms();
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	/**
@@ -2752,7 +2773,6 @@
 		selectedRoomId = roomId;
 		activeThread = thread;
 		drafts.open(draftKey(thread ?? roomId));
-		editingId = undefined;
 		roomEdit.leave();
 		newThread = undefined;
 		selection.leave();
@@ -2817,12 +2837,12 @@
 		if (parent === undefined) return;
 		if (parent !== activeRoom?.id) {
 			openDestination(parent, thread);
-			composer?.focus();
+			(editor ?? composer)?.focus();
 			return;
 		}
 		showThread(parent, thread);
 		closeRooms();
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	/** Shows a thread at its latest reply, as a room opens, loading it again if its last load failed. */
@@ -2861,7 +2881,7 @@
 	function backToRoom(): void {
 		if (!activeRoom) return;
 		setDestination(activeRoom.id, undefined);
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	function threadTitle(thread: string): string {
@@ -2951,7 +2971,7 @@
 		if (mentionAdding === adding) mentionAdding = undefined;
 		if (refused.length) feedback.error(couldNotAdd(refused, (userId) => directory.name({ user_id: userId })));
 		if (paneRoom?.id !== adding.roomId) return;
-		composer?.focus();
+		(editor ?? composer)?.focus();
 		if (drafts.text !== adding.text || stagedIds() !== adding.files) return;
 		// It goes, whoever was added, and mentions them, so a role no one here held mentions its holders now that
 		// they're here.
@@ -3031,7 +3051,7 @@
 		clearComposer(room.id);
 		if (staged.length) {
 			queueFiles(key, message, staged, () => {
-				if (drafts.restore(key, draft.text, draft.reply, staged, draft.dismissed)) composer?.focus();
+				if (drafts.restore(key, draft.text, draft.reply, staged, draft.dismissed)) (editor ?? composer)?.focus();
 			}, connected);
 			// Not sent at once (its files are readied first): your typing ends now.
 			if (connected) client?.sendTyping(room.id, false);
@@ -3041,7 +3061,7 @@
 		// Sent first, a message ends your typing by itself, with no word of its own.
 		outbox.flush();
 		stopTyping();
-		composer?.focus();
+		(editor ?? composer)?.focus();
 		viewport.pin();
 	}
 
@@ -3079,19 +3099,19 @@
 	 * connection; `connected`, it goes all the same, kept for this visit only, as a large file sent online always was.
 	 * With the code not loaded, the draft comes back.
 	 */
-	function queueFiles(key: string, message: QueuedMessage, staged: readonly StagedFile[], restore: () => void, connected: boolean): void {
+	function queueFiles(key: string, message: QueuedMessage | QueuedEdit, staged: readonly StagedFile[], restore: () => void, connected: boolean): void {
 		keepFiling(key, (filing.get(key) ?? Promise.resolve()).then(async () => {
 			const loading = queuedFiles.load();
 			const { ready } = await readiedFiles(staged);
-			if (!ready.length && !message.text.trim()) return;
-			// None readied (each said why): the text goes by itself.
+			if (!ready.length && message.kind === 'message' && !message.text.trim()) return;
+			// None readied (each said why): the text goes by itself (an edit, without them).
 			if (!ready.length) {
 				drafts.queue(key, message);
 				outbox.flush();
 				return;
 			}
 			const files = await loading;
-			const waiting = [...drafts.allQueued.values()].flat().reduce((sum, each) => sum + (each.kind === 'message' ? (each.files ?? []).reduce((size, file) => size + file.size, 0) : 0), 0);
+			const waiting = [...drafts.allQueued.values()].flat().reduce((sum, each) => sum + queuedFilesOf(each).reduce((size, file) => size + file.size, 0), 0);
 			const over = waiting + ready.reduce((sum, { file }) => sum + file.size, 0) > files.QUEUED_FILES_MAX_BYTES;
 			if (over && !connected) {
 				feedback.error('Too much is waiting to send');
@@ -3117,8 +3137,8 @@
 	}
 
 	/** A queued message back into the composer to change, after anything typed there since. */
-	function editQueued(key: string, id: string): void {
-		if (key !== drafts.current) return;
+	async function editQueued(key: string, id: string): Promise<void> {
+		if (key !== drafts.current || !(await leaveEdit())) return;
 		const action = drafts.queuedIn(key).find((each) => each.id === id);
 		if (action?.kind !== 'message' || !canTakeBack(action)) return;
 		const message = drafts.unqueue(key, id) as QueuedMessage;
@@ -3128,7 +3148,7 @@
 		if (message.mentions?.length) composerMentions = [...new Set([...composerMentions, ...message.mentions])];
 		// The link previews it had removed stay removed.
 		if (message.dismissed?.length) drafts.dismissed = [...new Set([...drafts.dismissed, ...message.dismissed])];
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	/** A queued message's files back on `key`'s draft, as they were readied: what this device no longer has, said so. */
@@ -3145,7 +3165,7 @@
 		if (!action || midAttempt(action, outbox.sending)) return;
 		drafts.unqueue(key, id);
 		outbox.taken(key, id);
-		if (action.kind === 'message' && action.files?.length) dropQueuedFiles(action.files);
+		if (queuedFilesOf(action).length) dropQueuedFiles(queuedFilesOf(action));
 	}
 
 	/** One the server refused goes again, as a new request, in its place in the queue. */
@@ -3177,7 +3197,7 @@
 	function answerEditors(share: boolean): void {
 		const ask = editorsAsk;
 		editorsAsk = undefined;
-		composer?.focus();
+		(editor ?? composer)?.focus();
 		if (!ask || paneRoom?.id !== ask.roomId || drafts.text !== ask.text || stagedIds() !== ask.files) return;
 		sendMessage(true, ask.added, share);
 	}
@@ -3202,7 +3222,7 @@
 			if (!canCompose) return;
 			editorsAsk = undefined;
 			liveComposer?.send();
-			composer?.focus();
+			(editor ?? composer)?.focus();
 			return;
 		}
 		if (!canCompose) {
@@ -3277,7 +3297,7 @@
 		}
 		// A draft given back keeps the link previews that were removed from it.
 		const restore = () => {
-			if (drafts.restore(originKey, draft, reply, [], dismissed)) composer?.focus();
+			if (drafts.restore(originKey, draft, reply, [], dismissed)) (editor ?? composer)?.focus();
 		};
 		const options = { ...(reply ? { replyTo: reply } : {}), ...(mentions.length ? { mentions } : {}) };
 		if (action.kind === 'message') {
@@ -3350,7 +3370,7 @@
 		clearComposer(roomId);
 		chat.sendTyping(roomId, false);
 		stopTyping();
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	/**
@@ -3368,12 +3388,12 @@
 				canEdit: () => session.canEdit,
 				forget: (forgotten) => drafts.forget(forgotten),
 				restore: (restored, text, replyTo) => {
-					if (drafts.restore(restored, text, replyTo)) composer?.focus();
+					if (drafts.restore(restored, text, replyTo)) (editor ?? composer)?.focus();
 				},
 				started: () => {
 					stopTyping();
 					viewport.pin();
-					composer?.focus();
+					(editor ?? composer)?.focus();
 				},
 				error: (cause, fallback) => feedback.error(cause, fallback)
 			});
@@ -3422,16 +3442,20 @@
 		if (session.readOnly || !session.capabilities['embed:upload']) return;
 		const limits = serverMedia(session.server).upload;
 		const staged = picked.map((file): StagedFile => ({ id: `staged-${++stagedCount}`, file, prepared: readyUpload(file, limits) }));
+		// Onto the message being edited, if one is: added to it as it's saved.
+		const edit = drafts.edit;
 		for (const { id, prepared } of staged) {
 			prepared.catch((cause: unknown) => {
-				drafts.unstage(id);
+				if (edit) edit.files = edit.files.filter((file) => file.id !== id);
+				else drafts.unstage(id);
 				feedback.error(cause, 'Unable to attach the file');
 			});
 		}
-		drafts.stage(staged);
+		if (edit) edit.files = [...edit.files, ...staged];
+		else drafts.stage(staged);
 		// The draft changed under the ask: Send asks again about what it mentions then.
 		editorsAsk = undefined;
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	/**
@@ -3469,12 +3493,12 @@
 		chat.sendTyping(roomId, false);
 		stopTyping();
 		viewport.pin();
-		composer?.focus();
+		(editor ?? composer)?.focus();
 		feedback.pending(staged.length === 1 ? `Uploading ${staged[0].title || staged[0].file.name || 'file'}…` : `Uploading ${staged.length} files…`);
 		const { readied, ready: files } = await readiedFiles(staged, refit);
 		const kept = staged.filter((_, index) => readied[index].status === 'fulfilled');
 		const restore = (back = kept) => {
-			if (drafts.restore(originKey, draft, reply, back, dismissed)) composer?.focus();
+			if (drafts.restore(originKey, draft, reply, back, dismissed)) (editor ?? composer)?.focus();
 		};
 		// One `/emoji add` can't take is handed back with the draft, unsent, with the reason.
 		const refused = refit && readied.find((result): result is PromiseRejectedResult => result.status === 'rejected');
@@ -3693,16 +3717,16 @@
 		drafts.clear(draftKey(roomId));
 	}
 
-	function beginReply(event: MessageRecord): void {
+	async function beginReply(event: MessageRecord): Promise<void> {
 		// Not connected, a reply is drafted, and queued as any message is.
-		if (!(canCompose || canQueue) || event.deleted) return;
+		if (!(canCompose || canQueue) || event.deleted || !(await leaveEdit())) return;
 		drafts.setReply(event.message_id);
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	function cancelReply(): void {
 		drafts.setReply(undefined);
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 
 	/**
@@ -3911,7 +3935,7 @@
 	 */
 	let queuedUploads = $state.raw<Record<string, UploadState>>({});
 	$effect(() => {
-		const files = [...drafts.allQueued.values()].flat().flatMap((action) => (action.kind === 'message' ? (action.files ?? []).map((file, index) => ({ file, posted: action.posted?.embeds[index] })) : []));
+		const files = [...drafts.allQueued.values()].flat().flatMap((action) => (action.kind === 'message' || action.kind === 'edit' ? (action.files ?? []).map((file, index) => ({ file, posted: action.posted?.embeds[index] })) : []));
 		untrack(() => showQueuedFiles(files));
 	});
 	function showQueuedFiles(files: readonly { file: QueuedFile; posted?: string }[]): void {
@@ -4007,8 +4031,8 @@
 				return;
 			case 'edit':
 				if (action.kind === 'message') {
-					editQueued(key, id);
-				} else if (action.kind === 'edit') editingId = action.target;
+					void editQueued(key, id);
+				} else if (action.kind === 'edit') void startEdit(action.target);
 		}
 	}
 
@@ -4095,7 +4119,7 @@
 			const event = rowEvent(view);
 			return event ? reactionsFor(event) : [];
 		}),
-		edit: onRow((event) => (editingId = event.message_id)),
+		edit: onRow((event) => void startEdit(event.message_id)),
 		delete: onRow(deleteMessage),
 		startThread: onRow(startThread),
 		copyLink: async (view) => {
@@ -4155,7 +4179,7 @@
 	 * quoted message of a reply found in what this device kept. A reply's quote
 	 * (`from`) that isn't found here is looked for (`findQuoted`).
 	 */
-	async function jumpToMessage(id: string, from?: MessageView): Promise<boolean> {
+	async function jumpToMessage(id: string, from?: MessageView, focus = true): Promise<boolean> {
 		const target = quotes.resolve(id);
 		if (!target && from?.id) return findQuoted(id, from.id);
 		const destination = target ? destinationOf(target) : undefined;
@@ -4175,7 +4199,7 @@
 		}
 		const node = await viewport.jumpTo(id, opening);
 		if (!node) return false;
-		node.focus({ preventScroll: true });
+		if (focus) node.focus({ preventScroll: true });
 		highlightedId = id;
 		if (highlightTimer) clearTimeout(highlightTimer);
 		highlightTimer = setTimeout(() => (highlightedId = undefined), 1600);
@@ -4228,7 +4252,7 @@
 		const active = document.activeElement;
 		const keyboard = active instanceof HTMLElement && active.matches(':focus-visible') && active.closest('.ap-notice');
 		client?.dismissNotice(notice.room_id, notice.key);
-		if (keyboard) composer?.focus();
+		if (keyboard) (editor ?? composer)?.focus();
 	}
 
 	/** ↑ in the empty composer: the keyboard goes to the newest message. False with none to go to. */
@@ -4377,7 +4401,7 @@
 		}
 		if (step === 'next' || step === 'last' || step === 'pageDown') {
 			// At the newest: the composer is next, where there is one.
-			composer?.focus();
+			(editor ?? composer)?.focus();
 			return;
 		}
 		// Past the oldest drawn: the rest of what's loaded first, then older pages, as scrolling back would.
@@ -4513,7 +4537,7 @@
 	 */
 	function endEdit(): void {
 		const id = editingId;
-		editingId = undefined;
+		drafts.edit = undefined;
 		if (id === undefined) return;
 		void tick().then(() => {
 			if (document.activeElement && document.activeElement !== document.body) return;
@@ -4521,12 +4545,65 @@
 		});
 	}
 
+	/**
+	 * Opens your message `id` in the composer, in place of the draft (`drafts.edit`), from an edit still queued for it if
+	 * there is one (the row shows the server's text until that goes), scrolled into view. Another edit open in the pane
+	 * ends first, asked about if it changed anything; a voice clip being recorded goes to the draft's files.
+	 */
+	async function startEdit(id: string): Promise<void> {
+		if (drafts.edit?.id === id) return editor?.focus();
+		const event = paneRoom?.timeline.events[id] ?? resolveMessage(id);
+		if (!event || event.deleted || !(await leaveEdit())) return;
+		await composer?.finishRecording();
+		const text = queuedEdit(drafts.queuedIn(draftKey(event.room_id)), id)?.text ?? textOf(event);
+		drafts.edit = { id, base: text, text, mentions: [], removed: [], titles: {}, files: [] };
+		await tick();
+		document.querySelector(`article[data-message-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+	}
+
+	/**
+	 * Ends the open pane's edit so that something can be done to the draft (a reply, a command, a queued message taken
+	 * back), asking first if the edit changed anything: false when it is kept. The composer is back once it resolves.
+	 */
+	async function leaveEdit(): Promise<boolean> {
+		const edit = drafts.edit;
+		if (!edit) return true;
+		if (editChanged(edit) && !confirm('Discard your changes to the message you’re editing?')) return false;
+		drafts.edit = undefined;
+		await tick();
+		return true;
+	}
+
+	/** The message being edited went: what the edit changed goes to the draft, after anything typed there. */
+	function editGone(): void {
+		const edit = drafts.edit;
+		if (edit && editChanged(edit) && drafts.current !== undefined) {
+			drafts.add(drafts.current, edit.text);
+			if (edit.files.length) drafts.stage(edit.files, drafts.current);
+		}
+		endEdit();
+	}
+
 	/** Saves an edit: the new text, and any embeds removed or renamed in the editor, together. */
 	/** `mentions` undefined keeps the message's: an editor of shared text (`ext:editors`) changes only its text. */
-	function saveEdit(event: MessageRecord, text: string, edits: EmbedEdits | undefined, mentions: string[] | undefined): void {
+	/**
+	 * The edit, into the room's queue as any change (`change`). With files attached, they're readied first and kept with
+	 * it as a message's are (`queueFiles`); one that can't be has the edit back as it was, where it still can be.
+	 */
+	function saveEdit(event: MessageRecord, text: string, edits: EmbedEdits | undefined, mentions: string[] | undefined, staged: readonly StagedFile[] = []): void {
 		if (!client || !session.canEdit) return;
-		change(event.room_id, { kind: 'edit', id: makeRequestId('message'), at: Date.now(), target: event.message_id, text, ...(mentions ? { mentions } : {}), ...(edits ? { edits } : {}), about: aboutMessage(event) });
+		const action: QueuedEdit = { kind: 'edit', id: makeRequestId('message'), at: Date.now(), target: event.message_id, text, ...(mentions ? { mentions } : {}), ...(edits ? { edits } : {}), about: aboutMessage(event) };
+		const draft = drafts.edit;
 		endEdit();
+		if (!staged.length) {
+			change(event.room_id, action);
+			return;
+		}
+		if (!canCompose && !canQueue) return;
+		const key = draftKey(event.room_id);
+		queueFiles(key, action, staged, () => {
+			if (draft && drafts.current === key && !drafts.edit) drafts.edit = draft;
+		}, canCompose);
 	}
 
 	function deleteMessage(event: MessageRecord): void {
@@ -4645,7 +4722,6 @@
 
 	function beginSelect(event: MessageRecord): void {
 		if (!paneRoom || !canSelect(event)) return;
-		editingId = undefined;
 		composer?.reset();
 		editorsAsk = undefined;
 		selection.begin(paneRoom.id, event.message_id);
@@ -4688,7 +4764,7 @@
 			const reactions = (event: MessageRecord) => session.rooms.find((room) => room.id === event.room_id)?.timeline.reactions[event.message_id];
 			await copyRich(messageLog(picked, { lookup: resolveMessage, reactions, order: selectableOrder }));
 			selection.cancel();
-			composer?.focus();
+			(editor ?? composer)?.focus();
 			return true;
 		} catch {
 			feedback.error('Unable to copy the messages');
@@ -4827,7 +4903,7 @@
 			return;
 		}
 		selection.cancel();
-		composer?.focus();
+		(editor ?? composer)?.focus();
 	}
 </script>
 
@@ -4883,16 +4959,8 @@
 		onnewtab={connectNewTab ? connectInNewTab : undefined}
 	/>
 {:else}
-<!-- A message row's embed, through the app's media gates; and the row being edited, in the editor loaded for it. -->
+<!-- A message row's embed, through the app's media gates. -->
 {#snippet messageEmbed(item: MessageEmbed)}{@const embed = sourceEmbed(item.embed)}{#if embed}<EmbedItem {embed} upload={item.upload} detail={item.detail} />{/if}{/snippet}
-{#snippet editMessage(view: MessageView)}
-	{@const MessageEditor = messageEditor.component}
-	{@const event = rowEvent(view)}
-	<!-- From an edit still queued for it, if any: the row shows the server's text until that goes. -->
-	{@const queued = event && queuedEdit(drafts.queuedIn(draftKey(event.room_id)), event.message_id)}
-	<!-- Someone else's message that shares its text with you (`ext:editors`): only the text is yours to change. -->
-	{#if MessageEditor && event}<MessageEditor text={queued?.text ?? textOf(event)} embeds={view.caps?.textOnly ? NO_EMBEDS : embedsOf(event)} uploads={session.uploads} mentions={queued?.mentions ?? event.body?.mentions} {people} rooms={roomSuggestions} onsave={(text, edits, mentions) => saveEdit(event, text, edits, view.caps?.textOnly ? undefined : mentions)} oncancel={endEdit} onmention={refreshMembers} />{/if}
-{/snippet}
 <!-- The pane's history waiting as the server asked, where its messages will appear: it loads by itself at zero. -->
 {#snippet historyNotice()}{#if historyWait}<RateLimitNotice scope="history" until={historyWait.until} />{/if}{/snippet}
 {#snippet membersToggle()}<PanelToggle bind:this={memberListToggle} side="right" panel="member list" open={memberListOpen} ontoggle={toggleMemberList} />{/snippet}
@@ -4977,9 +5045,9 @@
 				{/key}
 			{/if}
 
-			<ConnectionNotice {session} onretry={signInAgain} ondismiss={() => composer?.focus()} />
+			<ConnectionNotice {session} onretry={signInAgain} ondismiss={() => (editor ?? composer)?.focus()} />
 			<!-- Offline: what still works, on the header's edge (above it, on a phone), until put away. -->
-			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => { offlineDismissed = true; composer?.focus(); }} />{/if}
+			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => { offlineDismissed = true; (editor ?? composer)?.focus(); }} />{/if}
 			{#if activeThread && !activeThreadEntry}
 				<div class="ap-shell-banner">
 					<StatusBanner>
@@ -5031,7 +5099,7 @@
 				{/if}
 				<!-- What you sent, after it. -->
 				{#each heldTail as item (item.key)}
-					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} editor={() => undefined} embed={messageEmbed} />
+					<TimelineMessage row={() => tailView(item)} on={messageHandlers} testids={MESSAGE_TESTIDS} embed={messageEmbed} />
 				{/each}
 				{:else if timeline.length === 0 && !privateIntro && !paneTail.length}
 					<EmptyState title={activeThread ? 'No replies yet' : 'Nothing here yet'} detail={activeThread ? 'Reply below to continue the thread.' : `Start the conversation in ${activeRoom.title}.`} />
@@ -5067,7 +5135,6 @@
 								row={() => (item.kind === 'unsent' ? tailView(item) : messageView(shownRecord(item.event), rowOf(item.event, item.grouped, item.local), messageContext))}
 								on={messageHandlers}
 								testids={MESSAGE_TESTIDS}
-								editor={(view) => (view.editing && messageEditor.component ? editMessage : undefined)}
 								embed={messageEmbed}
 							/>
 						{/if}
@@ -5109,7 +5176,7 @@
 					<SelectionBar
 						{selection} threads={canMoveSelection ? selectThreads : []} parentRoom={canMoveSelection && activeThread ? activeRoom.id : undefined} canCreateThread={canMoveSelection && canStartThreads}
 						onmove={(room) => moveSelection(room)} onnewthread={newThreadFromSelection} onfill={() => selection.fillBetween(selectableOrder)} oncopy={copySelectionLog}
-						oncancel={() => { selection.cancel(); composer?.focus(); }}
+						oncancel={() => { selection.cancel(); (editor ?? composer)?.focus(); }}
 					/>
 				{/if}
 			{:else if session.readOnly}
@@ -5133,10 +5200,23 @@
 						{@const EditorsPrompt = editorsNudge.component}
 						<EditorsPrompt
 							names={editorsAsk.userIds.map((userId) => directory.name({ user_id: userId }))}
-							onshare={() => answerEditors(true)} onsend={() => answerEditors(false)} oncancel={() => { dismissMentionAsk(); composer?.focus(); }}
+							onshare={() => answerEditors(true)} onsend={() => answerEditors(false)} oncancel={() => { dismissMentionAsk(); (editor ?? composer)?.focus(); }}
 						/>
 					{/if}
 				</div>
+				{#if editingEvent && drafts.edit && messageEditor.component}
+					<!-- Your message being edited, in the composer in place of the draft, which waits as it was. -->
+					{@const MessageEditor = messageEditor.component}
+					{@const event = editingEvent}
+					{@const textOnly = capsFor(event).textOnly}
+					<!-- Who it mentions from an edit still queued for it, if any, as its text (`startEdit`). -->
+					{@const queued = queuedEdit(drafts.queuedIn(draftKey(event.room_id)), event.message_id)}
+					{#key drafts.edit}
+						<!-- Someone else's message that shares its text with you (`ext:editors`): only the text is yours to change. -->
+						<MessageEditor bind:this={editor} text={drafts.edit.base} draft={drafts.edit} quote={replyPreview(event.message_id)} onjump={() => void jumpToMessage(event.message_id, undefined, false)} embeds={textOnly ? NO_EMBEDS : embedsOf(event)} uploads={session.uploads} mentions={queued?.mentions ?? event.body?.mentions} {people} rooms={roomSuggestions} onsave={(text, edits, mentions, files) => saveEdit(event, text, edits, textOnly ? undefined : mentions, files)} oncancel={endEdit} onmention={refreshMembers}
+							canUpload={canAttach} uploadLimits={serverMedia(session.server).upload} onfiles={stageFiles} />
+					{/key}
+				{:else}
 				<Composer
 					bind:this={composer}
 					bind:value={drafts.text}
@@ -5157,10 +5237,12 @@
 					rooms={roomSuggestions}
 					commands={commands.offer}
 					reply={drafts.reply ? replyPreview(drafts.reply) : undefined}
+					onjumpreply={() => drafts.reply && void jumpToMessage(drafts.reply, undefined, false)}
 					oninput={composerInput} onsend={() => sendMessage()} files={drafts.files} onfiles={stageFiles} onunstage={(id) => { drafts.unstage(id); editorsAsk = undefined; }} onrename={(id, title) => drafts.rename(id, title)} oncancelreply={cancelReply} onescape={dismissMentionAsk} onup={focusNewestMessage}
 					onmention={refreshMembers}
 					waitUntil={composerWait}
 				/>
+				{/if}
 			{/if}
 		{:else}
 			<NoRoom {session} server={serverLabel(client?.url ?? serverInput)} onconnect={() => openConnect()} onchangeserver={previewMode ? undefined : disconnect} />
