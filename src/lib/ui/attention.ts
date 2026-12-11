@@ -60,7 +60,8 @@ export function tabTitle(unread: number, flash: boolean, place: TabPlace = {}): 
 
 /** A room as the tab title names it: its title, unprefixed, or for an untitled room `#` and its `room_id`, the way an id is written. */
 export function tabRoom(room: { id: string; title: string; namedForMembers?: true; record?: { title?: unknown } }): string {
-	// The default room before its id is known has none to show: the client calls it "Default room".
+	// The default room before its id is known has none to show: the client calls it "Default room". A fallback: the
+	// title leaves out a server's one room, and the default room is only ever alone.
 	if (room.namedForMembers || room.id === DEFAULT_ROOM_ID) return room.title;
 	const title = room.record?.title;
 	// As `roomTitle` decides whether the record names it, so the two agree on a title of only bidi overrides.

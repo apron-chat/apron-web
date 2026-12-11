@@ -380,9 +380,21 @@ test.describe('a link to another server', () => {
 test.describe('the tab title on a server without rooms', () => {
 	test.use(DEVICES.desktop);
 
-	test('names only the server, its one room going without saying', async ({ preview, page }) => {
-		await preview.openRoot({ server: { capabilities: ['history', 'status'] } });
+	test('names only the server while it shows one room, and the room once there are more', async ({ preview, page }) => {
+		const options: MockOptions = { server: { capabilities: ['history', 'status'] } };
+		await preview.openRoot(options);
 		await expect(page.getByRole('button', { name: 'Default room' })).toBeVisible();
 		await expect(page).toHaveTitle('server.apron.chat · Apron');
+
+		// A message names the room: still the only one.
+		const from = { user_id: 'ada', name: 'Ada' };
+		options.deliver!({ method: 'message', params: { message_id: '101', log_id: '101', room_id: 'lobby', from, body: { text: 'In the lobby' } } });
+		await expect(page.getByRole('button', { name: 'lobby', exact: true })).toBeVisible();
+		await expect(page).toHaveTitle('server.apron.chat · Apron');
+
+		// One in another room makes two: the room tells the tabs apart again.
+		options.deliver!({ method: 'message', params: { message_id: '102', log_id: '102', room_id: 'side', from, body: { text: 'On the side' } } });
+		await expect(page.getByRole('button', { name: 'side', exact: true })).toBeVisible();
+		await expect(page).toHaveTitle(/^(\(1\) )?#lobby · server\.apron\.chat · Apron$/);
 	});
 });

@@ -1159,11 +1159,12 @@
 	let currentLook = $derived(client && session.server ? serverLook(session.server, client.url) : {});
 	/**
 	 * The tab's title: the unread count, then the thread, room and server the window shows; none of them while choosing
-	 * a server or while open in another window, and no room on a server without rooms (capability `rooms`).
+	 * a server or while open in another window, and no room on a server without rooms (capability `rooms`) while it
+	 * shows only its one room: once messages bring others, the room tells the tabs apart.
 	 */
 	let pageTitle = $derived(tabTitle(unreadAlerting, presence.titleFlash, elsewhere || connectOpen ? {} : {
 		server: currentLook.title ?? backendLabel,
-		room: activeRoom && (!session.server || session.canManageRooms) ? tabRoom(activeRoom) : undefined,
+		room: activeRoom && (!session.server || session.canManageRooms || session.rooms.length > 1) ? tabRoom(activeRoom) : undefined,
 		thread: threadRoom?.title
 	}));
 	// A recent server keeps how its latest `server` frame shows it, for the connect screen while it isn't connected.
