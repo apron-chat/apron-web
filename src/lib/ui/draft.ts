@@ -399,12 +399,17 @@ const LINE_OPENING = /^[ \t]*(?:>[ \t]?)*[ \t]*$/;
 /** A line opening or closing a fenced code block, under any indentation and quotes. */
 const FENCE = /^[ \t]*(?:>[ \t]?)*[ \t]*(?:```|~~~)/;
 
-/** Whether the line starting at `from` is inside a fenced code block, counting the fences on the lines before it. */
-export function fencedAt(text: string, from: number): boolean {
+/**
+ * Whether the line starting at `from` is inside a fenced code block, counting the fences on the lines before it. With
+ * `depth`, only fences quoted less deeply than that count (`>` fewer times): a code block inside a quote at that depth
+ * is the quote's own text, its lines quoted like any other.
+ */
+export function fencedAt(text: string, from: number, depth = Infinity): boolean {
 	let fenced = false;
 	for (let at = 0; at < from; ) {
 		const end = text.indexOf('\n', at);
-		if (FENCE.test(text.slice(at, end < 0 ? text.length : end))) fenced = !fenced;
+		const line = text.slice(at, end < 0 ? text.length : end);
+		if (FENCE.test(line) && (depth === Infinity || (line.match(/^[ \t]*(?:>[ \t]?)*/)![0].match(/>/g)?.length ?? 0) < depth)) fenced = !fenced;
 		if (end < 0) break;
 		at = end + 1;
 	}
