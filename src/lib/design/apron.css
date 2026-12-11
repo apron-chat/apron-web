@@ -815,7 +815,7 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-jumpbar-at { position: relative; cursor: pointer; }
 .ap-jumpbar-go { position: static; flex: none; color: var(--accent); }
 .ap-jumpbar-go::after { content: ''; position: absolute; inset: -1px; border-radius: var(--radius-pill); }
-.ap-jumpbar-at:hover .ap-jumpbar-go { background: var(--accent); color: var(--on-accent); }
+.ap-jumpbar-at:hover .ap-jumpbar-go, .ap-jumpbar-go:focus-visible { background: var(--accent); color: var(--on-accent); }
 .ap-jumpfab { position: relative; width: var(--control-xl); height: var(--control-xl); display: grid; place-items: center; border-radius: var(--radius-full); border: 1px solid var(--line-strong); background: var(--bg-200); color: var(--ink); font-size: 18px; cursor: pointer; box-shadow: var(--shadow-float); }
 .ap-jumpfab:hover { background: var(--hover); }
 .ap-jumpfab-count { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); }

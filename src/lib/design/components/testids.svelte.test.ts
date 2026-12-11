@@ -160,6 +160,7 @@ const rows: Row[] = [
 	['FoldPill', FoldPill, { label: 'Show all threads in general', testid: 'pill' }, { pill: () => dom.button('Show all threads in general') }],
 	['StatusBanner', StatusBanner, { state: 'offline', textTestid: 'text' }, { text: () => byText('Offline') }],
 	['JumpBar', JumpBar, { count: 3, onjump: vi.fn(), buttonTestid: 'jump' }, { jump: () => dom.button('3 new messages, jump to latest') }],
+	['JumpBar, mentions', JumpBar, { count: 3, mentions: 2, onjump: vi.fn(), buttonTestid: 'jump' }, { jump: () => dom.button('Jump to mention') }],
 	['AttachmentTile, renamable', AttachmentTile, { name: 'a.png', onrename: vi.fn(), labelTestid: 'label' }, { label: () => dom.button('Rename a.png') }],
 	['AttachmentTile', AttachmentTile, { name: 'a.png', labelTestid: 'label' }, { label: () => around('a.png') }],
 	// A root's own test id, where the app gives one.

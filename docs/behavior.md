@@ -735,8 +735,8 @@ row with a rust rule, pulses once as it arrives or when an edit adds you (never
 on replayed history), turns the unread bubble of the room or thread you aren't
 reading orange with an `@` (a thread's on its own row, listed under its room
 while it has news, not on the room as well), and,
-when it lands above the fold, turns the jump bar rust: the whole bar is the button, with a round arrow at its
-end (**Jump to mention**) pointing down to it.
+when it lands above the fold, turns the jump bar rust: the whole bar is the button, with a round arrow at
+its end (**Jump to mention**) pointing down to it.
 Text that merely contains your `@user_id` does none of that.
 
 Clicking a user's mention chip in a message, a sender's name or avatar, or a

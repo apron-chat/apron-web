@@ -4,6 +4,7 @@
 	import { count99 } from './util';
 
 	interface Props {
+		/** New messages: the round button's badge (the mention bar counts only mentions). */
 		count?: number;
 		onjump?: () => void;
 		/** unread mentions below the fold */
@@ -31,9 +32,9 @@
 	{:else}
 		<div role="status" class={['ap-jumpbar', 'ap-jumpbar-at', jumpClass]}>
 			<span class="ap-jumpbar-mark" aria-hidden="true"><span class="ap-at">@</span></span>
-			<span class="ap-jumpbar-text" title={label}>{label}</span>
-			<!-- The arrow is the button, pointing down: the mentions it counts came while you were scrolled up, so below you; its hit area covers the pill (apron.css), so a click anywhere on the bar jumps. -->
-			<button type="button" class="ap-iconbtn ap-iconbtn-soft ap-jumpbar-go" aria-label="Jump to mention" title="Jump to mention" data-testid={buttonTestid} onclick={onjumpmention ?? onjump}><ArrowDown size={16} aria-hidden="true" /></button>
+			<span class="ap-jumpbar-text">{label}</span>
+			<!-- The arrow is the button, pointing down: the mentions it counts came while you were scrolled up, so below you; its hit area covers the pill (apron.css), so a click anywhere on the bar jumps, and its tooltip carries the label, which the ellipsis may cut short. -->
+			<button type="button" class="ap-iconbtn ap-iconbtn-soft ap-jumpbar-go" aria-label="Jump to mention" title={`${label}: jump to mention`} data-testid={buttonTestid} onclick={onjumpmention ?? onjump}><ArrowDown size={16} aria-hidden="true" /></button>
 		</div>
 	{/if}
 {/snippet}
