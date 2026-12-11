@@ -118,18 +118,58 @@
 	 */
 	let privateRooms = $derived.by(() => {
 		const live = recentFirst(order.sort(sections.private), threadsOf);
-		return privateHeld ? inHeldOrder(live, privateHeld) : live;
+		return privateHeld && holdsStill() ? inHeldOrder(live, privateHeld) : live;
 	});
 	/**
 	 * The Private list's order while the pointer is on it, or keyboard focus is in it: a message elsewhere moves its room
 	 * up once the pointer leaves, so a row never slides out from under a click (as a room's threads hold, `ThreadList`).
 	 */
-	let privateHeld = $state<string[] | undefined>();
+	let privateHeld = $state.raw<string[] | undefined>();
 	const holdingPrivate = { pointer: false, focus: false };
+	/**
+	 * Whether the list still holds: a row the keyboard was on that goes (a room left) can take focus with it without a
+	 * `focusout`, so the keyboard's hold counts only while focus is still in the list.
+	 */
+	const holdsStill = () => holdingPrivate.pointer || (holdingPrivate.focus && privateList?.contains(document.activeElement) === true);
 	function holdPrivate(by: keyof typeof holdingPrivate, on: boolean): void {
 		holdingPrivate[by] = on;
-		if (holdingPrivate.pointer || holdingPrivate.focus) privateHeld ??= privateRooms.map((room) => room.id);
+		holdingPrivate.focus &&= privateList?.contains(document.activeElement) === true;
+		if (holdsStill()) privateHeld ??= privateRooms.map((room) => room.id);
 		else privateHeld = undefined;
+	}
+	/** The Private list, while it's drawn (`holdsPrivate`). */
+	let privateList: HTMLElement | undefined;
+	/**
+	 * Holds Private's order while the pointer or keyboard is on its list (`holdPrivate`), and lets go once the list is
+	 * gone, as a folded or emptied section takes it away without a `pointerleave` or `focusout`.
+	 */
+	function holdsPrivate(node: HTMLElement, section: Section): ActionReturn<Section> {
+		if (section !== 'private') return {};
+		privateList = node;
+		const enter = () => holdPrivate('pointer', true);
+		const leave = () => holdPrivate('pointer', false);
+		// A click focuses the row too, and that focus can stay after the pointer leaves: only the keyboard's holds.
+		const focusIn = (event: FocusEvent) => {
+			if (event.target instanceof Element && event.target.matches(':focus-visible')) holdPrivate('focus', true);
+		};
+		const focusOut = (event: FocusEvent) => {
+			if (!(event.relatedTarget instanceof Node && node.contains(event.relatedTarget))) holdPrivate('focus', false);
+		};
+		node.addEventListener('pointerenter', enter);
+		node.addEventListener('pointerleave', leave);
+		node.addEventListener('focusin', focusIn);
+		node.addEventListener('focusout', focusOut);
+		return {
+			destroy() {
+				node.removeEventListener('pointerenter', enter);
+				node.removeEventListener('pointerleave', leave);
+				node.removeEventListener('focusin', focusIn);
+				node.removeEventListener('focusout', focusOut);
+				if (privateList === node) privateList = undefined;
+				holdingPrivate.pointer = holdingPrivate.focus = false;
+				privateHeld = undefined;
+			}
+		};
 	}
 	// A room listed for the first time takes the next place, so the order holds from then on.
 	$effect(() => {
@@ -153,7 +193,7 @@
 	/**
 	 * Makes a section's list one rooms are dragged in, once the drag code has come: it's in the on-demand chunk, fetched
 	 * shortly after the page settles, or as soon as a pointer comes over the list, so it adds nothing to what the page
-	 * loads to start. Until then a room can't be dragged (Alt+↑/↓ still move it, and a click still opens it). The list is
+	 * loads to start. Until then a room can't be dragged (Alt+↑/↓ still move it, and a click still opens it). Only Rooms' list is reorderable; Private's goes by activity. The list is
 	 * marked `data-reorderable` once it can.
 	 */
 	function reorderable(node: HTMLElement, section: Section): ActionReturn<Section> {
@@ -161,7 +201,7 @@
 		if (section === 'private') return {};
 		let drag: { destroy(): void } | undefined;
 		let gone = false;
-		// Asked by either list, at most every 30 s: a load that failed (offline, say) is tried again by a later pointer, or
+		// Asked by the list, at most every 30 s: a load that failed (offline, say) is tried again by a later pointer, or
 		// by anything else that loads the chunk (a dialog opening), not by every pointer that crosses a row, each of which
 		// would fetch again (and say Apron was updated).
 		const ask = () => {
@@ -216,14 +256,6 @@
 		const at = ids.indexOf(id);
 		if (at > 0) order.move(id, ids[at - 1], 'after');
 		else if (ids.length > 1) order.move(id, ids[1], 'before');
-	}
-	function privateFocusIn(event: FocusEvent): void {
-		// A click focuses the row too, and that focus can stay after the pointer leaves: only the keyboard's holds.
-		if (event.target instanceof Element && event.target.matches(':focus-visible')) holdPrivate('focus', true);
-	}
-	function privateFocusOut(event: FocusEvent): void {
-		const list = event.currentTarget as HTMLElement;
-		if (!(event.relatedTarget instanceof Node && list.contains(event.relatedTarget))) holdPrivate('focus', false);
 	}
 	/** What the last keyboard move did, for assistive tech. */
 	let moved = $state('');
@@ -360,14 +392,14 @@
 </script>
 
 <!-- A room's row, with its threads under it while it's open (and only those with news while it isn't, or is folded); a private room's with its faces. -->
-{#snippet roomRow(room: RoomSnapshot, faces?: Face[])}
+{#snippet roomRow(room: RoomSnapshot, faces: Face[] | undefined, movable: boolean)}
 	{@const active = room.id === session.activeRoomId}
 	{@const current = active && !activeThread}
 	{@const isFolded = threadsFolded.includes(room.id)}
 	<!-- What's new in the room itself (its threads show their own): none while you're reading it. The Private list says it's private: no lock there. -->
 	<RoomItem
 		room={room.id} name={room.title} title={room.untitled ? room.id : undefined} private={faces ? false : room.private} federation={federated[room.id]} {faces} muted={room.mutedUntil !== undefined} active={current}
-		unread={current ? 0 : (unread[room.id] ?? 0)} mentions={current ? 0 : (mentions[room.id] ?? 0)} unreadTestid="room-unread" pending={pending[room.id]} onpending={onpending && (() => onpending(room.id))} loading={room.recovering && !session.reconnectQuiet} keyshortcuts={faces ? undefined : 'Alt+ArrowUp Alt+ArrowDown'}
+		unread={current ? 0 : (unread[room.id] ?? 0)} mentions={current ? 0 : (mentions[room.id] ?? 0)} unreadTestid="room-unread" pending={pending[room.id]} onpending={onpending && (() => onpending(room.id))} loading={room.recovering && !session.reconnectQuiet} keyshortcuts={movable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
 		onselect={() => pickRoom(room, current)} onnewthread={active && canCreateRoom ? () => onnewthread(room) : undefined} newThreadTestid="create-thread"
 		onexpand={active && isFolded ? () => foldThreads(room.id, false) : undefined} expandTestid="expand-threads"
 	/>
@@ -385,25 +417,18 @@
 	{/if}
 {/snippet}
 
-<!-- A section's rooms, in an order that can be changed: dragged by their rows, or moved with Alt+↑/↓. -->
+<!-- A section's rooms: in Rooms, in an order that can be changed, dragged by their rows or moved with Alt+↑/↓; in Private, by activity. -->
 {#snippet roomList(section: Section, list: RoomSnapshot[], withFaces: boolean)}
 	{@const items = carried[section] ?? steady(section, list)}
 	<!-- The rows inside are the controls; the list takes their keys to reorder them. -->
-	<!-- Private's order is by activity (held while you're on it, `holdPrivate`), so only Rooms' can be changed. -->
+	<!-- Private's order is by activity (held while you're on it, `holdsPrivate`), so only Rooms' can be changed. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div
-		class="ap-roomlist" use:reorderable={section}
-		onkeydown={section === 'rooms' ? (event) => reorderKey(event, list) : undefined}
-		onpointerenter={section === 'private' ? () => holdPrivate('pointer', true) : undefined}
-		onpointerleave={section === 'private' ? () => holdPrivate('pointer', false) : undefined}
-		onfocusin={section === 'private' ? privateFocusIn : undefined}
-		onfocusout={section === 'private' ? privateFocusOut : undefined}
-	>
+	<div class="ap-roomlist" use:reorderable={section} use:holdsPrivate={section} onkeydown={section === 'rooms' ? (event) => reorderKey(event, list) : undefined}>
 		{#each items as listedRoom (listedRoom.id)}
 			<!-- Each row takes its room as it is now on its own, so a message redraws (and marks to check) only its room's row. -->
 			{@const room = session.room(listedRoom.id) ?? listedRoom}
 			<!-- The others make way for a carried room; a fold or a new room isn't animated. -->
-			<div class="ap-roomblock" animate:flip={{ duration: reordering ? flipMs() : 0 }}>{@render roomRow(room, withFaces ? roomFaces(room, session.you) : undefined)}</div>
+			<div class="ap-roomblock" animate:flip={{ duration: reordering ? flipMs() : 0 }}>{@render roomRow(room, withFaces ? roomFaces(room, session.you) : undefined, section === 'rooms')}</div>
 		{/each}
 	</div>
 {/snippet}

@@ -365,6 +365,15 @@ describe('Sidebar', () => {
 		flushSync();
 		expect(listed()).toEqual(['di', 'cy', 'bo']);
 
+		// A new room leads at once while held.
+		list.dispatchEvent(new PointerEvent('pointerenter'));
+		session.apply(live({ rooms: [general, rooms[1], rooms[2], room('di', 'Di', { latestLogId: '12' }), room('ed', 'Ed')] }), client);
+		flushSync();
+		expect(listed()).toEqual(['ed', 'di', 'cy', 'bo']);
+		list.dispatchEvent(new PointerEvent('pointerleave'));
+		flushSync();
+		expect(listed()).toEqual(['di', 'cy', 'bo', 'ed']);
+
 		// A reply in a joined thread of Bo counts as Bo's activity.
 		session.apply(live({ rooms: [general, rooms[1], rooms[2], room('di', 'Di', { latestLogId: '12' }), room('t1', 'Plans', { parentRoomId: 'bo', latestLogId: '14' })] }), client);
 		flushSync();
@@ -375,7 +384,7 @@ describe('Sidebar', () => {
 		bo.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
 		flushSync();
 		expect(listed()).toEqual(['bo', 'di', 'cy']);
-		expect(loadRoomOrder('acct')).toEqual(['bo', 'cy', 'di', 'general']);
+		expect(loadRoomOrder('acct')).toEqual(['bo', 'cy', 'di', 'general', 'ed']);
 		session.dispose();
 	});
 

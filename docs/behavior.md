@@ -1489,7 +1489,8 @@ known in the room or in a thread of it you've joined; those with none known go
 last, and ties keep the order kept on this device. While the pointer or keyboard
 focus is on the Private list its rows hold still, a room that just got a message
 moving up once it leaves, so nothing slides out from under a click; a new one
-leads at once. Private's rooms aren't dragged or moved with Alt+↑/↓.
+leads at once. Private's rooms aren't dragged, and Alt+↑/↓ on one opens the room
+above or below the open one, as it does anywhere else.
 Drag a room by its row to another place in Rooms: with a mouse it
 lifts once the pointer has moved a few pixels (a click that drifts stays a
 click); on a touch screen hold it for a moment and it
@@ -1507,7 +1508,7 @@ nothing scrolls under a pointer that isn't near either. A
 drag starts only from the room's own row, not its threads, its **+** or its **…**, and never opens the room. Dragging
 is ready a few seconds after the page opens, or as soon as the pointer comes over the rooms (its code loads apart from
 the page's); before then a press on a row only picks it. From the
-keyboard, Alt+↑ or Alt+↓ on a room moves it a place (as in the WAI-ARIA
+keyboard, Alt+↑ or Alt+↓ on a room in Rooms moves it a place (as in the WAI-ARIA
 rearrangeable listbox; its row names the keys as `aria-keyshortcuts`), the keyboard staying on it and the move announced. In a
 folded section a room moves among the ones shown, the hidden ones keeping their
 places. Threads keep their own order, most recently active first.
