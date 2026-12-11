@@ -112,14 +112,22 @@ export class MessageSearch {
 
 	private async search(asked: SearchQuery, run: number): Promise<void> {
 		const { client, keeper } = this.host;
-		const test = queryMatcher(asked, { users: Object.values(client.snapshot().users), rooms: this.host.rooms, parentOf: (roomId) => client.roomRecord(roomId)?.parent_room_id });
+		const snapshot = client.snapshot();
+		const aliases = snapshot.userAliases ?? {};
+		const test = queryMatcher(asked, { users: Object.values(snapshot.users), rooms: this.host.rooms, parentOf: (roomId) => client.roomRecord(roomId)?.parent_room_id, aliases });
 		if (!test) return;
 		const loaded = client.storedRecords().messages.filter(test);
 		// Only the signed-in account's: each account's kept history is a database of its own.
-		const you = client.snapshot().you?.user_id;
+		const you = snapshot.you?.user_id;
 		const kept = keeper && you !== undefined ? await keeper.searchKept(client.url, you, test, () => run !== this.generation) : [];
 		if (run !== this.generation) return;
-		({ messages: this.found, more: this.more } = newestMatches([kept, loaded]));
+		const found = newestMatches([kept, loaded]);
+		// Shown under who sent them now, as timelines show them (`ProtocolStore.shown`): what is kept is as logged.
+		this.found = found.messages.map((message) => {
+			const current = aliases[message.from.user_id];
+			return current === undefined ? message : { ...message, from: { ...message.from, user_id: current } };
+		});
+		this.more = found.more;
 		this.searching = false;
 	}
 

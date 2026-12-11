@@ -154,6 +154,14 @@ export class ProtocolStore {
 	private readonly membershipLogs = new Map<string, MembershipLog>();
 	private touched = new Set<string>();
 	private readonly observers = new Set<(change: StoreChange) => void>();
+	/** Retired `user_id`s by the current one that replaced each (§3.3.3), as the client keeps them (`aliasSenders`). */
+	private senderAliases: ReadonlyMap<string, string> = new Map();
+	/** Each retired `user_id` by the IDs it was retired into, through later changes too, as this client was told (`noteRetired`). */
+	private readonly retiredTargets = new Map<string, Set<string>>();
+	/** Each message a timeline shows under its sender's current `user_id` (`shown`): the same object while that holds. */
+	private readonly shownAs = new WeakMap<MessageRecord, MessageRecord>();
+	/** The record each of those shows (`recorded`). */
+	private readonly recordOf = new WeakMap<MessageRecord, MessageRecord>();
 
 	/** Calls `listener` with each change to the stored records, as it is made, until the returned function is called. */
 	observe(listener: (change: StoreChange) => void): () => void {
@@ -178,6 +186,61 @@ export class ProtocolStore {
 		return this.messageRecords.get(messageId);
 	}
 
+	/**
+	 * Shows messages under their senders' current `user_id`s, by `aliases` (retired IDs by the current one that
+	 * replaced each, one step from it), which the caller keeps current, calling `sendersRetired` as it changes.
+	 */
+	aliasSenders(aliases: ReadonlyMap<string, string>): void {
+		this.senderAliases = aliases;
+	}
+
+	/**
+	 * A message as a timeline shows it: sent by who its sender is now. A `user_id` change (§3.3.3: a guest that
+	 * became an account, a rename, a merge) leaves what this client already holds under the old ID: a server that
+	 * rewrites the records says nothing of it, and a copy at a `log_id` held already is not taken (the replay rule).
+	 * Unshown, one person's messages would read as two people's, and as not yours. What is stored, kept and exported
+	 * stays as it was received.
+	 */
+	shown(record: MessageRecord): MessageRecord {
+		const current = this.senderAliases.size ? this.senderAliases.get(record.from.user_id) : undefined;
+		if (current === undefined) return record;
+		const kept = this.shownAs.get(record);
+		if (kept?.from.user_id === current) return kept;
+		const shown = { ...record, from: { ...record.from, user_id: current } };
+		this.shownAs.set(record, shown);
+		this.recordOf.set(shown, record);
+		return shown;
+	}
+
+	/**
+	 * `old` was retired into `next` (§3.3.3), as told: so were the IDs retired into `old` before. Orders the sets of
+	 * two IDs of one person held at the same `log_id` (tieOrder).
+	 */
+	noteRetired(old: string, next: string): void {
+		for (const targets of this.retiredTargets.values()) if (targets.has(old)) targets.add(next);
+		const targets = this.retiredTargets.get(old) ?? new Set<string>();
+		targets.add(next);
+		this.retiredTargets.set(old, targets);
+	}
+
+	/** The record a message `shown` shows, as the server logged it; any other message is its own. */
+	recorded(message: MessageRecord): MessageRecord {
+		return this.recordOf.get(message) ?? message;
+	}
+
+	/**
+	 * `userIds` were retired, or now show as another (`aliasSenders`): the rooms with their messages, or with their
+	 * reaction sets, show them again.
+	 */
+	sendersRetired(userIds: ReadonlySet<string>): void {
+		for (const message of this.messageRecords.values()) if (userIds.has(message.from.user_id)) this.touched.add(message.room_id);
+		for (const [messageId, sets] of this.reactionSets) {
+			if (!this.anyIn(userIds, sets)) continue;
+			const home = this.messageRecords.get(messageId)?.room_id;
+			if (home !== undefined) this.touched.add(home);
+		}
+	}
+
 	/** Every room that has a stored record, at least one message homed in it, or known members. */
 	roomIds(): string[] {
 		const ids = new Set(this.roomRecords.keys());
@@ -195,9 +258,72 @@ export class ProtocolStore {
 		return this.messageIdsIn(roomId).map((id) => this.messageRecords.get(id)!);
 	}
 
-	/** The stored set for one user on one message, if any. */
+	/**
+	 * One user's set on one message, if any, by who reactors are now (currentSets): a set held under a retired ID
+	 * of theirs counts as theirs.
+	 */
 	reactionSet(messageId: string, userId: string): ReactionSet | undefined {
-		return this.reactionSets.get(messageId)?.get(userId);
+		const sets = this.reactionSets.get(messageId);
+		if (!sets || !this.senderAliases.size || !this.anyAliased(sets.keys())) return sets?.get(userId);
+		for (const set of this.currentSets(messageId) ?? []) if (set.from.user_id === userId) return set;
+		return undefined;
+	}
+
+	/**
+	 * A message's reaction sets by who each reactor is now (aliasSenders), as `shown` shows senders: a set held
+	 * under a retired ID counts as its current one's, and where both are held, the later one stands, as each set
+	 * replaces its user's (§4.7) and as a server that rewrites a merged account's records keeps it. At the same
+	 * `log_id` (one record holding both, as a move logs every set on a message), as such a server keeps it
+	 * (tieOrder).
+	 */
+	private currentSets(messageId: string): Iterable<ReactionSet> | undefined {
+		const sets = this.reactionSets.get(messageId);
+		if (!sets || !this.senderAliases.size || !this.anyAliased(sets.keys())) return sets?.values();
+		const byUser = new Map<string, { set: ReactionSet; held: string }>();
+		for (const set of sets.values()) {
+			const held = set.from.user_id;
+			const current = this.senderAliases.get(held);
+			const shown = current === undefined ? set : { ...set, from: { ...set.from, user_id: current } };
+			const kept = byUser.get(shown.from.user_id);
+			const order = kept ? compareLogIds(shown.log_id, kept.set.log_id) || this.tieOrder(held, kept.held) : 1;
+			if (order > 0) byUser.set(shown.from.user_id, { set: shown, held });
+		}
+		return Array.from(byUser.values(), (entry) => entry.set);
+	}
+
+	/** Whether `sets` holds a set of any of `userIds`. */
+	private anyIn(userIds: ReadonlySet<string>, sets: ReadonlyMap<string, unknown>): boolean {
+		for (const userId of userIds) if (sets.has(userId)) return true;
+		return false;
+	}
+
+	/** Whether any of `userIds` is retired (aliasSenders). */
+	private anyAliased(userIds: Iterable<string>): boolean {
+		for (const userId of userIds) if (this.senderAliases.has(userId)) return true;
+		return false;
+	}
+
+	/**
+	 * Which of two IDs of one person stands where one record holds both their sets: positive for `left`. A server
+	 * that rewrites a merged account's records keeps, at each change, the set of the ID retired into where the
+	 * record holds both, and otherwise moves the old ID's set to it. So the current ID stands over a retired one,
+	 * an ID over one that was retired into it (noteRetired), and otherwise the one retired first, whose set was
+	 * moved first and stood at the later change. Changes told together when a client resumes, each to the
+	 * current ID, newest first, and aliases restored from what this device kept, don't say which came first: for
+	 * those this can differ from the server. Only for sets at the same `log_id`, which are rare: it reads the
+	 * aliases in order.
+	 */
+	private tieOrder(left: string, right: string): number {
+		const leftRetired = this.senderAliases.has(left);
+		const rightRetired = this.senderAliases.has(right);
+		if (!leftRetired || !rightRetired) return leftRetired === rightRetired ? 0 : leftRetired ? -1 : 1;
+		if (this.retiredTargets.get(right)?.has(left)) return 1;
+		if (this.retiredTargets.get(left)?.has(right)) return -1;
+		for (const retired of this.senderAliases.keys()) {
+			if (retired === left) return 1;
+			if (retired === right) return -1;
+		}
+		return 0;
 	}
 
 	/**
@@ -210,10 +336,10 @@ export class ProtocolStore {
 	reactions(messageId: string, you?: string): ReactionSummary[] | undefined {
 		const message = this.messageRecords.get(messageId);
 		if (!message || message.deleted === true) return undefined;
-		const sets = this.reactionSets.get(messageId);
+		const sets = this.currentSets(messageId);
 		if (!sets) return undefined;
 		const byEntry = new Map<string, { emoji: string; users: Map<string, Identity> }>();
-		for (const set of sets.values()) {
+		for (const set of sets) {
 			for (const emoji of set.emojis) {
 				const key = reactionKey(emoji);
 				let entry = byEntry.get(key);
@@ -486,6 +612,7 @@ export class ProtocolStore {
 		this.homes.clear();
 		this.memberships.clear();
 		this.membershipLogs.clear();
+		this.retiredTargets.clear();
 	}
 
 	/**
@@ -526,8 +653,10 @@ export class ProtocolStore {
 		const events: Record<string, MessageRecord> = Object.create(null);
 		const reactions: Record<string, ReactionSummary[]> = Object.create(null);
 		const order = this.messageIdsIn(roomId);
+		const aliased = this.senderAliases.size > 0;
 		for (const id of order) {
-			events[id] = this.messageRecords.get(id)!;
+			const record = this.messageRecords.get(id)!;
+			events[id] = aliased ? this.shown(record) : record;
 			const summary = this.reactions(id, you);
 			if (summary) reactions[id] = summary;
 		}

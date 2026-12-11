@@ -65,6 +65,8 @@ export interface SearchContext {
 	rooms: ReadonlyArray<{ id: string; title: string; parentRoomId?: string }>;
 	/** The room a thread that isn't shown is in, from its kept record (`parent_room_id`, §3.4). */
 	parentOf?: (roomId: string) => string | undefined;
+	/** Retired `user_id`s by the current one that replaced each (§3.3.3): a message sent under one is its current one's. */
+	aliases?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -77,7 +79,11 @@ export function queryMatcher(query: SearchQuery, context: SearchContext): ((mess
 	const userIds = new Set(context.users.filter((user) => query.users.some((value) => folded(user.user_id) === value || (user.name !== undefined && folded(user.name) === value))).map((user) => user.user_id));
 	const roomIds = new Set(context.rooms.filter((room) => query.rooms.some((value) => folded(room.id) === value || folded(room.title) === value)).map((room) => room.id));
 	for (const room of context.rooms) if (room.parentRoomId !== undefined && roomIds.has(room.parentRoomId)) roomIds.add(room.id);
-	const byUser = (message: MessageRecord) => userIds.has(message.from.user_id) || query.users.some((value) => folded(message.from.user_id) === value || (typeof message.from.name === 'string' && folded(message.from.name) === value));
+	const sender = (message: MessageRecord) => context.aliases?.[message.from.user_id] ?? message.from.user_id;
+	const byUser = (message: MessageRecord) => {
+		const current = sender(message);
+		return userIds.has(current) || query.users.some((value) => folded(current) === value || folded(message.from.user_id) === value || (typeof message.from.name === 'string' && folded(message.from.name) === value));
+	};
 	const inRoom = (roomId: string) => roomIds.has(roomId) || query.rooms.includes(folded(roomId));
 	const byRoom = (message: MessageRecord) => {
 		if (inRoom(message.room_id)) return true;

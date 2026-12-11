@@ -24,6 +24,16 @@ describe('unread tracking', () => {
 		expect(tracker.total).toBe(1);
 	});
 
+	it('stops counting an arrival that became yours, as an account merged into yours shows', () => {
+		const tracker = new UnreadTracker();
+		tracker.observe([room('random', [], { latestLogId: '10' })], me, 'general', true);
+		tracker.observe([room('random', [message(20, 'random', 'old_me'), message(21, 'random')])], me, 'general', true);
+		expect(tracker.byRoom).toEqual({ random: 2 });
+		// `old_me` was merged into yours: the timeline shows 20 as sent by you now.
+		tracker.observe([room('random', [message(20, 'random', me.user_id), message(21, 'random')])], me, 'general', true);
+		expect(tracker.byRoom).toEqual({ random: 1 });
+	});
+
 	it('leaves muted rooms, and threads of them, out of the count that alerts, while each keeps its own', () => {
 		const tracker = new UnreadTracker();
 		const rooms = (muted: boolean, messages: MessageRecord[][] = [[], [], []]) => [
