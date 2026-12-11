@@ -238,6 +238,37 @@ describe('DraftField', () => {
 		f.done();
 	});
 
+	it('quotes every line pasted on a quoted line, typed in as one change that is still a paste', () => {
+		const f = field({ value: true });
+		/** Whether the change typed in was still read as a paste (`commit`'s loss check), as the browser's own insert announces itself. */
+		let stillPasting: boolean | undefined;
+		document.execCommand = vi.fn(() => {
+			f.draft.beforeinput(new InputEvent('beforeinput', { inputType: 'insertText' }));
+			stillPasting = (f.draft as unknown as { pasting: boolean }).pasting;
+			return true;
+		});
+		/** A paste of `text`, as the browser announces it before putting it in. */
+		const paste = (text: string) => {
+			const event = new InputEvent('beforeinput', { inputType: 'insertFromPaste', cancelable: true });
+			Object.defineProperty(event, 'dataTransfer', { value: { getData: (type: string) => (type === 'text/plain' ? text : '') } });
+			f.draft.beforeinput(event);
+			return event.defaultPrevented;
+		};
+		f.type('> ');
+		expect(paste('one\ntwo'), 'taken over').toBe(true);
+		expect(document.execCommand).toHaveBeenCalledWith('insertText', false, 'one\n> two');
+		expect(stillPasting, 'its own insert is still the paste').toBe(true);
+		vi.mocked(document.execCommand).mockClear();
+		expect(paste('one'), 'one line: the browser pastes it').toBe(false);
+		f.set('plain ');
+		f.type('');
+		expect(paste('one\ntwo'), 'not in a quote').toBe(false);
+		expect(document.execCommand).not.toHaveBeenCalled();
+		// @ts-expect-error: jsdom has no editing commands; put it back as it was.
+		delete document.execCommand;
+		f.done();
+	});
+
 	it('writes a checklist item typed short (`-[] `) out in full as its space is typed', () => {
 		const f = field({ value: true });
 		document.execCommand = vi.fn(() => true);
