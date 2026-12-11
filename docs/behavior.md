@@ -2015,9 +2015,17 @@ Embeds render by kind, in the design system's components ([PROTOCOL.md §4.8](ht
 
 With the `edit` capability, **Edit** on your own message opens it in the
 composer, in place of the draft, which waits as it was and comes back once the
-edit ends; the message's row is marked in the accent meanwhile, its text as
-sent. "Editing message" with **Cancel** shows above the field where a reply
-would, and it is the same field, emoji button and **Expand** to the full panel
+edit ends (a voice message being recorded stops and goes to the draft's files
+first); the message's row is marked in the accent meanwhile, its text as sent,
+and scrolled into view. "Editing" and the message's first line, with ×, sit on
+the field's top edge where a reply's would; that text goes to the message, as a
+reply's goes to the message replied to. The edit is kept with its room or
+thread as its draft is: going elsewhere and back finds it as it was (for this
+visit; a reload asks first once it changed something). Reply, a command from the
+reference, or a queued message taken back to edit, all of which change the
+draft, end the edit first, asking whether to discard it if it changed anything;
+files can't be dropped on the pane meanwhile. If the message is deleted, what the
+edit changed goes to the draft. It is the same field, emoji button and **Expand** to the full panel
 with its formatting and Preview (whose Escape closes it before a second
 cancels), but no attach, voice or link previews. Its text shows with its embeds above it as tiles like a
 draft's files (an upload as its picture, audio with a player, or a file card;

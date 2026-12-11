@@ -22,6 +22,7 @@
 	import DesignComposer from '$lib/design/components/Composer.svelte';
 	import MessageField from './MessageField.svelte';
 	import { VoiceRecorder, type VoiceFormat } from '$lib/ui/voice-recorder.svelte';
+	import { until } from '$lib/ui/timeline-viewport.svelte';
 	import type { ComposerField, MediaSrc } from '$lib/design/components/types';
 	import { draftPreview, formatToolbar } from './lazy';
 
@@ -133,10 +134,16 @@
 			canSave: boolean;
 			/** `user_id`s an `@` of which is a chip: who the message mentions now. */
 			known?: string[];
+			/** The message's first line, on the tab over the field, and where its text was written. */
+			quote?: { text: string; origin?: TextOrigin };
+			/** The tab's text: goes to the message. */
+			onjump?: () => void;
 			oncancel: () => void;
 		};
+		/** The reply's tab: its text goes to the message replied to. */
+		onjumpreply?: () => void;
 	}
-	let { value = $bindable(), pane, mentions = $bindable([]), dismissed = $bindable([]), placeholder, disabled = false, holdSend = false, canUpload, files = [], uploadLimits, canCommand = false, live, people, outsiders, quiet, rooms = [], commands, reply, oninput, onsend, onfiles, onunstage, onrename, oncancelreply, onescape, onup, onmention, outsideLabel, waitUntil, sending = false, edit }: Props = $props();
+	let { value = $bindable(), pane, mentions = $bindable([]), dismissed = $bindable([]), placeholder, disabled = false, holdSend = false, canUpload, files = [], uploadLimits, canCommand = false, live, people, outsiders, quiet, rooms = [], commands, reply, oninput, onsend, onfiles, onunstage, onrename, oncancelreply, onescape, onup, onmention, outsideLabel, waitUntil, sending = false, edit, onjumpreply }: Props = $props();
 
 	/** The field: chips and autocomplete, as in the message editor. */
 	let field = $state<MessageField | undefined>();
@@ -353,6 +360,13 @@
 	function stopRecording(send = true): void {
 		recorder.stop(send);
 	}
+
+	/** Stops a recording under way, its clip going to the draft's files as Stop would: resolves once it is there. */
+	export async function finishRecording(): Promise<void> {
+		if (recorder.phase === 'idle') return;
+		stopRecording();
+		await until(() => recorder.phase === 'idle', 2000);
+	}
 </script>
 
 <!-- The design system's Composer draws the field and what sits above it; this fills in the editing: chips, autocomplete, recording, files and previews. -->
@@ -407,6 +421,8 @@
 	expandTestid="composer-expand"
 	panelTestid="composer-panel"
 	oncancel={edit?.oncancel}
+	editText={edit?.quote?.text}
+	onquote={edit ? edit.onjump : onjumpreply}
 />
 
 {#snippet editable({ placeholder, disabled, label }: ComposerField)}
@@ -419,7 +435,7 @@
 <!-- The full panel's parts, loaded on demand as it first opens: until they come, it is a tall field with Send. -->
 {#snippet formatting()}{#if formatToolbar.component}{@const FormatToolbar = formatToolbar.component}<FormatToolbar apply={(change) => field?.apply(change) ?? false} {disabled} />{/if}{/snippet}
 {#snippet rendered()}{#if draftPreview.component}{@const DraftPreview = draftPreview.component}<DraftPreview text={value} links />{/if}{/snippet}
-{#snippet replyText()}<MentionText text={reply?.text ?? ''} origin={reply?.origin} />{/snippet}
+{#snippet replyText()}{@const quoted = edit ? edit.quote : reply}<MentionText text={quoted?.text ?? ''} origin={quoted?.origin} />{/snippet}
 {#snippet staged()}
 	{#each files as staged (staged.id)}
 		<StagedFile {staged} onrename={(title) => onrename?.(staged.id, title)} onremove={() => { onunstage?.(staged.id); focus(); }} />

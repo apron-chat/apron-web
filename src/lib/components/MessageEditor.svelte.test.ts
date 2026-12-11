@@ -187,4 +187,24 @@ describe('MessageEditor', () => {
 		dom.press(field(), 'Escape');
 		expect(oncancel).toHaveBeenCalledOnce();
 	});
+
+	it('opens from and writes to the edit it is given, kept by the page per pane; the tab names the message and goes to it', () => {
+		const draft = $state({ id: 'm1', base: 'see these', text: 'see these, edited', mentions: [] as string[], removed: ['e2'], titles: {} });
+		const onjump = vi.fn();
+		const { onsave } = render({ draft, quote: { text: 'see these' }, onjump });
+		expect(field().textContent).toBe('see these, edited');
+		expect(button('Remove notes.txt')).toBeUndefined();
+		typeAtEnd('!');
+		expect(draft.text).toBe('see these, edited!');
+		button('Remove image.png').click();
+		flushSync();
+		expect(draft.removed).toEqual(['e2', 'e1']);
+		const tab = document.querySelector<HTMLButtonElement>('.ap-composer-reply-jump')!;
+		expect(tab.textContent).toContain('Editing');
+		expect(tab.textContent).toContain('see these');
+		tab.click();
+		expect(onjump).toHaveBeenCalledOnce();
+		button('Save changes').click();
+		expect(onsave).toHaveBeenCalledWith('see these, edited!', { removed: [photo, notes] }, []);
+	});
 });

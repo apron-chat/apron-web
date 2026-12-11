@@ -94,7 +94,7 @@
 		 * one line of its text, cut short, with an × that cancels the reply.
 		 */
 		reply?: { name?: string; text: string; avatar?: MediaSrc; hue?: number };
-		/** Replaces the reply's text after the name, such as with its mentions drawn as chips. */
+		/** Replaces the reply's text after the name (or the edited message's, `editText`), such as with its mentions drawn as chips. */
 		replyText?: Snippet;
 		oncancelreply?: () => void;
 		/** The draft's files, above the field (in an <Attachments>): AttachmentTiles, each removable and maybe renamable. */
@@ -160,16 +160,21 @@
 		/** `data-testid` on the full panel. */
 		panelTestid?: string;
 		/**
-		 * The Composer edits a message already sent: "Editing message" with Cancel shows above the field in place of a
-		 * reply, Send reads Save changes, and the keys shown save. Its `attachments` are the message's embeds.
+		 * The Composer edits a message already sent: "Editing" and the message's first line (`editText`) show with × on
+		 * the field's top edge in place of a reply, Send reads Save, and the keys shown save. Its `attachments` are the
+		 * message's embeds.
 		 */
 		oncancel?: () => void;
+		/** The first line of the message being edited (`oncancel`), on its tab after "Editing". */
+		editText?: string;
+		/** The tab's text, a reply's or an edit's, is a button that goes to the message it names. */
+		onquote?: () => void;
 	}
 	let {
 		room, placeholder, value = $bindable(''), oninput, onsend, canSend, waitUntil, sending = false, canUpload, onfiles, accept, onattachdraft, disabled, canRecord, onrecord, onstoprecording, recording, recordingTime, thread, canCommand, live,
 		field, onemoji, emojiOpen, emojiButton = $bindable(), reply, replyText, oncancelreply, attachments, previews, preview, onremovepreview, picker,
 		replyTestid, attachmentsTestid, previewsTestid, fileInputTestid, commandTestid, liveTestid, emojiTestid, sendTestid, class: className,
-		onexpand, expanded = false, oncollapse, toolbar, rendered, previewing = false, onpreview, sendKeys, facts, expandTestid, panelTestid, oncancel
+		onexpand, expanded = false, oncollapse, toolbar, rendered, previewing = false, onpreview, sendKeys, facts, expandTestid, panelTestid, oncancel, editText, onquote
 	}: Props = $props();
 
 	/** It edits a sent message (`oncancel`). */
@@ -315,13 +320,15 @@
 			<!-- An edit, a tab on the field's top edge as a reply is: the draft waits behind it. -->
 			<div class="ap-composer-reply" role="status">
 				<Pencil class="ap-composer-reply-icon" aria-hidden="true" />
-				<span class="ap-composer-reply-text"><span class="ap-composer-reply-label">Editing message</span></span>
+				{#snippet edited()}<span class="ap-composer-reply-label">Editing</span>{#if editText !== undefined}{' '}<bdi class="ap-composer-reply-quote">{#if replyText}{@render replyText()}{:else}{editText}{/if}</bdi>{/if}{/snippet}
+				{@render tabText(edited)}
 				<button type="button" class="ap-iconbtn" aria-label="Cancel editing" title="Cancel editing (Esc)" onclick={oncancel}><X class="ap-x" aria-hidden="true" /></button>
 			</div>
 		{:else if reply}
 			<div class="ap-composer-reply" data-testid={replyTestid} role="status">
 				<Reply class="ap-composer-reply-icon" aria-hidden="true" />
-				<span class="ap-composer-reply-text"><span class="ap-composer-reply-label">Replying to</span>{' '}{#if reply.name}<Avatar name={reply.name} src={reply.avatar} hue={reply.hue} size="xs" /><bdi class="ap-composer-reply-who">{reply.name}</bdi><span class="ap-sr">:</span>{' '}{/if}<bdi class="ap-composer-reply-quote">{#if replyText}{@render replyText()}{:else}{reply.text}{/if}</bdi></span>
+				{#snippet replied()}<span class="ap-composer-reply-label">Replying to</span>{' '}{#if reply?.name}<Avatar name={reply.name} src={reply.avatar} hue={reply.hue} size="xs" /><bdi class="ap-composer-reply-who">{reply.name}</bdi><span class="ap-sr">:</span>{' '}{/if}<bdi class="ap-composer-reply-quote">{#if replyText}{@render replyText()}{:else}{reply?.text}{/if}</bdi>{/snippet}
+				{@render tabText(replied)}
 				<button type="button" class="ap-iconbtn" aria-label="Cancel reply" title="Cancel reply (Esc)" onclick={oncancelreply}><X class="ap-x" aria-hidden="true" /></button>
 			</div>
 		{/if}
@@ -394,3 +401,9 @@
 		</form>
 	</div>
 </div>
+
+<!-- A tab's text: with `onquote`, a button that goes to the message it names, the keyboard staying in the field. -->
+{#snippet tabText(content: Snippet)}
+	{#if onquote}<button type="button" class="ap-composer-reply-text ap-composer-reply-jump" title="Go to the message" onmousedown={(e) => e.preventDefault()} onclick={onquote}>{@render content()}</button>
+	{:else}<span class="ap-composer-reply-text">{@render content()}</span>{/if}
+{/snippet}

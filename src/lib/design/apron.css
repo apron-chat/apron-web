@@ -595,6 +595,9 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-composer-reply-icon { flex: none; width: 15px; height: 15px; }
 .ap-composer-reply-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1_5); }
 .ap-composer-reply-label, .ap-composer-reply-text > .ap-avatar { flex: none; }
+/* The tab's text as a button (`onquote`): it goes to the message, and reads as text until pointed at. */
+.ap-composer-reply-jump { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ap-composer-reply-jump:hover .ap-composer-reply-quote, .ap-composer-reply-jump:focus-visible .ap-composer-reply-quote { text-decoration: underline; }
 .ap-composer-reply-who { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
 .ap-composer-reply-quote { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-composer-reply > .ap-iconbtn { flex: none; }

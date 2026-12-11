@@ -18,6 +18,30 @@ export interface StagedFile {
 	title?: string;
 }
 
+/**
+ * A message of yours being edited in a pane's composer (`MessageEditor`), as far as it has got: kept per pane, as the
+ * draft is, so going elsewhere and back finds it as it was. Only for this visit, as staged files are.
+ */
+export interface EditDraft {
+	/** The message's `message_id`. */
+	id: string;
+	/** Its text as the edit opened, which saving with nothing changed only closes. */
+	base: string;
+	/** The text as edited. */
+	text: string;
+	/** Who its chips mention (`body.mentions`, §3.5). */
+	mentions: string[];
+	/** Embeds left out of the save, by `embed_id` (or value, on a server that keeps embeds as given). */
+	removed: string[];
+	/** Embeds renamed, by the same key: the new `title`. */
+	titles: Record<string, string>;
+}
+
+/** The edit has changed something: closing it loses that. */
+export function editChanged(edit: EditDraft): boolean {
+	return edit.text !== edit.base || edit.removed.length > 0 || Object.keys(edit.titles).length > 0;
+}
+
 /** Where drafts are kept between visits (`DraftKeeper`): what a pane first opened this visit starts from. */
 export interface DraftStore {
 	/** Whether drafts are kept now: when not, a reload loses them. */
@@ -84,6 +108,8 @@ export class PaneDrafts {
 	}
 	/** The files the open pane's draft will be sent with, in order. */
 	files = $state.raw<StagedFile[]>([]);
+	/** The open pane's message being edited, if one is: the composer edits it in place of the draft, which waits. */
+	edit = $state<EditDraft | undefined>();
 	#dismissed = $state.raw<string[]>([]);
 	/** The link previews removed from the open pane's draft, by URL: it goes out without them. */
 	get dismissed(): string[] {
@@ -97,6 +123,7 @@ export class PaneDrafts {
 	private readonly texts = new Map<string, string>();
 	private readonly replies = new Map<string, string | undefined>();
 	private readonly staged = new Map<string, StagedFile[]>();
+	private readonly edits = new Map<string, EditDraft>();
 	private readonly dismissals = new Map<string, string[]>();
 	/** Each pane's actions waiting for the connection, oldest first (`queue`): what a reload keeps of them, the store keeps. */
 	private readonly queues = new Map<string, QueuedAction[]>();
@@ -135,6 +162,7 @@ export class PaneDrafts {
 		this.reply = key !== undefined ? this.replies.get(key) : undefined;
 		this.files = key !== undefined ? this.staged.get(key) ?? [] : [];
 		this.dismissed = key !== undefined ? this.dismissals.get(key) ?? [] : [];
+		this.edit = key !== undefined ? this.edits.get(key) : undefined;
 	}
 
 	/** `key`'s actions waiting to send, oldest first. */
@@ -195,6 +223,8 @@ export class PaneDrafts {
 		this.replies.set(this.key, this.reply);
 		this.staged.set(this.key, this.files);
 		this.dismissals.set(this.key, this.dismissed);
+		if (this.edit) this.edits.set(this.key, this.edit);
+		else this.edits.delete(this.key);
 		this.persist(this.key);
 	}
 
@@ -312,7 +342,7 @@ export class PaneDrafts {
 	 * out, or another account signed in. The store forgets its own (`DraftKeeper.forget`, `claim`).
 	 */
 	forgetWhere(goes: (key: string) => boolean): void {
-		for (const map of [this.texts, this.replies, this.staged, this.dismissals, this.queues]) {
+		for (const map of [this.texts, this.replies, this.staged, this.dismissals, this.queues, this.edits]) {
 			for (const key of [...map.keys()]) if (goes(key)) map.delete(key);
 		}
 		this.sizesChanged();
@@ -321,6 +351,7 @@ export class PaneDrafts {
 		this.reply = undefined;
 		this.files = [];
 		this.dismissed = [];
+		this.edit = undefined;
 	}
 
 	/**
@@ -339,13 +370,14 @@ export class PaneDrafts {
 	}
 
 	/**
-	 * Some draft has what reloading would lose: files, which are never kept, or text, where the store doesn't keep
-	 * it; the open pane's, or one kept for another. Reactive through the open pane's, which every kept draft passes
-	 * through.
+	 * Some draft has what reloading would lose: files or a changed edit, which are never kept, or text, where the store
+	 * doesn't keep it; the open pane's, or one kept for another. Reactive through the open pane's, which every kept draft
+	 * passes through.
 	 */
 	get unsent(): boolean {
-		if (this.files.length) return true;
+		if (this.files.length || (this.edit && editChanged(this.edit))) return true;
 		for (const [key, files] of this.staged) if (key !== this.key && files.length) return true;
+		for (const [key, edit] of this.edits) if (key !== this.key && editChanged(edit)) return true;
 		if (this.store?.keeps()) return false;
 		if (this.text.trim() || this.queues.size) return true;
 		for (const [key, text] of this.texts) if (key !== this.key && text.trim()) return true;

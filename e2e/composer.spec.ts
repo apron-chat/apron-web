@@ -1071,3 +1071,58 @@ test.describe('editing in the composer', () => {
 		await expect(mine).not.toHaveClass(/ap-msg-editing/);
 	});
 });
+
+test.describe('an edit in progress', () => {
+	test.use(DEVICES.desktop);
+
+	test('stays with its room while you go elsewhere, its tab goes to the message, and a reply asks before dropping it', async ({ preview, page }) => {
+		await preview.open();
+		await preview.post('general', 'grace', 'Can someone check the deploy checklist before Friday?');
+		await preview.composer().click();
+		await page.keyboard.type('edit me');
+		await page.keyboard.press('Enter');
+		const mine = preview.message('edit me');
+		await expect(mine).toBeVisible();
+		await expect(async () => {
+			await mine.hover();
+			await expect(mine.getByRole('button', { name: 'Edit message', exact: true })).toBeVisible({ timeout: 1000 });
+		}).toPass();
+		await mine.getByRole('button', { name: 'Edit message', exact: true }).click();
+		const editor = page.getByRole('textbox', { name: 'Edit message', exact: true });
+		await expect(editor).toBeFocused();
+		await page.keyboard.type(' later');
+
+		// Away and back: the edit is as it was.
+		await preview.openRoom('engineering');
+		await expect(editor).toHaveCount(0);
+		await expect(preview.composer()).toBeVisible();
+		await preview.openRoom('general');
+		await expect(editor).toHaveText('edit me later');
+
+		// The tab names the message and goes to it, the keyboard staying in the field.
+		const tab = page.getByTestId('message-editor').getByRole('button', { name: /Editing/ });
+		await expect(tab).toContainText('edit me');
+		await tab.click();
+		await expect(mine).toHaveClass(/ap-msg-highlighted/);
+
+		// Reply on another message asks before dropping the changed edit: kept, then dropped.
+		const other = preview.message('Can someone check the deploy checklist before Friday?');
+		const reply = async () => {
+			await expect(async () => {
+				await other.hover();
+				await expect(other.getByRole('button', { name: 'Reply to message', exact: true })).toBeVisible({ timeout: 1000 });
+			}).toPass();
+			await other.getByRole('button', { name: 'Reply to message', exact: true }).click();
+		};
+		let asked = '';
+		page.once('dialog', (dialog) => { asked = dialog.message(); void dialog.dismiss(); });
+		await reply();
+		await expect.poll(() => asked).toContain('Discard your changes');
+		await expect(editor).toHaveText('edit me later');
+		page.once('dialog', (dialog) => void dialog.accept());
+		await reply();
+		await expect(editor).toHaveCount(0);
+		await expect(page.getByTestId('reply-draft')).toBeVisible();
+		await expect(preview.composer()).toBeFocused();
+	});
+});
