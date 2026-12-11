@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientSnapshot, OperationHandle, RoomSnapshot } from '$lib/protocol/client';
 import { roomSnapshot as room } from '$lib/test/builders';
-import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, privateRoomLine, privateRooms, quietestFirst, startPrivateRoom } from './private-rooms';
+import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, privateRoomLine, privateRooms, quietestFirst, recentFirst, startPrivateRoom } from './private-rooms';
 
 const members = (...ids: string[]) => ids.map((user_id) => ({ user_id }));
 const dm = (id: string, ...ids: string[]) => room(id, [], { private: true, namedForMembers: true, members: members('ada', ...ids) });
@@ -46,6 +46,15 @@ describe('private rooms', () => {
 	it('puts the quietest first', () => {
 		const rooms = [room('a', [], { latestLogId: '30' }), room('b', [], { latestLogId: '10' }), room('c')];
 		expect(quietestFirst(rooms).map((entry) => entry.id)).toEqual(['c', 'b', 'a']);
+	});
+
+	it('lists the most recently active first, counting joined threads, with quiet ones last in the order given', () => {
+		const rooms = [room('a', [], { latestLogId: '9' }), room('b'), room('c', [], { latestLogId: '10' }), room('d', [], { latestLogId: '2' }), room('e')];
+		// "10" is newer than "9": log IDs compare as numbers, not strings.
+		expect(recentFirst(rooms).map((entry) => entry.id)).toEqual(['c', 'a', 'd', 'b', 'e']);
+		// A reply in a joined thread of d is its newest activity; one in a thread you haven't joined isn't counted.
+		const threadsOf = new Map([['d', [room('t1', [], { parentRoomId: 'd', latestLogId: '12' })]], ['b', [room('t2', [], { parentRoomId: 'b', joined: false, latestLogId: '20' })]]]);
+		expect(recentFirst(rooms, threadsOf).map((entry) => entry.id)).toEqual(['d', 'c', 'a', 'b', 'e']);
 	});
 });
 

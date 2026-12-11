@@ -22,8 +22,7 @@ const nextFrame = (page: Page) => page.evaluate(() => new Promise((done) => requ
  */
 async function draggable(page: Page): Promise<void> {
 	const rooms = page.getByRole('complementary', { name: 'Rooms' });
-	await expect(rooms.locator('.ap-roomlist[data-reorderable]').first()).toBeAttached({ timeout: 10_000 });
-	await expect(rooms.locator('.ap-roomlist:not([data-reorderable])')).toHaveCount(0);
+	await expect(rooms.getByTestId('room-list').locator('.ap-roomlist[data-reorderable]')).toBeAttached({ timeout: 10_000 });
 }
 
 /**
@@ -141,18 +140,16 @@ test.describe('room order, with a mouse', () => {
 		await test.step('a room just below the open room’s threads stays under the pointer as they fold away, and where it’s let go as they come back', async () => {
 			await liftBelowThreads(page);
 		});
-		await test.step('a room below the open room’s threads, lifted and let go where it was, stays where it was', async () => {
+		await test.step('a private room doesn’t lift: Private is in order of activity', async () => {
 			const privateRooms = page.getByTestId('private-list').locator('button[data-room]');
 			const before = await privateRooms.evaluateAll((buttons) => buttons.map((button) => (button as HTMLElement).dataset.room));
 			const first = (await privateRooms.first().boundingBox())!;
 			await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
 			await page.mouse.down();
-			// The threads above it fold away as it lifts, moving the rows under a pointer that stays put.
-			await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2 + 12, { steps: 3 });
-			await expect(threadLists(page)).toHaveCount(0);
-			await page.waitForTimeout(300);
-			await page.mouse.up();
+			await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2 + 60, { steps: 6 });
 			await expect(threadLists(page)).toHaveCount(1);
+			await expect(page.locator(`#${CARRIED_ID}`)).toHaveCount(0);
+			await page.mouse.up();
 			expect(await privateRooms.evaluateAll((buttons) => buttons.map((button) => (button as HTMLElement).dataset.room))).toEqual(before);
 		});
 		await test.step('pressing a thread and moving doesn’t carry its room', async () => {
