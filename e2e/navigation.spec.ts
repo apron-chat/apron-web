@@ -169,21 +169,21 @@ test.describe('Back and Forward', () => {
 		const tabTitle = async () => (await cdp.send('Target.getTargetInfo')).targetInfo.title;
 		await preview.open('#room=general');
 		await preview.post('engineering', 'ada', 'While you were in general');
-		await expect(page).toHaveTitle('(1) #general · apron-preview.invalid · Apron');
+		await expect(page).toHaveTitle('(1) general · apron-preview.invalid · Apron');
 		await preview.openRoom('engineering');
-		await expect(page).toHaveTitle('#engineering · apron-preview.invalid · Apron');
+		await expect(page).toHaveTitle('engineering · apron-preview.invalid · Apron');
 
 		await page.goBack();
 		await at(preview, 'general', /#room=general$/);
-		await expect.poll(tabTitle).toBe('#general · apron-preview.invalid · Apron');
+		await expect.poll(tabTitle).toBe('general · apron-preview.invalid · Apron');
 		await page.goForward();
 		await at(preview, 'engineering', /#room=engineering$/);
-		await expect.poll(tabTitle).toBe('#engineering · apron-preview.invalid · Apron');
+		await expect.poll(tabTitle).toBe('engineering · apron-preview.invalid · Apron');
 
 		// A thread leads, before its room.
 		await preview.openRoom('general');
 		await preview.openThread('thread_deploy');
-		await expect(page).toHaveTitle('Deploy checklist · #general · apron-preview.invalid · Apron');
+		await expect(page).toHaveTitle('Deploy checklist · general · apron-preview.invalid · Apron');
 	});
 
 	test('return to a thread left since, read without joining it', async ({ preview, page }) => {
@@ -286,9 +286,9 @@ test.describe('the rooms list on a phone', () => {
 		await test.step('a message arriving in the room behind it stays unread until the room shows again', async () => {
 			await preview.roomsPane();
 			await preview.post('engineering', 'ada', 'While the list is open');
-			await expect(page).toHaveTitle('(1) #engineering · apron-preview.invalid · Apron');
+			await expect(page).toHaveTitle('(1) engineering · apron-preview.invalid · Apron');
 			await preview.press(page.locator('.ap-shell-peek'));
-			await expect(page).toHaveTitle('#engineering · apron-preview.invalid · Apron');
+			await expect(page).toHaveTitle('engineering · apron-preview.invalid · Apron');
 		});
 
 		await test.step('a swipe across it toward the left returns to the room, but not a swipe down it or a hold before moving', async () => {

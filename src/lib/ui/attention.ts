@@ -1,3 +1,5 @@
+import { titled } from '$lib/naming';
+
 /** Pings closer together than this play once. */
 const PING_GAP_MS = 2000;
 
@@ -37,7 +39,7 @@ export function playPing(now = Date.now()): void {
 export interface TabPlace {
 	/** The server's title, else its address as people read it. */
 	server?: string;
-	/** The open room's name: `#name`, or, for a private room named for its members, their names. */
+	/** The open room's name (`tabRoom`): its title, or for a private room named for its members, their names; `#room_id` if it has none. */
 	room?: string;
 	/** The open thread's name. */
 	thread?: string;
@@ -45,7 +47,7 @@ export interface TabPlace {
 
 /**
  * The tab title, most specific first, since a narrow tab cuts off the end: the unread count, then the thread, room
- * and server, then Apron. `(3) Deploy checklist · #general · Example · Apron`; a mention while you're away flashes it.
+ * and server, then Apron. `(3) Deploy checklist · general · Example · Apron`; a mention while you're away flashes it.
  */
 export function tabTitle(unread: number, flash: boolean, place: TabPlace = {}): string {
 	if (flash) return '@ You were mentioned';
@@ -54,9 +56,9 @@ export function tabTitle(unread: number, flash: boolean, place: TabPlace = {}): 
 	return unread > 0 ? `(${unread > 999 ? '999+' : unread}) ${title}` : title;
 }
 
-/** A room as the tab title names it: `#` and its name, or, named for its members, just their names. */
-export function tabRoom(room: { title: string; namedForMembers?: true }): string {
-	return room.namedForMembers ? room.title : `#${room.title}`;
+/** A room as the tab title names it: its title, unprefixed, or for an untitled room `#` and its `room_id`, the way an id is written. */
+export function tabRoom(room: { id: string; title: string; namedForMembers?: true; record?: { title?: unknown } }): string {
+	return room.namedForMembers || titled(typeof room.record?.title === 'string' ? room.record.title : undefined) ? room.title : `#${room.id}`;
 }
 
 /**

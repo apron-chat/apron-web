@@ -195,17 +195,20 @@ describe('tab title', () => {
 
 	it('names the thread, room and server, most specific first', () => {
 		expect(tabTitle(0, false, { server: 'Example' })).toBe('Example · Apron');
-		expect(tabTitle(0, false, { server: 'Example', room: '#general' })).toBe('#general · Example · Apron');
-		expect(tabTitle(2, false, { server: 'Example', room: '#general', thread: 'Deploy checklist' })).toBe('(2) Deploy checklist · #general · Example · Apron');
-		expect(tabTitle(3, true, { server: 'Example', room: '#general' })).toBe('@ You were mentioned');
+		expect(tabTitle(0, false, { server: 'Example', room: 'general' })).toBe('general · Example · Apron');
+		expect(tabTitle(2, false, { server: 'Example', room: 'general', thread: 'Deploy checklist' })).toBe('(2) Deploy checklist · general · Example · Apron');
+		expect(tabTitle(3, true, { server: 'Example', room: 'general' })).toBe('@ You were mentioned');
 	});
 
 	it('says Apron once when the server has no name of its own', () => {
-		expect(tabTitle(0, false, { server: 'Apron', room: '#general' })).toBe('#general · Apron');
+		expect(tabTitle(0, false, { server: 'Apron', room: 'general' })).toBe('general · Apron');
 	});
 
-	it('names a private room for its members by them, without a #', () => {
-		expect(tabRoom({ title: 'general' })).toBe('#general');
-		expect(tabRoom({ title: 'Ada Lovelace', namedForMembers: true })).toBe('Ada Lovelace');
+	it('names a room by its title, unprefixed, and an untitled one by its #room_id', () => {
+		expect(tabRoom({ id: 'eng', title: 'Engineering', record: { title: 'Engineering' } })).toBe('Engineering');
+		expect(tabRoom({ id: 'general', title: 'general', record: { title: 'general' } })).toBe('general');
+		expect(tabRoom({ id: 'priv_1', title: 'Ada Lovelace', namedForMembers: true, record: {} })).toBe('Ada Lovelace');
+		expect(tabRoom({ id: 'eng', title: 'eng', record: { title: ' ' } })).toBe('#eng');
+		expect(tabRoom({ id: 'eng', title: 'eng' })).toBe('#eng');
 	});
 });
