@@ -1754,11 +1754,19 @@
 		untrack(() => openConnect(needed ? { scheme: needed } : { signIn: true }));
 	});
 
-	/** The banner's Sign in for a held session: the sign-in screen where it needs one, else a reconnect. */
+	/**
+	 * The banner's Sign in for a held session, and the signed-out bar's: the sign-in screen where it needs one, or where
+	 * this connection found no way in by itself (`signInDeclined`, a lobby closed to guests); else a reconnect, whose
+	 * own sign-in opens the sign-in screen once more if it finds no way in, as a first connection's does.
+	 */
 	function signInAgain(): void {
 		if (!client) return;
 		if (snapshot.signInNeeded) openConnect({ scheme: snapshot.signInNeeded });
-		else session.retryNow(client);
+		else if (snapshot.signInDeclined) openConnect({ signIn: true });
+		else {
+			promptedSignIn = false;
+			session.retryNow(client);
+		}
 	}
 
 	// Leaving a pane ends its selection in setDestination; losing the capability ends it here.
@@ -5179,6 +5187,9 @@
 						oncancel={() => { selection.cancel(); (editor ?? composer)?.focus(); }}
 					/>
 				{/if}
+			{:else if session.signedOut}
+				<!-- Held (`denied`, or waiting for a sign-in): nothing typed could be sent, so no composer, and the banner's Sign in. -->
+				<ReadOnlyBar signedOut onsignin={signInAgain} />
 			{:else if session.readOnly}
 				<ReadOnlyBar guest={!session.passkeySession} canSignIn={signInScheme(session.server, passkeyUnavailable) !== undefined} archive={archiveNote} onsignin={() => openConnect({ signIn: true })} />
 			{:else}
