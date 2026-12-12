@@ -120,7 +120,17 @@ connects at once, and starts the backoff over. An explicit server retry window t
 seconds); after such a `denied` error the client stops reconnecting, shows
 **Signed out**, and waits for **Sign in**; the server's message follows only
 where Sign in can't take the user back (such as a server that no longer signs
-in the way they used, which says how to sign in instead).
+in the way they used, which says how to sign in instead). Held so (also while
+a session waits for its user to sign in again), the page shows what it had,
+disconnected, and not as offline: nothing checks for new messages, nothing is
+queued to send later, and in place of the composer the read-only bar says
+"You’re signed out, so nothing can be sent here. Sign in to go on." with
+**Sign in**, as the banner's. Sign in reconnects; a connection that then finds
+no way to sign in by itself (no `guest` offered, and no token to resume, as
+when a lobby has closed to guests) opens the sign-in screen, and stays signed
+out the same way, with the bar and Sign in, until the user signs in: cancelling
+the screen brings back neither the composer nor the guest it was, and Sign in
+opens the screen again.
 One window or tab of a browser connects to a server at a time
 (`src/lib/ui/server-claim.ts`): the one most recently shown with its client
 running holds a Web Lock named for the server, taken from any other window with
@@ -452,7 +462,11 @@ cleared avatar, name or `roles` stays cleared however stale the message; an
 empty or unknown name shows as the `user_id`. A
 `user` notification with `new` and `old` maps the retired ID to the new
 identity: the same account under a new `user_id`, such as a guest that
-becomes a new account. Signing in to an existing account isn't one: others
+becomes a new account: what the guest posted shows as the account's, under its
+name and roles (no `guest` badge), on the page that signed up too, which a
+server tells with the same notification after the `auth` result (a server that
+keeps the guest's `user_id` for the account sends none, and only the roles
+change). Signing in to an existing account isn't one: others
 see the guest leave (a membership leave, `offline`) and the account arrive,
 two people, the guest's messages staying the guest's, and the connection
 that signed in takes its own identity from the `auth` result or `you`. Message headers, the member list and the list of who reacted show the muted
@@ -2195,7 +2209,14 @@ wide; narrower, it docks
 to the screen's edges, the footer at its foot, so the form has the width.
 A server without the `guest` scheme opens this screen by itself once, since
 nothing works before signing in, and so does a session held for a sign-in
-(below) with nothing on screen yet. The server and name
+(below) with nothing on screen yet. A connection that found no way to sign in
+by itself (no `guest`, and no token to resume) leaves
+signing in to the user until it ends: a new `server` frame on it that offers
+`guest` again (a lobby reopening) changes what the screen offers, Guest
+included, and signs in as no one until the user chooses. With no `guest`
+(a server that takes members only by invitation), nothing of the server shows
+behind the screen: no placeholder rooms or messages, since no session is
+coming up. The server and name
 are stored in local storage, and the last few backends are listed in the
 panel's footer, each once by its address normalized by RFC 3986 (lowercase scheme and
 host, no default port, `/` for an empty path, percent-encoding normalized,
