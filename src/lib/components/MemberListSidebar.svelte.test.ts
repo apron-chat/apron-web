@@ -264,7 +264,7 @@ describe('MemberListSidebar', () => {
 
 	it('adds everyone with a role by @role, leaving guests out while Hide guests is ticked, the box shown only with guests to hide', async () => {
 		const joinRoom = vi.fn(() => ({ promise: Promise.resolve({}) }));
-		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['mod'] }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }];
+		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['guest', 'mod'] }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }];
 		render([ada], { users: Object.fromEntries(known.map((user) => [user.user_id, user])) }, true, { joinRoom });
 		document.querySelector<HTMLButtonElement>('.ap-memberlist-addtoggle')!.click();
 		flushSync();
