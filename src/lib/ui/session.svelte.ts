@@ -67,6 +67,7 @@ class SnapshotParts {
 	signInMethods = $state.raw<ClientSnapshot['signInMethods']>();
 	signInNeeded = $state.raw<ClientSnapshot['signInNeeded']>();
 	held = $state.raw<boolean | undefined>();
+	signInDeclined = $state.raw<boolean | undefined>();
 	disconnectedAt = $state.raw<number | undefined>();
 	retryingSince = $state.raw<number | undefined>();
 	checkingConnection = $state.raw<boolean | undefined>();
@@ -121,6 +122,7 @@ class SnapshotParts {
 		if (!sameItems(this.signInMethods, next.signInMethods)) this.signInMethods = next.signInMethods;
 		this.signInNeeded = next.signInNeeded;
 		this.held = next.held;
+		this.signInDeclined = next.signInDeclined;
 		this.disconnectedAt = next.disconnectedAt;
 		this.retryingSince = next.retryingSince;
 		this.checkingConnection = next.checkingConnection;
@@ -154,6 +156,14 @@ export class SessionView {
 	 */
 	get error(): string | undefined {
 		return this.live.error;
+	}
+	/**
+	 * The server denied the connection (`denied`, §1.1), or it waits for a sign-in, or the connection found no way to
+	 * sign in by itself (`signInDeclined`, such as a lobby closed to guests): nothing signs you in until you act. What
+	 * shows is the last view, disconnected, and nothing can be sent: not even queued, as `away` would.
+	 */
+	get signedOut(): boolean {
+		return Boolean(this.live.held || this.live.signInDeclined);
 	}
 	/** A sign-in is under way (a passkey's, or an approval's). */
 	get authBusy(): boolean {
@@ -273,7 +283,7 @@ export class SessionView {
 	 * Not connected, and coming back as whoever is signed in: what you send waits for the connection, queued above the
 	 * composer. Not signed out, nor stopped (a Disconnect), nor before anyone has signed in.
 	 */
-	readonly away = $derived(!this.ready && this.you !== undefined && this.live.status !== 'offline' && !this.live.held && !this.live.signInNeeded);
+	readonly away = $derived(!this.ready && this.you !== undefined && this.live.status !== 'offline' && !this.live.held && !this.live.signInNeeded && !this.live.signInDeclined);
 	/** `offline`, as the page says it: not for a reconnect's first moments, nor while a hidden tab waits. */
 	readonly offlineShown = $derived(this.offline && !this.reconnectQuiet && !this.waitingToReconnect);
 	/**

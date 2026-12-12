@@ -173,16 +173,19 @@ describe('a server frame that offers guests again', () => {
 		latest().receive({ method: 'server', params: { apron: 10, auth: ['webauthn', 'token'], capabilities: ['rooms'] } });
 		const auths = () => latest().sent.filter((frame) => frame.method === 'auth');
 		expect(auths()).toEqual([]);
+		expect(snap().signInDeclined).toBe(true);
 		// The lobby reopens: what the sign-in screen offers changes, and nothing signs in for the user.
 		latest().receive({ method: 'server', params: { apron: 10, auth: ['webauthn', 'token', 'guest'], capabilities: ['rooms'] } });
 		expect(snap().server?.auth).toContain('guest');
 		expect(auths()).toEqual([]);
 		expect(snap().authenticated).toBe(false);
+		expect(snap().signInDeclined).toBe(true);
 		// Choosing Guest connects afresh, which signs in as one.
 		client.restart();
 		const next = afterBackoff();
 		await next.greet([], { auth: ['webauthn', 'token', 'guest'] });
 		expect(next.sent.filter((frame) => frame.method === 'auth').map((frame) => (frame.params as Record<string, unknown>).scheme)).toEqual(['guest']);
+		expect(snap().signInDeclined).toBeUndefined();
 	});
 });
 

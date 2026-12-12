@@ -898,6 +898,7 @@ export class ChatClient {
 			retryAfterMs: this.retryAfterRemaining(),
 			...(this.limits.size ? { limits: Object.fromEntries([...this.limits].map(([scope, { until }]) => [scope, { until }])) } : {}),
 			...(this.reconnectHeld ? { held: true } : {}),
+			...(this.ownSignInDeclined && !this.authenticated ? { signInDeclined: true } : {}),
 			...(this.reconnectHeld && this.signInNeeded ? { signInNeeded: this.signInNeeded } : {}),
 			...(this.disconnectedAt !== undefined ? { disconnectedAt: this.disconnectedAt } : {}),
 			...(this.retryingSince !== undefined ? { retryingSince: this.retryingSince } : {}),
