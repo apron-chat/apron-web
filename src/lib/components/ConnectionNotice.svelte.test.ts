@@ -78,6 +78,10 @@ describe('ConnectionNotice', () => {
 		flushSync();
 		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
 		expect(button('Sign in')).not.toBeNull();
+		// A new connection that found no way to sign in by itself (a lobby closed to guests): still Sign in.
+		session.snapshot = { ...session.snapshot, held: undefined, signInDeclined: true } as unknown as ClientSnapshot;
+		flushSync();
+		expect(button('Sign in')).not.toBeNull();
 	});
 
 	it('shows the pill again the next time the connection needs you, once it was back in between', () => {

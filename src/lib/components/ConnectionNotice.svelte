@@ -17,7 +17,7 @@
 	 */
 	interface Props {
 		session: SessionView;
-		/** Try Again, or Sign in when the session was held. */
+		/** Try Again, or Sign in when the session was held or found no way to sign in by itself. */
 		onretry: () => void;
 		/** After its × put it away, such as to give the keyboard back to the composer. */
 		ondismiss?: () => void;
@@ -35,9 +35,11 @@
 	 * What the pill says, as far as putting it away goes: put away, it stays away until this changes. The outage's
 	 * start is part of it, so the next outage, once the connection was back in between, shows the pill again.
 	 */
-	const shownFor = $derived(`${snapshot.disconnectedAt}:${session.connection}:${session.reconnectNeedsAttention}:${snapshot.held}`);
+	const shownFor = $derived(`${snapshot.disconnectedAt}:${session.connection}:${session.reconnectNeedsAttention}:${snapshot.held}:${snapshot.signInDeclined}`);
 	let dismissedFor = $state<string>();
-	const retryLabel = $derived(snapshot.held ? 'Sign in' : 'Try Again');
+	/** Signed out: held, or on a connection that found no way to sign in by itself. Sign in then, not Try Again. */
+	const signIn = $derived(Boolean(snapshot.held || snapshot.signInDeclined));
+	const retryLabel = $derived(signIn ? 'Sign in' : 'Try Again');
 	/**
 	 * Without the pill, only a live region says it, one span for every state, so a change in it is heard:
 	 * - offline (no network): nothing to retry and nothing wrong here; what's kept stays to read, and what you send waits;
@@ -60,7 +62,7 @@
 			{@render counted()}
 			{#snippet action()}
 				{#if session.reconnectNeedsAttention}
-					<IconButton label={retryLabel} disabled={retryLeft > 0} onclick={onretry}>{#if snapshot.held}<LogIn size={15} aria-hidden="true" />{:else}<RotateCw size={15} aria-hidden="true" />{/if}</IconButton>
+					<IconButton label={retryLabel} disabled={retryLeft > 0} onclick={onretry}>{#if signIn}<LogIn size={15} aria-hidden="true" />{:else}<RotateCw size={15} aria-hidden="true" />{/if}</IconButton>
 				{/if}
 				<DismissButton testid="connection-dismiss" onclick={() => { dismissedFor = shownFor; ondismiss?.(); }} />
 			{/snippet}
