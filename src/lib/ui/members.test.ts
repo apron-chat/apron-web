@@ -31,6 +31,9 @@ describe('who is offered to add', () => {
 		expect(isGuest({ user_id: 'ada', roles: ['admin'] })).toBe(false);
 		expect(isGuest({ user_id: 'guestbook' })).toBe(false);
 		expect(isGuest({ user_id: 'preview_guest' })).toBe(false);
+		// Roles given decide it: an account that kept a guest's ID (the Go server's sign-up) is no guest, and a guest's role is.
+		expect(isGuest({ user_id: 'guest_5', roles: [] })).toBe(false);
+		expect(isGuest({ user_id: 'x', roles: ['guest'] })).toBe(true);
 	});
 
 	it('offers everyone with a role an @ names, the role named exactly first, then the most held', () => {

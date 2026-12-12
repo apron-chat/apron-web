@@ -17,14 +17,15 @@ export function userIdToAdd(typed: string): string | undefined {
 }
 
 /**
- * Whether `user` looks like a guest, which the protocol doesn't say outright: a `user_id` by the suggested convention
- * for guest sign-in, `guest_` and a counter (§3.2), or a `guest` label in `roles`, which some servers give though §3.3
- * names none. A guest who never signs in to an account keeps their `user_id` only as long as their session, and a
- * server may not let guests be added at all, so they aren't offered to add. A heuristic: a server that names lasting
- * accounts `guest_…` has them left out too.
+ * Whether `user` looks like a guest, which the protocol doesn't say outright: a `guest` label in `roles`, which the
+ * servers give their guests though §3.3 names none; without `roles` at all, a `user_id` by the suggested convention for
+ * guest sign-in, `guest_` and a counter (§3.2). Roles given decide it: a server may keep a guest's `guest_…` ID for the
+ * account it signs up as, whose roles then leave `guest` out. A guest who never signs in to an account keeps their
+ * `user_id` only as long as their session, and a server may not let guests be added at all, so they aren't offered
+ * to add.
  */
 export function isGuest(user: Identity): boolean {
-	return user.user_id.startsWith('guest_') || (Array.isArray(user.roles) && user.roles.includes('guest'));
+	return Array.isArray(user.roles) ? user.roles.includes('guest') : user.user_id.startsWith('guest_');
 }
 
 /**
