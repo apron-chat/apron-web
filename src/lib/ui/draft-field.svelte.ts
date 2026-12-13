@@ -394,6 +394,14 @@ export class DraftField {
 		revealCaret(field);
 	}
 
+	/** The caret is at the draft's end, with nothing selected: where Ctrl/⌘+↑ leaves it, so the key may bring back another. */
+	caretAtEnd(): boolean {
+		const field = this.element;
+		if (!field) return false;
+		const { parts, caret, anchor } = readDraft(field);
+		return caret === draftLength(parts) && (anchor === undefined || anchor === caret);
+	}
+
 	/**
 	 * Puts a mention chip for this user where the caret was (else at the end), as picking them would, and focuses the
 	 * field. A selection the field had as it lost focus stays, the chip after it: it no longer shows once something else
@@ -594,6 +602,13 @@ export class DraftField {
 					return;
 				}
 			}
+		}
+		// Restore offered (`loss`): Escape puts the offer away, as its ✕ does, before anything the field's own Escape does
+		// (a reply's cancel, the full panel's close, an edit's). It shows only with no picker, which takes Escape first.
+		if (event.key === 'Escape' && this.lost && !composing) {
+			event.preventDefault();
+			this.forgetLoss();
+			return;
 		}
 		if (composing || (event.key.length > 1 && this.host.key?.(event))) return;
 		if (event.key === 'Enter') {

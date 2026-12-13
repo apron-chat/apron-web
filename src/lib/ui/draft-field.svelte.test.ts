@@ -426,7 +426,7 @@ describe('DraftField', () => {
 		f.done();
 	});
 
-	it('lets the kept draft go as ✕ is pressed, or as the draft is sent', () => {
+	it('lets the kept draft go as ✕ or Escape is pressed, or as the draft is sent', () => {
 		const f = field({ value: true });
 		const lose = () => {
 			f.type('word '.repeat(LOSS_MIN_WORDS + 1));
@@ -437,6 +437,19 @@ describe('DraftField', () => {
 		f.draft.forgetLoss();
 		flushSync();
 		expect(f.draft.loss).toBeUndefined();
+
+		// Escape takes it first, before the caller's own Escape; the next one is the caller's.
+		f.set('');
+		lose();
+		const escape = () => new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+		const first = escape();
+		f.draft.keydown(first);
+		flushSync();
+		expect(first.defaultPrevented).toBe(true);
+		expect(f.draft.loss).toBeUndefined();
+		expect(f.key).not.toHaveBeenCalled();
+		f.draft.keydown(escape());
+		expect(f.key).toHaveBeenCalledTimes(1);
 
 		f.set('');
 		lose();
