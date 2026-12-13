@@ -2244,7 +2244,8 @@ label.ap-pref-setting-title { color: var(--ink); font-weight: 600; cursor: point
    height. Where small text is cut off at its box, a pixel above and below, so its edges aren't the part cut off; a chip
    to another server's border is that pixel. */
 @supports not (text-box: trim-both cap alphabetic) {
-	.ap-chip, .ap-spoiler:not(.ap-spoiler-shown) { padding-block: 2px; }
+	.ap-chip { padding-block: 2px; }
+	.ap-spoiler:not(.ap-spoiler-shown) { padding-block: 2px; }
 	button.ap-chip { padding-block: 2.5px; margin-block: -2.5px; line-height: var(--leading-ui); }
 	:is(h1, h2, h3, h4, h5, h6) button.ap-chip { line-height: inherit; }
 	.ap-chip.ap-linkchip-elsewhere { padding-block: 1px; }
