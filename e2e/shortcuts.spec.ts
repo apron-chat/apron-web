@@ -194,6 +194,70 @@ test('Alt+↑/↓ steps through the rooms list from the composer, Alt+Shift from
 	});
 });
 
+test('Ctrl+↑ in the empty composer repeats your last message there, again for older ones and Ctrl+↓ back; with a draft it is the field\'s', async ({ preview, page }) => {
+	await preview.open();
+	const composer = preview.composer();
+	const sentWithText = (text: string) => preview.sent('message').then((all) => all.filter((p) => p.body?.text === text));
+
+	await test.step('nothing of yours yet: the key is the field\'s', async () => {
+		await composer.click();
+		const prevented = await composer.evaluate((field) => !field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', ctrlKey: true, bubbles: true, cancelable: true })));
+		expect(prevented).toBe(false);
+		await expect(composer).toHaveText('');
+	});
+
+	await test.step('Ctrl+↑ brings back the last one, a mention as its chip, to send again', async () => {
+		for (const text of ['one', '@ada two', '@ada two', 'three']) {
+			// The mention picked, as a chip.
+			if (text.startsWith('@')) {
+				await page.keyboard.type('@ad');
+				await preview.suggests(/Ada Lovelace/);
+				await page.keyboard.press('Tab');
+				await page.keyboard.type('two');
+			} else await page.keyboard.type(text);
+			await page.keyboard.press('Enter');
+			await expect(composer).toHaveText('');
+		}
+		await preview.post('general', 'ada', 'not yours');
+		await expect(preview.message('not yours')).toBeVisible();
+
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('three');
+		await expect(composer).toBeFocused();
+		await page.keyboard.press('Control+ArrowUp');
+		// The repeat of `@ada two` is skipped: every press brings something new.
+		await expect(composer).toHaveText('@Ada Lovelace two');
+		await expect(composer.locator('.ap-mention[data-user-id="ada"]')).toBeVisible();
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('one');
+		// Past the oldest, it stays.
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('one');
+		await page.keyboard.press('Control+ArrowDown');
+		await expect(composer).toHaveText('@Ada Lovelace two');
+		await page.keyboard.press('Enter');
+		// It goes as the first did, mentioning her.
+		await expect.poll(async () => (await sentWithText('@ada two')).length).toBe(3);
+		expect((await sentWithText('@ada two')).at(-1)?.body.mentions).toEqual(['ada']);
+		await expect(composer).toHaveText('');
+	});
+
+	await test.step('Ctrl+↓ past the newest empties the draft', async () => {
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('@Ada Lovelace two');
+		await page.keyboard.press('Control+ArrowDown');
+		await expect(composer).toHaveText('');
+	});
+
+	await test.step('changed, or with a draft typed, the keys are the field\'s', async () => {
+		await page.keyboard.press('Control+ArrowUp');
+		await page.keyboard.type('!');
+		await expect(composer).toHaveText('@Ada Lovelace two!');
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('@Ada Lovelace two!');
+	});
+});
+
 test('r replies to the focused message, and e edits it when it is yours', async ({ preview, page }) => {
 	await preview.open();
 	const welcome = page.locator('article[data-message-id="1710000000001"]');

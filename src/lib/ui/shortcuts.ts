@@ -41,7 +41,10 @@ export function shortcutGroups(mac: boolean): ShortcutGroup[] {
 				{ label: 'New line', keys: [[shift, 'Enter']] },
 				{ label: 'Cancel reply', keys: [['Esc']] },
 				// Composer.svelte's `key`; windowKeydown takes ↑ too with nothing focused.
-				{ label: 'Go to messages', where: 'When empty', keys: [['↑']] }
+				{ label: 'Go to messages', where: 'When empty', keys: [['↑']] },
+				// Composer.svelte's `key` (onrecall), +page.svelte's recallSent.
+				{ label: 'Repeat your last message', where: 'When empty', keys: [[mod, '↑']] },
+				{ label: 'Older or newer one', where: 'After that', keys: [[mod, '↑'], [mod, '↓']] }
 			]
 		},
 		{
