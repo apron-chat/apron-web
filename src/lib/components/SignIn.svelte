@@ -11,7 +11,7 @@
 	 * one flow to keep right.
 	 */
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
-	import { normalizeWebSocketUrl, type ChatClient } from '$lib/protocol/client';
+	import { normalizeWebSocketUrl, UNENCRYPTED_WARNING, type ChatClient } from '$lib/protocol/client';
 	import { isLoopback } from '$lib/protocol/external';
 	import { offeredSchemes, serverLabel, passkeyMessage, schemeUse } from '$lib/ui/connection';
 	import { greetings } from '$lib/ui/greetings.svelte';
@@ -110,8 +110,6 @@
 	const WINDOW_OPEN = 'Finish signing in in the window that opened.';
 	/** A sign-in window that reads as closed may only be cut off from this page, and still open behind it: its answer is still taken. */
 	const WINDOW_LOST = 'Still waiting for the sign-in window. Closed it before you finished? Try again.';
-	/** A `ws:` server off this device: allowed, as for a server reached over a tunnel such as Tailscale, with a warning. */
-	const UNENCRYPTED_HINT = 'Not encrypted: anyone on the network between you can read this connection, sign-in included. Fine over a private tunnel such as Tailscale; otherwise use `wss://`.';
 	// The server's sign-in page, offered after a sign-in here used no passkey: the submit continues there.
 	let pageOffer = $state.raw<{ needed: PasskeyPageNeeded; url: string } | undefined>();
 	/** The pasted token for the Token scheme; cleared once handed to the client. */
@@ -245,7 +243,7 @@
 	let hint = $derived.by(() => {
 		if (step === 'choose') {
 			if (greeting?.status === 'contacting') return `Connecting to ${host ?? 'the server'}…`;
-			return warnsUnencrypted ? UNENCRYPTED_HINT : '';
+			return warnsUnencrypted ? UNENCRYPTED_WARNING : '';
 		}
 		if (unusable) return '';
 		if (reader && chosen === 'guest') return 'Read-only: everyone reads here as the same guest, and nothing can be posted.';

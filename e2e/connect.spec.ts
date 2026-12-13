@@ -130,7 +130,7 @@ test.describe('the server pane', () => {
 		const form = page.getByRole('form', { name: 'Sign in' });
 		const warning = form.locator('.ap-form-hint.ap-tone-warn');
 		await page.getByTestId('server-url-input').fill('ws://mybox.tailnet.ts.net:8080/ws');
-		await expect(warning).toContainText('Not encrypted');
+		await expect(warning).toHaveText('Warning: "ws://" scheme is not encrypted. Make sure the network route to this server is safe by other means.');
 		await expect(form.getByRole('button', { name: 'Connect, in a new tab', exact: true })).toBeEnabled();
 		await page.getByTestId('server-url-input').fill('ws://localhost:8080/ws');
 		await expect(warning).toHaveCount(0);

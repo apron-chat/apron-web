@@ -1342,7 +1342,7 @@ export class ChatClient {
 			connection = this.openSignInConnection(url);
 		} catch (cause) {
 			// The browser refused before trying: unencrypted `ws:` from an `https:` page, to a host it won't exempt.
-			throw new Error(cause instanceof Error && cause.name === 'SecurityError' ? INSECURE_BLOCKED : CANT_REACH);
+			throw new Error(cause instanceof Error && cause.name === 'SecurityError' ? UNENCRYPTED_WARNING : CANT_REACH);
 		}
 		const abort = () => connection.close(new Error('Cancelled'));
 		signal?.addEventListener('abort', abort, { once: true });
@@ -5760,8 +5760,11 @@ function linkMethod(offered: readonly ProposalScheme[]): ProposalScheme | 'link'
 /** Why a greeting couldn't be read (`greet`), as the connect screen says it. */
 const CANT_REACH = 'Can’t reach the server. Check the address and try again.';
 const NO_ANSWER = 'The server didn’t answer. Check the address and try again.';
-/** A `ws:` address the browser won't open from this `https:` page (mixed content): only loopback and, in some browsers, local network IPs. */
-const INSECURE_BLOCKED = 'This browser won’t open an unencrypted ws:// connection from an HTTPS page, except to localhost or, in some browsers, a local network IP. Use a wss:// address: on Tailscale, `tailscale serve` gives the server one.';
+/**
+ * A `ws:` server off this device: the connect screen warns of it while choosing the server, and `greet` says it where
+ * the browser won't open one from this `https:` page (mixed content).
+ */
+export const UNENCRYPTED_WARNING = 'Warning: "ws://" scheme is not encrypted. Make sure the network route to this server is safe by other means.';
 const NOT_APRON = 'This address answered, but not as an Apron server. Check the whole address, including its path.';
 
 /** The error for a proposal to a server that doesn’t offer its scheme. */
