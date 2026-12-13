@@ -762,3 +762,14 @@ export function loadKeptSessionUser(serverUrl: string): string | undefined {
 		return undefined;
 	}
 }
+
+/**
+ * A `ws:` server off this device: the connect screen warns of it while choosing the server, and it is what a socket
+ * the browser won't open says (`refusedUnencrypted`).
+ */
+export const UNENCRYPTED_WARNING = 'Warning: "ws://" scheme is not encrypted. Make sure the network route to this server is safe by other means.';
+
+/** The browser refused to make a socket before trying: unencrypted `ws:` from an `https:` page (mixed content), to a host it won't exempt. */
+export function refusedUnencrypted(cause: unknown): boolean {
+	return cause instanceof Error && cause.name === 'SecurityError';
+}
