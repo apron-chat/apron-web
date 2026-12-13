@@ -110,7 +110,7 @@ describe('sanitizeHtml: media in an HTML embed (§4.8)', () => {
 
 describe('sanitizeHtml: spoilers', () => {
 	it("keeps a spoiler's tabindex and role in a body, on its span alone, as the renderer writes them", () => {
-		const spoiler = '<span class="ap-spoiler" tabindex="0" role="button" aria-label="Spoiler">x</span>';
+		const spoiler = '<span class="ap-spoiler" tabindex="0" role="button" aria-label="Spoiler" title="Spoiler">x</span>';
 		expect(sanitizeHtml(spoiler, 'message', NOWHERE)).toBe(spoiler);
 		expect(sanitizeHtml('<span class="ap-spoiler" tabindex="-1" role="link">x</span>', 'message', NOWHERE)).toBe('<span class="ap-spoiler">x</span>');
 		expect(sanitizeHtml('<span class="ap-task" tabindex="0" role="button">x</span>', 'message', NOWHERE)).toBe('<span class="ap-task">x</span>');

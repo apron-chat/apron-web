@@ -561,7 +561,7 @@ describe('hasTaskItems', () => {
 });
 
 describe('spoilers', () => {
-	const SPAN = '<span class="ap-spoiler" tabindex="0" role="button" aria-label="Spoiler">';
+	const SPAN = '<span class="ap-spoiler" tabindex="0" role="button" aria-label="Spoiler" title="Spoiler">';
 
 	it('hides `||text||` behind a button named only Spoiler', () => {
 		expect(renderMarkdown('The butler ||did it||.')).toBe(`<p>The butler ${SPAN}did it</span>.</p>\n`);

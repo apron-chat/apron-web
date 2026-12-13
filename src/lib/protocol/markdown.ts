@@ -128,7 +128,7 @@ function pairSpoilers(state: InlineState, delimiters: InlineState['delimiters'])
 		if (start.marker !== BAR || start.end === -1) continue;
 		const end = delimiters[start.end];
 		Object.assign(state.tokens[start.token], { type: 'spoiler_open', tag: 'span', nesting: 1, markup: '||', content: '' });
-		state.tokens[start.token].attrs = [['class', SPOILER], ['tabindex', '0'], ['role', 'button'], ['aria-label', SPOILER_LABEL]];
+		state.tokens[start.token].attrs = [['class', SPOILER], ['tabindex', '0'], ['role', 'button'], ['aria-label', SPOILER_LABEL], ['title', SPOILER_LABEL]];
 		Object.assign(state.tokens[end.token], { type: 'spoiler_close', tag: 'span', nesting: -1, markup: '||', content: '' });
 		const before = state.tokens[end.token - 1];
 		if (before.type === 'text' && before.content === '|') lone.push(end.token - 1);
