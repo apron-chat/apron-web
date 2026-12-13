@@ -114,6 +114,11 @@
 		onescape?: () => boolean;
 		/** ↑ in the empty field: the keyboard goes up to the messages. True when there was one to go to. */
 		onup?: () => boolean;
+		/**
+		 * Ctrl/⌘+↑ (`older`) or ↓ in the compact field, with no files and not typing live: a message you sent here, again (`sentBefore`). True
+		 * when it took the key; else the key is the field's, as with a draft typed.
+		 */
+		onrecall?: (older: boolean) => boolean;
 		/** The mention picker opened: a moment to refresh who can be named. */
 		onmention?: () => void;
 		/** What someone the picker offers who isn't here reads beside their name: "Not in room". */
@@ -143,7 +148,7 @@
 		/** The reply's tab: its text goes to the message replied to. */
 		onjumpreply?: () => void;
 	}
-	let { value = $bindable(), pane, mentions = $bindable([]), dismissed = $bindable([]), placeholder, disabled = false, holdSend = false, canUpload, files = [], uploadLimits, canCommand = false, live, people, outsiders, quiet, rooms = [], commands, reply, oninput, onsend, onfiles, onunstage, onrename, oncancelreply, onescape, onup, onmention, outsideLabel, waitUntil, sending = false, edit, onjumpreply }: Props = $props();
+	let { value = $bindable(), pane, mentions = $bindable([]), dismissed = $bindable([]), placeholder, disabled = false, holdSend = false, canUpload, files = [], uploadLimits, canCommand = false, live, people, outsiders, quiet, rooms = [], commands, reply, oninput, onsend, onfiles, onunstage, onrename, oncancelreply, onescape, onup, onrecall, onmention, outsideLabel, waitUntil, sending = false, edit, onjumpreply }: Props = $props();
 
 	/** The field: chips and autocomplete, as in the message editor. */
 	let field = $state<MessageField | undefined>();
@@ -314,9 +319,16 @@
 
 	/**
 	 * The field's keys no picker took: Escape puts away an ask about the draft, else closes the full panel, else cancels
-	 * a reply, and ↑ in the empty compact field goes up to the messages.
+	 * a reply, and ↑ in the empty compact field goes up to the messages. Ctrl/⌘+↑ or ↓ there brings back what you sent
+	 * (`onrecall`).
 	 */
 	function key(event: KeyboardEvent): boolean {
+		if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+			// With a draft, only where the caret is at its end, as bringing one back leaves it: elsewhere, the keys move the caret.
+			if (expanded || edit || live || files.length > 0 || (value && !field?.caretAtEnd()) || !onrecall?.(event.key === 'ArrowUp')) return false;
+			event.preventDefault();
+			return true;
+		}
 		if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
 		if (event.key === 'Escape' && onescape?.()) {
 			// Taken: an ask about the draft went away, and the reply stays.

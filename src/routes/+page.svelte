@@ -81,6 +81,7 @@
 	import { ReadPositions } from '$lib/ui/read-positions';
 	import { RoomOrder } from '$lib/ui/room-order.svelte';
 	import { mayEditText, SHARED_TEXT } from '$lib/protocol/editors';
+	import { sentBefore, yourSent } from '$lib/ui/recall-sent';
 	import { embedsOf, hueOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
@@ -3217,6 +3218,7 @@
 	 */
 	function sendMessage(asked = false, added: readonly string[] = [], editors?: boolean): void {
 		if (!client || !paneRoom) return;
+		recalled.delete(draftKey(paneRoom.id));
 		// Typing live (`/live`) goes on its own stream: Send ends it, connected; it never joins the queue.
 		if (composingLive) {
 			if (!canCompose) return;
@@ -4264,6 +4266,46 @@
 		return true;
 	}
 
+	/**
+	 * By pane (its draft key), the message Ctrl/⌘+↑ last put in its draft, and that text as the field holds it: while the
+	 * draft is still that, Ctrl/⌘+↑ and ↓ go on to the one before or after it. Not state, only a memo; sending forgets it.
+	 */
+	const recalled = new Map<string, { id: string; text: string }>();
+
+	/**
+	 * Ctrl/⌘+↑ in the empty composer: your last message here, sent or still waiting to go, in the draft to send again or
+	 * change first; again, the one before it, and Ctrl/⌘+↓ back toward the newest, then the empty draft. False leaves the
+	 * key to the field: a draft typed, or nothing of yours to bring back.
+	 */
+	function recallSent(older: boolean): boolean {
+		const room = paneRoom;
+		if (!room) return false;
+		const pane = draftKey(room.id);
+		const memo = recalled.get(pane);
+		const from = memo && memo.text === drafts.text ? memo.id : undefined;
+		if (from === undefined && (drafts.text || !older)) return false;
+		const next = sentBefore(yourSent(room.timeline, session.you, drafts.queuedIn(pane)), from, older);
+		if (!next) {
+			if (from === undefined) return false;
+			// Past the newest: the draft is empty again. Past the oldest: the key does nothing, rather than move the caret.
+			if (!older) {
+				drafts.text = '';
+				recalled.delete(pane);
+			}
+			return true;
+		}
+		// Sent as text, a message starting with `/` was typed with `//` where commands are on (`composerAction`): so again.
+		drafts.text = session.capabilities.command && next.text.startsWith('/') ? `/${next.text}` : next.text;
+		recalled.set(pane, { id: next.id, text: drafts.text });
+		// The field may write the text as it shows it (its chips): what it holds then is what counts as unchanged.
+		void tick().then(() => {
+			const now = recalled.get(pane);
+			if (now?.id === next.id && drafts.current === pane) now.text = drafts.text;
+			composer?.focus(true);
+		});
+		return true;
+	}
+
 	/** How many rows fill the pane, for Page Up and Page Down (a measure taken only on the key). */
 	function rowsPerPage(rows: HTMLElement[]): number {
 		const pane = viewport.messageScroll?.getBoundingClientRect();
@@ -5238,7 +5280,7 @@
 					commands={commands.offer}
 					reply={drafts.reply ? replyPreview(drafts.reply) : undefined}
 					onjumpreply={() => drafts.reply && void jumpToMessage(drafts.reply, undefined, false)}
-					oninput={composerInput} onsend={() => sendMessage()} files={drafts.files} onfiles={stageFiles} onunstage={(id) => { drafts.unstage(id); editorsAsk = undefined; }} onrename={(id, title) => drafts.rename(id, title)} oncancelreply={cancelReply} onescape={dismissMentionAsk} onup={focusNewestMessage}
+					oninput={composerInput} onsend={() => sendMessage()} files={drafts.files} onfiles={stageFiles} onunstage={(id) => { drafts.unstage(id); editorsAsk = undefined; }} onrename={(id, title) => drafts.rename(id, title)} oncancelreply={cancelReply} onescape={dismissMentionAsk} onup={focusNewestMessage} onrecall={recallSent}
 					onmention={refreshMembers}
 					waitUntil={composerWait}
 				/>

@@ -1038,6 +1038,30 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 				await preview.composer().click();
 			});
 
+			await test.step('Escape puts it away, and keeps a reply; the next Escape is the field\'s again', async () => {
+				const welcome = page.locator('article[data-message-id="1710000000001"]');
+				const reply = welcome.getByRole('button', { name: 'Reply to message', exact: true });
+				await expect(async () => {
+					await welcome.hover();
+					await expect(reply).toBeVisible({ timeout: 1000 });
+				}).toPass();
+				await reply.click();
+				await expect(page.getByTestId('reply-draft')).toBeVisible();
+				await page.keyboard.press('ControlOrMeta+a');
+				await page.keyboard.press('Backspace');
+				await expect(bar(preview)).toHaveText(/35 words removed/);
+				await page.keyboard.press('Escape');
+				await expect(bar(preview)).toHaveCount(0);
+				await expect(page.getByTestId('reply-draft')).toBeVisible();
+				await expect(preview.composer()).toBeFocused();
+				expect(await draft(preview)).toBe('');
+				await page.keyboard.press('Escape');
+				await expect(page.getByTestId('reply-draft')).toHaveCount(0);
+				// The draft back for the next step.
+				await page.keyboard.press('ControlOrMeta+z');
+				await expect.poll(() => draft(preview)).toBe(written);
+			});
+
 			await test.step('✕ puts it away, as sending does', async () => {
 				await page.keyboard.press('ControlOrMeta+a');
 				await page.keyboard.press('Backspace');
