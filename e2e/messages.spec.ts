@@ -279,7 +279,7 @@ test.describe('a spoiler', () => {
 			await expect(shown).toBeFocused();
 		});
 
-		await test.step('hides a shown one again with a key or a click on its text, but not on a link in it, as tall as a mention', async () => {
+		await test.step('hides a shown one again with a click on its text or a key while the keyboard has it, but not on a link in it, as tall as a mention', async () => {
 			await preview.post('general', 'ada', { text: 'Toggle for @preview_guest: ||twist|| and ||[a link](https://example.com/toggle)||', format: 'markdown', mentions: ['preview_guest'] });
 			const row = preview.message('Toggle for');
 			const spoiler = row.locator('.ap-spoiler').nth(0);
@@ -288,17 +288,32 @@ test.describe('a spoiler', () => {
 			const [bar, chip] = await Promise.all([spoiler.boundingBox(), row.locator('.ap-mention').boundingBox()]);
 			expect(Math.abs(bar!.height - chip!.height)).toBeLessThanOrEqual(1);
 
+			// A click shows it and keeps the focus, but Space then scrolls, as it did, rather than hiding it.
 			await spoiler.click();
 			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
 			await expect(spoiler).not.toHaveAttribute('title');
-			await page.keyboard.press('Enter');
-			await expect(spoiler).toHaveRole('button');
-			await expect(spoiler).toHaveAccessibleName('Spoiler');
-			await expect(spoiler).toBeFocused();
 			await page.keyboard.press(' ');
-			await expect(spoiler).toHaveText('twist');
+			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
+			// A click on its text hides it again, a button as it was.
 			await spoiler.click();
 			await expect(spoiler).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+			await expect(spoiler).toHaveAttribute('title', 'Spoiler');
+			await expect(spoiler).toHaveAttribute('tabindex', '0');
+
+			// From the keyboard: Enter or Space shows it and hides it again while the keyboard has it.
+			await spoiler.focus();
+			await page.keyboard.press('Enter');
+			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
+			await expect(spoiler).toBeFocused();
+			await page.keyboard.press('Enter');
+			await expect(spoiler).not.toHaveClass(/ap-spoiler-shown/);
+			await expect(spoiler).toHaveRole('button');
+			await expect(spoiler).toHaveAccessibleName('Spoiler');
+			await expect(spoiler).toHaveAttribute('title', 'Spoiler');
+			await expect(spoiler).toHaveAttribute('tabindex', '0');
+			await expect(spoiler).toBeFocused();
+			await page.keyboard.press(' ');
+			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
 
 			const linked = row.locator('.ap-spoiler').nth(1);
 			await linked.click();
