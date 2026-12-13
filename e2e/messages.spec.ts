@@ -251,7 +251,7 @@ test.describe('a spoiler', () => {
 	test.use(DEVICES.desktop);
 
 	// Each step posts its own message and acts on it alone; select mode last, which it leaves off.
-	test('hides its text, and its link, until a click or a key shows it, even a key on a link it labels, and in select mode a click on one picks its message instead', async ({ preview, page }) => {
+	test('hides its text, and its link, until a click or a key shows it, and again until the next, even a key on a link it labels, and in select mode a click on one picks its message instead', async ({ preview, page }) => {
 		await preview.open();
 
 		await test.step('hides its text, and its link, until a click or a key shows it, which does nothing else', async () => {
@@ -277,6 +277,53 @@ test.describe('a spoiler', () => {
 			await expect(shown).toHaveText('did it');
 			// The focus stays where it was, for the arrows to go on from.
 			await expect(shown).toBeFocused();
+		});
+
+		await test.step('hides a shown one again with a click on its text or a key while the keyboard has it, but not on a link in it, as tall as a mention', async () => {
+			await preview.post('general', 'ada', { text: 'Toggle for @preview_guest: ||twist|| and ||[a link](https://example.com/toggle)||', format: 'markdown', mentions: ['preview_guest'] });
+			const row = preview.message('Toggle for');
+			const spoiler = row.locator('.ap-spoiler').nth(0);
+			await expect(spoiler).toHaveAttribute('title', 'Spoiler');
+			// Each line as tall as a mention's chip, give or take a pixel's rounding.
+			const [bar, chip] = await Promise.all([spoiler.boundingBox(), row.locator('.ap-mention').boundingBox()]);
+			expect(Math.abs(bar!.height - chip!.height)).toBeLessThanOrEqual(1);
+
+			// A click shows it and keeps the focus, but Space then scrolls, as it did, rather than hiding it.
+			await spoiler.click();
+			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
+			await expect(spoiler).not.toHaveAttribute('title');
+			await page.keyboard.press(' ');
+			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
+			// A click on its text hides it again, a button as it was.
+			await spoiler.click();
+			await expect(spoiler).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+			await expect(spoiler).toHaveAttribute('title', 'Spoiler');
+			await expect(spoiler).toHaveAttribute('tabindex', '0');
+
+			// From the keyboard: Enter or Space shows it and hides it again while the keyboard has it.
+			await spoiler.focus();
+			await page.keyboard.press('Enter');
+			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
+			await expect(spoiler).toBeFocused();
+			await page.keyboard.press('Enter');
+			await expect(spoiler).not.toHaveClass(/ap-spoiler-shown/);
+			await expect(spoiler).toHaveRole('button');
+			await expect(spoiler).toHaveAccessibleName('Spoiler');
+			await expect(spoiler).toHaveAttribute('title', 'Spoiler');
+			await expect(spoiler).toHaveAttribute('tabindex', '0');
+			await expect(spoiler).toBeFocused();
+			await page.keyboard.press(' ');
+			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
+
+			const linked = row.locator('.ap-spoiler').nth(1);
+			await linked.click();
+			const link = row.getByRole('link', { name: 'a link' });
+			await expect(link).toBeVisible();
+			// A click on the link is the link's: it stays shown (the link opens in a tab of its own, closed here).
+			const opened = page.context().waitForEvent('page');
+			await link.click();
+			await (await opened).close();
+			await expect(linked).toHaveClass(/ap-spoiler-shown/);
 		});
 
 		await test.step('Enter on a link it labels shows it, rather than following the link', async () => {
