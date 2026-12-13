@@ -595,6 +595,13 @@ export class DraftField {
 				}
 			}
 		}
+		// Restore offered (`loss`): Escape puts the offer away, as its ✕ does, before anything the field's own Escape does
+		// (a reply's cancel, the full panel's close, an edit's). It shows only with no picker, which takes Escape first.
+		if (event.key === 'Escape' && this.lost && !composing) {
+			event.preventDefault();
+			this.forgetLoss();
+			return;
+		}
 		if (composing || (event.key.length > 1 && this.host.key?.(event))) return;
 		if (event.key === 'Enter') {
 			event.preventDefault();
