@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attachmentLimits, composerAction, isCommand, isDebugRevealToken, revealTokenNotice } from './commands';
+import { attachmentLimits, composerAction, isAvatarCommand, isCommand, isDebugRevealToken, revealTokenNotice } from './commands';
 import { ownCommands } from './command-autocomplete';
 
 const both = { command: true, rooms: true };
@@ -100,6 +100,20 @@ describe('/debug-reveal-token', () => {
 		expect(ownCommands({ command: true, rooms: true, append: true }).map((command) => command.name)).not.toContain('debug-reveal-token');
 		expect(revealTokenNotice('a```b')).toMatch(/full access to your account[\s\S]*rotate[\s\S]*\n\n````\na```b\n````$/);
 		expect(revealTokenNotice(undefined)).toBe('This session has no token to show.');
+	});
+});
+
+describe('isAvatarCommand', () => {
+	it('finds `/avatar`, `/avatar override` and `/server avatar`, and no other command or message', () => {
+		expect(isAvatarCommand(composerAction('/avatar', both))).toBe(true);
+		expect(isAvatarCommand(composerAction('/avatar override @bob', both))).toBe(true);
+		expect(isAvatarCommand(composerAction('/server avatar', both))).toBe(true);
+		expect(isAvatarCommand(composerAction('/avatars', both))).toBe(false);
+		expect(isAvatarCommand(composerAction('/server title Hi', both))).toBe(false);
+		expect(isAvatarCommand(composerAction('/emoji add :avatar:', both))).toBe(false);
+		expect(isAvatarCommand(composerAction('//avatar', both))).toBe(false);
+		// Without cap command it is a message.
+		expect(isAvatarCommand(composerAction('/avatar', { command: false, rooms: true }))).toBe(false);
 	});
 });
 

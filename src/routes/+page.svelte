@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { commandReference, docViewerHost, editorsNudge, fileUpload, queuedFiles, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, pendingMenuHost, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
+	import { commandReference, docViewerHost, editorsNudge, fileUpload, avatarUpload, queuedFiles, installNudge, descriptionSheet, mentionAddLine, messageEditor, newPrivateDialog, newThreadDialog, pendingMenuHost, profileCardHost, reactorsPopover, searchDialog, selectionBar, serverPaneHost, jobBarHost, shortcutsDialog, signInLinkDialog } from '$lib/components/lazy';
 	import { onMount, tick, untrack } from 'svelte';
 	import { fromAction, type Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { pushState, replaceState } from '$app/navigation';
@@ -67,7 +67,7 @@
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
-	import { attachmentLimits, composerAction, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
+	import { attachmentLimits, composerAction, isAvatarCommand, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
 	import { serverLabel } from '$lib/ui/connection';
@@ -3439,6 +3439,14 @@
 		return prepareUpload(file, { limits });
 	}
 
+	/** Readies an image for `/avatar` from the composer (`prepareAvatar`), as `readyUpload` readies an attachment. */
+	async function readyAvatar(file: File, limits: MediaTypes | undefined): Promise<Attachment> {
+		const prepareAvatar = await avatarUpload.load().catch(() => {
+			throw new Error('The image couldn’t be readied, as part of the app didn’t load: check your connection and attach it again');
+		});
+		return prepareAvatar(file, { limits });
+	}
+
 	function stageFiles(picked: File[]): void {
 		// Staging is local: it goes on whatever the connection, as typing does, and sending waits for it.
 		if (session.readOnly || !session.capabilities['embed:upload']) return;
@@ -3485,7 +3493,11 @@
 		// `/emoji add` takes its image to the server's emoji limits (`ext.media.emoji`), not those it was staged to.
 		const media = serverMedia(session.server);
 		const limits = attachmentLimits(action, media);
-		const refit = limits !== media.upload ? staged.map(({ file }) => readyUpload(file, limits)) : undefined;
+		// `/avatar` takes its image to the avatar limits (`ext.media.avatar`, else the client's own 256 KB), cropped
+		// square, as the profile editor sends one: the attachment limits are far larger than a server keeps an avatar.
+		const refit = isAvatarCommand(action)
+			? staged.map(({ file }) => readyAvatar(file, media.avatar))
+			: limits !== media.upload ? staged.map(({ file }) => readyUpload(file, limits)) : undefined;
 		const text = action.kind === 'message' ? action.text : draft;
 		const mentions = [...new Set([...composerMentions, ...added])];
 		const dismissed = drafts.dismissed;
@@ -3502,7 +3514,7 @@
 		const restore = (back = kept) => {
 			if (drafts.restore(originKey, draft, reply, back, dismissed)) (editor ?? composer)?.focus();
 		};
-		// One `/emoji add` can't take is handed back with the draft, unsent, with the reason.
+		// One `/emoji add` or `/avatar` can't take is handed back with the draft, unsent, with the reason.
 		const refused = refit && readied.find((result): result is PromiseRejectedResult => result.status === 'rejected');
 		if (refused) {
 			feedback.error(refused.reason, 'Unable to attach the file');
@@ -3517,6 +3529,8 @@
 		const joining = command ? undefined : joinFirst(chat, room);
 		// A refused join is not a refused message: it reads as the server said it, as for a message without files.
 		let joinFailed = false;
+		// A command's refusal is shown where it fails (`sent`); `uploaded` then fails with it, and says nothing more.
+		let sendFailed = false;
 		const { sent, uploaded } = joining
 			? (() => {
 				const posted = joining.then(() => chat.sendFiles(roomId, text, files, 'markdown', options, command), (cause: unknown) => {
@@ -3527,6 +3541,7 @@
 			})()
 			: chat.sendFiles(roomId, text, files, 'markdown', options, command);
 		sent.catch((cause: unknown) => {
+			sendFailed = true;
 			if (command) {
 				feedback.clear();
 				chat.notify(roomId, cause instanceof Error && cause.message ? cause.message : 'The command failed');
@@ -3535,8 +3550,13 @@
 			}
 			restore();
 		});
+		// A command's write that fails (a 413 for an avatar past the server's limit) says so too: nothing else ends its
+		// Uploading… (§4.8.3: the server only answers the write; for a command, no snapshot follows).
 		uploaded.then(() => feedback.clear(), (cause: unknown) => {
-			if (!command) feedback.error(cause, 'Upload failed');
+			if (command && sendFailed) return;
+			feedback.error(cause, 'Upload failed');
+			// The command did nothing without its file: the draft comes back, to send again.
+			if (command) restore();
 		});
 	}
 
