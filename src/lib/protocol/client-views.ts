@@ -1,5 +1,6 @@
 /** Pure helpers over client snapshots, capabilities, and server URLs. */
 import { parseOrigins, safeAvatar, serverOrigin } from './embeds';
+import { isLoopback } from './external';
 import { cleanPlainText, withoutBidiOverrides } from './plain-text';
 import { timelineEvents } from './reducer';
 import { isJsonObject, isString } from './types';
@@ -541,7 +542,10 @@ export function sameServer(a: string | undefined, b: string | undefined): boolea
 	}
 }
 
-/** What the user typed for a server, as its address (`serverAddress`): a WebSocket URL, an HTTP(S) base URL, a path on this host, or a bare host. */
+/**
+ * What the user typed for a server, as its address (`serverAddress`): a WebSocket URL, an HTTP(S) base URL, a path on
+ * this host, or a bare host, `wss:` from an `https:` page (which can't open `ws:` to another device) and `ws:` on this one.
+ */
 export function normalizeWebSocketUrl(input: string, locationLike?: Location): string {
 	const value = input.trim();
 	if (!value) return serverAddress(defaultWebSocketUrl(locationLike));
@@ -552,5 +556,6 @@ export function normalizeWebSocketUrl(input: string, locationLike?: Location): s
 		const base = locationLike ? `${locationLike.protocol === 'https:' ? 'wss:' : 'ws:'}//${locationLike.host}` : 'ws://localhost:5173';
 		return serverAddress(`${base}${value}`);
 	}
-	return serverAddress(`ws://${value}`);
+	const plain = serverAddress(`ws://${value}`);
+	return locationLike?.protocol === 'https:' && !isLoopback(new URL(plain).hostname) ? serverAddress(`wss://${value}`) : plain;
 }

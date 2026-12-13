@@ -26,7 +26,9 @@ import {
 	STANDBY_OPENING_FOR_MS,
 	absent,
 	pageHidden,
-	reconnectDelay
+	reconnectDelay,
+	refusedUnencrypted,
+	UNENCRYPTED_WARNING
 } from './client-internals';
 import type { ChatClientOptions, WebSocketFactory } from './client-types';
 import type { EarlyConnection } from './early-connection';
@@ -323,7 +325,7 @@ export class Transport {
 		try {
 			socket = this.#webSocketFactory(this.#hooks.url());
 		} catch (cause) {
-			this.#handleConnectionFailure(id, cause instanceof Error ? cause.message : 'Unable to open WebSocket');
+			this.#handleConnectionFailure(id, refusedUnencrypted(cause) ? UNENCRYPTED_WARNING : cause instanceof Error ? cause.message : 'Unable to open WebSocket');
 			return;
 		}
 		this.#attachSocket(socket, id, false);

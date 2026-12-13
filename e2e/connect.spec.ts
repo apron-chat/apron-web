@@ -124,6 +124,20 @@ test.describe('the server pane', () => {
 		await expect(form.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
 	});
 
+	test('an unencrypted ws:// server on another device is allowed, with a warning; on this device, none', async ({ preview, page }) => {
+		await preview.openRoot({ server: { title: 'Mock Chat' } });
+		await preview.openConnect();
+		const form = page.getByRole('form', { name: 'Sign in' });
+		const warning = form.locator('.ap-form-hint.ap-tone-warn');
+		await page.getByTestId('server-url-input').fill('ws://mybox.tailnet.ts.net:8080/ws');
+		await expect(warning).toHaveText('Warning: "ws://" scheme is not encrypted. Make sure the network route to this server is safe by other means.');
+		await expect(form.getByRole('button', { name: 'Connect, in a new tab', exact: true })).toBeEnabled();
+		await page.getByTestId('server-url-input').fill('ws://localhost:8080/ws');
+		await expect(warning).toHaveCount(0);
+		await page.getByTestId('server-url-input').fill('wss://mybox.tailnet.ts.net/ws');
+		await expect(warning).toHaveCount(0);
+	});
+
 	test('Connect to another server…: a recent server opens in a new tab too, marked so; this one goes on here', async ({ preview, page, context }) => {
 		await page.addInitScript(() => {
 			localStorage.setItem('apron.recentServers', JSON.stringify([{ url: 'wss://server.apron.chat/', title: 'Demo' }, { url: 'wss://work.example/', title: 'Work' }]));

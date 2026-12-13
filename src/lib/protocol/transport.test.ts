@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OPENING_MS, STABLE_CONNECTION_MS } from './client-internals';
+import { OPENING_MS, STABLE_CONNECTION_MS, UNENCRYPTED_WARNING } from './client-internals';
 import { Transport, type TransportHooks } from './transport';
 import { afterBackoff } from '$lib/test/client';
 import { FakeSocket } from '$lib/test/fake-socket';
@@ -20,7 +20,7 @@ interface Harness {
 	frames: unknown[];
 }
 
-function harness(): Harness {
+function harness(factory: (url: string) => WebSocket = (url) => new FakeSocket(url) as unknown as WebSocket): Harness {
 	const calls: string[] = [];
 	const frames: unknown[] = [];
 	const state: Harness['state'] = { held: false };
@@ -46,7 +46,7 @@ function harness(): Harness {
 		visibilityChanged: () => calls.push('visibility'),
 		emit: () => calls.push('emit')
 	};
-	const transport = new Transport(hooks, (url) => new FakeSocket(url) as unknown as WebSocket, () => Date.now());
+	const transport = new Transport(hooks, factory, () => Date.now());
 	return { transport, calls, state, frames };
 }
 
@@ -66,6 +66,16 @@ afterEach(() => {
 });
 
 describe('Transport', () => {
+	it('says a socket the browser refused as unencrypted (`ws:` from an `https:` page) with the warning', () => {
+		const { transport, calls } = harness(() => {
+			throw new DOMException('An insecure WebSocket connection may not be initiated from a page loaded over HTTPS.', 'SecurityError');
+		});
+		transport.run();
+		transport.connect();
+		expect(calls).toContain(`failed: ${UNENCRYPTED_WARNING}`);
+		transport.stop();
+	});
+
 	it('opens a socket, passes its frames on, and reconnects after the backoff once it closes', () => {
 		const { transport, calls, frames } = harness();
 		transport.run();

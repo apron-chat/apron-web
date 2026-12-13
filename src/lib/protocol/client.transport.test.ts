@@ -1483,6 +1483,16 @@ describe('default server URL', () => {
 		expect(normalizeWebSocketUrl('wss://other.example/ws?room=general')).toBe('wss://other.example/ws?room=general');
 		expect(normalizeWebSocketUrl('/', location)).toBe('wss://web.apron.chat/');
 	});
+
+	it('makes a bare host wss: from an https: page, except on this device, and ws: from an http: one', () => {
+		expect(normalizeWebSocketUrl('chat.example/ws', location)).toBe('wss://chat.example/ws');
+		expect(normalizeWebSocketUrl('100.101.102.103:8080', location)).toBe('wss://100.101.102.103:8080/');
+		expect(normalizeWebSocketUrl('localhost:8080/ws', location)).toBe('ws://localhost:8080/ws');
+		expect(normalizeWebSocketUrl('127.0.0.1:8080', location)).toBe('ws://127.0.0.1:8080/');
+		expect(normalizeWebSocketUrl('chat.example/ws', new URL('http://localhost:5173') as unknown as Location)).toBe('ws://chat.example/ws');
+		// Typed in full, the scheme stays.
+		expect(normalizeWebSocketUrl('ws://chat.example/ws', location)).toBe('ws://chat.example/ws');
+	});
 });
 
 describe('server address (§1)', () => {

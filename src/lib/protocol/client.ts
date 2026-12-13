@@ -141,7 +141,9 @@ import {
 	type PendingSave,
 	type RoomState,
 	type TypingState,
-	type ValidHistoryResponse
+	type ValidHistoryResponse,
+	UNENCRYPTED_WARNING,
+	refusedUnencrypted
 } from './client-internals';
 import { capabilitiesOf, parseServerParams, peopleTitle, PRIVATE_ROOM, pushRegisterParams, pushStatusOf, sameRoomSnapshot, serverAddress, serverSettings, yourPermissions } from './client-views';
 import { reactionKey } from './custom-emoji';
@@ -151,7 +153,7 @@ import { Transport } from './transport';
 
 export * from './client-types';
 export type { ReactionSummary, RoomRename, StoreChange, StoredRecords, TimelineState } from './reducer';
-export { ConnectionLost, editableTitle, IDLE_RETRY_MS, recoveryBufferFits, reconnectDelay, UNSUPPORTED } from './client-internals';
+export { ConnectionLost, editableTitle, IDLE_RETRY_MS, recoveryBufferFits, reconnectDelay, UNENCRYPTED_WARNING, UNSUPPORTED } from './client-internals';
 export type { MediaLimit, MediaTypes, Permissions, ServerLook, ServerMedia } from './client-views';
 export {
 	bioOf,
@@ -1340,8 +1342,8 @@ export class ChatClient {
 		let connection: SignInConnection;
 		try {
 			connection = this.openSignInConnection(url);
-		} catch {
-			throw new Error(CANT_REACH);
+		} catch (cause) {
+			throw cause instanceof Error && cause.message === UNENCRYPTED_WARNING ? cause : new Error(CANT_REACH);
 		}
 		const abort = () => connection.close(new Error('Cancelled'));
 		signal?.addEventListener('abort', abort, { once: true });
@@ -1363,7 +1365,12 @@ export class ChatClient {
 
 	/** A connection of its own for an email or external sign-in, a link, or a greeting, closed on `stop()` if still open. */
 	private openSignInConnection(url: string): SignInConnection {
-		const connection = SignInConnection.open(this.webSocketFactory, url);
+		let connection: SignInConnection;
+		try {
+			connection = SignInConnection.open(this.webSocketFactory, url);
+		} catch (cause) {
+			throw refusedUnencrypted(cause) ? new Error(UNENCRYPTED_WARNING) : cause;
+		}
 		this.signInConnections.add(connection);
 		connection.onClose = () => this.signInConnections.delete(connection);
 		return connection;

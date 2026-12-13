@@ -11,7 +11,8 @@
 	 * one flow to keep right.
 	 */
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
-	import { normalizeWebSocketUrl, type ChatClient } from '$lib/protocol/client';
+	import { normalizeWebSocketUrl, UNENCRYPTED_WARNING, type ChatClient } from '$lib/protocol/client';
+	import { isLoopback } from '$lib/protocol/external';
 	import { offeredSchemes, serverLabel, passkeyMessage, schemeUse } from '$lib/ui/connection';
 	import { greetings } from '$lib/ui/greetings.svelte';
 	import { codeStillFor, type SentCode } from '$lib/ui/sign-in-link';
@@ -230,8 +231,20 @@
 	});
 	/** The choice the form marks: the external way, for `external`. */
 	let shownScheme = $derived(chosen === 'external' && way !== undefined ? `${EXTERNAL_OPTION_PREFIX}${way}` : chosen);
+	/** The server in the form is unencrypted `ws:` on another device: the connection can be read on the way, sign-in included. */
+	let unencrypted = $derived.by(() => {
+		try {
+			const url = new URL(normalizedInput);
+			return url.protocol === 'ws:' && !isLoopback(url.hostname);
+		} catch {
+			return false;
+		}
+	});
 	let hint = $derived.by(() => {
-		if (step === 'choose') return greeting?.status === 'contacting' ? `Connecting to ${host ?? 'the server'}…` : '';
+		if (step === 'choose') {
+			if (greeting?.status === 'contacting') return `Connecting to ${host ?? 'the server'}…`;
+			return warnsUnencrypted ? UNENCRYPTED_WARNING : '';
+		}
 		if (unusable) return '';
 		if (reader && chosen === 'guest') return 'Read-only: everyone reads here as the same guest, and nothing can be posted.';
 		return signInHint({ scheme: chosen, use, passkey: passkeyChosen, registered, phase: view.phase, here, guest: here && !registered, guestReadOnly, host, guestName: schemeName('guest', known?.labels) });
@@ -246,6 +259,8 @@
 		if (!pending || !snapshot.error) return '';
 		return snapshot.error === 'WebSocket connection error' ? 'Can’t reach the server. Check the address and try again.' : snapshot.error;
 	});
+	/** Choosing the server, the hint warns of `unencrypted`, unless an error already says more. */
+	let warnsUnencrypted = $derived(step === 'choose' && unencrypted && greeting?.status !== 'contacting' && !errorText);
 	/**
 	 * Signing in with a passkey, as last time here, where Create account is beside it: the hint about which passkeys
 	 * work here goes unsaid until something goes wrong. Where passkeys can't create an account, it says to make one another way.
@@ -777,7 +792,7 @@
 	passkeyChoice={chosen === 'webauthn' && passkeyChoice(use) && !(here && registered)} passkeyMode={passkeyChosen} onpasskeymode={(value) => { passkeyChosen = value; error = ''; notice = ''; pageOffer = undefined; }} passkeyNudge={error === CANCELLED_TRY_CREATE || (continuesOnPage && pageOffer?.needed.action === 'login') ? 'register' : undefined}
 	bind:token bind:email bind:code bind:name={() => (chosen === 'token' ? tokenName : displayName), (value) => (chosen === 'token' ? (tokenName = value) : (displayName = value))} askName={!passkeyLogin && !externalChosen && !reader}
 	sent={codeSentTo} onrestart={() => { codeSent = undefined; code = ''; error = ''; client.cancelSignInCode(); }}
-	hint={shownNotice || (quietPasskeyHint ? '' : hint)} hintTone={continuesOnPage && shownNotice ? 'warn' : undefined} error={errorText} {busy} submitWhileBusy={Boolean(pageAgain)}
+	hint={shownNotice || (quietPasskeyHint && !warnsUnencrypted ? '' : hint)} hintTone={(continuesOnPage && shownNotice) || (!shownNotice && warnsUnencrypted) ? 'warn' : undefined} error={errorText} {busy} submitWhileBusy={Boolean(pageAgain)}
 	submit={pageAgain ? 'Try again' : continuesOnPage ? `Continue on ${pageHost} ↗` : opensTab ? 'Connect' : view.primary.label} submitNewTab={!pageAgain && opensTab} submitElsewhere={pageAgain ? undefined : continuesOnPage ? `Continue on ${pageHost}, on the server’s sign-in page` : undefined} submitTestid={pageAgain ? 'sign-in-again' : opensTab ? 'connect-new-tab' : view.primary.action}
 	tokenTestid="connect-token-input" emailTestid="connect-email-input" codeTestid="connect-code-input" nameTestid="connect-name-input" passkeyChoiceTestid="passkey-choice"
 	secondary={continuesOnPage ? { label: 'Cancel', onclick: () => { pageOffer = undefined; notice = ''; } } : joinedAsGuest && view.phase === 'ready' ? { label: 'Stay a guest', onclick: finish } : canCancel ? { label: 'Cancel', onclick: () => { client.cancelPasskeyPrompt(); pageAbort?.abort(); greetings.cancel(); oncancel(); } } : codeBusy && pageAbort ? { label: 'Cancel', onclick: () => pageAbort?.abort() } : undefined}
