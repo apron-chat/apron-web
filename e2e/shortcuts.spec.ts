@@ -249,12 +249,37 @@ test('Ctrl+↑ in the empty composer repeats your last message there, again for 
 		await expect(composer).toHaveText('');
 	});
 
+	await test.step('with the caret moved off the end, the keys move it; back at the end, ⌘ steps as Ctrl does', async () => {
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('@Ada Lovelace two');
+		await page.keyboard.press('Home');
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('@Ada Lovelace two');
+		await page.keyboard.press('End');
+		await page.keyboard.press('Meta+ArrowUp');
+		await expect(composer).toHaveText('three');
+		await page.keyboard.press('Control+ArrowDown');
+		await page.keyboard.press('Control+ArrowDown');
+		await expect(composer).toHaveText('');
+	});
+
+	await test.step('a message sent as text that starts with / comes back with its //, to go as text again', async () => {
+		await page.keyboard.type('//etc/hosts is the file');
+		await page.keyboard.press('Enter');
+		await preview.waitForSent('message', (p) => p.body?.text === '/etc/hosts is the file');
+		await expect(preview.message('/etc/hosts is the file')).toBeVisible();
+		await page.keyboard.press('Control+ArrowUp');
+		await expect(composer).toHaveText('//etc/hosts is the file');
+		await page.keyboard.press('Control+ArrowDown');
+		await expect(composer).toHaveText('');
+	});
+
 	await test.step('changed, or with a draft typed, the keys are the field\'s', async () => {
 		await page.keyboard.press('Control+ArrowUp');
 		await page.keyboard.type('!');
-		await expect(composer).toHaveText('@Ada Lovelace two!');
+		await expect(composer).toHaveText('//etc/hosts is the file!');
 		await page.keyboard.press('Control+ArrowUp');
-		await expect(composer).toHaveText('@Ada Lovelace two!');
+		await expect(composer).toHaveText('//etc/hosts is the file!');
 	});
 });
 

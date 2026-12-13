@@ -324,7 +324,8 @@
 	 */
 	function key(event: KeyboardEvent): boolean {
 		if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-			if (expanded || edit || live || files.length > 0 || !onrecall?.(event.key === 'ArrowUp')) return false;
+			// With a draft, only where the caret is at its end, as bringing one back leaves it: elsewhere, the keys move the caret.
+			if (expanded || edit || live || files.length > 0 || (value && !field?.caretAtEnd()) || !onrecall?.(event.key === 'ArrowUp')) return false;
 			event.preventDefault();
 			return true;
 		}

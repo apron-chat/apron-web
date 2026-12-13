@@ -394,6 +394,14 @@ export class DraftField {
 		revealCaret(field);
 	}
 
+	/** The caret is at the draft's end, with nothing selected: where Ctrl/⌘+↑ leaves it, so the key may bring back another. */
+	caretAtEnd(): boolean {
+		const field = this.element;
+		if (!field) return false;
+		const { parts, caret, anchor } = readDraft(field);
+		return caret === draftLength(parts) && (anchor === undefined || anchor === caret);
+	}
+
 	/**
 	 * Puts a mention chip for this user where the caret was (else at the end), as picking them would, and focuses the
 	 * field. A selection the field had as it lost focus stays, the chip after it: it no longer shows once something else

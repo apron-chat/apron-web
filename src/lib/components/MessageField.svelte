@@ -92,6 +92,11 @@
 		draft.focus(end);
 	}
 
+	/** The caret is at the draft's end, with nothing selected (`DraftField.caretAtEnd`). */
+	export function caretAtEnd(): boolean {
+		return draft.caretAtEnd();
+	}
+
 	// The chips of mentions that won't reach anyone are greyed, as that changes: new chips are drawn greyed or not.
 	$effect(() => {
 		if (quiet) draft.markQuiet(quiet);
