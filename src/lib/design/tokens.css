@@ -109,6 +109,7 @@
 	--leading-body: 22px;    /* messages and running text, and the times in their gutter */
 	--leading-title: 24px;   /* dialog and card titles */
 	--leading-display: 32px; /* the connect screen's display title */
+	--leading-chip: calc(1cap + .74em); /* a hidden spoiler's lines: a chip's in running text (.ap-chip), at any size of text; where `cap` isn't known, the text's own line */
 
 	/* Spacing: the 4px scale, with two half steps for tight work: --space-0_5 between rows or buttons set close
 	   together, --space-1_5 inside small rows and bubbles (a menu's items, a count). */

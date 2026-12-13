@@ -389,7 +389,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: var(--text-body); li
    all, so none of it shows, takes a click or makes a line taller; drawn as written, so forced colours don't show it
    either. Shown, it is text again, on a ground of the same hue. */
 .ap-spoiler { --ap-spoiler-ground: var(--denim-soft); --ap-spoiler-ink: var(--denim); border-radius: var(--radius-sm); -webkit-box-decoration-break: clone; box-decoration-break: clone; cursor: pointer; }
-.ap-spoiler:not(.ap-spoiler-shown) { forced-color-adjust: none; position: relative; display: inline-block; max-width: 100%; line-height: var(--chip-inline); line-height: calc(1cap + .74em); background: var(--ap-spoiler-ground); color: transparent; }
+.ap-spoiler:not(.ap-spoiler-shown) { forced-color-adjust: none; position: relative; display: inline-block; max-width: 100%; line-height: var(--leading-chip); background: var(--ap-spoiler-ground); color: transparent; }
 .ap-spoiler:not(.ap-spoiler-shown)::after { content: attr(aria-label) / ""; position: absolute; inset-inline: 0; top: 50%; translate: 0 -50%; overflow: hidden; text-overflow: ellipsis; text-align: center; color: var(--ap-spoiler-ink); font-size: var(--text-xs); font-weight: 600; font-style: normal; line-height: 1; text-transform: lowercase; white-space: nowrap; text-decoration: none; pointer-events: none; }
 .ap-spoiler:not(.ap-spoiler-shown)::selection { color: transparent; }
 .ap-spoiler:not(.ap-spoiler-shown) * { visibility: hidden; line-height: 1; }
