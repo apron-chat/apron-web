@@ -1234,6 +1234,18 @@ describe('greet', () => {
 		await expect(empty).rejects.toThrow('not as an Apron server');
 	});
 
+	it('says the browser refuses an unencrypted address from this page, rather than that it can’t be reached', async () => {
+		// As a browser does for `ws:` from an `https:` page (mixed content): the socket isn't even made.
+		vi.stubGlobal('WebSocket', function refused() {
+			throw new DOMException('An insecure WebSocket connection may not be initiated from a page loaded over HTTPS.', 'SecurityError');
+		});
+		await expect(client.greet('ws://mybox.tailnet.ts.net/ws')).rejects.toThrow('won’t open an unencrypted ws:// connection from an HTTPS page');
+		vi.stubGlobal('WebSocket', function broken() {
+			throw new SyntaxError('bad');
+		});
+		await expect(client.greet('ws://mybox.tailnet.ts.net/ws')).rejects.toThrow('Can’t reach the server');
+	});
+
 	it('says an address that can’t be reached, or never answers, so', async () => {
 		const unreachable = client.greet('wss://down.test/');
 		latest().onerror?.();

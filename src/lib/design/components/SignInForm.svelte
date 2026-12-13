@@ -141,7 +141,7 @@
 	{:else if hint}
 		<p class={['ap-form-hint', hintTone && `ap-tone-${hintTone}`]} role="status">{#each hint?.split('`') ?? [] as part, index (index)}{#if index % 2}<code>{part}</code>{:else}{part}{/if}{/each}</p>
 	{/if}
-	{#if error}<p class="ap-form-note ap-tone-danger" role="alert">{error}</p>{/if}
+	{#if error}<p class="ap-form-note ap-tone-danger" role="alert">{#each error.split('`') as part, index (index)}{#if index % 2}<code>{part}</code>{:else}{part}{/if}{/each}</p>{/if}
 	<div class="ap-connect-actions">
 		{#if busy}<TypingDots />{/if}
 		{#if secondary}
