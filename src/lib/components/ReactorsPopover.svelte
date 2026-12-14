@@ -50,7 +50,7 @@
 		top={placement.mode === 'popover' ? placement.top : undefined}
 		left={placement.mode === 'popover' ? placement.left : undefined}
 		width={placement.mode === 'popover' ? WIDTH : undefined}
-		emoji={request.emoji}
+		emoji={request.shown_as?.() ?? request.emoji}
 		reactors={rows}
 		{hint}
 		testid="reactors"

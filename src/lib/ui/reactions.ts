@@ -45,8 +45,8 @@ export interface ReactionChip {
 	hint?: string;
 }
 
-/** A text reaction (`ext:text_reactions`): `<`, its text (no `<` or `>`, and no whitespace at either end), `>`. */
-const TEXT_KEY = /^\[([^[\]\s]|[^[\]\s][^[\]]*[^[\]\s])\]$/;
+/** A text reaction (`ext:text_reactions`): `[`, its text (no `[`, `]` or control characters, and no whitespace at either end), `]`. */
+const TEXT_KEY = /^\[([^[\]\s\p{Cc}]|[^[\]\s\p{Cc}][^[\]\p{Cc}]*[^[\]\s\p{Cc}])\]$/u;
 
 /**
  * How a chip shows its entry: an emoji sequence as itself (nothing here); a key as its image where `keyImage` has
@@ -60,8 +60,9 @@ function shownKey(entry: string, keyImage?: KeyImage): { image: KeyImageShown } 
 	if (EMOJI_KEY.test(entry)) return { placeholder: true };
 	// A text reaction (`ext:text_reactions`) shows its text without the brackets.
 	const label = TEXT_KEY.exec(entry)?.[1] ?? entry;
-	const text = withoutBidiOverrides(label).replace(/\s+/g, ' ').trim();
-	return text ? { text } : { placeholder: true };
+	const text = withoutBidiOverrides(label).replace(/\s+/g, ' ').replace(/\p{Cc}/gu, '').trim();
+	// Text with nothing to see, such as only zero-width characters, is a placeholder, not a blank chip.
+	return /[^\p{Cf}\p{Z}]/u.test(text) ? { text } : { placeholder: true };
 }
 
 /** Who reacted with this emoji: you first, then others in the summary's order. */

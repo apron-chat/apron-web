@@ -1561,7 +1561,7 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 .ap-pendmenu-note { color: var(--ap-tone, var(--ink-muted)); font-size: var(--text-sm); }
 .ap-reactors.ap-popover-sheet { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom) + var(--corner-clear)); }
 .ap-reactors-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink-muted); }
-.ap-reactors-emoji { font-family: var(--font-emoji); font-size: var(--text-title); line-height: var(--leading-title); }
+.ap-reactors-emoji { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-emoji); font-size: var(--text-title); line-height: var(--leading-title); }
 .ap-reactors-hint { margin: 0; font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ap-tone, var(--ink)); overflow-wrap: anywhere; }
 .ap-reactors-list { max-height: 320px; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
 .ap-reactors-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) 0; font-size: var(--text-ui); line-height: var(--leading-ui); }

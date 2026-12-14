@@ -3812,7 +3812,7 @@
 		const you = session.you;
 		const made = reactionChips(queued && you ? withOwnReactions(summaries, you, queued.emojis) : summaries, you?.user_id, event.deleted === true, (user) => directory.label(user), directory.emojiImage);
 		// The sender's suggestions (ext:suggest_reactions), where you can react.
-		const chips = session.canReact ? withSuggestions(made, suggestedReactions(event, you?.user_id), directory.emojiImage) : made;
+		const chips = session.canReact ? withSuggestions(made, suggestedReactions(event, you?.user_id, (id) => directory.isMe(id)), directory.emojiImage) : made;
 		if (!queued) return chips;
 		const { added, removed } = reactionDelta(queued);
 		const changed = new Set([...added, ...removed]);

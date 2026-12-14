@@ -28,7 +28,8 @@ function labelOf(labels: unknown, emoji: string): string | undefined {
 		if (typeof value !== 'string' || reactionKey(entry) !== key) continue;
 		const label = withoutBidiOverrides(value).replace(/\s+/g, ' ').trim();
 		if (!label) return undefined;
-		return label.length > LABEL_MAX ? `${label.slice(0, LABEL_MAX - 1)}…` : label;
+		const chars = [...label];
+		return chars.length > LABEL_MAX ? `${chars.slice(0, LABEL_MAX - 1).join('')}…` : label;
 	}
 	return undefined;
 }
@@ -36,15 +37,16 @@ function labelOf(labels: unknown, emoji: string): string | undefined {
 /**
  * The reactions the message suggests to `viewer`, in the sender's order: none on a tombstone, none where the scope
  * leaves the viewer out (`"mentioned"` and they aren't in `body.mentions`), and none for a scope this client doesn't
- * know. Entries that aren't strings are ignored; entries that differ only in U+FE0F are one.
+ * know. Entries that aren't strings are ignored; entries that differ only in U+FE0F are one. `isViewer` also counts
+ * the viewer's other ids, as a mention of them does.
  */
-export function suggestedReactions(message: MessageRecord, viewer: string | undefined): Suggestion[] {
+export function suggestedReactions(message: MessageRecord, viewer: string | undefined, isViewer?: (id: string) => boolean): Suggestion[] {
 	const suggest = message.ext?.suggest_reactions;
 	if (message.deleted || !isJsonObject(suggest) || !Array.isArray(suggest.emojis)) return NONE;
 	const scope = suggest.scope ?? 'all';
 	if (scope === 'mentioned') {
 		const mentions = message.body?.mentions;
-		if (!viewer || !Array.isArray(mentions) || !mentions.includes(viewer)) return NONE;
+		if (!viewer || !Array.isArray(mentions) || !mentions.some((id) => id === viewer || (typeof id === 'string' && isViewer?.(id)))) return NONE;
 	} else if (scope !== 'all') return NONE;
 	const seen = new Set<string>();
 	const suggestions: Suggestion[] = [];

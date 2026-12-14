@@ -17,6 +17,8 @@ describe('suggestedReactions (ext:suggest_reactions)', () => {
 		expect(suggestedReactions(record, 'bob')).toEqual([{ emoji: '👍' }]);
 		expect(suggestedReactions(record, 'carol')).toEqual([]);
 		expect(suggestedReactions(record, undefined)).toEqual([]);
+		// A mention of another of your ids counts, as it does for a ping.
+		expect(suggestedReactions(record, 'robert', (id) => id === 'bob')).toEqual([{ emoji: '👍' }]);
 	});
 
 	it('offers nothing for a scope it does not know, on a tombstone, or without a list', () => {
@@ -38,5 +40,8 @@ describe('suggestedReactions (ext:suggest_reactions)', () => {
 		expect(suggestedReactions(record, 'bob')).toEqual([{ emoji: '👍', label: 'Yes please' }]);
 		const many = message({ emojis: Array.from({ length: 30 }, (_, n) => `:e${n}:`) });
 		expect(suggestedReactions(many, 'bob')).toHaveLength(SUGGESTIONS_MAX);
+		// A long label is cut by characters, never inside a surrogate pair.
+		const [cut] = suggestedReactions(message({ emojis: ['👍'], labels: { '👍': '🥷'.repeat(200) } }), 'bob');
+		expect(cut.label).toBe(`${'🥷'.repeat(119)}…`);
 	});
 });

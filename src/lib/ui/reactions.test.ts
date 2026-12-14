@@ -93,6 +93,9 @@ describe('reaction keys (§4.7, ext:emoji)', () => {
 		// A text reaction `[text]` (ext:text_reactions) without its brackets; any other key, one with spaces at an end inside its brackets or in other brackets too, as written.
 		expect(chips.map(({ text, placeholder }) => [text, placeholder])).toEqual([['Accept', undefined], ['lgtm ok', undefined], [undefined, true], ['[a[b]', undefined], ['[ ]', undefined], ['[ Accept]', undefined], ['A', undefined], ['<Accept>', undefined]]);
 		expect(read(chips[0].title)).toBe('Ada reacted with Accept');
+		// Control characters are not text: a text reaction with one is any other key, and a key of nothing to see is a placeholder.
+		const hidden = reactionChips([summary('[a\u0007b]', ['ada']), summary('\u200b', ['ada']), summary('\u0007', ['ada'])], 'you');
+		expect(hidden.map(({ text, placeholder }) => [text, placeholder])).toEqual([['[ab]', undefined], [undefined, true], [undefined, true]]);
 		expect(chips[0].label).toBe('Accept 1 reaction. Add yours');
 		// A suggestion of one too, with its label in the tooltip only, reacting with the whole key.
 		const suggested = withSuggestions([], [{ emoji: '[Accept]', label: 'Publish' }]);

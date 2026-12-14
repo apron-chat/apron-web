@@ -33,11 +33,11 @@ function chipsOf(users: Identity[], emoji = '👍'): ReactionChip[] {
 	return reactionChips([{ emoji, count: ids.length, user_ids: ids, users: ids.map((id) => users.find((user) => user.user_id === id)!), mine: ids.includes('you') }], 'you');
 }
 
-function render(chips: ReactionChip[], enabled = true) {
+function render(chips: ReactionChip[], enabled = true, name: RegExp = /^👍[ ,]/) {
 	const ontoggle = vi.fn();
 	dom.render(ReactorsPopover);
 	dom.render(ReactionBar, { reactions: chips, disabled: !enabled, add: false, ontoggle, onreactors: (emoji: string, anchor: HTMLElement) => showReactors(anchor, emoji, () => chips) });
-	const chip = dom.button(/^👍[ ,]/) as HTMLButtonElement;
+	const chip = dom.button(name) as HTMLButtonElement;
 	return { chip, ontoggle };
 }
 
@@ -102,6 +102,13 @@ describe('suggested reactions (ext:suggest_reactions)', () => {
 		expect(document.querySelector('.ap-reactors-hint')?.textContent).toBe('Publish');
 		expect(reactors()).toEqual([]);
 		expect(document.querySelector('[data-testid="reactors"]')).not.toBeNull();
+	});
+
+	it('heads the list with a text reaction\'s text, not its key', () => {
+		const { chip } = render(withSuggestions([], [{ emoji: '[Accept]', label: 'Publish' }]), true, /^Accept,/);
+		chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+		flushSync();
+		expect(document.querySelector('.ap-reactors-emoji')?.textContent).toBe('Accept');
 	});
 
 	it('leaves suggestions out where you can not react', () => {
