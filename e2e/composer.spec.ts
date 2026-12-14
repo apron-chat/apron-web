@@ -375,6 +375,31 @@ test.describe('/avatar with an image from the composer (§4.8.7)', () => {
 			await expect(page.getByTestId('staged-files')).toBeVisible();
 		});
 	});
+
+	test.describe('typed after the image is pasted', () => {
+		test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload', 'ext:command_list'], commands: [{ name: 'avatar', description: 'Set your avatar to the attached image', hint: '[override]' }] } });
+
+		test('opens its picker and its card above the image, not over it', async ({ preview, page }) => {
+			await preview.open();
+			await preview.page.evaluate((png) => {
+				const data = new DataTransfer();
+				data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
+				document.querySelector('[data-testid="message-list"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }));
+			}, PIXEL);
+			const files = page.getByTestId('staged-files');
+			await expect(files).toBeVisible();
+			const clear = async (over: import('@playwright/test').Locator) => {
+				await expect(over).toBeVisible();
+				const [top, bottom] = await Promise.all([over.boundingBox(), files.boundingBox()]);
+				expect(top!.y + top!.height).toBeLessThanOrEqual(bottom!.y);
+			};
+			await preview.composer().click();
+			await page.keyboard.type('/av');
+			await clear(page.locator('.ap-mpick').filter({ hasText: '/avatar' }));
+			await page.keyboard.type('atar ');
+			await clear(page.getByTestId('command-card'));
+		});
+	});
 });
 
 test.describe('a draft past one line', () => {

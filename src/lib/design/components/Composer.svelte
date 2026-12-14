@@ -301,19 +301,20 @@
 
 <!-- One form, compact or the full panel (ap-composer-full, laid out by the stylesheet), so the field is never drawn anew between them. -->
 <div class={['ap-composer-box', expanded && 'ap-composer-full']} data-testid={expanded ? panelTestid : undefined}>
-	{#if attachments}<Attachments testid={attachmentsTestid}>{@render attachments()}</Attachments>{/if}
-	{#if previews && previews.length > 0}
-		<div class="ap-composer-previews" data-testid={previewsTestid} aria-label="Link previews to send">
-			{#each previews as embed, index (embed.url ?? index)}
-				<div class="ap-composer-preview">
-					{#if preview}{@render preview(index)}{:else}<!-- spread: an embed record; its fields are Embed's own props --><Embed {...embed} />{/if}
-					{#if onremovepreview}<EmbedRemove label="Remove preview" onremove={() => onremovepreview(index)} />{/if}
-				</div>
-			{/each}
-		</div>
-	{/if}
-	<!-- The picker anchors to the field's row and grows upward. -->
+	<!-- The picker anchors to the field's row and grows upward: from above the draft's files and link previews, which are
+	     part of what's being written and stay in view, not under it (pasted after `/avatar`, say). -->
 	<div class="ap-composer-wrap">
+		{#if attachments}<Attachments testid={attachmentsTestid}>{@render attachments()}</Attachments>{/if}
+		{#if previews && previews.length > 0}
+			<div class="ap-composer-previews" data-testid={previewsTestid} aria-label="Link previews to send">
+				{#each previews as embed, index (embed.url ?? index)}
+					<div class="ap-composer-preview">
+						{#if preview}{@render preview(index)}{:else}<!-- spread: an embed record; its fields are Embed's own props --><Embed {...embed} />{/if}
+						{#if onremovepreview}<EmbedRemove label="Remove preview" onremove={() => onremovepreview(index)} />{/if}
+					</div>
+				{/each}
+			</div>
+		{/if}
 		{@render picker?.()}
 		<!-- The reply, a tab on the field's top edge: part of what's being written, not a line floating over the timeline. -->
 		{#if editing}
