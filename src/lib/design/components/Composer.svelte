@@ -105,7 +105,7 @@
 		preview?: Snippet<[number]>;
 		/** A preview's (x) (an <EmbedRemove>): send the message without it. */
 		onremovepreview?: (index: number) => void;
-		/** An autocomplete picker (a <MentionPicker>), anchored above the field. */
+		/** An autocomplete picker (a <MentionPicker>), anchored above the field and the draft's files and link previews. */
 		picker?: Snippet;
 		/** `data-testid` on the reply above the field. */
 		replyTestid?: string;

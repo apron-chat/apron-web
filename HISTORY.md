@@ -85,7 +85,7 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 
 ## Week of 2026-12-14
 
-- **Fixed:** A picture pasted into the message box is no longer hidden behind the list that opens as you type a command, a mention or an emoji, so you can still see it while typing `/avatar` to set it as your avatar: the list, and a command's card, now open above the draft's pictures, files and link previews instead of over them. ([#375](https://github.com/apron-chat/apron-web/pull/375))
+- **Fixed:** A picture pasted into the message box is no longer hidden behind the list that opens as you type a command, a mention, a room or an emoji, so you can still see it while typing `/avatar` to set it as your avatar: the list, and a command's card, now open above the draft's pictures, files and link previews instead of over them. ([#375](https://github.com/apron-chat/apron-web/pull/375))
 
 ## Week of 2026-12-07
 
