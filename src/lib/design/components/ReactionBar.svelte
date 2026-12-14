@@ -23,11 +23,12 @@
 		onreactors?: (emoji: string, chip: HTMLElement) => void;
 		/** A `data-testid` for each chip, which also carries its emoji as `data-emoji`. */
 		chipTestid?: string;
-		/** On the group of chips. */
+		/** On the group of chips. A chip at a count of 0 that is `suggested` shows faded, and only while the bar isn't `disabled`. */
 		'data-testid'?: string;
 	}
 	let { reactions, disabled, ontoggle, add = true, onopen, adding, addAnchor, onreactors, chipTestid, 'data-testid': testid }: Props = $props();
-	const chips = $derived((reactions || []).filter((r) => r.count > 0));
+	/** Suggested chips (`suggested`) only where you can react: they are there to be clicked. */
+	const chips = $derived((reactions || []).filter((r) => r.count > 0 || (r.suggested && !disabled)));
 
 	/** A long press showed who reacted: the click that ends it doesn't toggle. */
 	let held = false;
@@ -84,7 +85,7 @@
 		{#each chips as c (c.emoji)}
 			<button
 				type="button"
-				class={['ap-rchip', c.mine && 'ap-rchip-mine', c.pending && 'ap-rchip-pending']}
+				class={['ap-rchip', c.mine && 'ap-rchip-mine', c.pending && 'ap-rchip-pending', c.suggested && 'ap-rchip-suggested']}
 				data-testid={chipTestid}
 				data-emoji={c.emoji}
 				aria-pressed={!!c.mine}
@@ -98,7 +99,7 @@
 				onpointerup={cancelPress}
 				onpointercancel={cancelPress}
 				onpointerleave={cancelPress}
-			><span class="ap-rchip-emoji" aria-hidden="true">{#if c.image}<img class="ap-cemoji" src={c.image.src} alt="" style:aspect-ratio={c.image.width && c.image.height ? `${c.image.width} / ${c.image.height}` : '1 / 1'} />{:else if c.placeholder}<span class="ap-rchip-placeholder"></span>{:else}{c.emoji}{/if}</span><span class="ap-rchip-count ap-pill-label" aria-hidden="true">{c.count}</span></button>
+			><span class="ap-rchip-emoji" aria-hidden="true">{#if c.image}<img class="ap-cemoji" src={c.image.src} alt="" style:aspect-ratio={c.image.width && c.image.height ? `${c.image.width} / ${c.image.height}` : '1 / 1'} />{:else if c.placeholder}<span class="ap-rchip-placeholder"></span>{:else if c.text}<span class="ap-rchip-text">{c.text}</span>{:else}{c.emoji}{/if}</span><span class="ap-rchip-count ap-pill-label" aria-hidden="true">{c.count}</span></button>
 		{/each}
 		{#if add && !disabled}<button type="button" class="ap-rchip ap-rchip-add" aria-label="Add a reaction" title="Add a reaction" aria-haspopup={adding === undefined ? undefined : 'dialog'} aria-expanded={adding === undefined ? undefined : adding} {@attach addAnchor ?? noAttach} onclick={(event) => onopen?.(event.currentTarget)}><SmilePlus class="ap-icon" /></button>{/if}
 	</div>

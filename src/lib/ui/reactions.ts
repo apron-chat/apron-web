@@ -1,6 +1,7 @@
 import type { ReactionChip as DesignReactionChip } from '$lib/design/components/types';
 import type { ReactionSummary } from '$lib/protocol/client';
-import { isEmojiSequence, reactionKey } from '$lib/protocol/custom-emoji';
+import { EMOJI_KEY, isEmojiSequence, reactionKey } from '$lib/protocol/custom-emoji';
+import type { Suggestion } from '$lib/protocol/suggest-reactions';
 import type { Identity } from '$lib/protocol/types';
 import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 
@@ -26,6 +27,8 @@ export interface ReactionChip {
 	image?: KeyImageShown;
 	/** A key the client can't show (§4.7): a placeholder, the key its tooltip. */
 	placeholder?: boolean;
+	/** A key that is plain text rather than a custom emoji's `:name:`, such as `[Accept]`: shown as that text. */
+	text?: string;
 	count: number;
 	mine: boolean;
 	/** Who reacted, for the tooltip: "You, Ada and Bob reacted with 👍". */
@@ -36,6 +39,30 @@ export interface ReactionChip {
 	reactors: Identity[];
 	/** Your change to it waits to be confirmed (queued, or going): dimmed. */
 	pending?: boolean;
+	/** Suggested by the message's sender (`ext:suggest_reactions`) and nobody's yet: a 0-count chip, faded. */
+	suggested?: boolean;
+	/** What reacting with it means, as the sender suggested it: shown in the tooltip and the list of who reacted. */
+	hint?: string;
+}
+
+/** A text reaction (`ext:text_reactions`): `[`, its text (no `[`, `]` or control characters, and no whitespace at either end), `]`. */
+const TEXT_KEY = /^\[([^[\]\s\p{Cc}]|[^[\]\s\p{Cc}][^[\]\p{Cc}]*[^[\]\s\p{Cc}])\]$/u;
+
+/**
+ * How a chip shows its entry: an emoji sequence as itself (nothing here); a key as its image where `keyImage` has
+ * one; a `:name:` key without one as a placeholder (a custom emoji this server doesn't have); a text reaction
+ * `[text]` as its text; any other key as written. Text is shown without bidi overrides and on one line.
+ */
+function shownKey(entry: string, keyImage?: KeyImage): { image: KeyImageShown } | { text: string } | { placeholder: true } | Record<string, never> {
+	if (isEmojiSequence(entry)) return {};
+	const image = keyImage?.(entry);
+	if (image) return { image };
+	if (EMOJI_KEY.test(entry)) return { placeholder: true };
+	// A text reaction (`ext:text_reactions`) shows its text without the brackets.
+	const label = TEXT_KEY.exec(entry)?.[1] ?? entry;
+	const text = withoutBidiOverrides(label).replace(/\s+/g, ' ').replace(/\p{Cc}/gu, '').trim();
+	// Text with nothing to see, such as only zero-width characters, is a placeholder, not a blank chip.
+	return /[^\p{Cf}\p{Z}]/u.test(text) ? { text } : { placeholder: true };
 }
 
 /** Who reacted with this emoji: you first, then others in the summary's order. */
@@ -72,9 +99,8 @@ export function whoReacted(summary: ReactionSummary, you: string | undefined, na
 
 /**
  * The chips to show under a message: none for tombstones or messages nobody
- * reacted to. An entry that is an emoji sequence shows as itself; a key as
- * its image where `keyImage` has one, with its `alt` (or the key) in the
- * tooltip, and otherwise as a placeholder with the key there (§4.7).
+ * reacted to. An entry shows as `shownKey` says, with its image's `alt`, its
+ * text, or the key in the tooltip (§4.7).
  */
 export function reactionChips(
 	summaries: readonly ReactionSummary[] | undefined, you: string | undefined, deleted = false, nameOf: NameOf = recordedName, keyImage?: KeyImage
@@ -85,12 +111,11 @@ export function reactionChips(
 		.map((summary) => {
 			const who = whoReacted(summary, you, nameOf);
 			const count = `${summary.count} ${summary.count === 1 ? 'reaction' : 'reactions'}`;
-			const key = !isEmojiSequence(summary.emoji);
-			const image = key ? keyImage?.(summary.emoji) : undefined;
-			const shown = image?.alt ?? summary.emoji;
+			const look = shownKey(summary.emoji, keyImage);
+			const shown = 'image' in look ? (look.image.alt ?? summary.emoji) : 'text' in look ? look.text : summary.emoji;
 			return {
 				emoji: summary.emoji,
-				...(image ? { image } : key ? { placeholder: true } : {}),
+				...look,
 				count: summary.count,
 				mine: summary.mine,
 				title: who ? `${who} reacted with ${shown}` : shown,
@@ -98,6 +123,38 @@ export function reactionChips(
 				reactors: reactorsOf(summary, you)
 			};
 		});
+}
+
+/**
+ * The chips with the message's suggestions (`ext:suggest_reactions`) first, in the sender's order: a chip someone
+ * reacted with stays itself, with the suggestion's label; one nobody did is a 0-count `suggested` chip. The other
+ * chips follow in their order. The same array when there is nothing to suggest.
+ */
+export function withSuggestions(chips: ReactionChip[], suggestions: readonly Suggestion[], keyImage?: KeyImage): ReactionChip[] {
+	if (!suggestions.length) return chips;
+	const byKey = new Map(chips.map((chip) => [reactionKey(chip.emoji), chip]));
+	const used = new Set<ReactionChip>();
+	const first = suggestions.map(({ emoji, label }): ReactionChip => {
+		const chip = byKey.get(reactionKey(emoji));
+		if (chip) {
+			used.add(chip);
+			return label ? { ...chip, hint: label, title: `${label} · ${chip.title}`, label: `${label}: ${chip.label}` } : chip;
+		}
+		const look = shownKey(emoji, keyImage);
+		const shown = 'image' in look ? (look.image.alt ?? emoji) : 'text' in look ? look.text : emoji;
+		return {
+			emoji,
+			...look,
+			count: 0,
+			mine: false,
+			suggested: true,
+			...(label ? { hint: label } : {}),
+			title: label ? `${label} · React with ${shown}` : `React with ${shown}`,
+			label: `${shown}${label ? `, ${label}` : ''}, suggested, no reactions yet. React`,
+			reactors: []
+		};
+	});
+	return [...first, ...chips.filter((chip) => !used.has(chip))];
 }
 
 /** How many quick reactions the message toolbar offers, ahead of React. */

@@ -737,3 +737,56 @@ test.describe('commands (ext:command_list)', () => {
 		expect(await preview.sent('ext:command_list')).toEqual([]);
 	});
 });
+
+test.describe('a text reaction (ext:text_reactions)', () => {
+	test('shows as its text without the brackets, and a tap reacts with the whole key', async ({ preview, page }) => {
+		await preview.open();
+		await preview.reactAs('grace', WELCOME, ['[Accept]']);
+		const chip = page.locator(`article[data-message-id="${WELCOME}"] [data-testid="reaction-chip"][data-emoji="[Accept]"]`);
+		await expect(chip.locator('.ap-rchip-text')).toHaveText('Accept');
+		await expect(chip.locator('.ap-rchip-placeholder')).toHaveCount(0);
+		await chip.click();
+		await preview.waitForSent('reactions', (p) => p.message_id === WELCOME && p.emojis.includes('[Accept]'));
+		await expect(chip).toContainText('2');
+	});
+});
+
+test.describe('suggested reactions (ext:suggest_reactions)', () => {
+	test.use({ knobs: { people: { linus: { name: 'Publicist Bot', roles: ['bot'] } } } });
+
+	const QUESTION = '@preview_guest Your post was proposed for publishing via #news by @ada. React with 👍 to accept, 👎 to decline, 🥷 to post the content anonymously.';
+	const SUGGEST = { emojis: ['👍', '👎', '🥷'], scope: 'mentioned', labels: { '👍': 'Publish', '👎': 'Don’t publish', '🥷': 'Publish without my name' } };
+
+	test('are offered as faded 0-count chips to those the scope covers, and a tap reacts with one', async ({ preview, page }) => {
+		await preview.open();
+		const post = await preview.post('general', 'grace', 'The launch notes are up: https://example.com/notes');
+		const question = await preview.post('general', 'linus', { text: QUESTION, format: 'markdown', mentions: ['preview_guest'] }, { reply_to: { message_id: post }, ext: { suggest_reactions: SUGGEST } });
+		const other = await preview.post('general', 'linus', { text: '@grace Your post was proposed too.', format: 'markdown', mentions: ['grace'] }, { ext: { suggest_reactions: SUGGEST } });
+		const chips = page.locator(`article[data-message-id="${question}"] [data-testid="reaction-chip"]`);
+
+		await test.step('in the sender’s order, faded, at 0, each with its label', async () => {
+			await expect(chips).toHaveCount(3);
+			expect(await chips.evaluateAll((all) => all.map((chip) => chip.getAttribute('data-emoji')))).toEqual(['👍', '👎', '🥷']);
+			await expect(chips.nth(2)).toHaveClass(/ap-rchip-suggested/);
+			await expect(chips.nth(2)).toHaveText('🥷0');
+			await expect(chips.nth(2)).toHaveAttribute('title', 'Publish without my name · React with 🥷');
+			// Not offered to those a "mentioned" scope leaves out.
+			await expect(page.locator(`article[data-message-id="${other}"] [data-testid="reaction-chip"]`)).toHaveCount(0);
+		});
+
+		await test.step('someone else’s reaction makes a chip real, in its place', async () => {
+			await preview.reactAs('ada', question, ['👍']);
+			await expect(chips.nth(0)).not.toHaveClass(/ap-rchip-suggested/);
+			await expect(chips.nth(0)).toHaveText('👍1');
+			await expect(chips.nth(1)).toHaveClass(/ap-rchip-suggested/);
+		});
+
+		await test.step('a tap reacts with the suggestion', async () => {
+			await chips.nth(2).click();
+			await preview.waitForSent('reactions', (p) => p.message_id === question && p.emojis.length === 1 && p.emojis[0] === '🥷');
+			await expect(chips.nth(2)).toHaveText('🥷1');
+			await expect(chips.nth(2)).toHaveAttribute('aria-pressed', 'true');
+			await expect(chips.nth(2)).not.toHaveClass(/ap-rchip-suggested/);
+		});
+	});
+});

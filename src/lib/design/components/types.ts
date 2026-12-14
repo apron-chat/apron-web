@@ -116,6 +116,8 @@ export interface ReactionChip {
 	image?: { src: MediaSrc; alt: string; width?: number; height?: number };
 	/** A key the client can't show: a placeholder shape, the key its tooltip. */
 	placeholder?: boolean;
+	/** A key shown as text, such as `[Accept]`: one line, cut with an ellipsis where long. */
+	text?: string;
 	count: number;
 	mine?: boolean;
 	/** "You, Ada and Bob" for the tooltip */
@@ -126,6 +128,8 @@ export interface ReactionChip {
 	label?: string;
 	/** Your change to it waits to be confirmed: dimmed, as it isn't so yet. */
 	pending?: boolean;
+	/** Suggested by the message's sender and nobody's yet (`ext:suggest_reactions`): shown at a count of 0, faded; a click reacts with it. */
+	suggested?: boolean;
 }
 
 /**

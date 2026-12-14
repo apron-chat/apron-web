@@ -14,6 +14,8 @@
 	interface Props extends PopoverPlacement {
 		emoji: string;
 		reactors: Reactor[];
+		/** What reacting with the emoji means, where the message's sender suggested it (`ext:suggest_reactions`): under the head. */
+		hint?: string;
 		/** Replaces each row's avatar, such as with your own that tints initials by `user_id`. */
 		avatar?: Snippet<[Reactor]>;
 		/** The Popover's `<div>`, bindable. */
@@ -31,13 +33,14 @@
 		/** Focus leaving something in it, such as to close it when focus leaves it altogether. */
 		onfocusout?: (event: FocusEvent) => void;
 	}
-	let { emoji, reactors, avatar, element = $bindable(), offsetHeight = $bindable(0), rowTestid, mode, top, left, width, height, class: className, testid, onkeydown, onfocusout }: Props = $props();
+	let { emoji, reactors, hint, avatar, element = $bindable(), offsetHeight = $bindable(0), rowTestid, mode, top, left, width, height, class: className, testid, onkeydown, onfocusout }: Props = $props();
 	const count = $derived(`${reactors.length} ${reactors.length === 1 ? 'reaction' : 'reactions'}`);
 </script>
 
 <Popover label={`${count} with ${emoji}`} {mode} {top} {left} {width} {height} class={['ap-reactors', className]} {testid} {onkeydown} {onfocusout} bind:element bind:offsetHeight>
 	<div class="ap-reactors-head"><span class="ap-reactors-emoji" aria-hidden="true">{emoji}</span><span>{count}</span></div>
-	<ul class="ap-reactors-list">
+	{#if hint}<p class="ap-reactors-hint">{hint}</p>{/if}
+	{#if reactors.length}<ul class="ap-reactors-list">
 		{#each reactors as reactor (reactor.user_id)}
 			{@const name = reactor.name || reactor.user_id}
 			<li class="ap-reactors-row" data-testid={rowTestid} data-user-id={reactor.user_id}>
@@ -48,5 +51,5 @@
 				</div>
 			</li>
 		{/each}
-	</ul>
+	</ul>{/if}
 </Popover>

@@ -85,7 +85,8 @@
 	import { embedsOf, hueOf, isOwn, mayMove, mentionsMe, mentionsOf, peopleIn, messageSnippet, plainTextOf, senderName, textOf } from '$lib/ui/messages';
 	import { removeEmbedQuestion } from '$lib/ui/attachments';
 	import { messageLog, messageLogHtml } from '$lib/ui/message-log';
-	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, type ReactionChip } from '$lib/ui/reactions';
+	import { quickReactions, reactedWith, reactionChips, rememberReaction, toggledReaction, withSuggestions, type ReactionChip } from '$lib/ui/reactions';
+	import { suggestedReactions } from '$lib/protocol/suggest-reactions';
 	import { canTakeBack, queuedEdit, queuedReactions, reactionDelta, reappliedReactions } from '$lib/ui/send-queue';
 	import { MessageSelection, type MoveAuthors } from '$lib/ui/selection.svelte';
 	import { SessionView } from '$lib/ui/session.svelte';
@@ -3809,7 +3810,9 @@
 		// Your reactions queued or going, as they will be, dimmed.
 		const queued = pending.marks(event.message_id).findLast((item) => item.action.kind === 'reactions' && item.state !== 'failed')?.action as QueuedReactions | undefined;
 		const you = session.you;
-		const chips = reactionChips(queued && you ? withOwnReactions(summaries, you, queued.emojis) : summaries, you?.user_id, event.deleted === true, (user) => directory.label(user), directory.emojiImage);
+		const made = reactionChips(queued && you ? withOwnReactions(summaries, you, queued.emojis) : summaries, you?.user_id, event.deleted === true, (user) => directory.label(user), directory.emojiImage);
+		// The sender's suggestions (ext:suggest_reactions), where you can react.
+		const chips = session.canReact ? withSuggestions(made, suggestedReactions(event, you?.user_id, (id) => directory.isMe(id)), directory.emojiImage) : made;
 		if (!queued) return chips;
 		const { added, removed } = reactionDelta(queued);
 		const changed = new Set([...added, ...removed]);

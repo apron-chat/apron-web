@@ -37,9 +37,10 @@
 		})
 	);
 
-	// The last reaction taken back leaves nobody to list, and its chip goes with it.
+	let hint = $derived(request?.hint());
+	// The last reaction taken back leaves nobody to list, and its chip goes with it; a suggested one stays, with its hint.
 	$effect(() => {
-		if (request && reactors.length === 0) reactorsList.close();
+		if (request && reactors.length === 0 && !(hint && request.shown())) reactorsList.close();
 	});
 </script>
 
@@ -49,8 +50,9 @@
 		top={placement.mode === 'popover' ? placement.top : undefined}
 		left={placement.mode === 'popover' ? placement.left : undefined}
 		width={placement.mode === 'popover' ? WIDTH : undefined}
-		emoji={request.emoji}
+		emoji={request.shown_as?.() ?? request.emoji}
 		reactors={rows}
+		{hint}
 		testid="reactors"
 		rowTestid="reactor"
 		bind:element={box}
