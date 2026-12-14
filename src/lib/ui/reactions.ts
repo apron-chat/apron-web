@@ -45,8 +45,8 @@ export interface ReactionChip {
 	hint?: string;
 }
 
-/** A text reaction (`ext:text_reactions`): `<`, its text, `>`. */
-const TEXT_KEY = /^<([^<>]+)>$/;
+/** A text reaction (`ext:text_reactions`): `<`, its text (no `<` or `>`, and no whitespace at either end), `>`. */
+const TEXT_KEY = /^<([^<>\s]|[^<>\s][^<>]*[^<>\s])>$/;
 
 /**
  * How a chip shows its entry: an emoji sequence as itself (nothing here); a key as its image where `keyImage` has

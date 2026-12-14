@@ -89,9 +89,9 @@ describe('reaction keys (§4.7, ext:emoji)', () => {
 	});
 
 	it('shows a text reaction as its text, any other plain key as written, on one line and without bidi overrides', () => {
-		const chips = reactionChips([summary('<Accept>', ['ada']), summary(' lgtm\n ok ', ['bob']), summary('\u202e\u202c', ['bob']), summary('<a<b>', ['bob']), summary('< >', ['ada'])], 'you');
-		// A text reaction `<text>` (ext:text_reactions) without its brackets; any other key as written.
-		expect(chips.map(({ text, placeholder }) => [text, placeholder])).toEqual([['Accept', undefined], ['lgtm ok', undefined], [undefined, true], ['<a<b>', undefined], [undefined, true]]);
+		const chips = reactionChips([summary('<Accept>', ['ada']), summary(' lgtm\n ok ', ['bob']), summary('\u202e\u202c', ['bob']), summary('<a<b>', ['bob']), summary('< >', ['ada']), summary('< Accept>', ['ada']), summary('<A>', ['ada'])], 'you');
+		// A text reaction `<text>` (ext:text_reactions) without its brackets; any other key, one with spaces at an end inside its brackets too, as written.
+		expect(chips.map(({ text, placeholder }) => [text, placeholder])).toEqual([['Accept', undefined], ['lgtm ok', undefined], [undefined, true], ['<a<b>', undefined], ['< >', undefined], ['< Accept>', undefined], ['A', undefined]]);
 		expect(read(chips[0].title)).toBe('Ada reacted with Accept');
 		expect(chips[0].label).toBe('Accept 1 reaction. Add yours');
 		// A suggestion of one too, with its label in the tooltip only, reacting with the whole key.
