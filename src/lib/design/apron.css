@@ -2503,7 +2503,7 @@ a.ap-embed-ogcard:hover { background-image: linear-gradient(var(--hover), var(--
 /* ReactionBar — chips under a message, and the + that opens the emoji picker */
 .ap-reactions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); max-width: 100%; }
 /* A long press on a chip lists who reacted: no text selection or callout on top of it. A disabled chip stays focusable for that, so it is aria-disabled. */
-.ap-rchip { font: inherit; display: inline-flex; align-items: center; gap: var(--space-1_5); height: var(--chip-h); padding: 0 calc(var(--space-2) + 1px); box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--bg-200); color: var(--ink-muted); font-size: var(--text-ui); line-height: var(--leading-sm); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.ap-rchip { font: inherit; display: inline-flex; align-items: center; gap: var(--space-1_5); height: var(--chip-h); padding: 0 calc(var(--space-2) + 1px); box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--line-strong) 40%, transparent); border-radius: var(--radius-md); background: var(--bg-200); color: var(--ink-muted); font-size: var(--text-ui); line-height: var(--leading-sm); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .ap-rchip:hover:not([aria-disabled='true']) { background: var(--hover); color: var(--ink); }
 .ap-rchip-mine { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 .ap-rchip[aria-disabled='true'] { cursor: default; }
@@ -2512,8 +2512,9 @@ a.ap-embed-ogcard:hover { background-image: linear-gradient(var(--hover), var(--
 /* A custom emoji in a chip, and the placeholder for a key the client can't show (§4.7): its key is the tooltip. */
 .ap-rchip-emoji .ap-cemoji { height: 1.25em; vertical-align: middle; }
 .ap-rchip-placeholder { display: inline-block; width: 1em; height: 1em; box-sizing: border-box; border: 1.5px dashed currentColor; border-radius: var(--radius-sm); vertical-align: middle; opacity: var(--opacity-dim); }
-/* A reaction the message's sender suggests and nobody has made (ext:suggest_reactions): dashed and faded. */
-.ap-rchip-suggested { border-style: dashed; opacity: var(--opacity-dim); }
+/* A reaction the message's sender suggests and nobody has made (ext:suggest_reactions): bare and faded, until hovered. */
+.ap-rchip.ap-rchip-suggested:not(:hover) { border-color: transparent; background: transparent; }
+.ap-rchip-suggested { opacity: var(--opacity-dim); }
 .ap-rchip-add { width: calc(var(--chip-h) + var(--space-2)); justify-content: center; padding: 0; visibility: hidden; }
 .ap-msg:hover .ap-rchip-add, .ap-msg:focus-within .ap-rchip-add, .ap-rchip-add[aria-expanded='true'] { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .ap-rchip { transition: none; } }
