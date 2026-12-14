@@ -76,7 +76,7 @@ describe('reaction keys (§4.7, ext:emoji)', () => {
 	const image = { src: media('https://chat.example/e/parrot.gif'), alt: 'Party parrot' };
 	const keyImage = (key: string) => (key === ':partyparrot:' ? image : undefined);
 
-	it('shows a key the catalog has as its image, its alt in the tooltip, and any other key as a placeholder with the key there', () => {
+	it('shows a key the catalog has as its image, its alt in the tooltip, and any other :name: key as a placeholder with the key there', () => {
 		const chips = reactionChips([summary(':partyparrot:', ['ada']), summary(':blob:', ['bob']), summary('👍🏽', ['ada'])], 'you', false, undefined, keyImage);
 		expect(chips.map(({ emoji, image, placeholder }) => [emoji, image, placeholder])).toEqual([
 			[':partyparrot:', image, undefined], [':blob:', undefined, true], ['👍🏽', undefined, undefined]
@@ -84,8 +84,18 @@ describe('reaction keys (§4.7, ext:emoji)', () => {
 		expect(read(chips[0].title)).toBe('Ada reacted with Party parrot');
 		expect(read(chips[1].title)).toBe('Bob reacted with :blob:');
 		expect(chips[1].label).toBe(':blob: 1 reaction. Add yours');
-		// Without a catalog, every key is a placeholder.
+		// Without a catalog, every :name: key is a placeholder.
 		expect(reactionChips([summary(':partyparrot:', ['ada'])], 'you')[0].placeholder).toBe(true);
+	});
+
+	it('shows a key that is plain text as that text, on one line and without bidi overrides', () => {
+		const chips = reactionChips([summary('<Accept>', ['ada']), summary(' lgtm\n ok ', ['bob']), summary('\u202e\u202c', ['bob'])], 'you');
+		expect(chips.map(({ text, placeholder }) => [text, placeholder])).toEqual([['<Accept>', undefined], ['lgtm ok', undefined], [undefined, true]]);
+		expect(read(chips[0].title)).toBe('Ada reacted with <Accept>');
+		expect(chips[0].label).toBe('<Accept> 1 reaction. Add yours');
+		// A suggestion of one too, with its label in the tooltip only.
+		const suggested = withSuggestions([], [{ emoji: '<Accept>', label: 'Publish' }]);
+		expect(suggested[0]).toMatchObject({ text: '<Accept>', suggested: true, title: 'Publish · React with <Accept>' });
 	});
 });
 

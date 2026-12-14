@@ -738,6 +738,19 @@ test.describe('commands (ext:command_list)', () => {
 	});
 });
 
+test.describe('a key that is plain text (§4.7)', () => {
+	test('shows as its text, and a tap reacts with it as written', async ({ preview, page }) => {
+		await preview.open();
+		await preview.reactAs('grace', WELCOME, ['<Accept>']);
+		const chip = page.locator(`article[data-message-id="${WELCOME}"] [data-testid="reaction-chip"][data-emoji="<Accept>"]`);
+		await expect(chip.locator('.ap-rchip-text')).toHaveText('<Accept>');
+		await expect(chip.locator('.ap-rchip-placeholder')).toHaveCount(0);
+		await chip.click();
+		await preview.waitForSent('reactions', (p) => p.message_id === WELCOME && p.emojis.includes('<Accept>'));
+		await expect(chip).toContainText('2');
+	});
+});
+
 test.describe('suggested reactions (ext:suggest_reactions)', () => {
 	test.use({ knobs: { people: { linus: { name: 'Publicist Bot', roles: ['bot'] } } } });
 

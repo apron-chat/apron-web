@@ -2511,6 +2511,7 @@ a.ap-embed-ogcard:hover { background-image: linear-gradient(var(--hover), var(--
 .ap-rchip-count { font-weight: 600; }
 /* A custom emoji in a chip, and the placeholder for a key the client can't show (§4.7): its key is the tooltip. */
 .ap-rchip-emoji .ap-cemoji { height: 1.25em; vertical-align: middle; }
+.ap-rchip-text { display: inline-block; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-family: var(--font-sans); font-size: var(--text-ui); }
 .ap-rchip-placeholder { display: inline-block; width: 1em; height: 1em; box-sizing: border-box; border: 1.5px dashed currentColor; border-radius: var(--radius-sm); vertical-align: middle; opacity: var(--opacity-dim); }
 /* A reaction the message's sender suggests and nobody has made (ext:suggest_reactions): bare and faded, until hovered. */
 .ap-rchip.ap-rchip-suggested:not(:hover) { border-color: transparent; background: transparent; }

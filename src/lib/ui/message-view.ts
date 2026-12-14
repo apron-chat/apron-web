@@ -495,7 +495,7 @@ function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined, s
 }
 
 const sameChip = (a: Chip, b: Chip) => a.emoji === b.emoji && a.count === b.count && a.mine === b.mine && a.title === b.title && a.label === b.label && a.pending === b.pending && a.suggested === b.suggested
-	&& a.placeholder === b.placeholder && a.image?.src === b.image?.src && a.image?.width === b.image?.width && a.image?.height === b.image?.height;
+	&& a.placeholder === b.placeholder && a.text === b.text && a.image?.src === b.image?.src && a.image?.width === b.image?.width && a.image?.height === b.image?.height;
 const samePart = (a: string | MessageMention, b: string | MessageMention) => (typeof a === 'string' || typeof b === 'string' ? a === b : sameFields(a, b));
 
 const sameSender = (a: MessageSender, b: MessageSender) =>

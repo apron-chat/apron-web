@@ -63,6 +63,11 @@ Some features have no capability:
   them spoilers (`||text||`).
 - apron-web writes no `ext` of its own, except `ext.bio` ([§8](#8-extbio)) and
   `ext.editors` ([§11](#11-exteditors)).
+- apron-web shows a reaction key that is plain text, such as `<Accept>`, as
+  that text, on one line and cut at 16 characters' width, rather than as a
+  placeholder ([§4.7](https://github.com/shazow/apron/blob/main/PROTOCOL.md#47-reactions)).
+  A `:name:` key that the server's catalog doesn't have is still a placeholder
+  ([§9](#9-extemoji)).
 - apron-web shows the reactions that a message suggests, `ext:suggest_reactions`
   ([§16](#16-extsuggest_reactions)), on any server, and writes none.
 - apron-web sends one request outside PROTOCOL.md, `ext:command_list`
