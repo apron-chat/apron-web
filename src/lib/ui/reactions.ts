@@ -45,16 +45,22 @@ export interface ReactionChip {
 	hint?: string;
 }
 
+/** A text reaction (`ext:text_reactions`): `<`, its text, `>`. */
+const TEXT_KEY = /^<([^<>]+)>$/;
+
 /**
  * How a chip shows its entry: an emoji sequence as itself (nothing here); a key as its image where `keyImage` has
- * one; a `:name:` key without one as a placeholder (a custom emoji this server doesn't have); any other key as its
- * text, without bidi overrides and on one line.
+ * one; a `:name:` key without one as a placeholder (a custom emoji this server doesn't have); a text reaction
+ * `<text>` as its text; any other key as written. Text is shown without bidi overrides and on one line.
  */
 function shownKey(entry: string, keyImage?: KeyImage): { image: KeyImageShown } | { text: string } | { placeholder: true } | Record<string, never> {
 	if (isEmojiSequence(entry)) return {};
 	const image = keyImage?.(entry);
 	if (image) return { image };
-	const text = EMOJI_KEY.test(entry) ? '' : withoutBidiOverrides(entry).replace(/\s+/g, ' ').trim();
+	if (EMOJI_KEY.test(entry)) return { placeholder: true };
+	// A text reaction (`ext:text_reactions`) shows its text without the brackets.
+	const label = TEXT_KEY.exec(entry)?.[1] ?? entry;
+	const text = withoutBidiOverrides(label).replace(/\s+/g, ' ').trim();
 	return text ? { text } : { placeholder: true };
 }
 

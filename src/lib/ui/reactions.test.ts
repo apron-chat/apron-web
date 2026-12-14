@@ -88,14 +88,15 @@ describe('reaction keys (§4.7, ext:emoji)', () => {
 		expect(reactionChips([summary(':partyparrot:', ['ada'])], 'you')[0].placeholder).toBe(true);
 	});
 
-	it('shows a key that is plain text as that text, on one line and without bidi overrides', () => {
-		const chips = reactionChips([summary('<Accept>', ['ada']), summary(' lgtm\n ok ', ['bob']), summary('\u202e\u202c', ['bob'])], 'you');
-		expect(chips.map(({ text, placeholder }) => [text, placeholder])).toEqual([['<Accept>', undefined], ['lgtm ok', undefined], [undefined, true]]);
-		expect(read(chips[0].title)).toBe('Ada reacted with <Accept>');
-		expect(chips[0].label).toBe('<Accept> 1 reaction. Add yours');
-		// A suggestion of one too, with its label in the tooltip only.
+	it('shows a text reaction as its text, any other plain key as written, on one line and without bidi overrides', () => {
+		const chips = reactionChips([summary('<Accept>', ['ada']), summary(' lgtm\n ok ', ['bob']), summary('\u202e\u202c', ['bob']), summary('<a<b>', ['bob']), summary('< >', ['ada'])], 'you');
+		// A text reaction `<text>` (ext:text_reactions) without its brackets; any other key as written.
+		expect(chips.map(({ text, placeholder }) => [text, placeholder])).toEqual([['Accept', undefined], ['lgtm ok', undefined], [undefined, true], ['<a<b>', undefined], [undefined, true]]);
+		expect(read(chips[0].title)).toBe('Ada reacted with Accept');
+		expect(chips[0].label).toBe('Accept 1 reaction. Add yours');
+		// A suggestion of one too, with its label in the tooltip only, reacting with the whole key.
 		const suggested = withSuggestions([], [{ emoji: '<Accept>', label: 'Publish' }]);
-		expect(suggested[0]).toMatchObject({ text: '<Accept>', suggested: true, title: 'Publish · React with <Accept>' });
+		expect(suggested[0]).toMatchObject({ emoji: '<Accept>', text: 'Accept', suggested: true, title: 'Publish · React with Accept' });
 	});
 });
 
