@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactionSummary } from '$lib/protocol/client';
-import { QUICK_REACTIONS_DEFAULT, quickReactions, reactedWith, reactionChips, reactorsOf, rememberReaction, whoReacted } from './reactions';
+import { QUICK_REACTIONS_DEFAULT, quickReactions, reactedWith, reactionChips, reactorsOf, rememberReaction, whoReacted, withSuggestions } from './reactions';
 import { media } from '$lib/test/media';
 
 /** The words as read, without the isolates around each name. */
@@ -44,6 +44,31 @@ describe('reaction chips', () => {
 		// Your own set counts before its echo names you.
 		expect(reactorsOf({ ...summary('👍', ['ada']), mine: true }, 'you')).toEqual([{ user_id: 'you' }, { user_id: 'ada', name: 'Ada' }]);
 		expect(reactorsOf(summary('👍', ['ada']), undefined).map((user) => user.user_id)).toEqual(['ada']);
+	});
+});
+
+describe('suggested reactions (ext:suggest_reactions)', () => {
+	it('puts the suggestions first, in order: one reacted with stays itself with its label, others are 0-count suggested chips', () => {
+		const made = reactionChips([summary('🎉', ['ada']), summary('👎', ['bob'])], 'you');
+		const chips = withSuggestions(made, [{ emoji: '👍', label: 'Publish' }, { emoji: '👎', label: 'Don’t publish' }, { emoji: '🥷' }]);
+		expect(chips.map(({ emoji, count, suggested }) => [emoji, count, suggested ?? false])).toEqual([['👍', 0, true], ['👎', 1, false], ['🥷', 0, true], ['🎉', 1, false]]);
+		expect(chips[0]).toMatchObject({ mine: false, hint: 'Publish', title: 'Publish · React with 👍', reactors: [] });
+		expect(chips[0].label).toBe('👍, Publish, suggested, no reactions yet. React');
+		expect(read(chips[1].title)).toBe('Don’t publish · Bob reacted with 👎');
+		expect(chips[1].hint).toBe('Don’t publish');
+		expect(chips[2].title).toBe('React with 🥷');
+		expect(chips[3]).toBe(made[0]);
+		// Nothing to suggest: the same chips.
+		expect(withSuggestions(made, [])).toBe(made);
+	});
+
+	it('matches entries without U+FE0F, and shows a key as its image or a placeholder', () => {
+		const made = reactionChips([summary('❤️', ['ada'])], 'you');
+		const image = { src: media('https://x.test/p.png'), alt: 'Party' };
+		const chips = withSuggestions(made, [{ emoji: '❤' }, { emoji: ':party:' }, { emoji: ':nope:' }], (key) => (key === ':party:' ? image : undefined));
+		expect(chips.map((chip) => chip.emoji)).toEqual(['❤️', ':party:', ':nope:']);
+		expect(chips[1]).toMatchObject({ image, title: 'React with Party' });
+		expect(chips[2].placeholder).toBe(true);
 	});
 });
 

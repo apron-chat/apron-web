@@ -1,6 +1,7 @@
 import type { ReactionChip as DesignReactionChip } from '$lib/design/components/types';
 import type { ReactionSummary } from '$lib/protocol/client';
 import { isEmojiSequence, reactionKey } from '$lib/protocol/custom-emoji';
+import type { Suggestion } from '$lib/protocol/suggest-reactions';
 import type { Identity } from '$lib/protocol/types';
 import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 
@@ -36,6 +37,10 @@ export interface ReactionChip {
 	reactors: Identity[];
 	/** Your change to it waits to be confirmed (queued, or going): dimmed. */
 	pending?: boolean;
+	/** Suggested by the message's sender (`ext:suggest_reactions`) and nobody's yet: a 0-count chip, faded. */
+	suggested?: boolean;
+	/** What reacting with it means, as the sender suggested it: shown in the tooltip and the list of who reacted. */
+	hint?: string;
 }
 
 /** Who reacted with this emoji: you first, then others in the summary's order. */
@@ -98,6 +103,39 @@ export function reactionChips(
 				reactors: reactorsOf(summary, you)
 			};
 		});
+}
+
+/**
+ * The chips with the message's suggestions (`ext:suggest_reactions`) first, in the sender's order: a chip someone
+ * reacted with stays itself, with the suggestion's label; one nobody did is a 0-count `suggested` chip. The other
+ * chips follow in their order. The same array when there is nothing to suggest.
+ */
+export function withSuggestions(chips: ReactionChip[], suggestions: readonly Suggestion[], keyImage?: KeyImage): ReactionChip[] {
+	if (!suggestions.length) return chips;
+	const byKey = new Map(chips.map((chip) => [reactionKey(chip.emoji), chip]));
+	const used = new Set<ReactionChip>();
+	const first = suggestions.map(({ emoji, label }): ReactionChip => {
+		const chip = byKey.get(reactionKey(emoji));
+		if (chip) {
+			used.add(chip);
+			return label ? { ...chip, hint: label, title: `${label} · ${chip.title}`, label: `${label}: ${chip.label}` } : chip;
+		}
+		const key = !isEmojiSequence(emoji);
+		const image = key ? keyImage?.(emoji) : undefined;
+		const shown = image?.alt ?? emoji;
+		return {
+			emoji,
+			...(image ? { image } : key ? { placeholder: true } : {}),
+			count: 0,
+			mine: false,
+			suggested: true,
+			...(label ? { hint: label } : {}),
+			title: label ? `${label} · React with ${shown}` : `React with ${shown}`,
+			label: `${shown}${label ? `, ${label}` : ''}, suggested, no reactions yet. React`,
+			reactors: []
+		};
+	});
+	return [...first, ...chips.filter((chip) => !used.has(chip))];
 }
 
 /** How many quick reactions the message toolbar offers, ahead of React. */

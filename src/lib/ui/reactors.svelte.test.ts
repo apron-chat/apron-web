@@ -5,7 +5,7 @@ import type { ClientSnapshot } from '$lib/protocol/client';
 import type { Identity } from '$lib/protocol/types';
 import { directory } from '$lib/ui/directory.svelte';
 import { blankSnapshot } from '$lib/ui/session.svelte';
-import { reactionChips, type ReactionChip } from '$lib/ui/reactions';
+import { reactionChips, withSuggestions, type ReactionChip } from '$lib/ui/reactions';
 import ReactionBar from '$lib/design/components/ReactionBar.svelte';
 import ReactorsPopover from '$lib/components/ReactorsPopover.svelte';
 import { reactorsList, showReactors } from './reactors.svelte';
@@ -37,7 +37,7 @@ function render(chips: ReactionChip[], enabled = true) {
 	const ontoggle = vi.fn();
 	dom.render(ReactorsPopover);
 	dom.render(ReactionBar, { reactions: chips, disabled: !enabled, add: false, ontoggle, onreactors: (emoji: string, anchor: HTMLElement) => showReactors(anchor, emoji, () => chips) });
-	const chip = dom.button(/^👍 /) as HTMLButtonElement;
+	const chip = dom.button(/^👍[ ,]/) as HTMLButtonElement;
 	return { chip, ontoggle };
 }
 
@@ -79,5 +79,34 @@ describe('who reacted', () => {
 		chips = chipsOf([ada, bob]);
 		flushSync();
 		expect(reactors()).toEqual(['ada', 'bob']);
+	});
+});
+
+describe('suggested reactions (ext:suggest_reactions)', () => {
+	const suggested = () => withSuggestions(chipsOf([bob], '🎉'), [{ emoji: '👍', label: 'Publish' }]);
+
+	it('shows a suggestion nobody made as a faded 0-count chip that reacts with it', () => {
+		const { chip, ontoggle } = render(suggested());
+		expect(chip.classList.contains('ap-rchip-suggested')).toBe(true);
+		expect(chip.textContent).toBe('👍0');
+		expect(chip.getAttribute('aria-pressed')).toBe('false');
+		expect(chip.title).toBe('Publish · React with 👍');
+		chip.click();
+		expect(ontoggle).toHaveBeenCalledWith('👍');
+	});
+
+	it('shows its label in the list a long press or right-click opens, which stays open with nobody in it', () => {
+		const { chip } = render(suggested());
+		chip.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+		flushSync();
+		expect(document.querySelector('.ap-reactors-hint')?.textContent).toBe('Publish');
+		expect(reactors()).toEqual([]);
+		expect(document.querySelector('[data-testid="reactors"]')).not.toBeNull();
+	});
+
+	it('leaves suggestions out where you can not react', () => {
+		dom.render(ReactionBar, { reactions: suggested(), disabled: true, add: false });
+		expect(document.querySelector('.ap-rchip-suggested')).toBeNull();
+		expect(document.querySelectorAll('.ap-rchip')).toHaveLength(1);
 	});
 });

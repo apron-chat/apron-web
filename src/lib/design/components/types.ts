@@ -126,6 +126,8 @@ export interface ReactionChip {
 	label?: string;
 	/** Your change to it waits to be confirmed: dimmed, as it isn't so yet. */
 	pending?: boolean;
+	/** Suggested by the message's sender and nobody's yet (`ext:suggest_reactions`): shown at a count of 0, faded; a click reacts with it. */
+	suggested?: boolean;
 }
 
 /**

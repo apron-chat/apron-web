@@ -63,6 +63,8 @@ Some features have no capability:
   them spoilers (`||text||`).
 - apron-web writes no `ext` of its own, except `ext.bio` ([§8](#8-extbio)) and
   `ext.editors` ([§11](#11-exteditors)).
+- apron-web shows the reactions that a message suggests, `ext:suggest_reactions`
+  ([§16](#16-extsuggest_reactions)), on any server, and writes none.
 - apron-web sends one request outside PROTOCOL.md, `ext:command_list`
   ([§13](#13-extcommand_list)), and only to a server that lists it.
 
@@ -608,3 +610,27 @@ goes (such as a passkey, an Ethereum account or a Bluesky account), and
 - Preferences → Profile → Sign-in offers the same choices to add to the
   signed-in account (§4.12.4), as one button each: choosing one begins the
   addition with `prefer` set to its `id`.
+
+---
+
+## 16. `ext:suggest_reactions`
+
+A message's sender suggests reactions to it, which clients offer as reactions
+that nobody has made yet.
+[EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_suggest_reactions.md)
+defines it. It has no capability: apron-web reads it on any server.
+
+### 16.1 apron-web
+
+- apron-web shows the suggestions only where you can react, and only when the
+  scope covers you: `"all"`, or `"mentioned"` with you in `body.mentions`. A
+  scope it doesn't know shows none.
+- A suggestion nobody has reacted with is a chip at 0, with a dashed outline
+  and its emoji grey and faded, in full color on hover. Clicking it reacts with
+  it, as any chip does.
+- The suggested chips come first, in the sender's order, real or not, so they
+  don't move when someone answers. The message's other reactions follow.
+- A label shows in the chip's tooltip and accessible name, and at the top of
+  the list of who reacted, which a long press or right-click opens, also at 0.
+- apron-web shows at most 12 suggestions, and a label of at most 120
+  characters, on one line, without bidi overrides.
