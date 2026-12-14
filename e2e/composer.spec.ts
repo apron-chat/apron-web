@@ -337,13 +337,17 @@ test.describe('files pasted outside the composer', () => {
 test.describe('/avatar with an image from the composer (§4.8.7)', () => {
 	/** A 1×1 PNG. */
 	const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-	const sendAvatar = async (preview: Preview) => {
+	/** Pastes the PNG over the timeline, which stages it on the draft. */
+	const pasteImage = async (preview: Preview) => {
 		await preview.page.evaluate((png) => {
 			const data = new DataTransfer();
 			data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
 			document.querySelector('[data-testid="message-list"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }));
 		}, PIXEL);
 		await expect(preview.page.getByTestId('staged-files')).toBeVisible();
+	};
+	const sendAvatar = async (preview: Preview) => {
+		await pasteImage(preview);
 		await preview.composer().click();
 		await preview.page.keyboard.type('/avatar');
 		await preview.page.keyboard.press('Enter');
@@ -373,6 +377,29 @@ test.describe('/avatar with an image from the composer (§4.8.7)', () => {
 			await expect(page.getByText(/^Uploading/)).toHaveCount(0);
 			await expect(preview.composer()).toHaveText('/avatar');
 			await expect(page.getByTestId('staged-files')).toBeVisible();
+		});
+	});
+
+	test.describe('typed after the image is pasted', () => {
+		test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload', 'ext:command_list'], commands: [{ name: 'avatar', description: 'Set your avatar to the attached image', hint: '[override]' }] } });
+
+		test('opens its picker and its card above the image, not over it', async ({ preview, page }) => {
+			await preview.open();
+			await pasteImage(preview);
+			const files = page.getByTestId('staged-files');
+			// Its bottom edge at or above the files' top: placed (above or below) as it opens, so asked until it settles.
+			const clear = async (popup: import('@playwright/test').Locator) => {
+				await expect(popup).toBeVisible();
+				await expect(async () => {
+					const [over, under] = await Promise.all([popup.boundingBox(), files.boundingBox()]);
+					expect(over!.y + over!.height).toBeLessThanOrEqual(under!.y);
+				}).toPass();
+			};
+			await preview.composer().click();
+			await page.keyboard.type('/av');
+			await clear(page.getByRole('listbox', { name: 'Command suggestions' }));
+			await page.keyboard.type('atar ');
+			await clear(page.getByTestId('command-card'));
 		});
 	});
 });
@@ -1207,6 +1234,13 @@ test.describe('files attached while editing', () => {
 		});
 		const staged = page.getByTestId('message-editor').getByTestId('staged-files');
 		await expect(staged.getByRole('button', { name: 'Remove image.png' })).toBeVisible();
+		// The Editing tab lights with the field, not with a file above it.
+		const tab = page.getByTestId('message-editor').locator('.ap-composer-reply');
+		const lit = await tab.evaluate((element) => getComputedStyle(element).borderTopColor);
+		await staged.getByRole('button', { name: 'Remove image.png' }).focus();
+		await expect(tab).not.toHaveCSS('border-top-color', lit);
+		await editor.focus();
+		await expect(tab).toHaveCSS('border-top-color', lit);
 		await page.keyboard.press('Enter');
 		const sent = await preview.waitForSent('message', (p) => p.message_id !== undefined && (p.body?.embeds ?? []).some((embed: { kind?: string }) => embed.kind === 'upload'));
 		expect(sent.body.text).toBe('add a picture');

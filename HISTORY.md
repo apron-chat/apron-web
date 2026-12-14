@@ -83,6 +83,10 @@ surprised that nobody told them. If neither, leave it out.
 Aim for 3–8 entries a week; a week that shipped many features can have more.
 -->
 
+## Week of 2026-12-14
+
+- **Fixed:** A picture pasted into the message box is no longer hidden behind the list that opens as you type a command, a mention, a room or an emoji, so you can still see it while typing `/avatar` to set it as your avatar: the list, and a command's card, now open above the draft's pictures, files and link previews instead of over them. ([#375](https://github.com/apron-chat/apron-web/pull/375))
+
 ## Week of 2026-12-07
 
 - **New feature:** Apron stays readable on a connection too poor to work, which the browser still counts as online, not only with no network: once a reconnect takes more than a moment, rooms and threads show what Apron had or kept on this device, as offline, instead of loading placeholders that never filled, and one it has nothing of says "Not available yet – Loads once reconnected". A reload on such a connection opens the app within 3 seconds instead of waiting for the browser to give up, and Join, Leave, Create room, New private conversation and editing a description say at once that they wait for the connection, instead of trying until they fail. Once reconnecting stalls ("Still trying to reconnect…"), everything stays as it does offline: Rooms +, Browse, adding members and editing a description no longer go away, search and the timeline keep showing the history this device keeps, and the member list shows everyone offline rather than still online. ([#350](https://github.com/apron-chat/apron-web/pull/350), [#352](https://github.com/apron-chat/apron-web/pull/352))
