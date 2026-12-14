@@ -3529,7 +3529,7 @@
 		const joining = command ? undefined : joinFirst(chat, room);
 		// A refused join is not a refused message: it reads as the server said it, as for a message without files.
 		let joinFailed = false;
-		// A command's refusal is shown where it fails (`sent`); `uploaded` then fails with it, and says nothing more.
+		// A refused send is shown where it fails (`sent`); `uploaded` then fails with it, and says nothing more.
 		let sendFailed = false;
 		const { sent, uploaded } = joining
 			? (() => {
@@ -3553,10 +3553,11 @@
 		// A command's write that fails (a 413 for an avatar past the server's limit) says so too: nothing else ends its
 		// Uploading… (§4.8.3: the server only answers the write; for a command, no snapshot follows).
 		uploaded.then(() => feedback.clear(), (cause: unknown) => {
-			if (command && sendFailed) return;
+			if (sendFailed) return;
 			feedback.error(cause, 'Upload failed');
-			// The command did nothing without its file: the draft comes back, to send again.
-			if (command) restore();
+			// `/avatar` did nothing without its file: the draft comes back, to send again. Another command may have
+			// done what it does already, so it isn't offered again.
+			if (isAvatarCommand(action)) restore();
 		});
 	}
 
