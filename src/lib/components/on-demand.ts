@@ -31,7 +31,7 @@ export { default as SelectionBar } from './SelectionBar.svelte';
 export { default as FormatToolbar } from './FormatToolbar.svelte';
 export { default as DraftPreview } from './DraftPreview.svelte';
 // Readying a file attached to a draft for upload: an image shrunk and stripped of its metadata.
-export { prepareUpload } from '$lib/ui/images';
+export { prepareAvatar, prepareUpload } from '$lib/ui/images';
 // A queued message's files: kept on this device, shown, and written once it goes (`$lib/ui/queued-files`).
 export * as queuedFiles from '$lib/ui/queued-files';
 // Older history loading from the server, above the composer: drawn once a job first shows.

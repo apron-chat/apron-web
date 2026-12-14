@@ -334,6 +334,49 @@ test.describe('files pasted outside the composer', () => {
 	});
 });
 
+test.describe('/avatar with an image from the composer (§4.8.7)', () => {
+	/** A 1×1 PNG. */
+	const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+	const sendAvatar = async (preview: Preview) => {
+		await preview.page.evaluate((png) => {
+			const data = new DataTransfer();
+			data.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], 'image.png', { type: 'image/png' }));
+			document.querySelector('[data-testid="message-list"]')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }));
+		}, PIXEL);
+		await expect(preview.page.getByTestId('staged-files')).toBeVisible();
+		await preview.composer().click();
+		await preview.page.keyboard.type('/avatar');
+		await preview.page.keyboard.press('Enter');
+		await preview.waitForSent('command', (params) => params.body?.text === '/avatar');
+	};
+
+	test.describe('within the server’s limit', () => {
+		test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload'] } });
+
+		test('is readied as an avatar, re-encoded, and becomes yours', async ({ preview, page }) => {
+			await preview.open();
+			await sendAvatar(preview);
+			const [command] = await preview.sent('command');
+			expect(command.body.embeds).toEqual([{ kind: 'upload', title: expect.stringMatching(/^image\.(webp|jpg)$/) }]);
+			await expect(page.getByText(/^Uploading/)).toHaveCount(0);
+			await expect(page.getByRole('alert')).toHaveCount(0);
+		});
+	});
+
+	test.describe('past a limit the server doesn’t state', () => {
+		test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload'], avatarMaxBytes: 1 } });
+
+		test('says the server refused it, rather than Uploading… for ever, and gives the draft back', async ({ preview, page }) => {
+			await preview.open();
+			await sendAvatar(preview);
+			await expect(page.getByRole('alert')).toContainText('The file is larger than this server accepts');
+			await expect(page.getByText(/^Uploading/)).toHaveCount(0);
+			await expect(preview.composer()).toHaveText('/avatar');
+			await expect(page.getByTestId('staged-files')).toBeVisible();
+		});
+	});
+});
+
 test.describe('a draft past one line', () => {
 	test('takes the box\'s width with the buttons in a row under it, by wrapping or a line break, and settles back to one row', async ({ preview, page }) => {
 		const form = page.locator('form.ap-composer');

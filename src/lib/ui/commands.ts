@@ -71,6 +71,15 @@ export function composerAction(text: string, caps: { command: boolean; rooms: bo
 }
 
 /**
+ * Whether the composer's action sets an avatar from its attachment: `/avatar`, `/avatar override` (§4.8.7) or
+ * `/server avatar`. Its image is readied as the profile editor readies one (`prepareAvatar`), to the server's avatar
+ * limits (`ext.media.avatar`), not to the limits of attachments.
+ */
+export function isAvatarCommand(action: ComposerAction): boolean {
+	return action.kind === 'command' && /^\/(?:server\s+)?avatar(\s|$)/.test(action.text);
+}
+
+/**
  * The server's limits for files sent with `action` (`ext:media`, EXT.md §6):
  * `emoji` for a `/emoji add` command (`ext:emoji`) where the server states
  * them, else `upload`.

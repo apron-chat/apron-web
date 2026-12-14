@@ -130,6 +130,11 @@ export interface PreviewKnobs {
 	 * the request only while `capabilities` lists the extension. `null` refuses it, as a server that can't list them.
 	 */
 	commands?: JsonObject[] | null;
+	/**
+	 * The most bytes the image of an `/avatar` takes (with `embed:upload`): a larger write is refused with a 413, as a
+	 * server refuses one past a limit that it doesn't state (`ext.media.avatar`). Without it, any size is taken.
+	 */
+	avatarMaxBytes?: number;
 }
 
 /** The commands the preview takes (`command`), as `ext:command_list` lists them: what its `/help` lists. */
@@ -230,7 +235,7 @@ export class MemoryProtocolServer {
 	private lives = new Map<string, LiveWrite>();
 	private liveSerial = 1;
 	/** Uploads waiting for their `PUT` (§4.8.3), by write token: each written once. */
-	private uploadWrites = new Map<string, { embed_id: string; message_id?: string }>();
+	private uploadWrites = new Map<string, { embed_id: string; message_id?: string; avatar?: boolean }>();
 	private uploadSerial = 1;
 	/** Adding others held by `holdJoins`, each to answer once released. */
 	private heldJoins: Array<() => void> = [];
@@ -659,8 +664,17 @@ export class MemoryProtocolServer {
 		this.uploadWrites.delete(token);
 		const blob = await new Response(body ?? null).blob();
 		const bytes = new Uint8Array(await blob.arrayBuffer());
+		const limit = this.knobs.avatarMaxBytes;
+		if (write.avatar && limit !== undefined && bytes.byteLength > limit) return new Response(`This upload is limited to ${limit} bytes`, { status: 413, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 		let binary = '';
 		for (const byte of bytes) binary += String.fromCharCode(byte);
+		if (write.avatar) {
+			// `/avatar` (§4.8.7): the finished write becomes your avatar, and everyone hears of it.
+			const me = this.people.preview_guest;
+			me.avatar = `data:${blob.type || 'image/png'};base64,${btoa(binary)}`;
+			for (const peer of this.sockets) peer.deliver({ method: 'user', params: { you: { user_id: me.user_id, avatar: me.avatar } } });
+			return new Response(null, { status: 204 });
+		}
 		const og = blob.type.startsWith('image/') ? { image: { url: `data:${blob.type};base64,${btoa(binary)}`, type: blob.type } } : { type: blob.type || 'application/octet-stream' };
 		const done = this.changeEmbed(write.message_id, write.embed_id, (embed) => ({ ...embed, url: `${PREVIEW_ORIGIN}/files/${encodeURIComponent(typeof embed.title === 'string' ? embed.title : 'file')}`, og }));
 		return done ? new Response(null, { status: 201 }) : new Response('Gone', { status: 410 });
@@ -1133,6 +1147,15 @@ export class MemoryProtocolServer {
 		if (name === 'help') {
 			notice('Preview commands:\n\n- `/help`: this list.\n- `/embed-terminal [title]`: a terminal to stream a program\'s output into (80×40).\n- `/embed-append [markdown]`: a message whose text streams in after the Markdown you give.\n\nRoom and message operations are handled in memory.');
 			reply();
+		} else if (name === 'avatar' && !rest.trim() && this.knobs.capabilities?.includes('embed:upload')) {
+			// One upload embed, whose file becomes your avatar once it's written (§4.8.7).
+			const embeds = Array.isArray(body.embeds) ? body.embeds : [];
+			if (embeds.length !== 1 || !isJsonObject(embeds[0]) || embeds[0].kind !== 'upload') return fail('Attach one image to /avatar');
+			const serial = this.uploadSerial++;
+			const embedId = `preview-upload-${serial}`;
+			const token = `${serial}${Math.random().toString(36).slice(2, 10)}`;
+			this.uploadWrites.set(token, { embed_id: embedId, avatar: true });
+			reply({ embeds: [{ embed_id: embedId, kind: 'upload', write_url: `${PREVIEW_ORIGIN}/upload/${token}` }] });
 		} else if (name === 'embed-terminal' || name === 'embed-append') {
 			if (!this.rooms.has(room)) return fail('Unknown room');
 			const kind = name === 'embed-terminal' ? 'terminal' : 'append';
