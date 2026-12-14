@@ -741,12 +741,12 @@ test.describe('commands (ext:command_list)', () => {
 test.describe('a text reaction (ext:text_reactions)', () => {
 	test('shows as its text without the brackets, and a tap reacts with the whole key', async ({ preview, page }) => {
 		await preview.open();
-		await preview.reactAs('grace', WELCOME, ['<Accept>']);
-		const chip = page.locator(`article[data-message-id="${WELCOME}"] [data-testid="reaction-chip"][data-emoji="<Accept>"]`);
+		await preview.reactAs('grace', WELCOME, ['[Accept]']);
+		const chip = page.locator(`article[data-message-id="${WELCOME}"] [data-testid="reaction-chip"][data-emoji="[Accept]"]`);
 		await expect(chip.locator('.ap-rchip-text')).toHaveText('Accept');
 		await expect(chip.locator('.ap-rchip-placeholder')).toHaveCount(0);
 		await chip.click();
-		await preview.waitForSent('reactions', (p) => p.message_id === WELCOME && p.emojis.includes('<Accept>'));
+		await preview.waitForSent('reactions', (p) => p.message_id === WELCOME && p.emojis.includes('[Accept]'));
 		await expect(chip).toContainText('2');
 	});
 });

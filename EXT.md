@@ -63,7 +63,7 @@ Some features have no capability:
   them spoilers (`||text||`).
 - apron-web writes no `ext` of its own, except `ext.bio` ([§8](#8-extbio)) and
   `ext.editors` ([§11](#11-exteditors)).
-- apron-web shows a text reaction, `<text>`
+- apron-web shows a text reaction, `[text]`
   ([`ext:text_reactions`](https://github.com/shazow/apron/blob/main/extensions/ext_text_reactions.md)),
   as its text without the brackets, and any other key that is plain text as
   written, rather than as a placeholder

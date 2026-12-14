@@ -27,7 +27,7 @@ export interface ReactionChip {
 	image?: KeyImageShown;
 	/** A key the client can't show (§4.7): a placeholder, the key its tooltip. */
 	placeholder?: boolean;
-	/** A key that is plain text rather than a custom emoji's `:name:`, such as `<Accept>`: shown as that text. */
+	/** A key that is plain text rather than a custom emoji's `:name:`, such as `[Accept]`: shown as that text. */
 	text?: string;
 	count: number;
 	mine: boolean;
@@ -46,12 +46,12 @@ export interface ReactionChip {
 }
 
 /** A text reaction (`ext:text_reactions`): `<`, its text (no `<` or `>`, and no whitespace at either end), `>`. */
-const TEXT_KEY = /^<([^<>\s]|[^<>\s][^<>]*[^<>\s])>$/;
+const TEXT_KEY = /^\[([^[\]\s]|[^[\]\s][^[\]]*[^[\]\s])\]$/;
 
 /**
  * How a chip shows its entry: an emoji sequence as itself (nothing here); a key as its image where `keyImage` has
  * one; a `:name:` key without one as a placeholder (a custom emoji this server doesn't have); a text reaction
- * `<text>` as its text; any other key as written. Text is shown without bidi overrides and on one line.
+ * `[text]` as its text; any other key as written. Text is shown without bidi overrides and on one line.
  */
 function shownKey(entry: string, keyImage?: KeyImage): { image: KeyImageShown } | { text: string } | { placeholder: true } | Record<string, never> {
 	if (isEmojiSequence(entry)) return {};

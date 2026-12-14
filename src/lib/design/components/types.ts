@@ -116,7 +116,7 @@ export interface ReactionChip {
 	image?: { src: MediaSrc; alt: string; width?: number; height?: number };
 	/** A key the client can't show: a placeholder shape, the key its tooltip. */
 	placeholder?: boolean;
-	/** A key shown as text, such as `<Accept>`: one line, cut with an ellipsis where long. */
+	/** A key shown as text, such as `[Accept]`: one line, cut with an ellipsis where long. */
 	text?: string;
 	count: number;
 	mine?: boolean;
