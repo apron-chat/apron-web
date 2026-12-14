@@ -625,9 +625,8 @@ defines it. It has no capability: apron-web reads it on any server.
 - apron-web shows the suggestions only where you can react, and only when the
   scope covers you: `"all"`, or `"mentioned"` with you in `body.mentions`. A
   scope it doesn't know shows none.
-- A suggestion nobody has reacted with is a chip at 0, with a dashed outline
-  and its emoji grey and faded, in full color on hover. Clicking it reacts with
-  it, as any chip does.
+- A suggestion nobody has reacted with is a chip at 0, faded, with a dashed
+  outline. Clicking it reacts with it, as any chip does.
 - The suggested chips come first, in the sender's order, real or not, so they
   don't move when someone answers. The message's other reactions follow.
 - A label shows in the chip's tooltip and accessible name, and at the top of

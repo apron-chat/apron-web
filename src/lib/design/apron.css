@@ -2512,13 +2512,11 @@ a.ap-embed-ogcard:hover { background-image: linear-gradient(var(--hover), var(--
 /* A custom emoji in a chip, and the placeholder for a key the client can't show (§4.7): its key is the tooltip. */
 .ap-rchip-emoji .ap-cemoji { height: 1.25em; vertical-align: middle; }
 .ap-rchip-placeholder { display: inline-block; width: 1em; height: 1em; box-sizing: border-box; border: 1.5px dashed currentColor; border-radius: var(--radius-sm); vertical-align: middle; opacity: var(--opacity-dim); }
-/* A reaction the message's sender suggests and nobody has made (ext:suggest_reactions): a dashed outline, the emoji grey and faded, until hovered. */
-.ap-rchip.ap-rchip-suggested, :is(.ap-msg-mention, .ap-msg-selected) .ap-rchip.ap-rchip-suggested:not(:hover) { border-style: dashed; border-color: var(--line-strong); background: transparent; }
-.ap-rchip-suggested :is(.ap-rchip-emoji, .ap-rchip-count) { opacity: var(--opacity-dim); filter: grayscale(1); transition: opacity var(--duration-fast) ease, filter var(--duration-fast) ease; }
-.ap-rchip-suggested:is(:hover, :focus-visible) :is(.ap-rchip-emoji, .ap-rchip-count) { opacity: 1; filter: none; }
+/* A reaction the message's sender suggests and nobody has made (ext:suggest_reactions): dashed and faded. */
+.ap-rchip-suggested { border-style: dashed; opacity: var(--opacity-dim); }
 .ap-rchip-add { width: calc(var(--chip-h) + var(--space-2)); justify-content: center; padding: 0; visibility: hidden; }
 .ap-msg:hover .ap-rchip-add, .ap-msg:focus-within .ap-rchip-add, .ap-rchip-add[aria-expanded='true'] { visibility: visible; }
-@media (prefers-reduced-motion: reduce) { .ap-rchip, .ap-rchip-suggested :is(.ap-rchip-emoji, .ap-rchip-count) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ap-rchip { transition: none; } }
 
 /* Room mentions and unknown mentions */
 .ap-mention-room { font: inherit; border: 0; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }

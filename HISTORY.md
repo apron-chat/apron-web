@@ -85,7 +85,7 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 
 ## Week of 2026-12-14
 
-- **New feature:** A bot or anyone else can offer you answers to tap: when a message suggests reactions (`ext:suggest_reactions`), such as the Publicist Bot's 👍 / 👎 / 🥷 when it asks whether it may publish your post, they show under it as faded reaction chips at 0, with a dashed outline, and a click reacts with one. They come first in the sender's order, show their meaning in the tooltip (and at the top of the list a long press opens), and appear only for those the message is meant for, such as only you when it mentions you. ([#376](https://github.com/apron-chat/apron-web/pull/376))
+- **New feature:** A bot or anyone else can offer you answers to tap: when a message suggests reactions (`ext:suggest_reactions`), such as the Publicist Bot's 👍 / 👎 / 🥷 when it asks whether it may publish your post, they show under it as faded reaction chips at 0, and a click reacts with one. They come first in the sender's order, show their meaning in the tooltip (and at the top of the list a long press opens), and appear only for those the message is meant for, such as only you when it mentions you. ([#376](https://github.com/apron-chat/apron-web/pull/376))
 - **Fixed:** A picture pasted into the message box is no longer hidden behind the list that opens as you type a command, a mention, a room or an emoji, so you can still see it while typing `/avatar` to set it as your avatar: the list, and a command's card, now open above the draft's pictures, files and link previews instead of over them. ([#375](https://github.com/apron-chat/apron-web/pull/375))
 
 ## Week of 2026-12-07
