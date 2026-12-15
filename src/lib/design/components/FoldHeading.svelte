@@ -12,6 +12,8 @@
 		label: string;
 		/** How many it lists: "Other Threads · 4". */
 		count?: number;
+		/** How many there are, when more than it lists: "Offline · 14 (of 18)". */
+		of?: number;
 		/** Folded to what has news. `bind:folded` works too. */
 		folded?: boolean;
 		onfold?: (folded: boolean) => void;
@@ -22,10 +24,12 @@
 		/** A `data-testid` for the heading's button, and one for the FoldPill. */
 		toggleTestid?: string;
 		expandTestid?: string;
+		/** A `data-testid` for the "(of 18)" after the count. */
+		ofTestid?: string;
 		/** Classes for its row, added to its own. */
 		class?: ClassValue;
 	}
-	let { label, count, folded = $bindable(false), onfold, level, end, toggleTestid, expandTestid, class: className }: Props = $props();
+	let { label, count, of, folded = $bindable(false), onfold, level, end, toggleTestid, expandTestid, ofTestid, class: className }: Props = $props();
 	let heading = $state<HTMLButtonElement | undefined>();
 
 	function fold(next: boolean): void {
@@ -41,7 +45,7 @@
 </script>
 
 {#snippet toggle()}
-	<button type="button" class="ap-sect-toggle" bind:this={heading} aria-expanded={!folded} data-testid={toggleTestid} onclick={() => fold(!folded)}>{label}{#if count !== undefined}<span class="ap-foldhead-count">· {count}</span>{/if}</button>
+	<button type="button" class="ap-sect-toggle" bind:this={heading} aria-expanded={!folded} data-testid={toggleTestid} onclick={() => fold(!folded)}>{label}{#if count !== undefined}<span class="ap-foldhead-count">· {count}{#if of !== undefined && of > count}{' '}<span data-testid={ofTestid}>(of {of})</span>{/if}</span>{/if}</button>
 {/snippet}
 
 <div class={['ap-foldhead', className]}>
