@@ -78,10 +78,10 @@ const rows: Row[] = [
 		'file-input': () => document.querySelector('input[type="file"]')!, command: () => around('Command'), emoji: () => dom.button('Insert emoji'), send: () => dom.button('Run command')
 	}],
 	['MemberList', MemberList, {
-		room: 'General', count: 5, sections: [{ key: 'online', label: 'Online', people: [{ user_id: 'ada', status: 'online' }, { user_id: 'bo', status: 'online' }] }],
+		room: 'General', count: 5, sections: [{ key: 'online', label: 'Online', people: [{ user_id: 'ada', status: 'online' }, { user_id: 'bo', status: 'online' }] }, { key: 'offline', label: 'Offline', people: [{ user_id: 'cy', status: 'offline' }] }],
 		countTestid: 'count', bodyTestid: 'body', truncatedTestid: 'truncated'
 	}, {
-		count: () => byText('5'), truncated: () => byText('Showing 2 of 5: the most recently active'), body: () => labelled('Online in General').closest('section')!.parentElement!
+		count: () => byText('5'), truncated: () => document.querySelector<HTMLElement>('[title="The server lists only the most recently active"]')!, body: () => labelled('Online in General').closest('section')!.parentElement!
 	}],
 	['MenuButton', MenuButton, {
 		label: 'Room actions', icon: dom.html('<svg aria-hidden="true"></svg>'), buttonTestid: 'actions', choices: [{ value: 'edit', label: 'Edit room', testid: 'edit' }, { value: 'leave', label: 'Leave room' }], onselect: vi.fn()
