@@ -50,8 +50,8 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
 
 - `perf` loads each URL in a fresh, cache-disabled context at 4× CPU throttle (`--cpu`), strictly
   interleaved (AB, BA, AB…), and measures load (ready, FCP, LCP, CLS, script/layout/style time, long
-  tasks, heap) and each of the suite's `interactions` (frames, worst and p95 frame, jank, layout/style/
-  script time). It prints `median [min–max]` per URL and the Δ against the first, marked `~` when the
+  tasks, heap, the tab's memory) and each of the suite's `interactions` (frames, worst and p95 frame, jank,
+  layout/style/script time, the memory it leaves behind, the tab's memory after it; see "Memory" below). It prints `median [min–max]` per URL and the Δ against the first, marked `~` when the
   ranges overlap (noise), and writes all samples as JSON. Use several runs (5–7) and read the spread:
   the machine may be busy, and it warns when its load average is high. `--only load,type-composer` picks
   probes; `qa ab --perf` runs it on both builds and adds bundle sizes.
@@ -80,8 +80,8 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
 Timings swing by tens of percent between runs and machines; counts don't. `qa budget` loads a preview build
 and runs every perf probe (once, under reduced motion so animations don't count per frame; a probe over budget runs
 `--recheck` (2) more times and its medians decide; `--update` records medians of 3), then
-checks the counts against `scripts/qa/perf-budget.json`: layouts, style recalcs and JS function calls per
-probe; requests, startup JS, DOM nodes and heap per load; gzipped bundle sizes. CI runs it on every pull
+checks the counts against `scripts/qa/perf-budget.json`: layouts, style recalcs, JS function calls and the
+memory it leaves behind per probe; requests, startup JS, DOM nodes and heap per load; gzipped bundle sizes. CI runs it on every pull
 request (`perf-budget` in `.github/workflows/ci.yml`), on one runner. `--shard 1/3` to `3/3` splits it across
 machines if it grows: each checks its share of the probes, and the first the bundle's size.
 
@@ -136,6 +136,35 @@ The counts hold on any machine, fast or slow, busy or idle, because nothing in t
 Across an Intel machine and three CI runners with different AMD CPUs, 38 of 42 counts were the same in every
 run, against 21 of 42 when the windows were real time. Under full CPU load on every core, every interaction's
 counts matched the baseline exactly.
+
+### Memory
+
+Each count is read after a full garbage collection, so it is what the page holds, not garbage waiting to go.
+
+| count | where | what it is |
+| --- | --- | --- |
+| `heapMB` | load, budget | the JS heap the page holds once loaded |
+| `domNodes` | load, budget | elements in the page once loaded |
+| `heapGrowthKB` | interaction, budget | what the interaction left in the JS heap, from just before it to after its `settle` |
+| `nodeGrowth` | interaction, budget | DOM nodes it left, in the page or detached and only held by JS |
+| `listenerGrowth` | interaction, budget | event listeners it left |
+| `tabMB` | both, `qa perf` only | the tab's memory: its renderer's private footprint, as Chrome's task manager shows it |
+
+An interaction that adds to the page (sending messages, opening preferences) grows them by what it adds, and one
+that replaces a big view with a smaller one (switching rooms) shrinks them. A leak is growth that repeats: a view
+still held after it closes, a listener never removed, a cache with no bound. `switch-room-repeat-busy` looks for
+it: five round trips between two rooms to load both and let V8 optimize the code, then ten more, measured. Its
+heap still grows by about 16 KB a round, which a heap snapshot puts on the browser's side (compiled code, and the
+performance timeline's entries for each route change and paint), not the app's; nodes and listeners don't grow.
+A leak shows over that: a room view held on each switch adds thousands of nodes. When a probe's growth is over
+budget, compare heap snapshots (DevTools' Memory panel, or `HeapProfiler.takeHeapSnapshot`) taken after a few
+rounds and after many more, grouped by constructor.
+
+The heap's counts hold within about 1 KB between runs on one machine (20 KB over the repeat probe's ten
+rounds); nodes and listeners don't move. `tabMB` takes in what the JS heap leaves out (the DOM, layout and
+style data, decoded images, canvases, compiled code), but moves by a percent or two between runs as the process
+returns freed memory to the system or doesn't yet, so it is only compared between builds (`qa perf`, `qa ab
+--perf`), not budgeted. The service worker runs in another process and isn't counted.
 
 
 Shot ids are `<scene>--<viewport>--<theme>.png` (extra shots add `--<suffix>`); `--filter` keeps the ids

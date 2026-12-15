@@ -17,8 +17,9 @@ const READY = '[data-testid=message-list] .ap-msg';
  * the machine's speed out of `qa budget`. Suites export theirs as `interactions`;
  * `selectProbes` picks them. `calls` adds each probe's JS function calls (see `measure`), named by chunk from
  * `chunkBuilds` (the served builds' directories). `clock: 'fake'` times the windows in fake time (see `measure`).
+ * `tab` adds the tab's memory (`tabMB`, see `tabFootprintMB`), which takes a memory dump of the page's renderer.
  */
-export async function runPerf({ browser, urls, labels = urls, runs = 5, cpu = 4, reducedMotion, probes, path = '/__preview', builds = [], chunkBuilds = builds, calls = false, clock = 'wall', log = console.log }) {
+export async function runPerf({ browser, urls, labels = urls, runs = 5, cpu = 4, reducedMotion, probes, path = '/__preview', builds = [], chunkBuilds = builds, calls = false, clock = 'wall', tab = false, log = console.log }) {
 	const all = probes;
 	const chunkNames = urls.map((_, i) => chunkNamesOf(chunkBuilds[i]));
 	const start = loadavg();
@@ -31,7 +32,7 @@ export async function runPerf({ browser, urls, labels = urls, runs = 5, cpu = 4,
 		for (const probe of all) {
 			const order = urls.map((_, i) => (i + unit) % urls.length);
 			unit++;
-			for (const i of order) samples[probe.name][labels[i]].push(await measure(browser, urls[i], probe, { cpu, path, reducedMotion, calls, clock, chunkNames: chunkNames[i] }));
+			for (const i of order) samples[probe.name][labels[i]].push(await measure(browser, urls[i], probe, { cpu, path, reducedMotion, calls, clock, tab, chunkNames: chunkNames[i] }));
 		}
 		log(`perf run ${run + 1}/${runs} done`);
 	}
@@ -40,6 +41,7 @@ export async function runPerf({ browser, urls, labels = urls, runs = 5, cpu = 4,
 		cpu,
 		calls,
 		clock,
+		tab,
 		labels,
 		urls,
 		loadavg: { start, end: loadavg() },
@@ -73,9 +75,16 @@ export function selectProbes(suite, only = []) {
  * and Date, paused from the start. Each window is run in `FAKE_STEP` ms steps, and after each step the page is
  * left to settle in real time (no fetch in flight, a few real frames) before the next, so a fetch that
  * completes late still lands at the same fake moment. The browser still draws and lays out in real time.
- * Interactions start `FAKE_STARTUP` ms after ready rather than 1200.
+ * Interactions start `FAKE_STARTUP` ms after ready rather than 1200. `setup` and `action` get `{ wait }`, which
+ * lets the page's time pass in either clock, for a probe that does several things in turn.
+ *
+ * Memory is read after a full collection, as what the page keeps: a load's JS heap (`heapMB`), and what an
+ * interaction leaves behind, from just before it to after its `settle`: JS heap (`heapGrowthKB`), DOM nodes, in
+ * the page or only held by JS (`nodeGrowth`), and event listeners (`listenerGrowth`). With `tab`, also the whole
+ * tab's at the end, after the load or the interaction (`tabMB`): see `tabFootprintMB`. Not as growth: the footprint
+ * shrinks for a while after the load as the allocator returns freed memory, which an interaction's window catches.
  */
-async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, clock = 'wall', chunkNames }) {
+async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, clock = 'wall', tab = false, chunkNames }) {
 	const fake = clock === 'fake';
 	const context = await browser.newContext({ viewport: probe.viewport ?? DESKTOP, colorScheme: 'dark', deviceScaleFactor: 1, reducedMotion });
 	try {
@@ -114,9 +123,11 @@ async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, c
 		const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));
 		// After a full collection: what the page keeps. Before it, the heap reads whatever garbage the last
 		// collection left, which follows when V8 ran it (a change that allocates less can read 80% higher).
-		const retainedHeapMB = async () => {
+		// The counters count what the renderer holds, so an interaction's growth is the difference across it.
+		const retained = async () => {
 			await cdp.send('HeapProfiler.collectGarbage');
-			return (await metrics()).JSHeapUsedSize / 1048576;
+			const m = await metrics();
+			return { heapMB: m.JSHeapUsedSize / 1048576, nodes: m.Nodes, listeners: m.JSEventListeners };
 		};
 		// Started before the navigation, it counts from the page's first script: the renderer that loads the page
 		// is the one the blank page had, so the coverage carries over.
@@ -207,11 +218,13 @@ async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, c
 				layouts: m.LayoutCount,
 				styleRecalcs: m.RecalcStyleCount,
 				...counted,
-				heapMB: await retainedHeapMB()
+				heapMB: (await retained()).heapMB,
+				...(tab ? { tabMB: await tabFootprintMB(cdp, page) } : {})
 			};
 		}
-		if (probe.setup) await probe.setup(page);
+		if (probe.setup) await probe.setup(page, { wait });
 		await wait(300);
+		const held = await retained();
 		await page.evaluate(() => {
 			const w = /** @type {any} */ (window);
 			w.__frames = [];
@@ -226,7 +239,7 @@ async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, c
 		// Taking the coverage resets its counters, so what the next take returns is the action's alone.
 		if (calls) await cdp.send('Profiler.takePreciseCoverage');
 		const before = await metrics();
-		await probe.action(page);
+		await probe.action(page, { wait });
 		if (fake) await settled();
 		await wait(probe.settle ?? 600);
 		const after = await metrics();
@@ -234,8 +247,12 @@ async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, c
 		const frames = await page.evaluate(() => {
 			const w = /** @type {any} */ (window);
 			cancelAnimationFrame(w.__raf);
-			return /** @type {number[]} */ (w.__frames.slice(1));
+			const frames = /** @type {number[]} */ (w.__frames.slice(1));
+			// Not the action's: kept, it would count in what the action leaves behind.
+			delete w.__frames;
+			return frames;
 		});
+		const left = await retained();
 		const sorted = [...frames].sort((a, b) => a - b);
 		return {
 			frames: frames.length,
@@ -247,11 +264,53 @@ async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, c
 			styleMs: (after.RecalcStyleDuration - before.RecalcStyleDuration) * 1000,
 			layouts: after.LayoutCount - before.LayoutCount,
 			styleRecalcs: after.RecalcStyleCount - before.RecalcStyleCount,
-			...counted
+			...counted,
+			heapGrowthKB: (left.heapMB - held.heapMB) * 1024,
+			nodeGrowth: left.nodes - held.nodes,
+			listenerGrowth: left.listeners - held.listeners,
+			...(tab ? { tabMB: await tabFootprintMB(cdp, page) } : {})
 		};
 	} finally {
 		await context.close().catch(() => {});
 	}
+}
+
+/**
+ * The tab's memory in MB: its renderer process's private footprint, which Chrome's task manager shows as a tab's
+ * memory footprint. Beyond the JS heap it holds the DOM, layout and style data, decoded images, canvases and
+ * code, so it follows the page's whole cost, not only what its scripts allocate; the service worker runs
+ * elsewhere and doesn't count. Read from a memory dump of the browser's processes (after a full collection), the
+ * page's renderer picked by its main frame. It moves by a percent or two between runs, as memory the process has
+ * freed is or isn't returned to the system yet, so compare builds with it (`qa perf`) rather than hold a baseline
+ * to it.
+ */
+async function tabFootprintMB(cdp, page) {
+	/** @type {any[]} */
+	const events = [];
+	const collect = (/** @type {any} */ e) => events.push(...e.value);
+	cdp.on('Tracing.dataCollected', collect);
+	const complete = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
+	await cdp.send('HeapProfiler.collectGarbage');
+	try {
+		await cdp.send('Tracing.start', {
+			traceConfig: { includedCategories: ['disabled-by-default-memory-infra', 'disabled-by-default-devtools.timeline'], excludedCategories: ['*'], memoryDumpConfig: { triggers: [] } },
+			transferMode: 'ReportEvents'
+		});
+		const { success } = await cdp.send('Tracing.requestMemoryDump', { deterministic: true, levelOfDetail: 'background' });
+		await cdp.send('Tracing.end');
+		await complete;
+		if (!success) throw new Error('the memory dump failed');
+	} finally {
+		cdp.off('Tracing.dataCollected', collect);
+	}
+	const url = page.url();
+	const frames = events.filter((e) => e.name === 'TracingStartedInBrowser').flatMap((e) => e.args?.data?.frames ?? []);
+	const main = frames.filter((f) => f.isOutermostMainFrame);
+	const pid = (main.find((f) => f.url === url) ?? (main.length === 1 ? main[0] : undefined))?.processId;
+	if (pid === undefined) throw new Error(`no renderer found for ${url} in the memory dump`);
+	const totals = events.find((e) => e.ph === 'v' && e.pid === pid && e.args?.dumps?.process_totals)?.args.dumps.process_totals;
+	if (!totals?.private_footprint_bytes) throw new Error(`the memory dump has no footprint for the page's renderer (${pid})`);
+	return parseInt(totals.private_footprint_bytes, 16) / 1048576;
 }
 
 /** Where the fake clock starts (it is paused 1 s later, before the page opens). */

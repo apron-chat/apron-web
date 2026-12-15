@@ -30,6 +30,19 @@ const SCROLL_POINTER_RISE = 200;
 /** A busy account, for the `-busy` perf probes: 40 more rooms, and a long history in general. */
 const BUSY = { manyRooms: 40, filler: { general: 1500 } };
 
+/** switch-room-repeat-busy's round trips before it measures, and measured. */
+const SWITCH_WARMUP = 5;
+const SWITCH_ROUNDS = 10;
+
+/** `rounds` round trips from general to room 20 and back, letting each room settle before leaving it. */
+const switchRooms = async (p, wait, rounds) => {
+	for (let i = 0; i < rounds; i++)
+		for (const room of ['room 20', 'general']) {
+			await roomList(p).getByText(room, { exact: true }).first().click();
+			await wait(500);
+		}
+};
+
 const own = async (p) => {
 	await send(p, 'A message of my own, to select and edit.');
 	return lastMessage(p);
@@ -335,6 +348,17 @@ export default {
 		{ name: 'load-phone', viewport: { width: VIEWPORTS.phone.width, height: VIEWPORTS.phone.height } },
 		{ name: 'load-phone-busy', viewport: { width: VIEWPORTS.phone.width, height: VIEWPORTS.phone.height }, knobs: BUSY },
 		{ name: 'switch-room-busy', knobs: BUSY, settle: 1000, action: (p) => roomList(p).getByText('room 20', { exact: true }).first().click() },
+		{
+			// Back and forth between two rooms, once both are loaded and the code warmed up (the heap grows by a few hundred
+			// KB over the first five round trips as V8 optimizes, then levels off): what a round trip leaves behind. Its
+			// heapGrowthKB, nodeGrowth and listenerGrowth are a leak's signal, since a view still held once it closes adds
+			// to them on every round.
+			name: 'switch-room-repeat-busy',
+			knobs: BUSY,
+			settle: 1000,
+			setup: (p, { wait }) => switchRooms(p, wait, SWITCH_WARMUP),
+			action: (p, { wait }) => switchRooms(p, wait, SWITCH_ROUNDS)
+		},
 		{
 			name: 'send-message-busy',
 			knobs: BUSY,

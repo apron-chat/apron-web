@@ -92,7 +92,7 @@ export async function ab(repo, o) {
 			// The first suite with perf probes, else main's.
 			const suite = suites.find((s) => s.interactions.length) ?? (await loadSuite('main'));
 			const probes = selectProbes(suite, o.only);
-			perf = await runPerf({ browser, urls: [a.url, b.url], labels: ['before', 'after'], runs: o.runs, cpu: o.cpu, probes, path: suite.path, builds: [before.build, after.build], log });
+			perf = await runPerf({ browser, urls: [a.url, b.url], labels: ['before', 'after'], runs: o.runs, cpu: o.cpu, probes, path: suite.path, builds: [before.build, after.build], tab: true, log });
 			writeFileSync(join(runDir, 'perf.json'), JSON.stringify(perf, null, 1));
 			lines.push('', formatPerf(perf));
 		}

@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 /** The counted metrics, by kind of probe. A load probe has no `action`. */
 const LOAD = ['requests', 'startupJsKB', 'domNodes', 'layouts', 'styleRecalcs', 'calls', 'heapMB'];
-const INTERACTION = ['layouts', 'styleRecalcs', 'calls'];
+const INTERACTION = ['layouts', 'styleRecalcs', 'calls', 'heapGrowthKB', 'nodeGrowth', 'listenerGrowth'];
 
 /**
  * How far over its baseline a metric may go before the check fails. On the fake clock bytes, requests and DOM
@@ -31,7 +31,10 @@ const SLACK = {
 	layouts: { abs: 3, rel: 0.15 },
 	styleRecalcs: { abs: 3, rel: 0.15 },
 	calls: { abs: 20, rel: 0.005 },
-	heapMB: { abs: 0.2, rel: 0.05 }
+	heapMB: { abs: 0.2, rel: 0.05 },
+	heapGrowthKB: { abs: 64, rel: 0.1 },
+	nodeGrowth: { abs: 2, rel: 0.01 },
+	listenerGrowth: { abs: 1, rel: 0 }
 };
 /** An interaction's, where they differ from the load's. */
 const INTERACTION_SLACK = { layouts: { abs: 1, rel: 0 }, styleRecalcs: { abs: 1, rel: 0 } };
@@ -39,7 +42,7 @@ const INTERACTION_SLACK = { layouts: { abs: 1, rel: 0 }, styleRecalcs: { abs: 1,
 /** The highest value `metric` may reach against a baseline of `base`, on the load or an interaction. */
 export const limitOf = (metric, base, interaction = false) => {
 	const slack = (interaction && INTERACTION_SLACK[metric]) || SLACK[metric];
-	return base + Math.max(slack.abs, base * slack.rel);
+	return base + Math.max(slack.abs, Math.abs(base) * slack.rel);
 };
 
 /**
