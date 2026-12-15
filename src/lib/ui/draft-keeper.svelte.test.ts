@@ -115,7 +115,7 @@ describe('DraftKeeper', () => {
 		vi.setSystemTime(1_000_000);
 		page.drafts.queue(key('general'), { kind: 'message', id: 'q1', text: 'first', at: 1 });
 		page.drafts.queue(key('general'), { kind: 'message', id: 'q2', text: 'second', at: 2, reply: 'm1', mentions: ['ada'] });
-		page.drafts.queue(key('general'), { kind: 'reactions', id: 'r1', at: 3, target: 'm1', emojis: ['👍'], was: [], about: { text: 'Hello', who: 'Ada' } });
+		page.drafts.queue(key('general'), { kind: 'reactions', id: 'r1', at: 3, target: 'm1', emojis: ['👍'], was: [], about: { text: 'Hello', who: 'Ada' }, join: true });
 		page.drafts.queue(key('general'), { kind: 'delete', id: 'a1', at: 4, target: 'm2', about: { text: 'Bye' }, failed: 'Not allowed' });
 		page.keeper.flush();
 		expect(loadDraft(key('general'))?.draft.queued?.map((each) => each.id)).toEqual(['q1', 'q2', 'r1', 'a1']);
@@ -136,7 +136,7 @@ describe('DraftKeeper', () => {
 		expect(next.drafts.queuedIn(key('general'))).toEqual([
 			{ kind: 'message', id: 'q1', text: 'first', at: 1 },
 			{ kind: 'message', id: 'q2', text: 'second', at: 2, reply: 'm1', mentions: ['ada'] },
-			{ kind: 'reactions', id: 'r1', at: 3, target: 'm1', emojis: ['👍'], was: [], about: { text: 'Hello', who: 'Ada' } },
+			{ kind: 'reactions', id: 'r1', at: 3, target: 'm1', emojis: ['👍'], was: [], about: { text: 'Hello', who: 'Ada' }, join: true },
 			{ kind: 'delete', id: 'a1', at: 4, target: 'm2', about: { text: 'Bye' }, failed: 'Not allowed' }
 		]);
 		// One that went keeps the request it went as.

@@ -267,6 +267,13 @@
 				// link to it would be, since saving it builds on it. Not there, back to the room's start: a delete of it is done.
 				// From before the retention, it isn't loaded, and the server answers for it.
 				if (action.kind !== 'reactions' && (await loadedTo(client, roomId, action.target)) === 'absent' && action.kind === 'delete') return {};
+				// A reaction made in a room or thread read without joining joins it first, as a post there does (`joinFirst`):
+				// the server keeps it either way, but only a member receives it back, so without the join it would vanish. Only
+				// one made there: a room left since it was queued, on this device or another, isn't joined again for it.
+				if (action.kind === 'reactions' && action.join) {
+					const room = session.room(roomId);
+					if (room) await joinFirst(client, room);
+				}
 				// An edit that attaches files writes them as a message's do.
 				if (action.kind === 'edit' && action.files) return sendQueuedFiles(client, roomId, action, key, {});
 				return changeRequest(client, action).promise;
@@ -3179,7 +3186,7 @@
 		if (action?.kind === 'reactions' && action.failed !== undefined && client && roomId !== undefined) {
 			drafts.unqueue(key, id);
 			const was = [...(queuedReactions(drafts.queuedIn(key), action.target) ?? client.ownReactions(action.target))];
-			change(roomId, { kind: 'reactions', id: makeRequestId('reactions'), at: Date.now(), target: action.target, emojis: reappliedReactions(action, was), was, about: action.about });
+			change(roomId, { kind: 'reactions', id: makeRequestId('reactions'), at: Date.now(), target: action.target, emojis: reappliedReactions(action, was), was, about: action.about, ...joinsFor(roomId) });
 			return;
 		}
 		outbox.retry(key, id);
@@ -3714,8 +3721,8 @@
 
 	/**
 	 * Posting needs no membership (§4.2.2), but a poster who hasn't joined
-	 * doesn't receive the broadcast: a post in a room or thread read without
-	 * joining joins it first, so the post and what follows arrive.
+	 * doesn't receive the broadcast: a post or a reaction in a room or thread
+	 * read without joining joins it first, so it and what follows arrive.
 	 */
 	function joinFirst(chat: ChatClient, room: RoomSnapshot): Promise<unknown> | undefined {
 		if (room.joined || !session.canManageRooms) return undefined;
@@ -4077,7 +4084,12 @@
 		// From what's queued for it, if anything is: what it will be once that goes.
 		const was = client.ownReactions(event.message_id);
 		const current = queuedReactions(drafts.queuedIn(draftKey(event.room_id)), event.message_id) ?? was;
-		change(event.room_id, { kind: 'reactions', id: makeRequestId('reactions'), at: Date.now(), target: event.message_id, emojis: toggledReaction(current, emoji), was, about: aboutMessage(event) });
+		change(event.room_id, { kind: 'reactions', id: makeRequestId('reactions'), at: Date.now(), target: event.message_id, emojis: toggledReaction(current, emoji), was, about: aboutMessage(event), ...joinsFor(event.room_id) });
+	}
+
+	/** A reaction made now in `roomId` joins it before it goes when you're reading it without joining (`sendQueued`). */
+	function joinsFor(roomId: string): { join?: true } {
+		return session.room(roomId)?.joined === false ? { join: true } : {};
 	}
 
 	// --- Message rows ---

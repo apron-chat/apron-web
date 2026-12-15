@@ -822,8 +822,11 @@ export type QueuedFile = { key: string; title: string; type: string; size: numbe
  * (`wrote`): once one was, its write is spent, and the request's answer again isn't to be trusted for another.
  */
 export type QueuedPosting = { message: string; request: string; embeds: string[]; at: number; reattached?: number; wrote?: true };
-/** Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change. */
-export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; sent?: true };
+/**
+ * Your whole set of reactions on `target` (§4.7), as it'll be: `was`, as it was when first queued, for the change.
+ * `join`: made in a room read without joining, which it joins before it goes.
+ */
+export type QueuedReactions = QueuedBase & { kind: 'reactions'; target: string; emojis: string[]; was: string[]; about: QueuedAbout; join?: true; sent?: true };
 /**
  * An edit of `target`'s text, with its mentions and its embeds' changes, as the editor saved it: with files attached,
  * those as a message's (`files`, `posted`), each added as an upload embed as it's saved.
@@ -881,7 +884,7 @@ function queuedAction(value: unknown): QueuedAction | undefined {
 			};
 		}
 		case 'reactions':
-			return target && about ? { ...base, kind: 'reactions', target, emojis: strings(value.emojis), was: strings(value.was), about, ...sent } : undefined;
+			return target && about ? { ...base, kind: 'reactions', target, emojis: strings(value.emojis), was: strings(value.was), about, ...(value.join === true ? { join: true } : {}), ...sent } : undefined;
 		case 'edit': {
 			if (!target || !about || typeof value.text !== 'string') return undefined;
 			const mentions = Array.isArray(value.mentions) ? { mentions: strings(value.mentions) } : {};
