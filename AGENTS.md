@@ -31,7 +31,7 @@ CI runs the unit tests, the short e2e run and the budget again on every push.
 
 ## Keeping the app fast
 
-- **Run the perf budget** (`npm run qa -- budget --build build`) when a change touches rendering, reactivity, CSS or startup code. It compares exact counts (layouts, style recalcs, JS calls, DOM nodes, requests, startup JS, heap, and the heap, DOM nodes and listeners each interaction leaves behind) against `scripts/qa/perf-budget.json`, and CI runs it too. It runs only in the Chromium the baseline was recorded with: `npx playwright-core install chromium` installs it.
+- **Run the perf budget** (`npm run qa -- budget --build build`) when a change touches rendering, reactivity, CSS or startup code. It compares exact counts (layouts, style recalcs, JS calls, DOM nodes, requests, startup JS, heap at load, and the heap, DOM nodes and listeners each interaction leaves behind) against `scripts/qa/perf-budget.json`, and CI runs it too. It runs only in the Chromium the baseline was recorded with: `npx playwright-core install chromium` installs it.
   - If it fails, find the cause before anything else.
   - It keeps its whole report in `.qa/budget/report.txt`, and ends with the counts over budget. Read the report rather than running the budget again to see output you cut off.
   - A subagent reviewing a change doesn't run the budget; the agent that made the change does.
