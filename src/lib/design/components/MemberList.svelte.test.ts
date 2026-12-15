@@ -20,8 +20,10 @@ describe('MemberList', () => {
 		// The ones left out are the least recently active: counted under Offline, with no line of their own.
 		render({ room: 'General', count: 5, sections, truncatedTestid: 'truncated' });
 		expect(document.querySelector('.ap-memberlist-head')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Members 5');
-		expect(document.querySelector('[data-section="offline"] h3 button')?.textContent).toBe('Offline· 1 (of 3)');
-		expect(document.querySelector('[data-testid="truncated"]')?.textContent).toBe('(of 3)');
+		expect(document.querySelector('[data-section="offline"] h3 button')?.textContent).toBe('Offline· 1 (of 3), the server lists only the most recently active');
+		const of = document.querySelector('[data-testid="truncated"]')!;
+		expect(of.textContent).toBe('(of 3), the server lists only the most recently active');
+		expect(of.getAttribute('title')).toBe('The server lists only the most recently active');
 		expect(document.querySelector('[data-section="online"] h3 button')?.textContent).toBe('Online· 2');
 		expect(queryByText('Showing 3 of 5: the most recently active')).toBeNull();
 		expect(document.querySelector('ul')?.getAttribute('aria-label')).toBe('Online in General');
@@ -32,6 +34,16 @@ describe('MemberList', () => {
 		dom.unmount();
 		render({ count: 5, sections: [{ key: 'members', label: 'Members', people: sections[0].people }] });
 		expect(queryByText('Showing 2 of 5: the most recently active')).not.toBeNull();
+		dom.unmount();
+		// Other servers' users may be among those left out, and aren't offline: the line again, and Offline only its own.
+		render({ count: 6, sections: [...sections, { key: 'remote', label: 'Remote', people: [{ user_id: 'zed', name: 'Zed', origin: 'b.test' }] }] });
+		expect(queryByText('Showing 4 of 6: the most recently active')).not.toBeNull();
+		expect(document.querySelector('[data-section="offline"] h3 button')?.textContent).toBe('Offline· 1');
+		dom.unmount();
+		// No more than it lists: neither.
+		render({ count: 3, sections });
+		expect(document.querySelector('[data-section="offline"] h3 button')?.textContent).toBe('Offline· 1');
+		expect(document.querySelector('.ap-memberlist-note')).toBeNull();
 		dom.unmount();
 		// A line in place of a listing, and No members listed for an empty one.
 		render({ empty: 'Loading members…' });

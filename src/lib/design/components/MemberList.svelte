@@ -65,10 +65,11 @@
 	const listed = $derived((sections ?? []).reduce((total, section) => total + section.people.length, 0));
 	/**
 	 * Members the server left out of a large room's listing: the least recently active, so offline. Offline's heading
-	 * counts them ("Offline · 14 (of 18)"); with no Offline listed (no presence, or everyone listed online), a line does.
+	 * counts them ("Offline · 14 (of 18)"). With no Offline listed (no presence, or everyone listed online), or with other
+	 * servers' users under Remote (whose presence isn't known, and who may be among them), a line does instead.
 	 */
 	const unlisted = $derived(count !== undefined && count > listed ? count - listed : 0);
-	const hasOffline = $derived((sections ?? []).some((section) => section.key === 'offline'));
+	const unlistedOffline = $derived(Boolean(unlisted) && (sections ?? []).some((section) => section.key === 'offline') && !(sections ?? []).some((section) => section.key === 'remote'));
 
 	/**
 	 * A row's menu: Profile, then Direct message (not to a system identity) and Remove from room on everyone but you,
@@ -177,13 +178,13 @@
 			{#if listed === 0}
 				<p class="ap-memberlist-note">No members listed.</p>
 			{:else}
-				{#if unlisted && !hasOffline}<p class="ap-memberlist-note" data-testid={truncatedTestid}>Showing {listed} of {count}: the most recently active</p>{/if}
+				{#if unlisted && !unlistedOffline}<p class="ap-memberlist-note" data-testid={truncatedTestid}>Showing {listed} of {count}: the most recently active</p>{/if}
 				{#each sections as section (section.key)}
 					{@const sectionOpen = section.key === 'members' || !shut.includes(section.key)}
 					<section class="ap-memberlist-section" data-section={section.key}>
 						<!-- Without presence, one list under the panel's own header and count: a Members heading would repeat them. -->
 						{#if section.key !== 'members'}
-							<FoldHeading class="ap-memberlist-sectionhead" level={3} label={section.label} count={section.people.length} of={section.key === 'offline' && unlisted ? section.people.length + unlisted : undefined} ofTestid={truncatedTestid} folded={!sectionOpen} onfold={() => ontogglesection?.(section.key)} />
+							<FoldHeading class="ap-memberlist-sectionhead" level={3} label={section.label} count={section.people.length} of={section.key === 'offline' && unlistedOffline ? section.people.length + unlisted : undefined} ofHint="The server lists only the most recently active" ofTestid={truncatedTestid} folded={!sectionOpen} onfold={() => ontogglesection?.(section.key)} />
 						{/if}
 						{#if sectionOpen}
 							<ul class="ap-memberlist-people" aria-label={room ? `${section.label} in ${room}` : section.label}>
