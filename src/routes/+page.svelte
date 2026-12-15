@@ -267,6 +267,12 @@
 				// link to it would be, since saving it builds on it. Not there, back to the room's start: a delete of it is done.
 				// From before the retention, it isn't loaded, and the server answers for it.
 				if (action.kind !== 'reactions' && (await loadedTo(client, roomId, action.target)) === 'absent' && action.kind === 'delete') return {};
+				// A reaction in a room or thread read without joining joins it first, as a post there does (`joinFirst`): the
+				// server keeps it either way, but only a member receives it back, so without the join it would vanish.
+				if (action.kind === 'reactions') {
+					const room = session.room(roomId);
+					if (room) await joinFirst(client, room);
+				}
 				// An edit that attaches files writes them as a message's do.
 				if (action.kind === 'edit' && action.files) return sendQueuedFiles(client, roomId, action, key, {});
 				return changeRequest(client, action).promise;
@@ -3714,8 +3720,8 @@
 
 	/**
 	 * Posting needs no membership (§4.2.2), but a poster who hasn't joined
-	 * doesn't receive the broadcast: a post in a room or thread read without
-	 * joining joins it first, so the post and what follows arrive.
+	 * doesn't receive the broadcast: a post or a reaction in a room or thread
+	 * read without joining joins it first, so it and what follows arrive.
 	 */
 	function joinFirst(chat: ChatClient, room: RoomSnapshot): Promise<unknown> | undefined {
 		if (room.joined || !session.canManageRooms) return undefined;

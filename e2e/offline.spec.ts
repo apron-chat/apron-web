@@ -322,7 +322,7 @@ test.describe('on a phone', () => {
 	});
 });
 
-test('offline, a reaction queued in a thread read without joining goes once back, as it would have online', async ({ preview, page }) => {
+test('offline, a reaction queued in a thread read without joining goes once back, joining it first as it would have online', async ({ preview, page }) => {
 	await preview.open();
 	await preview.openThread('thread_deploy');
 	await preview.openRoom('general');
@@ -344,8 +344,11 @@ test('offline, a reaction queued in a thread read without joining goes once back
 	await goOnline(preview);
 	await preview.waitForSent('reactions', (p) => p.emojis?.includes('👍'));
 	await expect(reply.getByTestId('pending-mark')).toHaveCount(0);
-	// Read, not joined: going back didn't join it.
-	expect((await preview.sent('room_join')).filter((p) => p.room_id === 'thread_deploy')).toEqual([]);
+	// Joined first, as a post there is, so the reaction comes back and stays.
+	const sent = (await preview.frames()).filter((f) => f.method === 'room_join' || f.method === 'reactions').map((f) => f.method);
+	expect(sent).toEqual(['room_join', 'reactions']);
+	await expect(page.getByTestId('join-room')).toHaveCount(0);
+	await expect(reply.getByTestId('reaction-chip')).toHaveCount(1);
 });
 
 test('offline, an empty thread opened before says it is empty, not that it waits for the network', async ({ preview, page }) => {

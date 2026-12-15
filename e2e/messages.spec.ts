@@ -13,6 +13,31 @@ async function act(preview: Preview, text: string, action: string): Promise<void
 	await row.getByRole('button', { name: action, exact: true }).click();
 }
 
+test.describe('a reaction in a room read without joining', () => {
+	test.use({ ...DEVICES.desktop, knobs: { seed: 'rich' } });
+
+	test('joins it first, as a post there does, so the reaction stays', async ({ preview, page }) => {
+		await preview.open();
+		await preview.post('design', 'ada', 'The new palette is up for review.');
+		await page.evaluate(() => { location.hash = '#room=design'; });
+		const row = preview.message('The new palette is up for review.');
+		await expect(row).toBeVisible();
+		await expect(page.getByTestId('join-room')).toBeVisible();
+		await act(preview, 'The new palette is up for review.', 'React');
+		const picker = page.getByRole('dialog', { name: 'Emoji picker', exact: true });
+		await expect(picker).toHaveAttribute('data-state', 'ready');
+		await picker.locator('em-emoji-picker input[type="search"]').fill('tada');
+		await picker.getByRole('button', { name: '🎉', exact: true }).first().click();
+		await preview.waitForSent('reactions', (params) => params.emojis?.includes('🎉'));
+		const sent = (await preview.frames()).filter((f) => f.method === 'room_join' || f.method === 'reactions');
+		expect(sent.map((f) => [f.method, f.params?.room_id ?? f.params?.emojis])).toEqual([['room_join', 'design'], ['reactions', ['🎉']]]);
+		await expect(page.getByTestId('join-room')).toHaveCount(0);
+		// Answered, it stays: the server's broadcast reaches you as a member.
+		await expect(row.getByTestId('pending-mark')).toHaveCount(0);
+		await expect(row.getByTestId('reaction-chip')).toHaveCount(1);
+	});
+});
+
 test.describe('a message row', () => {
 	test.use(DEVICES.desktop);
 

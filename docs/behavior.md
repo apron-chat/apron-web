@@ -339,8 +339,9 @@ Meanwhile the page keeps everything it had:
   the server refuses stays, red, and the rest go on; an answer this client
   doesn't know counts as refused. One cut
   off by Disconnect waits for the next connection. A reaction, edit or delete
-  in a room read without joining goes as it would have online (a message there
-  waits to be sent once joined: "Join once you’re back online"); an edit or
+  in a room read without joining goes as it would have online, a reaction joining
+  the room first (a message there waits to be sent once joined: "Join once
+  you’re back online"); an edit or
   delete of a message from before a reload whose room hasn't loaded yet loads
   back to it first. One for a room that is no longer joined (nor listed, for a
   reaction, edit or delete) says "That room is no longer here".
@@ -1676,7 +1677,8 @@ else there is without looking for it, and folds as the other sections do;
 unfolding it lists afresh.
 Picking one opens it to read through its history (§4.3) without joining it, since joining shows in it for everyone:
 its row shows it open, its threads are listed under it to read too, and the header has **Join**, the primary
-button beside its ⋯ menu, which joins it (`room_join`), as posting there does first. Until then it doesn't
+button beside its ⋯ menu, which joins it (`room_join`), as posting or reacting there does first (the server keeps a
+reaction from someone who hasn't joined, but sends it only to members, so it would vanish). Until then it doesn't
 deliver live (§3.4); Join makes it live and lists it with your rooms, keeping what was read (older pages
 scrolled back through too) and catching up only on what came since, rather than starting over from its newest page.
 
