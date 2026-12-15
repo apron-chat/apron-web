@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import MemberList from './MemberList.svelte';
 import type { MemberListSection } from './types';
 import * as dom from '$lib/test/dom';
-import { queryByText } from '$lib/test/queries';
 
 function render(props: Record<string, unknown>) {
 	dom.render(MemberList, props);
@@ -17,10 +16,33 @@ const sections: MemberListSection[] = [
 
 describe('MemberList', () => {
 	it('says when the count is more than it lists, a line in place of a listing, and No members listed for an empty one', () => {
-		render({ room: 'General', count: 5, sections });
+		// The ones left out are the least recently active: counted under Offline.
+		render({ room: 'General', count: 5, sections, truncatedTestid: 'truncated' });
 		expect(document.querySelector('.ap-memberlist-head')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Members 5');
-		expect(queryByText('Showing 3 of 5: the most recently active')).not.toBeNull();
+		expect(document.querySelector('[data-section="offline"] h3 button')?.textContent).toBe('Offline· 1 (of 3), the server lists only the most recently active');
+		const of = document.querySelector('[data-testid="truncated"]')!;
+		expect(of.textContent).toBe('(of 3), the server lists only the most recently active');
+		expect(of.getAttribute('title')).toBe('The server lists only the most recently active');
+		expect(document.querySelector('[data-section="online"] h3 button')?.textContent).toBe('Online· 2');
+		expect(document.querySelector('.ap-memberlist-note')).toBeNull();
 		expect(document.querySelector('ul')?.getAttribute('aria-label')).toBe('Online in General');
+		dom.unmount();
+		// No Offline to count them under (everyone listed online, or no presence): only the header's count.
+		for (const only of [sections[0], { key: 'members', label: 'Members', people: sections[0].people }]) {
+			render({ count: 5, sections: [only] });
+			expect(document.querySelector('.ap-memberlist-head')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Members 5');
+			expect(document.querySelector('.ap-memberlist-note')).toBeNull();
+			dom.unmount();
+		}
+		// With other servers' users under Remote too, Offline counts the ones left out.
+		render({ count: 6, sections: [...sections, { key: 'remote', label: 'Remote', people: [{ user_id: 'zed', name: 'Zed', origin: 'b.test' }] }] });
+		expect(document.querySelector('[data-section="offline"] h3 button')?.textContent).toBe('Offline· 1 (of 3), the server lists only the most recently active');
+		expect(document.querySelector('.ap-memberlist-note')).toBeNull();
+		dom.unmount();
+		// No more than it lists: no (of N).
+		render({ count: 3, sections });
+		expect(document.querySelector('[data-section="offline"] h3 button')?.textContent).toBe('Offline· 1');
+		expect(document.querySelector('.ap-memberlist-note')).toBeNull();
 		dom.unmount();
 		// A line in place of a listing, and No members listed for an empty one.
 		render({ empty: 'Loading members…' });

@@ -932,7 +932,7 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
    room's row. */
 .ap-foldhead { display: flex; align-items: center; }
 .ap-foldhead-title { display: flex; margin: 0; font: inherit; }
-.ap-foldhead-count { margin-inline-start: 2px; font-weight: 400; }
+.ap-foldhead-count { margin-inline-start: 2px; font-weight: 400; white-space: nowrap; }
 .ap-foldhead-ends { display: flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; }
 .ap-foldpill, .ap-roomstart { --foldpill-w: calc(14px + var(--space-2) * 2 + 2px); }
 .ap-foldpill { display: inline-grid; place-items: center; box-sizing: border-box; width: var(--foldpill-w); height: 18px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: transparent; color: var(--ink-muted); cursor: pointer; transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease, color var(--duration-fast) ease; }

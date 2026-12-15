@@ -3,7 +3,7 @@
  * its label, and an element by the text it shows.
  *
  *     byLabel('Email').value = 'ada@example.com';
- *     expect(byText('Showing 3 of 5: the most recently active')).not.toBeNull();
+ *     expect(byText('No members listed.')).not.toBeNull();
  */
 
 type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;

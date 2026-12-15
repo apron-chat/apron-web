@@ -502,8 +502,10 @@ Online. Without presence (a server without the `status` capability, or no
 member with a status) it is one list with no heading, since a Members heading
 would repeat the panel's own. Within a section, members sort by status, then
 name. A server may list only the most recently
-active members of a large room, with `member_count`, the number of users who have joined; the list
-then says so, and the count in its header is the total. In a room you have
+active members of a large room, with `member_count`, the number of users who have joined; the count in
+its header is the total, and the ones left out count as offline, after Offline's own count: **Offline · 14
+(of 18)**, whose tooltip says the server lists only the most recently active. With no Offline heading (no
+presence, or everyone listed online), only the header's count shows there are more. In a room you have
 joined, with the `rooms` capability, a small **+** after the header's count
 (**Add member**) opens **Add people to …**, a centered dialog with the same
 people picker as New private conversation (below): the people the client knows
