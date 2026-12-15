@@ -351,6 +351,24 @@ test('offline, a reaction queued in a thread read without joining goes once back
 	await expect(reply.getByTestId('reaction-chip')).toHaveCount(1);
 });
 
+test('offline, a reaction queued in a thread you were in goes once back without joining it again, if you left it meanwhile', async ({ preview, page }) => {
+	await preview.open();
+	await preview.openThread('thread_deploy');
+	await goOffline(preview);
+	await expect(banner(preview)).toBeVisible();
+	const reply = preview.message('Thread replies are ordinary messages');
+	await reply.hover();
+	await reply.getByRole('group', { name: 'Quick reactions' }).getByRole('button').filter({ hasText: '👍' }).click();
+	await expect(reply.getByTestId('pending-mark')).toHaveCount(1);
+	// Left meanwhile, as from another device: listed again as one to join.
+	await page.evaluate(() => (window as any).__apronPreview.rooms.get('thread_deploy').members.delete('preview_guest'));
+
+	await goOnline(preview);
+	await preview.waitForSent('reactions', (p) => p.emojis?.includes('👍'));
+	await expect(reply.getByTestId('pending-mark')).toHaveCount(0);
+	expect((await preview.sent('room_join')).filter((p) => p.room_id === 'thread_deploy')).toEqual([]);
+});
+
 test('offline, an empty thread opened before says it is empty, not that it waits for the network', async ({ preview, page }) => {
 	await preview.open();
 	await page.getByRole('button', { name: 'New thread in general', exact: true }).click();

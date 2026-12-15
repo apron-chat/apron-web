@@ -339,10 +339,10 @@ Meanwhile the page keeps everything it had:
   the server refuses stays, red, and the rest go on; an answer this client
   doesn't know counts as refused. One cut
   off by Disconnect waits for the next connection. A reaction, edit or delete
-  in a room read without joining goes as it would have online, a reaction joining
-  the room first (a message there waits to be sent once joined: "Join once
-  you’re back online"); an edit or
-  delete of a message from before a reload whose room hasn't loaded yet loads
+  in a room read without joining goes as it would have online: a reaction made
+  there joins the room first, while one made before you left the room doesn't. A
+  message there waits to be sent once joined ("Join once you’re back online"). An
+  edit or delete of a message from before a reload whose room hasn't loaded yet loads
   back to it first. One for a room that is no longer joined (nor listed, for a
   reaction, edit or delete) says "That room is no longer here".
 - **Search local history** searches what is here; "Load more" for a room's
