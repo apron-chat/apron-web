@@ -160,8 +160,8 @@ A leak shows over that: a room view held on each switch adds thousands of nodes.
 budget, compare heap snapshots (DevTools' Memory panel, or `HeapProfiler.takeHeapSnapshot`) taken after a few
 rounds and after many more, grouped by constructor.
 
-The heap's counts hold within about 1 KB between runs on one machine (20 KB over the repeat probe's ten
-rounds); nodes and listeners don't move. `tabMB` takes in what the JS heap leaves out (the DOM, layout and
+On the budget's fake clock the heap's counts hold within about 1 KB between runs, the repeat probe's too (in
+`qa perf`'s real time, within a few tens of KB); nodes and listeners don't move. `tabMB` takes in what the JS heap leaves out (the DOM, layout and
 style data, decoded images, canvases, compiled code), but moves by a percent or two between runs as the process
 returns freed memory to the system or doesn't yet, so it is only compared between builds (`qa perf`, `qa ab
 --perf`), not budgeted. The service worker runs in another process and isn't counted.
