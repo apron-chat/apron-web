@@ -153,16 +153,17 @@ Each count is read after a full garbage collection, so it is what the page holds
 An interaction that adds to the page (sending messages, opening preferences) grows them by what it adds, and one
 that replaces a big view with a smaller one (switching rooms) shrinks them. A leak is growth that repeats: a view
 still held after it closes, a listener never removed, a cache with no bound. `switch-room-repeat-busy` looks for
-it: five round trips between two rooms to load both and let V8 optimize the code, then ten more, measured. Its
-heap still grows by about 16 KB a round, which a heap snapshot puts on the browser's side (compiled code, and the
-performance timeline's entries for each route change and paint), not the app's; nodes and listeners don't grow.
-A leak shows over that: a room view held on each switch adds thousands of nodes. When a probe's growth is over
+it: one round trip between two rooms to load both, then five more, measured. Nodes and listeners don't grow. The
+heap grows by about 100 KB a round at first, falling to 16 KB by the sixth, which a heap snapshot puts on the
+browser's side (V8 optimizing the code, and the performance timeline's entries for each route change and paint),
+not the app's; the fake clock makes it the same each run. A leak shows over that: a room view held on each switch
+adds thousands of nodes, and the heap's slack (64 KB) lets through less than 13 KB a round. When a probe's growth is over
 budget, compare heap snapshots (DevTools' Memory panel, or `HeapProfiler.takeHeapSnapshot`) taken after a few
 rounds and after many more, grouped by constructor.
 
 On the budget's fake clock the heap's counts hold within about 1 KB between runs, the repeat probe's too (in
-`qa perf`'s real time, within a few tens of KB); nodes and listeners don't move. `tabMB` takes in what the JS heap leaves out (the DOM, layout and
-style data, decoded images, canvases, compiled code), but moves by a percent or two between runs as the process
+`qa perf`'s real time, within a few tens of KB); nodes and listeners don't move. `tabMB` takes in what the JS
+heap leaves out (the DOM, layout and style data, decoded images, canvases, compiled code), but moves by a percent or two between runs as the process
 returns freed memory to the system or doesn't yet, so it is only compared between builds (`qa perf`, `qa ab
 --perf`), not budgeted. The service worker runs in another process and isn't counted.
 

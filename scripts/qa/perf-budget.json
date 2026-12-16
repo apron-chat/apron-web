@@ -49,10 +49,10 @@
 			"listenerGrowth": -209
 		},
 		"switch-room-repeat-busy": {
-			"layouts": 60,
-			"styleRecalcs": 200,
-			"calls": 2487470,
-			"heapGrowthKB": 159.5,
+			"layouts": 30,
+			"styleRecalcs": 100,
+			"calls": 1243735,
+			"heapGrowthKB": 518.1,
 			"nodeGrowth": 0,
 			"listenerGrowth": 0
 		},

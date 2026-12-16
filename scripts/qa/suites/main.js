@@ -30,16 +30,18 @@ const SCROLL_POINTER_RISE = 200;
 /** A busy account, for the `-busy` perf probes: 40 more rooms, and a long history in general. */
 const BUSY = { manyRooms: 40, filler: { general: 1500 } };
 
-/** switch-room-repeat-busy's round trips before it measures, and measured. */
-const SWITCH_WARMUP = 5;
-const SWITCH_ROUNDS = 10;
+/** switch-room-repeat-busy's round trips: measured, after one that loads both rooms. */
+const SWITCH_ROUNDS = 5;
 
-/** `rounds` round trips from general to room 20 and back, letting each room settle before leaving it. */
-const switchRooms = async (p, wait, rounds) => {
+/**
+ * `rounds` round trips from general to room 20 and back, letting each room settle for 500 ms before leaving it,
+ * in fake-clock steps of `step` ms (`measure`'s own when not given).
+ */
+const switchRooms = async (p, wait, rounds, step) => {
 	for (let i = 0; i < rounds; i++)
 		for (const room of ['room 20', 'general']) {
 			await roomList(p).getByText(room, { exact: true }).first().click();
-			await wait(500);
+			await wait(500, step);
 		}
 };
 
@@ -349,14 +351,15 @@ export default {
 		{ name: 'load-phone-busy', viewport: { width: VIEWPORTS.phone.width, height: VIEWPORTS.phone.height }, knobs: BUSY },
 		{ name: 'switch-room-busy', knobs: BUSY, settle: 1000, action: (p) => roomList(p).getByText('room 20', { exact: true }).first().click() },
 		{
-			// Back and forth between two rooms, once both are loaded and the code warmed up (the heap grows by a few hundred
-			// KB over the first five round trips as V8 optimizes, then levels off): what a round trip leaves behind. Its
-			// heapGrowthKB, nodeGrowth and listenerGrowth are a leak's signal, since a view still held once it closes adds
-			// to them on every round.
+			// Back and forth between two rooms, once a first round trip has loaded both: what a round trip leaves behind.
+			// Its nodeGrowth and listenerGrowth are a leak's signal, since a view still held once it closes adds to them on
+			// every round; its heapGrowthKB is mostly V8 optimizing the code over the first rounds (about 100 KB a round,
+			// falling to 16 by the sixth), which the fake clock makes the same each run. The first round counts nothing,
+			// so it takes long steps.
 			name: 'switch-room-repeat-busy',
 			knobs: BUSY,
 			settle: 1000,
-			setup: (p, { wait }) => switchRooms(p, wait, SWITCH_WARMUP),
+			setup: (p, { wait }) => switchRooms(p, wait, 1, 500),
 			action: (p, { wait }) => switchRooms(p, wait, SWITCH_ROUNDS)
 		},
 		{
