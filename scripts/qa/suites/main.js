@@ -349,15 +349,17 @@ export default {
 		// draws there, which the desktop loads can't see (panels drawn after the first screen, the pane filled newest first).
 		{ name: 'load-phone', viewport: { width: VIEWPORTS.phone.width, height: VIEWPORTS.phone.height } },
 		{ name: 'load-phone-busy', viewport: { width: VIEWPORTS.phone.width, height: VIEWPORTS.phone.height }, knobs: BUSY },
-		{ name: 'switch-room-busy', knobs: BUSY, settle: 1000, action: (p) => roomList(p).getByText('room 20', { exact: true }).first().click() },
+		// growth: false, as for every probe that replaces one view with another: see `metricsOf` in lib/budget.js.
+		{ name: 'switch-room-busy', knobs: BUSY, settle: 1000, growth: false, action: (p) => roomList(p).getByText('room 20', { exact: true }).first().click() },
 		{
 			// Back and forth between two rooms, once a first round trip has loaded both: what a round trip leaves behind.
 			// Its nodeGrowth and listenerGrowth are a leak's signal, since a view still held once it closes adds to them on
-			// every round; its heapGrowthKB is mostly V8 optimizing the code over the first rounds (about 100 KB a round,
-			// falling to 16 by the sixth), which the fake clock makes the same each run. The first round counts nothing,
-			// so it takes long steps.
+			// every round; its heapGrowthKB is mostly V8 optimizing the code (about 100 KB a round over these five, 16 a
+			// round after them), which the fake clock makes the same each run. The first round counts nothing, so it takes
+			// long steps.
 			name: 'switch-room-repeat-busy',
 			knobs: BUSY,
+			cost: 6,
 			settle: 1000,
 			setup: (p, { wait }) => switchRooms(p, wait, 1, 500),
 			action: (p, { wait }) => switchRooms(p, wait, SWITCH_ROUNDS)
@@ -377,7 +379,7 @@ export default {
 		{ name: 'sidebar-collapse', action: (p) => button(p, 'Collapse sidebar').click() },
 		{ name: 'member-list-hide', action: (p) => button(p, 'Hide member list').click() },
 		{ name: 'member-list-overlay-open', viewport: VIEWPORTS.tablet, action: (p) => p.getByRole('button', { name: /member list/i }).first().click() },
-		{ name: 'open-thread', settle: 1000, action: (p) => roomList(p).getByText('Deploy checklist', { exact: true }).first().click() },
+		{ name: 'open-thread', settle: 1000, growth: false, action: (p) => roomList(p).getByText('Deploy checklist', { exact: true }).first().click() },
 		{ name: 'open-preferences', settle: 800, action: (p) => button(p, /^Open preferences/).click() },
 		{
 			// Up the timeline from its end by wheel, the pointer resting over it as the messages pass under it. Measured from

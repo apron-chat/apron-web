@@ -11,10 +11,12 @@ const READY = '[data-testid=message-list] .ap-msg';
  * each URL once, rotating which goes first (AB, BA, AB… for two), so drift in machine load hits all sides
  * alike. Each measurement is a fresh context with the cache disabled and the CPU throttled.
  *
- * A probe is `{ name, viewport?, knobs?, setup?(page), action?(page), settle?, budget? }`: one without an `action`
+ * A probe is `{ name, viewport?, knobs?, setup?(page, { wait }), action?(page, { wait }), settle?, budget?, growth?, cost? }`:
+ * one without an `action`
  * measures the load, as the built-in `load` probe does. `knobs` set the preview's memory server
  * (`PreviewKnobs`), e.g. many rooms or long histories; `budget: false` leaves a probe whose counts follow
- * the machine's speed out of `qa budget`. Suites export theirs as `interactions`;
+ * the machine's speed out of `qa budget`, `growth: false` its memory growth (see `metricsOf` in budget.js), and
+ * `cost` weighs it for `qa budget --shard` (default 3 with `knobs`, else 1). Suites export theirs as `interactions`;
  * `selectProbes` picks them. `calls` adds each probe's JS function calls (see `measure`), named by chunk from
  * `chunkBuilds` (the served builds' directories). `clock: 'fake'` times the windows in fake time (see `measure`).
  * `tab` adds the tab's memory (`tabMB`, see `tabFootprintMB`), which takes a memory dump of the page's renderer.
@@ -285,23 +287,45 @@ async function measure(browser, url, probe, { cpu, path, reducedMotion, calls, c
  * to it.
  */
 async function tabFootprintMB(cdp, page) {
+	try {
+		return await footprintMB(cdp, page);
+	} catch (e) {
+		// A run's timings outweigh one reading: `stats` leaves NaN out.
+		console.warn(`qa perf: no tabMB for this sample: ${/** @type {Error} */ (e).message}`);
+		return NaN;
+	}
+}
+
+/** `tabFootprintMB`'s reading, which throws when the dump fails or doesn't name the page's renderer. */
+async function footprintMB(cdp, page) {
 	/** @type {any[]} */
 	const events = [];
 	const collect = (/** @type {any} */ e) => events.push(...e.value);
-	cdp.on('Tracing.dataCollected', collect);
-	const complete = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
+	/** @type {() => void} */
+	let done = () => {};
+	const complete = new Promise((resolve) => (done = () => resolve(undefined)));
 	await cdp.send('HeapProfiler.collectGarbage');
+	cdp.on('Tracing.dataCollected', collect);
+	cdp.on('Tracing.tracingComplete', done);
 	try {
 		await cdp.send('Tracing.start', {
 			traceConfig: { includedCategories: ['disabled-by-default-memory-infra', 'disabled-by-default-devtools.timeline'], excludedCategories: ['*'], memoryDumpConfig: { triggers: [] } },
 			transferMode: 'ReportEvents'
 		});
-		const { success } = await cdp.send('Tracing.requestMemoryDump', { deterministic: true, levelOfDetail: 'background' });
-		await cdp.send('Tracing.end');
-		await complete;
+		let success = false;
+		try {
+			({ success } = await cdp.send('Tracing.requestMemoryDump', { deterministic: true, levelOfDetail: 'background' }));
+		} finally {
+			await cdp.send('Tracing.end');
+		}
+		/** @type {ReturnType<typeof setTimeout> | undefined} */
+		let timer;
+		const timeout = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('the trace did not complete in 10 s')), 10000)));
+		await Promise.race([complete, timeout]).finally(() => clearTimeout(timer));
 		if (!success) throw new Error('the memory dump failed');
 	} finally {
 		cdp.off('Tracing.dataCollected', collect);
+		cdp.off('Tracing.tracingComplete', done);
 	}
 	const url = page.url();
 	const frames = events.filter((e) => e.name === 'TracingStartedInBrowser').flatMap((e) => e.args?.data?.frames ?? []);
@@ -422,7 +446,9 @@ export function perfRows(result) {
 					const text = `${fmt(s.median)} [${fmt(s.min)}–${fmt(s.max)}]`;
 					if (!i) return { text };
 					const noise = s.min <= base.max && base.min <= s.max;
-					const d = base.median ? `${s.median >= base.median ? '+' : ''}${(((s.median - base.median) / base.median) * 100).toFixed(0)}%` : `${s.median - base.median >= 0 ? '+' : ''}${fmt(s.median - base.median)}`;
+					// As a percentage only of a positive count that isn't a growth: a growth's base may be negative or near 0.
+					const relative = base.median > 0 && !metric.endsWith('Growth') && !metric.endsWith('GrowthKB');
+					const d = relative ? `${s.median >= base.median ? '+' : ''}${(((s.median - base.median) / base.median) * 100).toFixed(0)}%` : `${s.median - base.median >= 0 ? '+' : ''}${fmt(s.median - base.median)}`;
 					return { text, delta: `${noise ? '~' : ''}${d}`, noise };
 				})
 			});

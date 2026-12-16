@@ -43,10 +43,7 @@
 		"switch-room-busy": {
 			"layouts": 2,
 			"styleRecalcs": 12,
-			"calls": 85631,
-			"heapGrowthKB": -2133,
-			"nodeGrowth": -4799,
-			"listenerGrowth": -209
+			"calls": 85631
 		},
 		"switch-room-repeat-busy": {
 			"layouts": 30,
@@ -91,10 +88,7 @@
 		"open-thread": {
 			"layouts": 4,
 			"styleRecalcs": 14,
-			"calls": 64815,
-			"heapGrowthKB": -66.8,
-			"nodeGrowth": -822,
-			"listenerGrowth": -24
+			"calls": 64815
 		},
 		"open-preferences": {
 			"layouts": 3,
