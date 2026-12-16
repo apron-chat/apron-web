@@ -45,25 +45,45 @@
 			"styleRecalcs": 12,
 			"calls": 85631
 		},
+		"switch-room-repeat-busy": {
+			"layouts": 30,
+			"styleRecalcs": 100,
+			"calls": 1243735,
+			"heapGrowthKB": 518.1,
+			"nodeGrowth": 0,
+			"listenerGrowth": 0
+		},
 		"send-message-busy": {
 			"layouts": 38,
 			"styleRecalcs": 19,
-			"calls": 298282
+			"calls": 298282,
+			"heapGrowthKB": 415,
+			"nodeGrowth": 177,
+			"listenerGrowth": 6
 		},
 		"sidebar-collapse": {
 			"layouts": 3,
 			"styleRecalcs": 5,
-			"calls": 3876
+			"calls": 3876,
+			"heapGrowthKB": 353.9,
+			"nodeGrowth": 119,
+			"listenerGrowth": 0
 		},
 		"member-list-hide": {
 			"layouts": 1,
 			"styleRecalcs": 5,
-			"calls": 1175
+			"calls": 1175,
+			"heapGrowthKB": 287.4,
+			"nodeGrowth": 5,
+			"listenerGrowth": 0
 		},
 		"member-list-overlay-open": {
 			"layouts": 0,
 			"styleRecalcs": 4,
-			"calls": 473
+			"calls": 473,
+			"heapGrowthKB": 283.3,
+			"nodeGrowth": 5,
+			"listenerGrowth": 0
 		},
 		"open-thread": {
 			"layouts": 4,
@@ -73,42 +93,66 @@
 		"open-preferences": {
 			"layouts": 3,
 			"styleRecalcs": 9,
-			"calls": 4703
+			"calls": 4703,
+			"heapGrowthKB": 463.8,
+			"nodeGrowth": 265,
+			"listenerGrowth": 6
 		},
 		"scroll-timeline": {
 			"layouts": 6,
 			"styleRecalcs": 6,
-			"calls": 6039
+			"calls": 6039,
+			"heapGrowthKB": 162.9,
+			"nodeGrowth": 137,
+			"listenerGrowth": 0
 		},
 		"type-composer-role": {
 			"layouts": 46,
 			"styleRecalcs": 1,
-			"calls": 29062
+			"calls": 29062,
+			"heapGrowthKB": 114.8,
+			"nodeGrowth": 0,
+			"listenerGrowth": 0
 		},
 		"type-composer": {
 			"layouts": 36,
 			"styleRecalcs": 6,
-			"calls": 28410
+			"calls": 28410,
+			"heapGrowthKB": 240.5,
+			"nodeGrowth": 119,
+			"listenerGrowth": 2
 		},
 		"type-composer-lines": {
 			"layouts": 17,
 			"styleRecalcs": 0,
-			"calls": 7204
+			"calls": 7204,
+			"heapGrowthKB": 5.7,
+			"nodeGrowth": 0,
+			"listenerGrowth": 0
 		},
 		"hover-messages": {
 			"layouts": 6,
 			"styleRecalcs": 10,
-			"calls": 6603
+			"calls": 6603,
+			"heapGrowthKB": 204.3,
+			"nodeGrowth": 143,
+			"listenerGrowth": 0
 		},
 		"hover-toolbar": {
 			"layouts": 0,
 			"styleRecalcs": 13,
-			"calls": 267
+			"calls": 267,
+			"heapGrowthKB": 146.2,
+			"nodeGrowth": 36,
+			"listenerGrowth": 0
 		},
 		"message-menu": {
 			"layouts": 4,
 			"styleRecalcs": 11,
-			"calls": 3050
+			"calls": 3050,
+			"heapGrowthKB": 120.1,
+			"nodeGrowth": 17,
+			"listenerGrowth": 0
 		}
 	},
 	"bundle": {

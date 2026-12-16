@@ -9,7 +9,16 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 /** The counted metrics, by kind of probe. A load probe has no `action`. */
 const LOAD = ['requests', 'startupJsKB', 'domNodes', 'layouts', 'styleRecalcs', 'calls', 'heapMB'];
-const INTERACTION = ['layouts', 'styleRecalcs', 'calls'];
+const INTERACTION = ['layouts', 'styleRecalcs', 'calls', 'heapGrowthKB', 'nodeGrowth', 'listenerGrowth'];
+/** What an interaction leaves behind in memory. */
+const GROWTH = ['heapGrowthKB', 'nodeGrowth', 'listenerGrowth'];
+
+/**
+ * The metrics a probe is budgeted on. `growth: false` leaves out what an interaction leaves behind, for one that
+ * replaces a view with another (switching rooms), whose growth is the new view's size less the old one's: a
+ * saving in the old view would read as growth.
+ */
+const metricsOf = (probe) => (probe.action ? INTERACTION.filter((m) => probe.growth !== false || !GROWTH.includes(m)) : LOAD);
 
 /**
  * How far over its baseline a metric may go before the check fails. On the fake clock bytes, requests and DOM
@@ -31,7 +40,10 @@ const SLACK = {
 	layouts: { abs: 3, rel: 0.15 },
 	styleRecalcs: { abs: 3, rel: 0.15 },
 	calls: { abs: 20, rel: 0.005 },
-	heapMB: { abs: 0.2, rel: 0.05 }
+	heapMB: { abs: 0.2, rel: 0.05 },
+	heapGrowthKB: { abs: 64, rel: 0.1 },
+	nodeGrowth: { abs: 2, rel: 0.01 },
+	listenerGrowth: { abs: 1, rel: 0 }
 };
 /** An interaction's, where they differ from the load's. */
 const INTERACTION_SLACK = { layouts: { abs: 1, rel: 0 }, styleRecalcs: { abs: 1, rel: 0 } };
@@ -39,7 +51,7 @@ const INTERACTION_SLACK = { layouts: { abs: 1, rel: 0 }, styleRecalcs: { abs: 1,
 /** The highest value `metric` may reach against a baseline of `base`, on the load or an interaction. */
 export const limitOf = (metric, base, interaction = false) => {
 	const slack = (interaction && INTERACTION_SLACK[metric]) || SLACK[metric];
-	return base + Math.max(slack.abs, base * slack.rel);
+	return base + Math.max(slack.abs, Math.abs(base) * slack.rel);
 };
 
 /**
@@ -47,7 +59,7 @@ export const limitOf = (metric, base, interaction = false) => {
  * probe on one, the busy ones (`knobs`, a slow load) spread out first. The same split on every machine.
  */
 export function shardOf(probes, index, count) {
-	const cost = (p) => (p.knobs ? 3 : 1);
+	const cost = (p) => p.cost ?? (p.knobs ? 3 : 1);
 	const load = Array(count).fill(0);
 	const shard = new Map();
 	for (const p of [...probes].sort((a, b) => cost(b) - cost(a))) {
@@ -64,7 +76,7 @@ export function countsOf(result, probes) {
 	const counts = { probes: {}, bundle: {} };
 	for (const probe of probes) {
 		const stats = result.probes[probe.name][label].stats;
-		counts.probes[probe.name] = Object.fromEntries((probe.action ? INTERACTION : LOAD).map((m) => [m, round(stats[m].median)]));
+		counts.probes[probe.name] = Object.fromEntries(metricsOf(probe).map((m) => [m, round(stats[m].median)]));
 	}
 	const bundle = result.bundle?.[label];
 	if (bundle) counts.bundle = { jsGzipKB: round(bundle.js.gzipKb), cssGzipKB: round(bundle.css.gzipKb) };
@@ -82,7 +94,7 @@ export function samplesOf(result, probes) {
 	const probesOut = {};
 	for (const probe of probes) {
 		const { samples, stats } = result.probes[probe.name][label];
-		const metrics = (probe.action ? INTERACTION : LOAD).filter((m) => m in samples[0]);
+		const metrics = metricsOf(probe).filter((m) => m in samples[0]);
 		probesOut[probe.name] = Object.fromEntries(metrics.map((m) => [m, { median: round(stats[m].median), min: round(stats[m].min), max: round(stats[m].max), runs: samples.map((s) => round(s[m])) }]));
 		if (samples[0].chunks) {
 			const names = [...new Set(samples.flatMap((s) => Object.keys(s.chunks)))].sort();

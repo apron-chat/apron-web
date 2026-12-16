@@ -39,8 +39,8 @@ const HELP = `npm run qa -- <command> [options]
                          [--label a --label b] [--runs 5] [--cpu 4] [--suite main] [--only load,type-composer]
                          [--build dirA --build dirB] [--out file.json] [--calls: JS function calls too]
   budget --build <dir>   Check a preview build's counts (layouts, style recalcs, DOM nodes, requests,
-                         bytes) per perf probe against scripts/qa/perf-budget.json; exits 1 when one is
-                         over. --update rewrites the baseline (--changed: only counts that moved past their slack,
+                         bytes, the memory an interaction leaves behind) per perf probe against
+                         scripts/qa/perf-budget.json; exits 1 when one is over. --update rewrites the baseline (--changed: only counts that moved past their slack,
                          and new ones). Counts JS function calls too, and times the
                          windows on Playwright's fake clock. One run per probe, and --recheck (2) more of a
                          probe over budget, whose medians decide; --update takes 3. [--runs 1] [--recheck 2]
@@ -164,7 +164,7 @@ async function main() {
 			const browser = await launch();
 			let result;
 			try {
-				result = await runPerf({ browser, urls, labels, runs: int(o.runs, 5), cpu: int(o.cpu, 4), probes, path: suite.path, builds: o.build ?? [], calls: !!o.calls });
+				result = await runPerf({ browser, urls, labels, runs: int(o.runs, 5), cpu: int(o.cpu, 4), probes, path: suite.path, builds: o.build ?? [], calls: !!o.calls, tab: true });
 			} finally {
 				await browser.close();
 			}

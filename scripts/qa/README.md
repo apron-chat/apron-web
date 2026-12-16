@@ -50,8 +50,8 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
 
 - `perf` loads each URL in a fresh, cache-disabled context at 4× CPU throttle (`--cpu`), strictly
   interleaved (AB, BA, AB…), and measures load (ready, FCP, LCP, CLS, script/layout/style time, long
-  tasks, heap) and each of the suite's `interactions` (frames, worst and p95 frame, jank, layout/style/
-  script time). It prints `median [min–max]` per URL and the Δ against the first, marked `~` when the
+  tasks, heap, the tab's memory) and each of the suite's `interactions` (frames, worst and p95 frame, jank,
+  layout/style/script time, the memory it leaves behind, the tab's memory after it; see "Memory" below). It prints `median [min–max]` per URL and the Δ against the first, marked `~` when the
   ranges overlap (noise), and writes all samples as JSON. Use several runs (5–7) and read the spread:
   the machine may be busy, and it warns when its load average is high. `--only load,type-composer` picks
   probes; `qa ab --perf` runs it on both builds and adds bundle sizes.
@@ -80,8 +80,8 @@ npm run qa -- sheet .qa/sheet.json                        # curated before/after
 Timings swing by tens of percent between runs and machines; counts don't. `qa budget` loads a preview build
 and runs every perf probe (once, under reduced motion so animations don't count per frame; a probe over budget runs
 `--recheck` (2) more times and its medians decide; `--update` records medians of 3), then
-checks the counts against `scripts/qa/perf-budget.json`: layouts, style recalcs and JS function calls per
-probe; requests, startup JS, DOM nodes and heap per load; gzipped bundle sizes. CI runs it on every pull
+checks the counts against `scripts/qa/perf-budget.json`: layouts, style recalcs, JS function calls and the
+memory it leaves behind per probe; requests, startup JS, DOM nodes and heap per load; gzipped bundle sizes. CI runs it on every pull
 request (`perf-budget` in `.github/workflows/ci.yml`), on one runner. `--shard 1/3` to `3/3` splits it across
 machines if it grows: each checks its share of the probes, and the first the bundle's size.
 
@@ -128,7 +128,8 @@ The counts hold on any machine, fast or slow, busy or idle, because nothing in t
   window, in all and by chunk (`--out` lists the chunks).
 - **Slack.** An interaction's layouts and style recalcs may go 1 over its baseline. The load's may go a few
   over, since the browser still draws its frames in real time. Calls may go 0.5% over, for mouse moves
-  Playwright sends in real time. Bytes 1%.
+  Playwright sends in real time. Bytes 1%. An interaction's heap growth may go 64 KB or 10% over, its nodes 2 or
+  1%, its listeners 1.
 - **One Chromium.** A different version counts differently (one to the next moves style recalcs by a few per
   probe), so the baseline records its Chromium and the check refuses another: run it in the build
   playwright-core installs. After upgrading Playwright, record a new baseline with `--update`.
@@ -136,6 +137,40 @@ The counts hold on any machine, fast or slow, busy or idle, because nothing in t
 Across an Intel machine and three CI runners with different AMD CPUs, 38 of 42 counts were the same in every
 run, against 21 of 42 when the windows were real time. Under full CPU load on every core, every interaction's
 counts matched the baseline exactly.
+
+### Memory
+
+Each count is read after a full garbage collection, so it is what the page holds, not garbage waiting to go.
+
+| count | where | what it is |
+| --- | --- | --- |
+| `heapMB` | load, budget | the JS heap the page holds once loaded |
+| `domNodes` | load, budget | elements in the page once loaded |
+| `heapGrowthKB` | interaction, budget | what the interaction left in the JS heap, from just before it to after its `settle` |
+| `nodeGrowth` | interaction, budget | DOM nodes it left, in the page or detached and only held by JS |
+| `listenerGrowth` | interaction, budget | event listeners it left |
+| `tabMB` | both, `qa perf` and `qa ab --perf` only | the tab's memory: its renderer's private footprint, as Chrome's task manager shows it |
+
+An interaction that adds to the page (sending messages, opening preferences) grows them by what it adds. One that
+replaces a view with another (switching rooms, opening a thread) changes them by the new view's size less the old
+one's, so a saving in the old view would read as growth: such a probe sets `growth: false` and isn't budgeted on
+them. A leak is growth that repeats: a view
+still held after it closes, a listener never removed, a cache with no bound. `switch-room-repeat-busy` looks for
+it: one round trip between two rooms to load both, then five more, measured. Nodes and listeners don't grow. The
+heap grows by about 100 KB a round over those five, and about 16 KB a round after them, which a heap snapshot puts on the
+browser's side (V8 optimizing the code, and the performance timeline's entries for each route change and paint),
+not the app's; the fake clock makes it the same each run. A leak shows over that: a room view held on each switch
+adds thousands of nodes, and the heap's slack (64 KB) lets through less than 13 KB a round. When a probe's growth is over
+budget, compare heap snapshots (DevTools' Memory panel, or `HeapProfiler.takeHeapSnapshot`) taken after a few
+rounds and after many more, grouped by constructor.
+
+The budget counts JS calls with V8's precise coverage, which changes how V8 compiles the code, so its heap counts
+differ from `qa perf`'s unless that runs with `--calls` too. On the budget's fake clock the heap's counts hold within
+about 1 KB between runs, the repeat probe's too (in
+`qa perf`'s real time, within a few tens of KB); nodes and listeners don't move. `tabMB` takes in what the JS
+heap leaves out (the DOM, layout and style data, decoded images, canvases, compiled code), but moves by a percent or two between runs as the process
+returns freed memory to the system or doesn't yet, so it is only compared between builds (`qa perf`, `qa ab
+--perf`), not budgeted. The service worker runs in another process and isn't counted.
 
 
 Shot ids are `<scene>--<viewport>--<theme>.png` (extra shots add `--<suffix>`); `--filter` keeps the ids
@@ -174,8 +209,9 @@ Scenes can also set `viewports` / `themes` (subsets), `context(context, t)` (bef
 `rewriteBundle` to change the seed data; the scene fails if a rewrite stops matching), `extra(page, t)`
 (after the shot; `await t.shot('suffix')` takes more) and `timeout`. Suite-level options: `timeout`
 (default 5000 ms), `settle` (wait after load, 500 ms), `path` (`/__preview`), `beforeShot(page, t)`,
-`extra`, `contextOptions`, and `interactions` (perf probes: `{ name, viewport?, setup?(page),
-action(page), settle? }`; see `main.js`).
+`extra`, `contextOptions`, and `interactions` (perf probes: `{ name, viewport?, setup?(page, { wait }),
+action(page, { wait }), settle?, growth?, cost? }`, where `wait(ms)` lets the page's time pass on either clock; see
+`main.js` and `runPerf` in `lib/perf.js`).
 
 Use the helpers in `lib/helpers.js` rather than raw clicks: `press` taps on touch viewports and clicks
 elsewhere, `send` presses Send (Enter inserts a newline on phones), `roomsPane`, `openRoom`,
