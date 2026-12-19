@@ -871,7 +871,8 @@ export class ChatClient {
 			...(this.reconnectHeld ? { held: true } : {}),
 			...(this.reconnectHeld && this.signInNeeded ? { signInNeeded: this.signInNeeded } : {}),
 			...(this.disconnectedAt !== undefined ? { disconnectedAt: this.disconnectedAt } : {}),
-			...(this.retryingSince !== undefined ? { retryingSince: this.retryingSince } : {})
+			...(this.retryingSince !== undefined ? { retryingSince: this.retryingSince } : {}),
+			...(this.transport.checking ? { checkingConnection: true } : {})
 		};
 	}
 

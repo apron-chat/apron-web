@@ -14,6 +14,12 @@ const RECONNECT_STALL_MS = 10_000;
  * messages…" pill, no loading marks on the rooms. A reconnect that's done by then (most are) goes unseen.
  */
 export const RECONNECT_QUIET_MS = 1_500;
+/**
+ * How long the connection has to be in doubt before the room header's line says something is under way: a check
+ * of a socket that may have died while the page was away, or the way back from one that did. A live socket answers
+ * well within it, even on a phone's network just woken, so a check that finds it alive shows nothing.
+ */
+export const CONNECTION_LINE_AFTER_MS = 1_000;
 
 /** A live room with nothing to show yet: recovering, or not loaded on this connection. Not once loading failed. */
 const showsNothingYet = (live: RoomSnapshot): boolean => live.timeline.order.length === 0 && !live.recoveryError && (!live.loaded || live.recovering);
@@ -73,6 +79,7 @@ class SnapshotParts {
 	held = $state.raw<boolean | undefined>();
 	disconnectedAt = $state.raw<number | undefined>();
 	retryingSince = $state.raw<number | undefined>();
+	checkingConnection = $state.raw<boolean | undefined>();
 	authBusy = $state.raw<boolean | undefined>();
 	showReconnectDivider = $state.raw(false);
 	keptRestores = $state.raw(0);
@@ -126,6 +133,7 @@ class SnapshotParts {
 		this.held = next.held;
 		this.disconnectedAt = next.disconnectedAt;
 		this.retryingSince = next.retryingSince;
+		this.checkingConnection = next.checkingConnection;
 		this.authBusy = next.authBusy;
 		this.showReconnectDivider = next.showReconnectDivider;
 		if (next.keptRestores !== undefined) this.keptRestores = next.keptRestores;
@@ -241,6 +249,13 @@ export class SessionView {
 	 * Disconnected while the page is hidden: the client waits for it to be shown before connecting again, and nobody
 	 * is watching, so nothing says a reconnect is under way.
 	 */
+	/**
+	 * The connection, open as far as the browser knows, is being checked after the page came back (or the network
+	 * did): it may turn out dead, and a reconnect follow (`ClientSnapshot.checkingConnection`).
+	 */
+	get checkingConnection(): boolean {
+		return Boolean(this.live.checkingConnection);
+	}
 	readonly waitingToReconnect = $derived(this.live.disconnectedAt !== undefined && this.live.retryingSince === undefined);
 	/**
 	 * Not connected, and coming back as whoever is signed in: what you send waits for the connection, queued above the

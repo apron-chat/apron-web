@@ -89,7 +89,7 @@
 	import { suggestedReactions } from '$lib/protocol/suggest-reactions';
 	import { canTakeBack, queuedEdit, queuedReactions, reactionDelta, reappliedReactions } from '$lib/ui/send-queue';
 	import { MessageSelection, type MoveAuthors } from '$lib/ui/selection.svelte';
-	import { SessionView } from '$lib/ui/session.svelte';
+	import { CONNECTION_LINE_AFTER_MS, SessionView } from '$lib/ui/session.svelte';
 	import { MEMBER_LIST_WIDTHS, ROOMS_LIST_WIDTHS, SidebarLayout } from '$lib/ui/sidebar.svelte';
 	import { NARROW_MAX, WIDE_MIN } from '$lib/ui/breakpoints';
 	import { closedTerminals } from '$lib/ui/terminal-closed.svelte';
@@ -915,6 +915,17 @@
 	const updating = new SettleFlag((on) => (updatingShown = on));
 	$effect(() => updating.set(Boolean(paneRoom) && !paneCatchingUp && !checkingShown && !session.reconnectQuiet && !session.waitingToReconnect && !session.offlineShown && session.rooms.some((room) => room.id !== paneRoom?.id && room.recovering && !room.limited)));
 	$effect(() => () => updating.dispose());
+	/**
+	 * The connection is in doubt where you can see it, the same thin line: a socket checked after the page came back,
+	 * which may have died while it was away, or the way back from one that did, through its first quiet moments too,
+	 * when nothing else says so (on a phone, nothing at all says "Reconnecting…": the account bar is in the hidden
+	 * sidebar). Only once it outlasts `CONNECTION_LINE_AFTER_MS`, so a socket found alive shows nothing. Until the
+	 * stalled reconnect's pill or offline's says more, and never with the timeline's pill.
+	 */
+	let connectionLineShown = $state(false);
+	const connectionLine = new SettleFlag((on) => (connectionLineShown = on), CONNECTION_LINE_AFTER_MS);
+	$effect(() => connectionLine.set(Boolean(paneRoom) && !checkingShown && !session.offline && !session.reconnectNeedsAttention && (session.checkingConnection || (session.connection === 'reconnecting' && !session.waitingToReconnect) || (session.reconnectQuiet && paneCatchingUp))));
+	$effect(() => () => connectionLine.dispose());
 	/**
 	 * The page said the connection was down (offline, or a way back that stalled): once it's back and the open room has
 	 * caught up, it says so for a moment (`backOnline`), with what came meanwhile in the open room and what went from the
@@ -5102,7 +5113,7 @@
 				replyCount={activeThread ? threadReplyCount : undefined}
 				moreReplies={Boolean(activeThread && threadRoom?.olderAvailable)}
 				waiting={Boolean(historyWait)}
-				updating={updatingShown && !checkingShown}
+				updating={(updatingShown || connectionLineShown) && !checkingShown}
 				canEdit={canEditPane}
 				editDisabled={!paneSteady || !session.reachable}
 				canLeave={session.canManageRooms && !session.readOnly && Boolean(paneRoom?.joined)}

@@ -80,7 +80,10 @@
 		mutedWithRoom?: boolean;
 		/** A request in flight: Join and the actions menu can't be used. */
 		busy?: boolean;
-		/** Other rooms are still catching up, with this one shown as it is: a thin moving line along its foot. */
+		/**
+		 * Something is under way with this room shown as it is (other rooms still catching up, or the connection being
+		 * checked or coming back): a thin moving line along its foot.
+		 */
 		updating?: boolean;
 		/** Search local history, first in the ⋯ actions menu: it opens a <SearchPanel>. `searchHint` names its shortcut, as the item's hint. */
 		onsearch?: () => void;
