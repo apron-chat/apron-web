@@ -145,7 +145,7 @@ test('a connection dropped while the tab is hidden says nothing there, and once 
 	await expect(headerLine(preview)).toHaveCount(0);
 });
 
-test('coming back to the tab after a while runs the header\u2019s line while its socket is checked, and nothing if it answers at once', async ({ preview, page }) => {
+test('coming back to the tab after a while runs the header\u2019s line while its socket is checked, nothing if it answers at once, and the stall pill 10 s after coming back', async ({ preview, page }) => {
 	await openWithStatus(preview);
 	await stopClock(preview);
 	/** Hidden for long enough that coming back checks the socket: the date moves on too, which the page counts it by. */
@@ -167,11 +167,30 @@ test('coming back to the tab after a while runs the header\u2019s line while its
 	await hideAWhile();
 	await hold(preview);
 	await setHidden(preview, false);
-	await page.clock.runFor(LINE_AFTER_MS - 1);
+	// From here the date moves on with the clock, a little at a time: the stall counts by it.
+	let shown = 0;
+	const runOn = async (ms: number) => {
+		for (let left = ms; left > 0; ) {
+			const step = Math.min(100, left);
+			shown += step;
+			left -= step;
+			await page.clock.setFixedTime(NOW.getTime() + away + shown);
+			await page.clock.runFor(step);
+		}
+	};
+	await runOn(LINE_AFTER_MS - 1);
 	await expect(headerLine(preview)).toHaveCount(0);
-	await page.clock.runFor(1);
+	await runOn(1);
 	await expect(headerLine(preview)).toBeVisible();
 	await expect(page.locator('.ap-shell-banner, .ap-connection-pill, .ap-tlstatus')).toHaveCount(0);
+	// Still nothing back, nor from the connection opened beside it: the stall counts from coming back, not from the
+	// reconnect that the check gave way to, and its pill takes over from the line.
+	await runOn(STALL_MS - LINE_AFTER_MS - 1);
+	await expect(page.locator('.ap-connection-pill')).toHaveCount(0);
+	await expect(headerLine(preview)).toBeVisible();
+	await runOn(1);
+	await expect(page.locator('.ap-connection-pill').getByRole('button', { name: 'Try Again' })).toBeVisible();
+	await expect(headerLine(preview)).toHaveCount(0);
 	// The answer comes: the line goes.
 	await page.clock.resume();
 	await release(preview);
@@ -262,4 +281,45 @@ test('a way back that stalls keeps the composer, the keyboard in it, and what is
 	await expect(preview.composer()).toBeFocused();
 	await page.keyboard.type('.');
 	await expect(preview.composer()).toHaveText('Writing at length.');
+});
+
+test.describe('a way back whose open room takes a while to catch up', () => {
+	/** How late the memory server answers each history request, so the open room's catching up outlasts the pill's wait. */
+	const HISTORY_DELAY_MS = 2_000;
+	test.use({ knobs: { capabilities: ['status'], historyDelayMs: HISTORY_DELAY_MS } });
+
+	test('hands the header\u2019s line over to "Checking for new messages…" with no moment of neither', async ({ preview, page }) => {
+		await openWithStatus(preview);
+		await page.clock.runFor(HISTORY_DELAY_MS * 4);
+		await stopClock(preview);
+		// The date moves on with the clock, a little at a time: how long the line has shown counts by it.
+		let at = 0;
+		const runOn = async (ms: number) => {
+			for (let left = ms; left > 0; ) {
+				const step = Math.min(50, left);
+				at += step;
+				left -= step;
+				await page.clock.setFixedTime(NOW.getTime() + at);
+				await page.clock.runFor(step);
+			}
+		};
+		await hold(preview);
+		await drop(preview);
+		await runOn(QUIET_MS);
+		await expect(headerLine(preview)).toBeVisible();
+		// Back: the open room catches up. Each step, the line or the pill says so, until the pill does.
+		await release(preview);
+		const pill = page.getByText('Checking for new messages…');
+		for (let ran = 0; ; ran += 50) {
+			const [line, checking] = await Promise.all([headerLine(preview).count(), pill.count()]);
+			expect(line + checking, `after ${ran} ms`).toBeGreaterThan(0);
+			if (checking) break;
+			if (ran > HISTORY_DELAY_MS) throw new Error('the pill never showed');
+			await runOn(50);
+		}
+		await expect(headerLine(preview)).toHaveCount(0);
+		await runOn(HISTORY_DELAY_MS * 2);
+		await expect(pill).toHaveCount(0);
+		await expect(headerLine(preview)).toHaveCount(0);
+	});
 });

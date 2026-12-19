@@ -27,8 +27,8 @@
 		/** The pane's history waits, as the server asked (`retry_after`): "Waiting" in place of a failure. The timeline's notice counts it down. */
 		waiting?: boolean;
 		/**
-		 * Something is under way with this room shown as it is (the design RoomHeader's `updating`): other rooms still
-		 * catching up, or the connection in doubt (checked after the page came back, or reconnecting).
+		 * The connection is in doubt with this room shown as it is (the design RoomHeader's `updating`): checked after
+		 * the page came back, or reconnecting.
 		 */
 		updating?: boolean;
 		/** Offer Edit for the room, or the open thread (capability `rooms`): its title and description. */

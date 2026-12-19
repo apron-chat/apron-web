@@ -860,8 +860,8 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 /* A private room's or thread's header: washed with its cards' plum, its lock in the hue. */
 .ap-roomhead-private { background: color-mix(in srgb, var(--private-soft) 60%, var(--bg-100)); }
 .ap-roomhead-private .ap-lock { color: var(--private); }
-/* Something under way with this room shown as it is (`updating`: other rooms catching up, the connection checked or coming
-   back): a short accent glint running along the header's foot. */
+/* Something under way with this room shown as it is (`updating`: the connection checked or coming back): a short accent
+   glint running along the header's foot. */
 .ap-roomhead-updating { position: absolute; inset-inline: 0; bottom: 0; height: 2px; overflow: hidden; pointer-events: none; animation: ap-roomhead-updating-in var(--duration-medium) ease-out; }
 .ap-roomhead-updating::after { content: ''; position: absolute; top: 0; bottom: 0; inset-inline-start: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: ap-roomhead-updating 1.4s ease-in-out infinite; }
 @keyframes ap-roomhead-updating { from { transform: translateX(-100%); } to { transform: translateX(250%); } }

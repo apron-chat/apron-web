@@ -184,22 +184,26 @@ from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
 back to it. Most reconnects are done by then, so they say nothing. Only the
 room header's thin line runs, once the way back has taken a second, until the
-open room has caught up, the stall's pill or offline's says more, or the
-timeline's pill takes over: on a phone, whose account bar is out of sight, it's
-the only sign that anything is under way. A tab
+open room has caught up or another pill says more: the stall's or offline's, or
+the timeline's, which it stays up for, so one hands over to the other with no
+moment of neither. On a phone, whose account bar is out of sight, it's the only
+sign that anything is under way. A tab
 waiting while hidden shows nothing either, and the pill's "Still trying to
 reconnect…" also counts only from then, never the time the tab was away (hiding
 the tab mid-reconnect stops the count; a browser offline while the tab shows
-still counts). Its **Try Again** shows the new attempt at once. While the server
+still counts). A way back that follows a check of the socket gone unanswered
+counts from that check: coming back to a dead socket says "Still trying" 10
+seconds after coming back, as coming back to a closed one does (or as soon as
+the check gives up, where it waits longer than that: 30 seconds after another
+went unanswered within 3 minutes). Its **Try Again** shows the new attempt at once. While the server
 has asked the client to wait (`retry_after`, or the connection status's
 `Retry-After`), the pill counts the wait down and Try Again waits with it.
 
 The pill is only for the open room or thread, whose newest messages may not be
 shown yet. Once it's current, other rooms still catching up (as after a reload
-or reconnect) show as a thin line running along the foot of the room header,
-on the same timing as the pill and never with it (the same line runs while the
-connection is in doubt: above), and the open room's own
-catch-up goes page after page before theirs. Reading back, older messages
+or reconnect) show nothing in it: only the rooms list marks each one, with a …
+at the end of its row; the open room's own catch-up goes page after page
+before theirs. Reading back, older messages
 loading show as a pill at the top of the timeline, "Loading earlier messages…"
 (or replies), over where the day floats (which steps aside meanwhile); it takes
 no space either.

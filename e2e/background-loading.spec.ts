@@ -3,8 +3,9 @@ import { NOW } from '../scripts/qa/lib/helpers.js';
 import { DEVICES, expect, test } from './fixtures';
 
 /**
- * What shows while history loads beyond the room on screen: other rooms catching up (the room header's moving line,
- * not the "Checking…" pill), and older messages loading reading back (a pill at the top of the timeline).
+ * What shows while history loads beyond the room on screen: other rooms catching up (nothing in the open room, which is
+ * current: neither the room header's moving line nor the "Checking…" pill), and older messages loading reading back (a
+ * pill at the top of the timeline).
  * The memory server answers each history request a while late, on the page's fake clock, which the test runs on.
  */
 
@@ -79,17 +80,16 @@ async function runUntil(page: Page, step: number, done: () => Promise<boolean>, 
 	}
 }
 
-test('other rooms catching up run a line under the header, and older messages loading say so at the top', async ({ preview, page }) => {
+test('other rooms catching up show nothing in the open room, and older messages loading say so at the top', async ({ preview, page }) => {
 	await openStopped(page, () => preview.open());
 	const list = page.getByTestId('message-list');
 	await expect(list.getByText('Message 80 of 80')).toBeVisible();
-	// general is current; the other rooms are still loading their newest pages, one at a time.
+	// general is current; the other rooms are still loading their newest pages, one at a time: nothing says so here.
 	const updating = page.getByTestId('room-updating');
-	await runUntil(page, 100, () => updating.isVisible());
-	await expect(updating).toBeVisible();
-	await expect(page.getByText('Checking for new messages…')).toHaveCount(0);
-	await page.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/updating.png' : undefined });
-	await runUntil(page, HISTORY_DELAY_MS, async () => (await updating.count()) === 0);
+	for (let ran = 0; ran < HISTORY_DELAY_MS * 3; ran += 200) {
+		await page.clock.fastForward(200);
+		await expect(updating).toHaveCount(0);
+	}
 	// Reading back to the top loads the page before.
 	expect(await scrollList(list)).toBe(0);
 	const older = page.getByRole('status').getByText('Loading earlier messages…');
@@ -108,7 +108,7 @@ test.describe('older messages landing after the pane moved on', () => {
 		await openStopped(page, () => preview.open());
 		const list = page.getByTestId('message-list');
 		await expect(list.getByText('Message 80 of 80')).toBeVisible();
-		await runUntil(page, LANDS_AFTER_MS, async () => (await page.getByTestId('room-updating').count()) === 0);
+		await runUntil(page, LANDS_AFTER_MS, async () => (await page.locator('.ap-room-loading').count()) === 0);
 		// engineering read once, so it opens again at its latest, with nothing to load to reach its divider.
 		await preview.openRoom('engineering');
 		await runUntil(page, LANDS_AFTER_MS, () => list.getByText('Message 80 of 80').isVisible());

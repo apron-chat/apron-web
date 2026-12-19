@@ -211,6 +211,12 @@ export class SessionView {
 	private retryAsked = false;
 	/** When the browser's network last came back (`setNetwork`): the way back counts from here, as from a drop. */
 	private networkBackAt: number | undefined;
+	/**
+	 * When the socket's check began (`checkingConnection`), while the doubt it started lasts: through the reconnect
+	 * that follows a check gone unanswered, whose stall counts from here, so coming back to a dead socket says "Still
+	 * trying" as soon as coming back to a closed one does. Over once ready again, or while a hidden tab waits.
+	 */
+	private doubtSince: number | undefined;
 	/** The last ready snapshot of this session: what a reconnect keeps showing of how you're signed in. */
 	private lastReady = $state.raw<ClientSnapshot | undefined>();
 
@@ -448,6 +454,8 @@ export class SessionView {
 		}
 		// Until then, the room on screen catches up first: its history goes before the other rooms'.
 		client.awaitRoom(this.pendingActiveRoom);
+		if (next.checkingConnection) this.doubtSince ??= Date.now();
+		else if (isSessionReady(next) || (next.disconnectedAt !== undefined && next.retryingSince === undefined)) this.doubtSince = undefined;
 		this.trackStall(next);
 		this.trackQuiet(next);
 	}
@@ -518,8 +526,9 @@ export class SessionView {
 		if (this.stallTimer) clearTimeout(this.stallTimer);
 		this.stallTimer = undefined;
 		// Counted from when the reconnect began trying where someone could see it: not the time a hidden tab waited.
+		// Where a check of the socket gone unanswered began it, from that check (`doubtSince`): its wait counts too.
 		// Counted from the network coming back, where it has since this run began: offline, no try could have stalled.
-		const since = next.retryingSince === undefined ? undefined : Math.max(next.retryingSince, this.networkBackAt ?? 0);
+		const since = next.retryingSince === undefined ? undefined : Math.max(Math.min(next.retryingSince, this.doubtSince ?? Infinity), this.networkBackAt ?? 0);
 		if (since === undefined || isSessionReady(next)) {
 			this.stalled = false;
 			return;

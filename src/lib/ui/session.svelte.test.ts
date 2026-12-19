@@ -225,6 +225,33 @@ describe('SessionView through a reconnect', () => {
 		session.dispose();
 	});
 
+	it('counts a stall from the check that found the socket dead, and not from a check it answered', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		// Back after a while: the check is answered, and the next drop counts from itself.
+		session.apply(live({ checkingConnection: true }), client());
+		vi.advanceTimersByTime(3_000);
+		session.apply(live(), client());
+		vi.advanceTimersByTime(60_000);
+		session.apply(dropped(Date.now(), { retryingSince: Date.now() }), client());
+		vi.advanceTimersByTime(9_999);
+		expect(session.stalled).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(session.stalled).toBe(true);
+		session.apply(live(), client());
+		// The check goes unanswered for 5 s, and the way back after it: stalled 10 s from the check, not from the drop.
+		session.apply(live({ checkingConnection: true }), client());
+		vi.advanceTimersByTime(5_000);
+		session.apply(dropped(Date.now(), { retryingSince: Date.now() }), client());
+		vi.advanceTimersByTime(4_999);
+		expect(session.stalled).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(session.stalled).toBe(true);
+		session.dispose();
+	});
+
 	it('keeps what it showed of the session while reconnecting, stalled too, as offline', () => {
 		vi.useFakeTimers();
 		onTestFinished(() => { vi.useRealTimers(); });

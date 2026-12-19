@@ -906,29 +906,24 @@
 	$effect(() => checking.set(session.connection !== 'reconnecting' && !session.reconnectQuiet && !session.waitingToReconnect && !session.offlineShown && paneCatchingUp));
 	$effect(() => () => checking.dispose());
 	/**
-	 * Other rooms are still catching up while this one is shown as it is: the room header's thin moving line
-	 * (`updating`), not the pill, since nothing on screen is out of date; once the pill is gone, so the two don't
-	 * show together. Not for rooms held by a history wait, whose recovery fetches nothing until it's over. Through a
-	 * quiet reconnect's first moments, like the pill, nothing.
-	 */
-	let updatingShown = $state(false);
-	const updating = new SettleFlag((on) => (updatingShown = on));
-	$effect(() => updating.set(Boolean(paneRoom) && !paneCatchingUp && !checkingShown && !session.reconnectQuiet && !session.waitingToReconnect && !session.offlineShown && session.rooms.some((room) => room.id !== paneRoom?.id && room.recovering && !room.limited)));
-	$effect(() => () => updating.dispose());
-	/**
-	 * The connection is in doubt where you can see it, the same thin line: a socket checked after the page came back,
-	 * which may have died while it was away, or the way back from one that did, through its first quiet moments too,
-	 * when nothing else says so (on a phone, nothing at all says "Reconnecting…": the account bar is in the hidden
-	 * sidebar). Only once it outlasts `CONNECTION_LINE_AFTER_MS`, so a socket found alive shows nothing. Until the
-	 * stalled reconnect's pill or offline's says more, and never with the timeline's pill.
+	 * The connection is in doubt where you can see it: the room header's thin moving line. A socket checked after the
+	 * page came back, which may have died while it was away, or the way back from one that did, through its first
+	 * quiet moments too, when nothing else says so (on a phone, nothing at all says "Reconnecting…": the account bar
+	 * is in the hidden sidebar). Only once it outlasts `CONNECTION_LINE_AFTER_MS`, so a socket found alive shows
+	 * nothing. Once shown, it stays while the open pane catches up over the connection that's back, until the
+	 * timeline's pill takes over, so the two meet with no gap; it stops for the stalled reconnect's pill or offline's, and never shows with the timeline's.
+	 * Other rooms catching up don't run it: the open one is current, and the rooms list marks which.
 	 */
 	let connectionLineShown = $state(false);
 	const connectionLine = new SettleFlag((on) => (connectionLineShown = on), CONNECTION_LINE_AFTER_MS);
 	// The doubt first: settled, as nearly always, nothing else is read, so the effect doesn't run again with each message.
-	$effect(() => connectionLine.set((session.connectionInDoubt || (session.reconnectQuiet && paneCatchingUp)) && !session.reconnectNeedsAttention && !session.offline && !checkingShown && Boolean(paneRoom)));
+	$effect(() => connectionLine.set((session.connectionInDoubt || ((session.reconnectQuiet || (connectionLineShown && session.connection === 'connected')) && paneCatchingUp)) && !session.reconnectNeedsAttention && !session.offline && !checkingShown && Boolean(paneRoom)));
 	$effect(() => () => connectionLine.dispose());
-	/** The header's line, for either, and never with the timeline's pill. One value: the header's props are read again together. */
-	const headerLineShown = $derived((updatingShown || connectionLineShown) && !checkingShown);
+	/**
+	 * The header's line, never with the pill that takes over from it, the timeline's or the stall's: it stops as that
+	 * shows, rather than lingering. One value: the header's props are read again together.
+	 */
+	const headerLineShown = $derived(connectionLineShown && !checkingShown && !session.reconnectNeedsAttention);
 	/**
 	 * The page said the connection was down (offline, or a way back that stalled): once it's back and the open room has
 	 * caught up, it says so for a moment (`backOnline`), with what came meanwhile in the open room and what went from the
