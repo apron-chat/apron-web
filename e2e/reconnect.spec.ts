@@ -140,7 +140,8 @@ test('a connection dropped while the tab is hidden says nothing there, and once 
 	await page.clock.resume();
 	await release(preview);
 	await expect(ownDot(preview, 'online')).toBeVisible();
-	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	// Back: said as "Connected" only where the way down was said, which its last instant of quiet may just have.
+	await expect(page.getByTestId('connection-status')).toHaveText(/^(Connected)?$/);
 	await expect(preview.message('Welcome to Apron!')).toBeVisible();
 	await expect(headerLine(preview)).toHaveCount(0);
 });
@@ -220,7 +221,8 @@ test('a short drop while the tab shows keeps the page as it was, and what is typ
 	await expect(ownDot(preview, 'online')).toBeVisible();
 	await expect(page.getByTestId('send-button')).toBeEnabled();
 	await expect(preview.composer()).toHaveText('Back in a bit');
-	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+	// A way down that said nothing says nothing coming back either (unless its quiet had just run out).
+	await expect(page.getByTestId('connection-status')).toHaveText(/^(Connected)?$/);
 });
 
 test('a way back that takes longer says so after its first moments, then goes quiet again', async ({ preview, page }) => {
@@ -321,5 +323,64 @@ test.describe('a way back whose open room takes a while to catch up', () => {
 		await runOn(HISTORY_DELAY_MS * 2);
 		await expect(pill).toHaveCount(0);
 		await expect(headerLine(preview)).toHaveCount(0);
+	});
+});
+
+test.describe('on a phone, where the account bar is out of sight', () => {
+	/** How long the connection is in doubt before the room header says it in words (`CONNECTION_WORDS_AFTER_MS`, `$lib/ui/session.svelte`). */
+	const WORDS_AFTER_MS = 5_000;
+	test.use({ ...DEVICES.phone });
+
+	test('the room header says "Reconnecting…" once the doubt has lasted, and again once the stall pill is put away', async ({ preview, page }) => {
+		await preview.open('#room=general');
+		await expect(preview.message('Welcome to Apron!')).toBeVisible();
+		await stopClock(preview);
+		const words = page.getByTestId('room-connection-words');
+		// Away long enough to check the socket coming back, which hears nothing.
+		await setHidden(preview, true);
+		await page.clock.runFor(PROBE_AFTER_HIDDEN_MS);
+		const away = PROBE_AFTER_HIDDEN_MS;
+		await page.clock.setFixedTime(NOW.getTime() + away);
+		await hold(preview);
+		await setHidden(preview, false);
+		let shown = 0;
+		const runOn = async (ms: number) => {
+			for (let left = ms; left > 0; ) {
+				const step = Math.min(100, left);
+				shown += step;
+				left -= step;
+				await page.clock.setFixedTime(NOW.getTime() + away + shown);
+				await page.clock.runFor(step);
+			}
+		};
+		await runOn(LINE_AFTER_MS);
+		await expect(headerLine(preview)).toBeVisible();
+		await runOn(WORDS_AFTER_MS - LINE_AFTER_MS - 1);
+		await expect(words).toHaveCount(0);
+		await runOn(1);
+		// In place of the topic, beside the line: the check has given way to a reconnect by now, or is about to.
+		await expect(words).toBeVisible();
+		await expect(words).toHaveText(/^(Connecting|Reconnecting)…$/);
+		await runOn(1_000);
+		await expect(words).toHaveText('Reconnecting…');
+		await expect(headerLine(preview)).toBeVisible();
+		// Stalled: the pill says it, with Try Again, and the header says nothing more.
+		await runOn(STALL_MS - WORDS_AFTER_MS - 1_000);
+		await expect(page.locator('.ap-connection-pill').getByRole('button', { name: 'Try Again' })).toBeVisible();
+		await expect(words).toHaveCount(0);
+		await expect(headerLine(preview)).toHaveCount(0);
+		// Put away: the header says it again, its words at once and the line after its second.
+		await page.getByTestId('connection-dismiss').click();
+		await expect(page.locator('.ap-connection-pill')).toHaveCount(0);
+		await expect(words).toHaveText('Reconnecting…');
+		await runOn(LINE_AFTER_MS);
+		await expect(headerLine(preview)).toBeVisible();
+		await expect(page.getByTestId('connection-status')).toHaveText('Still trying to reconnect…');
+		// Back: all of it goes, and it says so, having said it was down.
+		await page.clock.resume();
+		await release(preview);
+		await expect(words).toHaveCount(0);
+		await expect(headerLine(preview)).toHaveCount(0);
+		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	});
 });

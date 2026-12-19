@@ -70,7 +70,7 @@
 	import { attachmentLimits, composerAction, isAvatarCommand, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
 	import { Commands } from '$lib/ui/command-offer.svelte';
 	import { DEFAULT_ROOM_ID } from '$lib/protocol/client-types';
-	import { serverLabel } from '$lib/ui/connection';
+	import { pillKey, serverLabel } from '$lib/ui/connection';
 	import { directory, type TextOrigin } from '$lib/ui/directory.svelte';
 	import { FeedbackState, refusedAs, type Feedback } from '$lib/ui/feedback.svelte';
 	import type { LiveComposer } from '$lib/ui/live-composer.svelte';
@@ -899,11 +899,11 @@
 	/** `paneCatchingUp`, as the floating pill shows it: only once it outlasts a moment, then for a moment at least. */
 	let checkingShown = $state(false);
 	const checking = new SettleFlag((on) => (checkingShown = on));
-	// Checking for what came meanwhile, once there is a connection to check over: while reconnecting, nothing can be,
-	// and the account bar says "Reconnecting…" (the pill under the header too, once it stalls). None while a hidden
-	// tab waits to reconnect, nor for the way back's first moments, so a quick way back (as most are, coming back to
-	// the tab) shows nothing.
-	$effect(() => checking.set(session.connection !== 'reconnecting' && !session.reconnectQuiet && !session.waitingToReconnect && !session.offlineShown && paneCatchingUp));
+	// Checking for what came meanwhile, once there is a connection to check over: while reconnecting, or connecting
+	// with the view from before up (a reload), nothing can be, and the header's line says it's on its way (the account
+	// bar too, and the pill under the header once a reconnect stalls). None while a hidden tab waits to reconnect, nor
+	// for the way back's first moments, so a quick way back (as most are, coming back to the tab) shows nothing.
+	$effect(() => checking.set(session.connection === 'connected' && !session.reconnectQuiet && !session.waitingToReconnect && !session.offlineShown && paneCatchingUp));
 	$effect(() => () => checking.dispose());
 	/**
 	 * The connection is in doubt where you can see it: the room header's thin moving line. A socket checked after the
@@ -911,19 +911,24 @@
 	 * quiet moments too, when nothing else says so (on a phone, nothing at all says "Reconnecting…": the account bar
 	 * is in the hidden sidebar). Only once it outlasts `CONNECTION_LINE_AFTER_MS`, so a socket found alive shows
 	 * nothing. Once shown, it stays while the open pane catches up over the connection that's back, until the
-	 * timeline's pill takes over, so the two meet with no gap; it stops for the stalled reconnect's pill or offline's, and never shows with the timeline's.
-	 * Other rooms catching up don't run it: the open one is current, and the rooms list marks which.
+	 * timeline's pill takes over, so the two meet with no gap; it stops for the stalled reconnect's pill (back once that's
+	 * put away) or offline, and never shows with the timeline's. After a reload, the first connection runs it too, with
+	 * the view from before up. Other rooms catching up don't run it: the open one is current, and the rooms list marks which.
 	 */
 	let connectionLineShown = $state(false);
+	/** What `ConnectionNotice`'s pill was put away for (`pillKey`). */
+	let connectionDismissedFor = $state<string>();
+	/** The stalled reconnect's pill shows, until put away. Read only once it has stalled: not with each message. */
+	const stallPillShown = $derived(session.reconnectNeedsAttention && connectionDismissedFor !== pillKey(session));
 	const connectionLine = new SettleFlag((on) => (connectionLineShown = on), CONNECTION_LINE_AFTER_MS);
 	// The doubt first: settled, as nearly always, nothing else is read, so the effect doesn't run again with each message.
-	$effect(() => connectionLine.set((session.connectionInDoubt || ((session.reconnectQuiet || (connectionLineShown && session.connection === 'connected')) && paneCatchingUp)) && !session.reconnectNeedsAttention && !session.offline && !checkingShown && Boolean(paneRoom)));
+	$effect(() => connectionLine.set((session.connectionInDoubt || ((session.reconnectQuiet || (connectionLineShown && session.connection === 'connected')) && paneCatchingUp)) && !stallPillShown && !session.offline && !checkingShown && Boolean(paneRoom)));
 	$effect(() => () => connectionLine.dispose());
 	/**
 	 * The header's line, never with the pill that takes over from it, the timeline's or the stall's: it stops as that
 	 * shows, rather than lingering. One value: the header's props are read again together.
 	 */
-	const headerLineShown = $derived(connectionLineShown && !checkingShown && !session.reconnectNeedsAttention);
+	const headerLineShown = $derived(connectionLineShown && !checkingShown && !stallPillShown);
 	/**
 	 * The page said the connection was down (offline, or a way back that stalled): once it's back and the open room has
 	 * caught up, it says so for a moment (`backOnline`), with what came meanwhile in the open room and what went from the
@@ -981,6 +986,14 @@
 	$effect(() => () => {
 		appIcon.offline = false;
 	});
+	/**
+	 * The connection's state in words, on a phone's room header, where the account bar can't be seen: once it has been
+	 * in doubt for `CONNECTION_WORDS_AFTER_MS` ("Connecting…", "Reconnecting…"), or once a pill that said it, the stalled
+	 * reconnect's or offline's, was put away. Not while a pill says it.
+	 */
+	const headerWords = $derived(
+		session.offlineShown ? (offlineDismissed ? 'Offline' : undefined) : stallPillShown ? undefined : session.reconnectNeedsAttention ? (session.connectionWords ?? 'Reconnecting…') : session.connectionWords
+	);
 	/** Older messages load above those shown, reading back: a pill at the top of the timeline says so. */
 	let olderShown = $state(false);
 	/** The room or thread whose older messages the pill is for: switched away from, it doesn't linger over the next. */
@@ -5112,6 +5125,7 @@
 				moreReplies={Boolean(activeThread && threadRoom?.olderAvailable)}
 				waiting={Boolean(historyWait)}
 				updating={headerLineShown}
+				status={headerWords}
 				canEdit={canEditPane}
 				editDisabled={!paneSteady || !session.reachable}
 				canLeave={session.canManageRooms && !session.readOnly && Boolean(paneRoom?.joined)}
@@ -5132,7 +5146,7 @@
 				{/key}
 			{/if}
 
-			<ConnectionNotice {session} onretry={signInAgain} ondismiss={() => (editor ?? composer)?.focus()} />
+			<ConnectionNotice {session} bind:dismissedFor={connectionDismissedFor} onretry={signInAgain} ondismiss={() => (editor ?? composer)?.focus()} />
 			<!-- Offline: what still works, on the header's edge (above it, on a phone), until put away. -->
 			{#if session.offlineShown && !offlineDismissed}<OfflineBanner ondismiss={() => { offlineDismissed = true; (editor ?? composer)?.focus(); }} />{/if}
 			{#if activeThread && !activeThreadEntry}

@@ -31,6 +31,8 @@
 		 * the page came back, or reconnecting.
 		 */
 		updating?: boolean;
+		/** The connection's state in words, on phones (the design RoomHeader's `status`): "Reconnecting…". */
+		status?: string;
 		/** Offer Edit for the room, or the open thread (capability `rooms`): its title and description. */
 		canEdit: boolean;
 		/** Join and the actions menu can't be used now, such as while a request is in flight. */
@@ -79,7 +81,7 @@
 		onshortcuts?: () => void;
 	}
 	let {
-		room, pane, showTopic = true, threadTitle, typing, replyCount, moreReplies = false, waiting = false, updating = false, canEdit, editDisabled, canLeave, canJoin = false,
+		room, pane, showTopic = true, threadTitle, typing, replyCount, moreReplies = false, waiting = false, updating = false, status, canEdit, editDisabled, canLeave, canJoin = false,
 		memberListOpen, memberListToggle = true, unreadElsewhere = 0, mentionsElsewhere = 0, onback, onroom, onedit, onleave, oncopylink, onjoin, onmute, onmemberlist, ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, onsearch, searchHint, onshortcuts
 	}: Props = $props();
 
@@ -132,6 +134,7 @@
 	private={pane.private}
 	{faces}
 	{typing}
+	{status}
 	replies={replyCount !== undefined ? { count: replyCount, more: moreReplies } : undefined}
 	federation={thread ? federation : undefined}
 	note={copied ? 'Link copied' : waiting ? 'Waiting' : pane.recoveryError ? 'History unavailable' : undefined}

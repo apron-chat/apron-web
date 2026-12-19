@@ -17,6 +17,15 @@ export function connectionStateOf(snapshot: Pick<ClientSnapshot, 'status' | 'aut
 	return 'connecting';
 }
 
+/**
+ * What the connection's pill says, as far as putting it away goes (`ConnectionNotice`): put away, it stays away until
+ * this changes. The outage's start is part of it, so the next outage, once the connection was back in between, shows
+ * the pill again.
+ */
+export function pillKey(session: { snapshot: Pick<ClientSnapshot, 'disconnectedAt' | 'held'>; connection: ConnectionState; reconnectNeedsAttention: boolean }): string {
+	return `${session.snapshot.disconnectedAt}:${session.connection}:${session.reconnectNeedsAttention}:${session.snapshot.held}`;
+}
+
 /** A transport-level failure during a reconnect is expected noise; anything else (auth refused, bad frames) is worth surfacing. */
 export function reconnectErrorOf(snapshot: Pick<ClientSnapshot, 'error'>): string {
 	return snapshot.error && snapshot.error !== 'WebSocket connection error' ? snapshot.error : '';

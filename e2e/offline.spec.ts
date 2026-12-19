@@ -397,9 +397,13 @@ test('a way back that takes a while, the browser still online, shows what this d
 	// Reloaded with no way through: the room shows its history as this device kept it, not placeholders that never fill.
 	unreachable = true;
 	await page.reload();
-	await expect(page.getByTestId('connection-status')).toHaveText(/Reconnect/);
 	await expect(preview.message('Kept message 4')).toBeVisible();
 	await expect(preview.message('Kept message 0')).toBeVisible();
+	// Said once past its first moments: so its way back is said too.
+	await expect(page.getByTestId('connection-status')).toHaveText('Reconnecting…');
+	// The header's line says it's on its way; nothing can be checked for yet, so the timeline's foot says nothing.
+	await expect(page.getByTestId('room-updating')).toBeVisible();
+	await expect(page.getByText('Checking for new messages…')).toHaveCount(0);
 	await expect(page.getByText('Loading messages…')).toHaveCount(0);
 	// Not offline: the account bar says it's reconnecting, and nothing says offline.
 	await expect(banner(preview)).toHaveCount(0);

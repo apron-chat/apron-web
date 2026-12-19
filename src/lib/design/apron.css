@@ -868,7 +868,9 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 :where([dir='rtl']) .ap-roomhead-updating::after { animation-name: ap-roomhead-updating-rtl; }
 @keyframes ap-roomhead-updating-rtl { from { transform: translateX(100%); } to { transform: translateX(-250%); } }
 @keyframes ap-roomhead-updating-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ap-roomhead-updating { animation: none; } .ap-roomhead-updating::after { width: 100%; opacity: var(--opacity-dim); animation: none; } }
+/* Reduced motion: no sweep, but the whole line breathes slowly, as the spinner slows: a line that stands still reads as stuck. */
+@media (prefers-reduced-motion: reduce) { .ap-roomhead-updating { animation: none; } .ap-roomhead-updating::after { width: 100%; background: var(--accent); transform: none; animation: ap-roomhead-updating-breathe 2.4s ease-in-out infinite; } }
+@keyframes ap-roomhead-updating-breathe { 0%, 100% { opacity: .15; } 50% { opacity: .7; } }
 .ap-roomhead-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); }
 .ap-roomhead-text-opens { cursor: pointer; }
 .ap-roomhead-name { margin: 0; font-size: var(--text-body); line-height: var(--leading-field); font-weight: 600; white-space: nowrap; }
@@ -885,7 +887,7 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 	.ap-roomhead:has(> .ap-roomhead-text > .ap-roomhead-sub) > .ap-roomhead-faces { margin-block-end: var(--leading-sm); }
 }
 /* The ‹ back to the rooms list, and typing in the subtitle, are for phones: wider, the rooms list is beside the pane and typing shows above the composer. */
-.ap-roomhead-back, .ap-roomhead-typing { display: none; }
+.ap-roomhead-back, .ap-roomhead-typing, .ap-roomhead-status { display: none; }
 .ap-roomhead-members, .ap-roomhead-description, .ap-roomhead-close, .ap-roomhead-actions { flex: none; }
 .ap-roomhead-description { --ap-icon-size: 15px; }
 /* The description being edited (DescriptionSheet): the title a field on the editor's column, half its width, a name not a
@@ -920,7 +922,9 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-roomhead-tag-at { background: var(--accent); color: var(--on-accent); }
 @media (max-width: 719px) {
 	.ap-roomhead-back { display: inline-grid; }
-	.ap-roomhead-typing { display: block; }
+	.ap-roomhead-typing, .ap-roomhead-status { display: block; }
+	/* The connection's words stand in for the rest of the subtitle, typing too. */
+	.ap-roomhead-status ~ .ap-roomhead-sub { display: none; }
 	/* Phones keep the header's room for the title: Description's icon alone, its name in its label. */
 	.ap-roomhead .ap-roomhead-description { padding: 0 var(--space-2); }
 	.ap-roomhead-description-word { display: none; }

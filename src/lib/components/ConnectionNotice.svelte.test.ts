@@ -24,7 +24,8 @@ function limited(retryAfterMs: number) {
 	return session;
 }
 
-const text = () => document.querySelector('[data-testid="connection-status"] [aria-hidden="true"]')?.textContent ?? document.querySelector('[data-testid="connection-status"]')?.textContent;
+const text = () => document.querySelector('[data-testid="connection-pill"]')?.textContent;
+const heard = () => document.querySelector('[data-testid="connection-status"]')?.textContent;
 const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
 const tryAgain = () => button('Try Again');
 
@@ -39,7 +40,7 @@ describe('ConnectionNotice', () => {
 		flushSync();
 		expect(text()).toBe('Too many connections. Retrying in 2s…');
 		// A screen reader hears the wait as it came, not every second of it.
-		expect(document.querySelector('[data-testid="connection-status"] .ap-sr')?.textContent).toBe('Too many connections. Retrying in 3s…');
+		expect(heard()).toBe('Too many connections. Retrying in 3s…');
 		vi.advanceTimersByTime(2_000);
 		flushSync();
 		expect(text()).toBe('Too many connections');
@@ -72,7 +73,7 @@ describe('ConnectionNotice', () => {
 		flushSync();
 		expect(dismissed).toHaveBeenCalledOnce();
 		expect(document.querySelector('.ap-connection-pill')).toBeNull();
-		expect(document.querySelector('[data-testid="connection-status"]')?.textContent).toBe('Too many connections');
+		expect(heard()).toBe('Too many connections');
 		// Held, it asks you to sign in instead: something new to say, so it shows again, with Sign in in place of Try Again.
 		session.snapshot = { ...session.snapshot, held: true } as unknown as ClientSnapshot;
 		flushSync();
@@ -96,5 +97,66 @@ describe('ConnectionNotice', () => {
 		session.snapshot = { ...session.snapshot, status: 'reconnecting', disconnectedAt: 2 } as unknown as ClientSnapshot;
 		flushSync();
 		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
+	});
+	it('says nothing coming back from a way down it didn’t say, and “Connected” after one it did, in one live region', () => {
+		const session = limited(0);
+		Object.assign(session, { reconnectNeedsAttention: false, reconnectQuiet: true });
+		session.snapshot = { ...session.snapshot, error: undefined, retryAfterMs: undefined } as unknown as ClientSnapshot;
+		render(ConnectionNotice, { session: session as unknown as SessionView, onretry: () => undefined });
+		const region = document.querySelector('[data-testid="connection-status"]');
+		expect(heard()).toBe('');
+		session.connection = 'connected';
+		session.reconnectQuiet = false;
+		session.snapshot = { ...session.snapshot, status: 'connected', authenticated: true, disconnectedAt: undefined } as unknown as ClientSnapshot;
+		flushSync();
+		expect(heard()).toBe('');
+		// Down past its first moments: said, then its way back is too.
+		session.connection = 'reconnecting';
+		session.snapshot = { ...session.snapshot, status: 'reconnecting', authenticated: false, disconnectedAt: 2 } as unknown as ClientSnapshot;
+		flushSync();
+		expect(heard()).toBe('Reconnecting…');
+		// It stalls: the pill comes, and the same region says it.
+		session.stalled = true;
+		session.reconnectNeedsAttention = true;
+		flushSync();
+		expect(text()).toBe('Still trying to reconnect…');
+		expect(document.querySelector('.ap-connection-pill [role="note"]')).not.toBeNull();
+		expect(document.querySelector('[data-testid="connection-status"]')).toBe(region);
+		expect(heard()).toBe('Still trying to reconnect…');
+		session.connection = 'connected';
+		session.stalled = false;
+		session.reconnectNeedsAttention = false;
+		session.snapshot = { ...session.snapshot, status: 'connected', authenticated: true, disconnectedAt: undefined } as unknown as ClientSnapshot;
+		flushSync();
+		expect(document.querySelector('.ap-connection-pill')).toBeNull();
+		expect(heard()).toBe('Connected');
+	});
+
+	it('says a long check of the socket, and offers Try Again once it outlasts the stall', () => {
+		const session = $state({
+			connection: 'connected',
+			reconnectNeedsAttention: false,
+			reconnectQuiet: false,
+			waitingToReconnect: false,
+			starting: false,
+			stalled: false,
+			offlineShown: false,
+			connectionWords: undefined as string | undefined,
+			snapshot: { status: 'connected', authenticated: true, you: { user_id: 'u' }, checkingConnection: true } as unknown as ClientSnapshot
+		});
+		const retry = vi.fn();
+		render(ConnectionNotice, { session: session as unknown as SessionView, onretry: retry });
+		expect(heard()).toBe('Connected');
+		session.connectionWords = 'Connecting…';
+		flushSync();
+		expect(heard()).toBe('Connecting…');
+		expect(document.querySelector('.ap-connection-pill')).toBeNull();
+		session.stalled = true;
+		session.reconnectNeedsAttention = true;
+		flushSync();
+		expect(text()).toBe('Still trying to reconnect…');
+		expect(heard()).toBe('Still trying to reconnect…');
+		tryAgain().click();
+		expect(retry).toHaveBeenCalledOnce();
 	});
 });

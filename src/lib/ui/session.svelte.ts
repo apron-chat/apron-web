@@ -20,6 +20,11 @@ export const RECONNECT_QUIET_MS = 1_500;
  * well within it, even on a phone's network just woken, so a check that finds it alive shows nothing.
  */
 export const CONNECTION_LINE_AFTER_MS = 1_000;
+/**
+ * How long the connection has to be in doubt before it's said in words where the account bar can't be seen (the room
+ * header's subtitle, on a phone, and the start screen): "Connecting…" or "Reconnecting…".
+ */
+export const CONNECTION_WORDS_AFTER_MS = 5_000;
 
 /** A live room with nothing to show yet: recovering, or not loaded on this connection. Not once loading failed. */
 const showsNothingYet = (live: RoomSnapshot): boolean => live.timeline.order.length === 0 && !live.recoveryError && (!live.loaded || live.recovering);
@@ -193,6 +198,8 @@ export class SessionView {
 	}
 	/** True once a dropped connection has stayed down for RECONNECT_STALL_MS while someone could see it. */
 	stalled = $state(false);
+	/** True once the connection has been in doubt (`connectionInDoubt`) for CONNECTION_WORDS_AFTER_MS. */
+	doubtLong = $state(false);
 	/**
 	 * The first RECONNECT_QUIET_MS of a reconnect's way back, from when it began trying where someone could see it
 	 * (`retryingSince`): reconnecting, then catching up, show nothing yet.
@@ -205,6 +212,8 @@ export class SessionView {
 	private awaitingThreads = $state<string | undefined>();
 	private pendingActiveRoom: string | undefined;
 	private stallTimer: ReturnType<typeof setTimeout> | undefined;
+	private wordsTimer: ReturnType<typeof setTimeout> | undefined;
+	private wordsSince: number | undefined;
 	private quietTimer: ReturnType<typeof setTimeout> | undefined;
 	private quietSince: number | undefined;
 	/** Try Again was pressed: the attempt it starts shows at once, with no quiet moment first. */
@@ -212,9 +221,10 @@ export class SessionView {
 	/** When the browser's network last came back (`setNetwork`): the way back counts from here, as from a drop. */
 	private networkBackAt: number | undefined;
 	/**
-	 * When the socket's check began (`checkingConnection`), while the doubt it started lasts: through the reconnect
-	 * that follows a check gone unanswered, whose stall counts from here, so coming back to a dead socket says "Still
-	 * trying" as soon as coming back to a closed one does. Over once ready again, or while a hidden tab waits.
+	 * When the connection came into doubt (`connectionInDoubt`), while the doubt lasts: a socket's check, and the
+	 * reconnect that follows one gone unanswered, whose stall counts from here, so coming back to a dead socket says
+	 * "Still trying" as soon as coming back to a closed one does. Over once ready again, while a hidden tab waits, or
+	 * stopped.
 	 */
 	private doubtSince: number | undefined;
 	/** The last ready snapshot of this session: what a reconnect keeps showing of how you're signed in. */
@@ -236,7 +246,7 @@ export class SessionView {
 	 */
 	readonly offline = $derived(this.networkOffline && this.connection !== 'connected' && this.live.status !== 'offline' && !this.live.held);
 	/** A reconnect that has stalled past the quiet window, or one the server refused. Offline, nothing needs you: it waits for the network. */
-	readonly reconnectNeedsAttention = $derived(this.connection === 'reconnecting' && !this.networkOffline && (this.stalled || Boolean(this.reconnectError)));
+	readonly reconnectNeedsAttention = $derived(!this.networkOffline && ((this.connection === 'reconnecting' && (this.stalled || Boolean(this.reconnectError))) || (this.stalled && Boolean(this.live.checkingConnection))));
 	/**
 	 * The session is still coming up: its rooms aren't listed yet, and nothing has gone wrong (offline, a refused
 	 * sign-in, a stalled reconnect). The page shows placeholders then, not "Not signed in" or "No rooms yet".
@@ -259,10 +269,17 @@ export class SessionView {
 	/**
 	 * The connection is in doubt where you can see it: the socket being checked after the page came back, or the
 	 * network did, open as far as the browser knows but maybe dead (`ClientSnapshot.checkingConnection`),
-	 * or reconnecting, other than while a hidden tab waits. One value, so what reads it isn't checked again as the
-	 * parts change, nor with each message.
+	 * or reconnecting, other than while a hidden tab waits; or connecting with the view from before up (`showingHeld`,
+	 * after a reload), which looks as if it were there. One value, so what reads it isn't checked again as the parts
+	 * change, nor with each message.
 	 */
-	readonly connectionInDoubt = $derived(Boolean(this.live.checkingConnection) || (this.connection === 'reconnecting' && !this.waitingToReconnect));
+	readonly connectionInDoubt = $derived(Boolean(this.live.checkingConnection) || (this.connection === 'reconnecting' && !this.waitingToReconnect) || (this.connection === 'connecting' && this.showingHeld));
+	/**
+	 * The connection's state in words, once it has been in doubt for CONNECTION_WORDS_AFTER_MS, for where the account
+	 * bar can't be seen: "Reconnecting…", or "Connecting…" while a socket is checked or a first connection comes up.
+	 * None offline, whose own pill and account bar say so.
+	 */
+	readonly connectionWords = $derived(!this.doubtLong || this.offline ? undefined : this.connection === 'reconnecting' ? 'Reconnecting…' : 'Connecting…');
 	/**
 	 * Not connected, and coming back as whoever is signed in: what you send waits for the connection, queued above the
 	 * composer. Not signed out, nor stopped (a Disconnect), nor before anyone has signed in.
@@ -448,9 +465,10 @@ export class SessionView {
 		}
 		// Until then, the room on screen catches up first: its history goes before the other rooms'.
 		client.awaitRoom(this.pendingActiveRoom);
-		if (next.checkingConnection) this.doubtSince ??= Date.now();
-		else if (isSessionReady(next) || (next.disconnectedAt !== undefined && next.retryingSince === undefined)) this.doubtSince = undefined;
+		if (this.connectionInDoubt) this.doubtSince ??= Date.now();
+		else if (isSessionReady(next) || (next.disconnectedAt !== undefined && next.retryingSince === undefined) || next.status === 'offline') this.doubtSince = undefined;
 		this.trackStall(next);
+		this.trackWords();
 		this.trackQuiet(next);
 	}
 
@@ -481,11 +499,14 @@ export class SessionView {
 		this.networkBackAt = Date.now();
 		this.trackStall(this.snapshot);
 		this.trackQuiet(this.snapshot);
+		this.trackWords();
 	}
 
 	retryNow(client: ChatClient): void {
 		this.stalled = false;
 		this.retryAsked = true;
+		// The attempt it starts is a fresh doubt: its stall counts from here, not from the check or drop before it.
+		this.doubtSince = undefined;
 		client.retryNow();
 		// The client answers at once; one that started nothing (a `retry_after` still running) leaves no flag behind.
 		this.retryAsked = false;
@@ -493,6 +514,7 @@ export class SessionView {
 
 	dispose(): void {
 		if (this.stallTimer) clearTimeout(this.stallTimer);
+		if (this.wordsTimer) clearTimeout(this.wordsTimer);
 		if (this.quietTimer) clearTimeout(this.quietTimer);
 	}
 
@@ -516,14 +538,32 @@ export class SessionView {
 		}, remaining) : undefined;
 	}
 
+	/** CONNECTION_WORDS_AFTER_MS from when the doubt began (or the network came back during it): `doubtLong`. */
+	private trackWords(): void {
+		const since = this.doubtSince === undefined || !this.connectionInDoubt ? undefined : Math.max(this.doubtSince, this.networkBackAt ?? 0);
+		if (since === this.wordsSince) return;
+		this.wordsSince = since;
+		if (this.wordsTimer) clearTimeout(this.wordsTimer);
+		this.wordsTimer = undefined;
+		const remaining = since === undefined ? 0 : CONNECTION_WORDS_AFTER_MS - (Date.now() - since);
+		this.doubtLong = since !== undefined && remaining <= 0;
+		if (since !== undefined && remaining > 0) this.wordsTimer = setTimeout(() => {
+			this.wordsTimer = undefined;
+			this.doubtLong = true;
+		}, remaining);
+	}
+
 	private trackStall(next: ClientSnapshot): void {
 		if (this.stallTimer) clearTimeout(this.stallTimer);
 		this.stallTimer = undefined;
 		// Counted from when the reconnect began trying where someone could see it: not the time a hidden tab waited.
 		// Where a check of the socket gone unanswered began it, from that check (`doubtSince`): its wait counts too.
+		// A check that waits longer than the stall (`PROBE_PATIENT_MS`) stalls while it still waits, from its start.
 		// Counted from the network coming back, where it has since this run began: offline, no try could have stalled.
-		const since = next.retryingSince === undefined ? undefined : Math.max(Math.min(next.retryingSince, this.doubtSince ?? Infinity), this.networkBackAt ?? 0);
-		if (since === undefined || isSessionReady(next)) {
+		const checking = Boolean(next.checkingConnection);
+		const start = checking ? this.doubtSince : next.retryingSince === undefined ? undefined : Math.min(next.retryingSince, this.doubtSince ?? Infinity);
+		const since = start === undefined ? undefined : Math.max(start, this.networkBackAt ?? 0);
+		if (since === undefined || (isSessionReady(next) && !checking)) {
 			this.stalled = false;
 			return;
 		}

@@ -186,16 +186,31 @@ back to it. Most reconnects are done by then, so they say nothing. Only the
 room header's thin line runs, once the way back has taken a second, until the
 open room has caught up or another pill says more: the stall's or offline's, or
 the timeline's, which it stays up for, so one hands over to the other with no
-moment of neither. On a phone, whose account bar is out of sight, it's the only
-sign that anything is under way. A tab
+moment of neither. After a reload that shows what this device kept, the first
+connection runs it too, and "Checking for new messages…" waits until there is a
+connection to check over. Under reduced motion the line doesn't sweep: it
+breathes slowly, all along. On a phone, whose account bar is out of sight, the
+line is the only sign that anything is under way at first; once the doubt has
+lasted 5 seconds, the room header's subtitle says it too, in place of the topic
+or who's typing: "Reconnecting…", or "Connecting…" while the socket is still
+being checked or a first connection comes up. It goes while a pill says it, and
+comes back, with the line, once the stall's pill is put away with its ×;
+offline's, put away, leaves "Offline" there. With no room open, the start
+screen's banner says it the same way: nothing in a reconnect's first moments,
+and "Connecting…" during a long check. A screen reader hears it from one live
+region, which the pills don't replace, and a way back that said nothing doesn't
+say "Connected" either. A tab
 waiting while hidden shows nothing either, and the pill's "Still trying to
 reconnect…" also counts only from then, never the time the tab was away (hiding
 the tab mid-reconnect stops the count; a browser offline while the tab shows
 still counts). A way back that follows a check of the socket gone unanswered
 counts from that check: coming back to a dead socket says "Still trying" 10
-seconds after coming back, as coming back to a closed one does (or as soon as
-the check gives up, where it waits longer than that: 30 seconds after another
-went unanswered within 3 minutes). Its **Try Again** shows the new attempt at once. While the server
+seconds after coming back, as coming back to a closed one does (where the check
+waits longer than that, 30 seconds after another went unanswered within 3
+minutes, the pill shows 10 seconds after coming back
+all the same, with Try Again, which gives up on the check and starts over). Its
+**Try Again** shows the new attempt at once, and the stall counts afresh from
+it. While the server
 has asked the client to wait (`retry_after`, or the connection status's
 `Retry-After`), the pill counts the wait down and Try Again waits with it.
 
