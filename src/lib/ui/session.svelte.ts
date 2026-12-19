@@ -255,16 +255,10 @@ export class SessionView {
 	 * Disconnected while the page is hidden: the client waits for it to be shown before connecting again, and nobody
 	 * is watching, so nothing says a reconnect is under way.
 	 */
-	/**
-	 * The connection, open as far as the browser knows, is being checked after the page came back (or the network
-	 * did): it may turn out dead, and a reconnect follow (`ClientSnapshot.checkingConnection`).
-	 */
-	get checkingConnection(): boolean {
-		return Boolean(this.live.checkingConnection);
-	}
 	readonly waitingToReconnect = $derived(this.live.disconnectedAt !== undefined && this.live.retryingSince === undefined);
 	/**
-	 * The connection is in doubt where you can see it: being checked after the page came back (`checkingConnection`),
+	 * The connection is in doubt where you can see it: the socket being checked after the page came back, or the
+	 * network did, open as far as the browser knows but maybe dead (`ClientSnapshot.checkingConnection`),
 	 * or reconnecting, other than while a hidden tab waits. One value, so what reads it isn't checked again as the
 	 * parts change, nor with each message.
 	 */
