@@ -258,6 +258,12 @@ export class SessionView {
 	}
 	readonly waitingToReconnect = $derived(this.live.disconnectedAt !== undefined && this.live.retryingSince === undefined);
 	/**
+	 * The connection is in doubt where you can see it: being checked after the page came back (`checkingConnection`),
+	 * or reconnecting, other than while a hidden tab waits. One value, so what reads it isn't checked again as the
+	 * parts change, nor with each message.
+	 */
+	readonly connectionInDoubt = $derived(Boolean(this.live.checkingConnection) || (this.connection === 'reconnecting' && !this.waitingToReconnect));
+	/**
 	 * Not connected, and coming back as whoever is signed in: what you send waits for the connection, queued above the
 	 * composer. Not signed out, nor stopped (a Disconnect), nor before anyone has signed in.
 	 */

@@ -924,8 +924,11 @@
 	 */
 	let connectionLineShown = $state(false);
 	const connectionLine = new SettleFlag((on) => (connectionLineShown = on), CONNECTION_LINE_AFTER_MS);
-	$effect(() => connectionLine.set(Boolean(paneRoom) && !checkingShown && !session.offline && !session.reconnectNeedsAttention && (session.checkingConnection || (session.connection === 'reconnecting' && !session.waitingToReconnect) || (session.reconnectQuiet && paneCatchingUp))));
+	// The doubt first: settled, as nearly always, nothing else is read, so the effect doesn't run again with each message.
+	$effect(() => connectionLine.set((session.connectionInDoubt || (session.reconnectQuiet && paneCatchingUp)) && !session.reconnectNeedsAttention && !session.offline && !checkingShown && Boolean(paneRoom)));
 	$effect(() => () => connectionLine.dispose());
+	/** The header's line, for either, and never with the timeline's pill. One value: the header's props are read again together. */
+	const headerLineShown = $derived((updatingShown || connectionLineShown) && !checkingShown);
 	/**
 	 * The page said the connection was down (offline, or a way back that stalled): once it's back and the open room has
 	 * caught up, it says so for a moment (`backOnline`), with what came meanwhile in the open room and what went from the
@@ -5113,7 +5116,7 @@
 				replyCount={activeThread ? threadReplyCount : undefined}
 				moreReplies={Boolean(activeThread && threadRoom?.olderAvailable)}
 				waiting={Boolean(historyWait)}
-				updating={(updatingShown || connectionLineShown) && !checkingShown}
+				updating={headerLineShown}
 				canEdit={canEditPane}
 				editDisabled={!paneSteady || !session.reachable}
 				canLeave={session.canManageRooms && !session.readOnly && Boolean(paneRoom?.joined)}
