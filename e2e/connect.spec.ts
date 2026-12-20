@@ -174,7 +174,7 @@ test.describe('the server pane', () => {
 		});
 	});
 
-	test('for an account: opens from the keyboard, Edit profile opening Preferences at Profile, where the name saves; Sign out asks first without Keep local history, and shows the guest’s own name and bio', async ({ preview, page }) => {
+	test('for an account: opens from the keyboard, Edit profile opening Preferences at Profile, where the name saves; Sign out asks first without Keep local history, deleting it, and shows the guest’s own name and bio', async ({ preview, page }) => {
 		const sent: Record<string, any>[] = [];
 		await preview.openRoot({
 			token: 'account-session',
@@ -229,12 +229,24 @@ test.describe('the server pane', () => {
 			const bio = preferences.getByRole('textbox', { name: 'Bio' });
 			await expect(bio).toHaveValue('Writes the engines.');
 			await preferences.getByTestId('keep-history').check();
-			page.once('dialog', () => { throw new Error('Sign out asked, keeping history'); });
+			const asked = () => { throw new Error('Sign out asked, keeping history'); };
+			page.once('dialog', asked);
 			await preferences.getByRole('button', { name: 'Sign out', exact: true }).click();
 			await expect(preferences).toContainText('Signed out.');
+			page.off('dialog', asked);
 			await expect(preferences.getByTestId('display-name-input')).toHaveValue('Guest 2');
 			await expect(bio).toHaveValue('');
 			await expect(preferences.getByRole('button', { name: 'Sign in', exact: true })).toBeFocused();
+		});
+
+		await test.step('Sign out without Keep local history, accepted, deletes it', async () => {
+			await preview.forget();
+			await preview.openRoot({ token: 'account-session', you: { user_id: 'lovelace', name: 'Ada' } });
+			await page.getByRole('button', { name: /^Open preferences/ }).click();
+			await preferences.getByTestId('keep-history').uncheck();
+			page.once('dialog', (dialog) => void dialog.accept());
+			await preferences.getByRole('button', { name: 'Sign out', exact: true }).click();
+			await expect(preferences).toContainText('Signed out, and this account’s local history deleted.');
 		});
 	});
 
