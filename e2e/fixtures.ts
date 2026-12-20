@@ -91,18 +91,25 @@ export class Preview {
 	}
 
 	/**
-	 * Opens the page opened last again as a first visit would, with nothing kept on this device (storage, history, the
-	 * service worker's cache), and the network back: a test's next case, without the cost of a new page. What the test
-	 * set up on the page itself (routes, scripts, its clock) stays. With `knobs`, the preview's server takes those from
-	 * now on, as `test.use({ knobs })` would have.
+	 * Leaves the page for a blank one with nothing kept on this device (storage, history, the service worker's cache),
+	 * and the network back: a test's next case, without the cost of a new page, which then opens as it would
+	 * (`open`, `openRoot`, or `fresh`). What the test set up on the page itself (routes, scripts, its clock) stays.
 	 */
-	async fresh(fragment = '', knobs?: PreviewKnobs): Promise<void> {
-		if (knobs) this.knobs = knobs;
+	async forget(): Promise<void> {
 		await this.page.context().setOffline(false);
 		await this.page.goto('about:blank');
 		const cdp = await this.page.context().newCDPSession(this.page);
 		await cdp.send('Storage.clearDataForOrigin', { origin: new URL(process.env.E2E_URL!).origin, storageTypes: 'all' });
 		await cdp.detach();
+	}
+
+	/**
+	 * Opens the page opened last again as a first visit would (`forget`, then `reload`). With `knobs`, the preview's
+	 * server takes those from now on, as `test.use({ knobs })` would have.
+	 */
+	async fresh(fragment = '', knobs?: PreviewKnobs): Promise<void> {
+		if (knobs) this.knobs = knobs;
+		await this.forget();
 		await this.reload(fragment);
 	}
 
