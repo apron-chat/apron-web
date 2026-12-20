@@ -398,7 +398,7 @@ test('a quote of a message older than the retention isn’t loaded, and the bar 
 	await expect(page.getByRole('dialog', { name: /Preferences/ })).toBeVisible();
 });
 
-test('the top of a room whose history retention cut short says where history ends: here, this device’s and the server’s both', async ({ page }) => {
+test('the top of a room whose history retention cut short says where history ends, the server’s alone where this device keeps none; one whose history reaches its start has no such line', async ({ page, preview }) => {
 	const base = process.env.E2E_URL;
 	await page.clock.install();
 	await page.clock.setFixedTime(NOW);
@@ -406,42 +406,38 @@ test('the top of a room whose history retention cut short says where history end
 	const message = (n: number) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } });
 	const messages = Array.from({ length: 20 }, (_, n) => message(n));
 	// Made a week before its oldest message still there.
-	await keptServer(page, messages, [], { createdAt: String(start - 7 * DAY) });
-	await page.goto(`${base}/`);
-	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
-	const end = page.getByTestId('history-end');
-	await expect(end).toHaveAttribute('aria-label', 'History ends here');
-	// At the head of the timeline, above its first message.
-	expect(await page.getByTestId('message-list').evaluate((list) => {
-		const line = list.querySelector('[data-testid="history-end"]')!;
-		const first = list.querySelector('article[data-message-id]')!;
-		return Boolean(line.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
-	})).toBe(true);
-});
+	const options: { createdAt?: string } = { createdAt: String(start - 7 * DAY) };
+	await keptServer(page, messages, [], options);
 
-test('with history not kept on this device, the line says the server’s history ends there', async ({ page }) => {
-	const base = process.env.E2E_URL;
-	await page.clock.install();
-	await page.clock.setFixedTime(NOW);
-	const start = NOW.getTime() - 2 * DAY;
-	const messages = Array.from({ length: 20 }, (_, n) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } }));
-	await page.addInitScript(() => localStorage.setItem('apron.historyRetention', 'off'));
-	await keptServer(page, messages, [], { createdAt: String(start - 7 * DAY) });
-	await page.goto(`${base}/`);
-	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
-	await expect(page.getByTestId('history-end')).toHaveAttribute('aria-label', 'Server history ends here');
-});
+	await test.step('here, this device’s and the server’s both', async () => {
+		await page.goto(`${base}/`);
+		await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
+		const end = page.getByTestId('history-end');
+		await expect(end).toHaveAttribute('aria-label', 'History ends here');
+		// At the head of the timeline, above its first message.
+		expect(await page.getByTestId('message-list').evaluate((list) => {
+			const line = list.querySelector('[data-testid="history-end"]')!;
+			const first = list.querySelector('article[data-message-id]')!;
+			return Boolean(line.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
+		})).toBe(true);
+	});
 
-test('a room whose history reaches its start has no such line', async ({ page }) => {
-	const base = process.env.E2E_URL;
-	await page.clock.install();
-	await page.clock.setFixedTime(NOW);
-	const start = NOW.getTime() - 2 * DAY;
-	const messages = Array.from({ length: 20 }, (_, n) => ({ message_id: String(start + n * 1000), log_id: String(start + n * 1000), room_id: 'general', from: ada, body: { text: `Message ${n}` } }));
-	await keptServer(page, messages, []);
-	await page.goto(`${base}/`);
-	await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
-	await expect(page.getByTestId('history-end')).toHaveCount(0);
+	await test.step('a room whose history reaches its start has no such line', async () => {
+		await preview.forget();
+		delete options.createdAt;
+		await page.goto(`${base}/`);
+		await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
+		await expect(page.getByTestId('history-end')).toHaveCount(0);
+	});
+
+	await test.step('with history not kept on this device, the line says the server’s history ends there', async () => {
+		await preview.forget();
+		options.createdAt = String(start - 7 * DAY);
+		await page.addInitScript(() => localStorage.setItem('apron.historyRetention', 'off'));
+		await page.goto(`${base}/`);
+		await expect(page.getByText('Message 19', { exact: true })).toBeVisible();
+		await expect(page.getByTestId('history-end')).toHaveAttribute('aria-label', 'Server history ends here');
+	});
 });
 
 test('history kept on this device outlasts the server’s: reading back reaches it, past where the server’s ends, and search finds it', async ({ page }) => {
