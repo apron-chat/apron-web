@@ -36,11 +36,12 @@ entry with links to its PRs, like
 or to its commit (`.../commit/<hash>`) when a commit has no PR number. If several PRs
 built one feature, give it one entry.
 
-Size each entry by its impact, not by how much work went into it:
-- A small improvement or fix is one short sentence, about 25 words or fewer.
-- A change most users will meet, or one they must act on, gets up to two
-  sentences.
-- Only a big change, such as a new way the whole app works, gets three.
+Size each entry by its impact, not by how much work went into it. Each week
+has 3–8 highlights: the changes most users will meet, or must act on. A
+highlight gets up to two sentences, and only a big change, such as a new way the
+whole app works, gets three. Everything else is a compact one-line mention of
+about 20 words, and a week can have as many of those as it needs.
+
 Say what users can now do and what they need to know. Leave out what they'll
 find in the app: every message's exact wording, edge cases, every other way to
 do the same thing, and which button moved where. One example is enough. When an
@@ -90,8 +91,6 @@ Leave it out if:
 
 When unsure, ask whether a regular user reading it would be glad to know, or
 surprised that nobody told them. If neither, leave it out.
-
-Aim for 3–8 entries a week; a week that shipped many features can have more.
 -->
 
 ## Week of 2026-12-14
@@ -114,15 +113,15 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 - **Changed:** Connect to another server… opens the server in a new tab, marked with a new-tab icon, and this tab stays connected. To switch this tab instead, Disconnect first. ([#359](https://github.com/apron-chat/apron-web/pull/359))
 - **Changed:** **Private** lists its conversations most recently active first, so they can no longer be dragged into your own order (Rooms still can). ([#363](https://github.com/apron-chat/apron-web/pull/363))
 - **Changed:** Editing a message happens in the message box, with everything writing one has: emoji, Expand with formatting and Preview, and attaching files. Your draft waits and comes back once you save or cancel. ([#368](https://github.com/apron-chat/apron-web/pull/368))
-- **Changed:** Quotes in the message box work like lists: Enter continues the quote, Enter on an empty quoted line ends it, and pasting several lines into a quote quotes them all. ([#369](https://github.com/apron-chat/apron-web/pull/369))
+- **Changed:** Quotes in the message box carry on with Enter, as lists do, and pasting several lines into one quotes them all. ([#369](https://github.com/apron-chat/apron-web/pull/369))
 - **Changed:** The pill that says the connection is down can be put away with its ×, and buttons on several notices became icons. ([#357](https://github.com/apron-chat/apron-web/pull/357), [#358](https://github.com/apron-chat/apron-web/pull/358), [#360](https://github.com/apron-chat/apron-web/pull/360), [#364](https://github.com/apron-chat/apron-web/pull/364))
-- **Removed:** A message that adds the people it mentions can no longer be queued while offline; it stays in the message box until you're back, as commands do. ([#350](https://github.com/apron-chat/apron-web/pull/350))
-- **Improved:** Connect to a `ws://` server elsewhere on your network, such as over Tailscale, with a warning that the connection isn't encrypted; where the browser blocks one, that warning replaces "Can't reach the server". An address typed without a scheme connects with `wss://`. ([#373](https://github.com/apron-chat/apron-web/pull/373))
-- **Fixed:** Opening Apron offline or on a bad connection no longer shows "Not available offline" in every room, broken avatars or custom emoji as their text keys: it shows what this device kept. ([#350](https://github.com/apron-chat/apron-web/pull/350))
+- **Removed:** A message that adds the people it mentions waits in the message box while offline, instead of being queued. ([#350](https://github.com/apron-chat/apron-web/pull/350))
+- **Improved:** Connect to a `ws://` server elsewhere on your network, such as over Tailscale, with a warning that it isn't encrypted. ([#373](https://github.com/apron-chat/apron-web/pull/373))
+- **Fixed:** Opening Apron offline shows what this device kept, instead of "Not available offline" in every room and custom emoji as text. ([#350](https://github.com/apron-chat/apron-web/pull/350))
 - **Fixed:** Pasting over a selected draft no longer loses it for good: Restore offers it back, and Esc now dismisses the Restore bar. ([#355](https://github.com/apron-chat/apron-web/pull/355), [#371](https://github.com/apron-chat/apron-web/pull/371))
-- **Fixed:** Messages and reactions from before a server renamed or merged an account, or signed up a guest, now count as that person's: yours no longer show as unread or notify you, you can edit them, and search, the member list and mentions show the person once. ([#351](https://github.com/apron-chat/apron-web/pull/351))
-- **Fixed:** A read-only guest in a browser without passkeys was told posting needs a passkey, with no Sign in, even on servers that offer other ways to sign in. ([#349](https://github.com/apron-chat/apron-web/pull/349))
-- **Fixed:** `/avatar` with a picture the server refuses, such as one too large, no longer hangs on "Uploading…": Apron says why and gives the picture back. It also shrinks the picture first, as the profile editor does. ([#374](https://github.com/apron-chat/apron-web/pull/374))
+- **Fixed:** Messages and reactions from before a server renamed or merged an account now count as that person's, so yours don't show as unread. ([#351](https://github.com/apron-chat/apron-web/pull/351))
+- **Fixed:** A read-only guest in a browser without passkeys now gets Sign in, where the server has another way in. ([#349](https://github.com/apron-chat/apron-web/pull/349))
+- **Fixed:** `/avatar` no longer hangs on "Uploading…" when the server refuses the picture, and shrinks it to fit first. ([#374](https://github.com/apron-chat/apron-web/pull/374))
 
 ## Week of 2026-11-30
 
@@ -130,36 +129,36 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 - **New feature:** A long draft lost to one slip, such as a key typed over a select-all, can be brought back, on a phone too: when one change removes 8 or more words, a bar by the field offers Restore. ([#328](https://github.com/apron-chat/apron-web/pull/328), [#330](https://github.com/apron-chat/apron-web/pull/330))
 - **New feature:** Messages kept on this device stay readable after the server drops them, until your own history retention does: reading back and search go past a "Server history ends here" line into them, though they can't be replied to, reacted to or edited. Reading back to a room's oldest messages now ends at such a line instead of just stopping. ([#335](https://github.com/apron-chat/apron-web/pull/335), [#337](https://github.com/apron-chat/apron-web/pull/337))
 - **New feature:** On servers that share rooms with others (`ext:remote`), people from another server, or from a bridged network such as IRC, show as "Name (host)" with a globe and get their own Remote section in the member list. A shared room's header says where it lives, and mentions and room links in remote messages point to the right people and rooms. ([#333](https://github.com/apron-chat/apron-web/pull/333))
-- **New feature:** Notifications while Apron is closed keep working on servers updated to protocol v11, and Preferences → Notifications says when some couldn't reach this device, and why. **Requires server protocol v11** ([#324](https://github.com/apron-chat/apron-web/pull/324))
-- **Changed:** Reaching far back no longer gives up after 1000 entries: following a link loads as far as it takes, with progress and Cancel, and a jump hundreds back shows the message at once, with the rest behind a "Load history gap" line. Search's Load More from Server also reaches further with each press. Where this device keeps history, both stop at your history retention, which you can raise in Preferences → History. ([#335](https://github.com/apron-chat/apron-web/pull/335))
+- **New feature:** Notifications while Apron is closed work on protocol v11 servers, and Preferences → Notifications says when some didn't arrive, and why. **Requires server protocol v11** ([#324](https://github.com/apron-chat/apron-web/pull/324))
+- **Changed:** Reaching far back no longer gives up after 1000 entries: following a link loads as far as it takes, with progress and Cancel, and search's Load More from Server reaches further with each press. Where this device keeps history, both stop at your history retention, which you can raise in Preferences → History. ([#335](https://github.com/apron-chat/apron-web/pull/335))
 - **Changed:** Signing in through a server's own sign-in page no longer asks your name in Apron first: the server asks when you make an account, so it can start from your ENS name or Bluesky handle. Preferences → Profile → Sign-in offers each way the server signs in, so you can add Bluesky to a passkey account. **Requires a server with external sign-in** ([#341](https://github.com/apron-chat/apron-web/pull/341))
 - **Changed:** Ctrl/⌘F is the browser's find again: search messages with `/`, or Ctrl+Alt+/ (⌘⌥/ on a Mac) from anywhere. ([#337](https://github.com/apron-chat/apron-web/pull/337))
-- **Changed:** A picked emoji, or Mention on a profile card, goes after selected text instead of replacing it, which could wipe out a draft; delete the text first to replace it. ([#328](https://github.com/apron-chat/apron-web/pull/328))
+- **Changed:** A picked emoji or mention goes after selected text instead of replacing it, which could wipe out a draft. ([#328](https://github.com/apron-chat/apron-web/pull/328))
 - **Changed:** Messages changed after posting get a small dot that says "edited". ([#327](https://github.com/apron-chat/apron-web/pull/327), [#329](https://github.com/apron-chat/apron-web/pull/329))
 - **Changed:** Leave on a thread's row in the sidebar asks first, so a mis-click as the list moves no longer takes you out. ([#339](https://github.com/apron-chat/apron-web/pull/339))
-- **Improved:** Reading back no longer keeps stopping at the top, since older messages load ahead, and jumping far back is two to three times faster, such as 1.9 seconds instead of 4.1 for 1000 entries back. ([#334](https://github.com/apron-chat/apron-web/pull/334))
+- **Improved:** Older messages load before you reach the top, and jumping far back is two to three times faster. ([#334](https://github.com/apron-chat/apron-web/pull/334))
 - **Improved:** Something the server refuses shows the server's own words, such as "Message refused: Unknown room", rather than reading as if Apron said it. ([#336](https://github.com/apron-chat/apron-web/pull/336))
-- **Fixed:** After a reload, a reply to an older message no longer says "Message unavailable", and clicking its quote goes to the message, loading back to it if needed. ([#334](https://github.com/apron-chat/apron-web/pull/334), [#335](https://github.com/apron-chat/apron-web/pull/335))
+- **Fixed:** After a reload, a reply's quote of an older message no longer says "Message unavailable", and clicking it goes to the message. ([#334](https://github.com/apron-chat/apron-web/pull/334), [#335](https://github.com/apron-chat/apron-web/pull/335))
 - **Fixed:** Signing in with Bluesky no longer fails with "The sign-in window was closed before signing in finished" while you're still signing in. ([#344](https://github.com/apron-chat/apron-web/pull/344), [#347](https://github.com/apron-chat/apron-web/pull/347))
 - **Fixed:** A `/` typed right after Apron opens shows the list of commands without waiting for another key, and a pasted command gets its card. ([#331](https://github.com/apron-chat/apron-web/pull/331))
 
 ## Week of 2026-11-23
 
-- **New feature:** A passkey sign-in that fails in Apron, whatever the reason, can continue on the server's own sign-in page, on servers that have one. That covers a passkey only that page can find, one the server doesn't recognize, and password managers such as Bitwarden that stopped at "'rp.id' cannot be used with the current origin"; once it has worked there, Apron goes straight there next time. ([#309](https://github.com/apron-chat/apron-web/pull/309), [#311](https://github.com/apron-chat/apron-web/pull/311), [#314](https://github.com/apron-chat/apron-web/pull/314))
-- **New feature:** Copy text in a message's ⋯ menu copies it as written, Markdown and all; until now only the long-press menu on touch screens had it. ([#305](https://github.com/apron-chat/apron-web/pull/305))
+- **New feature:** When a passkey sign-in fails in Apron, for whatever reason, it offers to continue on the server's own sign-in page, on servers that have one. That covers passkeys only that page can find and password managers such as Bitwarden, and once it has worked, Apron goes straight there next time. ([#309](https://github.com/apron-chat/apron-web/pull/309), [#311](https://github.com/apron-chat/apron-web/pull/311), [#314](https://github.com/apron-chat/apron-web/pull/314))
+- **New feature:** Copy text in a message's ⋯ menu copies it as written, Markdown and all. ([#305](https://github.com/apron-chat/apron-web/pull/305))
 - **Changed:** GIFs stop after playing for 5 seconds on screen; press ▶ GIF to play one again, or open it in the image viewer to loop. Preferences → Media → Play animations chooses whether they play by themselves at all, following your device's reduced motion setting by default. ([#323](https://github.com/apron-chat/apron-web/pull/323))
 - **Changed:** In the image viewer, the arrow keys move a zoomed-in image around instead of paging (hold Alt, Ctrl or ⌘ to page), and zooming in loads the original file instead of a blurry preview. ([#306](https://github.com/apron-chat/apron-web/pull/306))
 - **Changed:** Clearing a room's title or description works on protocol v10 servers; on a server that hasn't been updated, changing one clears the other, so update your server. **Requires server protocol v10** ([#310](https://github.com/apron-chat/apron-web/pull/310))
 - **Changed:** Starting a thread on a message asks only for a title, no longer prefilling a description that people took for the first message; Add reply writes the first message in the form. ([#320](https://github.com/apron-chat/apron-web/pull/320))
-- **Changed:** Signing back in to a server takes less reading: its welcome folds to two lines, and the way you last signed in is already picked. ([#313](https://github.com/apron-chat/apron-web/pull/313))
-- **Changed:** A room's description under the header offers Read all only when it's cut off, and anyone who can edit it gets a pencil that opens the editor. ([#319](https://github.com/apron-chat/apron-web/pull/319))
-- **Improved:** A server's sign-in page can find the right passkey sooner: Apron tells it which account last signed in there from this device, unless this device keeps no local history. ([#315](https://github.com/apron-chat/apron-web/pull/315))
+- **Changed:** Signing back in to a server starts on the way you last signed in, with its welcome folded. ([#313](https://github.com/apron-chat/apron-web/pull/313))
+- **Changed:** A room's description offers Read all only when it's cut off, and a pencil for those who can edit it. ([#319](https://github.com/apron-chat/apron-web/pull/319))
+- **Improved:** Apron tells a server's sign-in page which account last signed in there from this device, so it finds the right passkey sooner. ([#315](https://github.com/apron-chat/apron-web/pull/315))
 - **Improved:** The offer to turn on notifications also comes at the first reply to one of your messages, not only the first mention. ([#317](https://github.com/apron-chat/apron-web/pull/317))
-- **Improved:** A mention of someone who isn't in the room is greyed in messages too, so you can tell which of two people with the same name it means. ([#318](https://github.com/apron-chat/apron-web/pull/318))
+- **Improved:** Mentions of people who aren't in the room are greyed in messages too, as they are in drafts. ([#318](https://github.com/apron-chat/apron-web/pull/318))
 - **Fixed:** Reopening or reloading Apron could skip past what came while you were away and mark it read, or take you back to a message you'd opened from a link; it now opens at the New divider once the room has caught up. ([#316](https://github.com/apron-chat/apron-web/pull/316))
 - **Fixed:** Writing a long message no longer brings up the server's notice that typing updates are limited to 10 per minute. ([#308](https://github.com/apron-chat/apron-web/pull/308))
-- **Fixed:** Reloading or following a link while the server was slow to answer could say "The linked room isn’t available here." even though the room then opened. ([#312](https://github.com/apron-chat/apron-web/pull/312))
-- **Fixed:** Someone a server's admin purged no longer comes back from history kept on this device: Apron forgets them and everything they left. **Requires server protocol v10** ([#322](https://github.com/apron-chat/apron-web/pull/322))
+- **Fixed:** A link to a room could say it wasn't available while the server was slow to answer. ([#312](https://github.com/apron-chat/apron-web/pull/312))
+- **Fixed:** Someone a server's admin purged no longer comes back from history kept on this device. **Requires server protocol v10** ([#322](https://github.com/apron-chat/apron-web/pull/322))
 
 ## Week of 2026-11-16
 
@@ -171,12 +170,12 @@ Aim for 3–8 entries a week; a week that shipped many features can have more.
 - **New feature:** Notices no longer pile up in the timeline: dismiss a server notice, a command's reply or a local error with its ×. ([#284](https://github.com/apron-chat/apron-web/pull/284))
 - **Changed:** Commands are case-sensitive: `/Nick` is no longer Apron's `/nick`, and goes to the server as typed. ([#298](https://github.com/apron-chat/apron-web/pull/298))
 - **Changed:** External sign-in finishes by itself, with no code to copy, and its choices use the server's own names, such as "Acme SSO". Servers with the older external sign-in aren't supported, so ask the server's admin to update. ([#278](https://github.com/apron-chat/apron-web/pull/278))
-- **Changed:** Messages with links go out with their preview cards instead of without them: Send waits up to 1.5 seconds for previews. YouTube previews now show the video's thumbnail. ([#282](https://github.com/apron-chat/apron-web/pull/282), [#283](https://github.com/apron-chat/apron-web/pull/283))
+- **Changed:** Send waits up to 1.5 seconds for link previews, so messages go out with them, and YouTube previews show a thumbnail. ([#282](https://github.com/apron-chat/apron-web/pull/282), [#283](https://github.com/apron-chat/apron-web/pull/283))
 - **Changed:** A click on a room's description opens it whole over the conversation, and Edit changes the title and description in place instead of in a dialog. A description you put away with × stays away when someone edits it; the header's Description button turns blue instead. ([#292](https://github.com/apron-chat/apron-web/pull/292), [#299](https://github.com/apron-chat/apron-web/pull/299), [#301](https://github.com/apron-chat/apron-web/pull/301))
 - **Improved:** Links that could mislead you about where they go stand out in their own colour: a label that hides the address, lookalike letters, punycode, or a name before the host such as `bank.example@evil.example`. ([#286](https://github.com/apron-chat/apron-web/pull/286))
 - **Fixed:** An emailed sign-in code stopped working if the page reconnected while you checked your email, for example after a phone slept. ([#278](https://github.com/apron-chat/apron-web/pull/278))
-- **Fixed:** Opening a link to another server in a new tab took over the server from the window you were using, which then showed "Apron is open in another window". ([#280](https://github.com/apron-chat/apron-web/pull/280))
-- **Fixed:** In Chrome, going Back or Forward between rooms could put an old unread count back in the tab title, such as "(1) Apron" for a message you had already read. ([#300](https://github.com/apron-chat/apron-web/pull/300))
+- **Fixed:** Opening a link to another server in a new tab no longer takes the server over from the window you were using. ([#280](https://github.com/apron-chat/apron-web/pull/280))
+- **Fixed:** In Chrome, Back or Forward between rooms could bring back an old unread count in the tab title. ([#300](https://github.com/apron-chat/apron-web/pull/300))
 
 ## Week of 2026-11-09
 
