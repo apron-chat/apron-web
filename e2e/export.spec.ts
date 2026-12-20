@@ -20,39 +20,58 @@ async function choose(page: Page, file: { name: string; buffer: Buffer }, shown:
 	}).toPass();
 }
 
-test('an export opens on /archive as it was, read-only', async ({ preview, page }) => {
-	await preview.open();
-	await page.getByRole('button', { name: /^Open preferences/ }).click();
-	const preferences = page.getByRole('dialog', { name: 'Preferences' });
-	await preferences.getByRole('navigation').getByRole('button', { name: 'History' }).click();
-	const [download] = await Promise.all([page.waitForEvent('download'), preferences.getByTestId('export-chats').click()]);
-	expect(download.suggestedFilename()).toMatch(/^apron-apron-preview\.invalid-\d{4}-\d{2}-\d{2}\.jsonl$/);
-	// The note under the row (the dialog's live region says it too): private rooms go only when asked for.
-	await expect(preferences.locator('.ap-pref-note', { hasText: /^Saved / })).toHaveText(/^Saved apron-.*\.jsonl: \d+ messages in \d+ rooms; 2 private rooms left out\.$/);
-	const text = await readFile((await download.path())!, 'utf8');
-	// The thread was never opened here, and is exported with its messages all the same.
-	expect(text).toContain('"room_id":"thread_deploy","from"');
-	expect(text).not.toContain('private_');
-	expect(text).not.toContain('Announcement goes out Thursday');
-	await preferences.getByRole('checkbox', { name: 'Include private rooms' }).check();
-	const [withPrivate] = await Promise.all([page.waitForEvent('download'), preferences.getByTestId('export-chats').click()]);
-	await expect(preferences.locator('.ap-pref-note', { hasText: /^Saved / })).toHaveText(/^Saved apron-.*\.jsonl: \d+ messages in \d+ rooms\.$/);
-	expect(await readFile((await withPrivate.path())!, 'utf8')).toContain('"room_id":"private_1710000000060"');
+test('an export opens on /archive as it was, read-only; Preferences, Media lists the server and the origins trusted, kept as hosts', async ({ preview, page }) => {
+	await test.step('an export opens on /archive as it was, read-only', async () => {
+		await preview.open();
+		await page.getByRole('button', { name: /^Open preferences/ }).click();
+		const preferences = page.getByRole('dialog', { name: 'Preferences' });
+		await preferences.getByRole('navigation').getByRole('button', { name: 'History' }).click();
+		const [download] = await Promise.all([page.waitForEvent('download'), preferences.getByTestId('export-chats').click()]);
+		expect(download.suggestedFilename()).toMatch(/^apron-apron-preview\.invalid-\d{4}-\d{2}-\d{2}\.jsonl$/);
+		// The note under the row (the dialog's live region says it too): private rooms go only when asked for.
+		await expect(preferences.locator('.ap-pref-note', { hasText: /^Saved / })).toHaveText(/^Saved apron-.*\.jsonl: \d+ messages in \d+ rooms; 2 private rooms left out\.$/);
+		const text = await readFile((await download.path())!, 'utf8');
+		// The thread was never opened here, and is exported with its messages all the same.
+		expect(text).toContain('"room_id":"thread_deploy","from"');
+		expect(text).not.toContain('private_');
+		expect(text).not.toContain('Announcement goes out Thursday');
+		await preferences.getByRole('checkbox', { name: 'Include private rooms' }).check();
+		const [withPrivate] = await Promise.all([page.waitForEvent('download'), preferences.getByTestId('export-chats').click()]);
+		await expect(preferences.locator('.ap-pref-note', { hasText: /^Saved / })).toHaveText(/^Saved apron-.*\.jsonl: \d+ messages in \d+ rooms\.$/);
+		expect(await readFile((await withPrivate.path())!, 'utf8')).toContain('"room_id":"private_1710000000060"');
 
-	await page.goto(`${process.env.E2E_URL}/archive`);
-	await choose(page, { name: download.suggestedFilename(), buffer: Buffer.from(text) }, (page) => page.getByTestId('archive-hosts'));
-	// Its images load from the sites it names only when asked to.
-	await expect(page.getByTestId('archive-hosts')).toContainText('apron-preview.invalid');
-	await page.getByRole('button', { name: 'Open without images' }).click();
-	await expect(page.getByText(/^An export from apron-preview\.invalid, saved .+\. It’s read-only\.$/)).toBeVisible();
-	// It offers only guests' sign-in, so nothing lifts read-only, and nothing offers to.
-	await expect(page.locator('.ap-composer-readonly').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
-	await page.locator('[data-room="general"]').first().click();
-	await expect(page.getByText('Welcome to Apron!', { exact: false })).toBeVisible();
-	await expect(page.getByRole('textbox', { name: /^Message/ })).toHaveCount(0);
+		await page.goto(`${process.env.E2E_URL}/archive`);
+		await choose(page, { name: download.suggestedFilename(), buffer: Buffer.from(text) }, (page) => page.getByTestId('archive-hosts'));
+		// Its images load from the sites it names only when asked to.
+		await expect(page.getByTestId('archive-hosts')).toContainText('apron-preview.invalid');
+		await page.getByRole('button', { name: 'Open without images' }).click();
+		await expect(page.getByText(/^An export from apron-preview\.invalid, saved .+\. It’s read-only\.$/)).toBeVisible();
+		// It offers only guests' sign-in, so nothing lifts read-only, and nothing offers to.
+		await expect(page.locator('.ap-composer-readonly').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+		await page.locator('[data-room="general"]').first().click();
+		await expect(page.getByText('Welcome to Apron!', { exact: false })).toBeVisible();
+		await expect(page.getByRole('textbox', { name: /^Message/ })).toHaveCount(0);
 
-	await page.getByText('Deploy checklist').first().click();
-	await expect(page.getByText('Thread replies are ordinary messages in a child room.')).toBeVisible();
+		await page.getByText('Deploy checklist').first().click();
+		await expect(page.getByText('Thread replies are ordinary messages in a child room.')).toBeVisible();
+	});
+
+	await test.step('Preferences, Media: the server, and the origins the viewer trusts, kept as hosts', async () => {
+		await preview.fresh();
+		await page.getByRole('button', { name: /^Open preferences/ }).click();
+		const preferences = page.getByRole('dialog', { name: 'Preferences' });
+		await preferences.getByRole('navigation').getByRole('button', { name: 'Media' }).click();
+		await expect(preferences.getByTestId('media-policy')).toHaveValue('trusted');
+		await expect(preferences.getByTestId('media-note')).toHaveText('From this server and the trusted origins below. Other images wait for a click.');
+		const sites = preferences.getByTestId('media-sites');
+		await sites.fill('cdn.example\nhttps://img.example/a.png\nhttp://plain.example');
+		await sites.blur();
+		// Kept as hosts, https only; and kept under Any site, for when it's chosen again.
+		await expect(sites).toHaveValue('cdn.example\nimg.example');
+		await preferences.getByTestId('media-policy').selectOption('any');
+		await expect(preferences.getByTestId('media-note')).toHaveText('Everything, from any site.');
+		await expect(sites).toHaveValue('cdn.example\nimg.example');
+	});
 });
 
 test('a file that isn’t an export says so', async ({ page }) => {
@@ -114,21 +133,4 @@ test('an export opened with its images loads them from the sites it names, and n
 	await page.keyboard.press('Escape');
 	await expect(page.locator('img[src="https://tracker.example/pixel.png"]')).toHaveCount(1);
 	await expect.poll(() => asked.has('tracker.example')).toBe(true);
-});
-
-test('Preferences, Media: the server, and the origins the viewer trusts, kept as hosts', async ({ preview, page }) => {
-	await preview.open();
-	await page.getByRole('button', { name: /^Open preferences/ }).click();
-	const preferences = page.getByRole('dialog', { name: 'Preferences' });
-	await preferences.getByRole('navigation').getByRole('button', { name: 'Media' }).click();
-	await expect(preferences.getByTestId('media-policy')).toHaveValue('trusted');
-	await expect(preferences.getByTestId('media-note')).toHaveText('From this server and the trusted origins below. Other images wait for a click.');
-	const sites = preferences.getByTestId('media-sites');
-	await sites.fill('cdn.example\nhttps://img.example/a.png\nhttp://plain.example');
-	await sites.blur();
-	// Kept as hosts, https only; and kept under Any site, for when it's chosen again.
-	await expect(sites).toHaveValue('cdn.example\nimg.example');
-	await preferences.getByTestId('media-policy').selectOption('any');
-	await expect(preferences.getByTestId('media-note')).toHaveText('Everything, from any site.');
-	await expect(sites).toHaveValue('cdn.example\nimg.example');
 });

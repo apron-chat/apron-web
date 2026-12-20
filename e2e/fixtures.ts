@@ -36,10 +36,13 @@ export const test = base.extend<Fixtures>({
 /** The app on `/__preview`, and the in-memory server behind it. */
 export class Preview {
 	#routesScripts = false;
+	/** Whether the page last opened was `/` (`openRoot`), not the preview. */
+	#root = false;
+	#offsite = false;
 
 	constructor(
 		readonly page: Page,
-		private readonly knobs: PreviewKnobs
+		private knobs: PreviewKnobs
 	) {}
 
 	/**
@@ -67,12 +70,67 @@ export class Preview {
 		if (!base) throw new Error('E2E_URL is unset: run through `npm run e2e` (global-setup serves the build).');
 		await this.page.clock.setFixedTime(NOW);
 		// Nothing leaves this machine (the preview has no backend; a link preview or image would be a leak).
-		await this.page.route(OFFSITE, (route) => route.abort());
+		// Once: routed again, it would come before a test's own offsite routes set up since.
+		if (!this.#offsite) await this.page.route(OFFSITE, (route) => route.abort());
+		this.#offsite = true;
 		await this.page.addInitScript((knobs) => {
 			(window as unknown as { __APRON_PREVIEW__: unknown }).__APRON_PREVIEW__ = knobs;
 		}, this.knobs);
+		this.#root = false;
 		await this.page.goto(`${base}/__preview${fragment}`);
 		await expect(this.page.getByTestId('message-list').locator('article[data-message-id]').first()).toBeVisible();
+	}
+
+	/**
+	 * Leaves for a blank page. A viewer or sheet just closed may still be going back in history (`history.back()`, which
+	 * nothing awaits), and that navigation can cut this one short: once it has landed, this goes again.
+	 */
+	async #blank(): Promise<void> {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				await this.page.goto('about:blank');
+				if (this.page.url() === 'about:blank') return;
+				if (attempt >= 4) throw new Error(`Still at ${this.page.url()} after going to about:blank`);
+			} catch (error) {
+				if (attempt >= 4 || !/ERR_ABORTED|interrupted by another navigation/.test(String(error))) throw error;
+			}
+			await this.page.waitForLoadState();
+		}
+	}
+
+	/**
+	 * Loads the page opened last (the preview, or `/` with its scripted server, as set up) again, afresh, at `fragment`,
+	 * as a new visit to that address would: unlike `goto` to an address that differs only in its fragment, which stays
+	 * in the page. What this device keeps (drafts, history) stays, as it would; the preview's server starts over.
+	 */
+	async reload(fragment = ''): Promise<void> {
+		await this.#blank();
+		if (!this.#root) return this.open(fragment);
+		await this.page.goto(`${process.env.E2E_URL}/${fragment}`);
+		await expect(this.page.getByTestId('connection-status')).toHaveText('Connected');
+	}
+
+	/**
+	 * Leaves the page for a blank one with nothing kept on this device (storage, history, the service worker's cache),
+	 * and the network back: a test's next case, without the cost of a new page, which then opens as it would
+	 * (`open`, `openRoot`, or `fresh`). What the test set up on the page itself (routes, scripts, its clock) stays.
+	 */
+	async forget(): Promise<void> {
+		await this.page.context().setOffline(false);
+		await this.#blank();
+		const cdp = await this.page.context().newCDPSession(this.page);
+		await cdp.send('Storage.clearDataForOrigin', { origin: new URL(process.env.E2E_URL!).origin, storageTypes: 'all' });
+		await cdp.detach();
+	}
+
+	/**
+	 * Opens the page opened last again as a first visit would (`forget`, then `reload`). With `knobs`, the preview's
+	 * server takes those from now on, as `test.use({ knobs })` would have.
+	 */
+	async fresh(fragment = '', knobs?: PreviewKnobs): Promise<void> {
+		if (knobs) this.knobs = knobs;
+		await this.forget();
+		await this.reload(fragment);
 	}
 
 	/**
@@ -84,6 +142,7 @@ export class Preview {
 		if (!base) throw new Error('E2E_URL is unset: run through `npm run e2e` (global-setup serves the build).');
 		await this.page.clock.setFixedTime(NOW);
 		await mockServer(this.page, options);
+		this.#root = true;
 		await this.page.goto(`${base}/${fragment}`);
 		await expect(this.page.getByTestId('connection-status')).toHaveText('Connected');
 	}
