@@ -79,6 +79,8 @@ function keptMessages(preview: Preview): Promise<number> {
 }
 
 test('offline in a room: the page says so, queues what you send, keeps what you can do here, and says at once what must wait for the network', async ({ preview, page }) => {
+	// Several cases in one page, each from a fresh start: longer than one case is given.
+	test.slow();
 	await test.step('the page says so, keeps what you can do here, and queues what you send until it is back', async () => {
 		await preview.open('#room=general');
 		await goOffline(preview);
@@ -209,6 +211,8 @@ test('offline in a room: the page says so, queues what you send, keeps what you 
 });
 
 test('offline, changes to messages already here show in place as they will be, dimmed and marked, and go once it is back', async ({ preview, page }) => {
+	// Several cases in one page, each from a fresh start: longer than one case is given.
+	test.slow();
 	await test.step('reactions, edits and deletes show in place, dimmed and marked, and go once it is back', async () => {
 		await preview.open('#room=general');
 		// Two of mine, sent while connected: one to edit, one to delete.
@@ -342,6 +346,8 @@ test.describe('on a phone', () => {
 });
 
 test('offline in threads and rooms you are in, or were', async ({ preview, page }) => {
+	// Several cases in one page, each from a fresh start: longer than one case is given.
+	test.slow();
 	await test.step('a reaction queued in a thread read without joining goes once back, joining it first as it would have online', async () => {
 		await preview.open();
 		await preview.openThread('thread_deploy');

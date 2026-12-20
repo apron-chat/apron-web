@@ -99,6 +99,8 @@ test.describe('ext:permissions and ext:settings', () => {
 	test.use({ knobs: { seed: 'rich', permissions: { write: false }, server: { auth: ['guest', 'external'] } } });
 
 	test('a guest who may not write reads, signs in, copies, and reads rooms not joined; other permissions and settings offer what they allow', async ({ preview, page, context }) => {
+		// Several cases in one page, each from a fresh start: longer than one case is given.
+		test.slow();
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await preview.open();
 

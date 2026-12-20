@@ -19,6 +19,8 @@ const draft = async (preview: Preview, page: Page) => {
 
 
 test('adds people from the member list, and those a message mentions who aren’t here; a second click on a member closes their profile', async ({ preview, page }) => {
+	// Several cases in one page, each from a fresh start: longer than one case is given.
+	test.slow();
 	await test.step('Add member adds everyone picked, and keeps who the server refused picked, with why', async () => {
 		await preview.open();
 		await preview.openRoom('engineering');

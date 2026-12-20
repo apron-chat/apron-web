@@ -82,6 +82,8 @@ test.describe('a room’s description on a desktop', () => {
 	test.use(DEVICES.desktop);
 
 	test('put away, stays away until read; read whole over the conversation, edited there, and folded back into its first lines; the keyboard kept where it was', async ({ preview, page }) => {
+		// Several cases in one page, each from a fresh start: longer than one case is given.
+		test.slow();
 		await page.addInitScript(() => {
 			const seen: string[] = ((window as unknown as { seenErrors: string[] }).seenErrors = []);
 			window.addEventListener('error', (event) => seen.push(event.message));

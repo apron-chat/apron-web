@@ -25,6 +25,8 @@ test.describe('a terminal embed', () => {
 	test.use(DEVICES.desktop);
 
 	test('draws live output as a terminal would, copies it, opens full screen, scrolls back, and plays the preview’s demo', async ({ preview, page }) => {
+		// Several cases in one page, each from a fresh start: longer than one case is given.
+		test.slow();
 		await test.step('draws live output as a terminal would, read-only, copies what it shows as plain text, then its output once finished; the full-screen alternate screen shows all 40 rows', async () => {
 			await page.addInitScript(() => {
 				const copied: string[] = [];

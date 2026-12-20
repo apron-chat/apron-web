@@ -69,6 +69,8 @@ test('a draft, and an edit of a room’s title and description, outlast a reload
 });
 
 test('what is queued offline outlasts a reload, and goes once connected, signed in with no network too', async ({ preview, page }) => {
+	// Several cases in one page, each from a fresh start: longer than one case is given.
+	test.slow();
 	await test.step('what is queued offline outlasts a reload, and goes once connected', async () => {
 		// The rooms' listing held after the drop, so nothing goes before the reload; the reloaded page's is answered.
 		let holding = false;
