@@ -36,6 +36,16 @@ entry with links to its PRs, like
 or to its commit (`.../commit/<hash>`) when a commit has no PR number. If several PRs
 built one feature, give it one entry.
 
+When an entry names an extension, or a change works only on servers with one,
+name it in the entry and link it to its definition in shazow/apron, which is
+the authority on extensions, like
+([`ext:bio`](https://github.com/shazow/apron/blob/main/extensions/ext_bio.md)).
+EXT.md links each extension to where it's defined, drafts such as `ext:remote`
+included. Link an Apron project or resource to its repository or
+page when an entry names it, like the
+[Publicist Bot](https://github.com/apron-chat/apron-pub-bot); leave outside
+products, such as Bluesky or 1Password, unlinked.
+
 Size each entry by its impact, not by how much work went into it. Each week's
 3–8 most important changes are its highlights (a quiet week may have fewer): the
 changes most users will meet, or must act on. A highlight gets up to two
@@ -99,11 +109,11 @@ surprised that nobody told them. If neither, leave it out.
 
 ## Week of 2026-12-14
 
-- **New feature:** Answer a bot with one click: reactions a message suggests (`ext:suggest_reactions`), such as the Publicist Bot's 👍 / 👎 when it asks to publish your post, show under it as faded chips at 0, only for whoever the message is meant for. ([#376](https://github.com/apron-chat/apron-web/pull/376))
+- **New feature:** Answer a bot with one click: reactions a message suggests ([`ext:suggest_reactions`](https://github.com/shazow/apron/blob/main/extensions/ext_suggest_reactions.md)), such as the [Publicist Bot](https://github.com/apron-chat/apron-pub-bot)'s 👍 / 👎 when it asks to publish your post, show under it as faded chips at 0, only for whoever the message is meant for. ([#376](https://github.com/apron-chat/apron-web/pull/376))
 - **Changed:** Reacting in a room or thread you're only reading now joins it first, as posting does, so your reaction no longer vanishes; its members see you join. ([#378](https://github.com/apron-chat/apron-web/pull/378))
 - **Improved:** Coming back to Apron, especially on a phone, no longer looks frozen while it checks whether the connection survived: after a second, a thin line runs along the bottom of the room's header until it's back. "Still trying to reconnect…" now comes after 10 seconds instead of 15 or more. ([#381](https://github.com/apron-chat/apron-web/pull/381))
 - **Improved:** Screen readers reliably hear the connection pill, such as "Still trying to reconnect…", as it appears. ([#381](https://github.com/apron-chat/apron-web/pull/381))
-- **Improved:** A reaction that isn't an emoji, such as `lgtm` or a bot's `[Accept]` button, shows as text instead of a blank square. ([#376](https://github.com/apron-chat/apron-web/pull/376))
+- **Improved:** A reaction that isn't an emoji, such as a bot's `[Accept]` button ([`ext:text_reactions`](https://github.com/shazow/apron/blob/main/extensions/ext_text_reactions.md)) or `lgtm`, shows as text instead of a blank square. ([#376](https://github.com/apron-chat/apron-web/pull/376))
 - **Fixed:** The list that opens as you type a command, mention or emoji no longer covers the pictures and files attached to your draft. ([#375](https://github.com/apron-chat/apron-web/pull/375))
 
 ## Week of 2026-12-07
@@ -133,9 +143,9 @@ surprised that nobody told them. If neither, leave it out.
 - **New feature:** Apron stays usable with no network: it says "Offline – Showing local history" and keeps the rooms and threads it had to read and search. Messages, reactions, edits and deletes wait in order, through a reload, and go once you're back without posting twice. ([#338](https://github.com/apron-chat/apron-web/pull/338))
 - **New feature:** A long draft lost to one slip, such as a key typed over a select-all, can be brought back, on a phone too: when one change removes 8 or more words, a bar by the field offers Restore. ([#328](https://github.com/apron-chat/apron-web/pull/328), [#330](https://github.com/apron-chat/apron-web/pull/330))
 - **New feature:** Messages kept on this device stay readable after the server drops them, until your own history retention does: reading back and search go past a "Server history ends here" line into them, though they can't be replied to, reacted to or edited. Reading back to a room's oldest messages now ends at such a line instead of just stopping. ([#335](https://github.com/apron-chat/apron-web/pull/335), [#337](https://github.com/apron-chat/apron-web/pull/337))
-- **New feature:** On servers that share rooms with others (`ext:remote`), people from another server, or from a bridged network such as IRC, show as "Name (host)" with a globe and get their own Remote section in the member list. A shared room's header says where it lives, and mentions and room links in remote messages point to the right people and rooms. ([#333](https://github.com/apron-chat/apron-web/pull/333))
+- **New feature:** On servers that share rooms with others ([`ext:remote`](https://github.com/shazow/apron/blob/main/recipes/trusted_federation.md#draft-extension-extremote)), people from another server, or from a bridged network such as IRC, show as "Name (host)" with a globe and get their own Remote section in the member list. A shared room's header says where it lives, and mentions and room links in remote messages point to the right people and rooms. ([#333](https://github.com/apron-chat/apron-web/pull/333))
 - **Changed:** Reaching far back no longer gives up after 1000 entries: following a link loads as far as it takes, with progress and Cancel, and a jump hundreds back no longer draws everything in between, leaving it behind a "Load history gap" line. Search's Load More from Server reaches further with each press. Where this device keeps history, these stop at your history retention, which you can raise in Preferences → History. ([#335](https://github.com/apron-chat/apron-web/pull/335))
-- **Changed:** Signing in through a server's own sign-in page no longer asks your name in Apron first: the server asks when you make an account, so it can start from your ENS name or Bluesky handle. Preferences → Profile → Sign-in offers each way the server signs in, so you can add Bluesky to a passkey account. **Requires a server with external sign-in** ([#341](https://github.com/apron-chat/apron-web/pull/341))
+- **Changed:** Signing in through a server's own sign-in page no longer asks your name in Apron first: the server asks when you make an account, so it can start from your ENS name or Bluesky handle. Preferences → Profile → Sign-in offers each way the server signs in ([`ext:auth_external`](https://github.com/shazow/apron/blob/main/extensions/ext_auth_external.md)), so you can add Bluesky to a passkey account. **Requires a server with external sign-in** ([#341](https://github.com/apron-chat/apron-web/pull/341))
 - **Changed:** Ctrl/⌘F is the browser's find again: search messages with `/`, or Ctrl+Alt+/ (⌘⌥/ on a Mac) from anywhere. ([#337](https://github.com/apron-chat/apron-web/pull/337))
 - **New feature:** Notifications while Apron is closed work on protocol v11 servers, and Preferences → Notifications says when some didn't arrive, and why. **Requires server protocol v11** ([#324](https://github.com/apron-chat/apron-web/pull/324))
 - **Changed:** A picked emoji or mention goes after selected text instead of replacing it, which could wipe out a draft. ([#328](https://github.com/apron-chat/apron-web/pull/328))
@@ -167,9 +177,9 @@ surprised that nobody told them. If neither, leave it out.
 
 ## Week of 2026-11-16
 
-- **New feature:** No more guessing a server's commands: where the server lists them (`ext:command_list`), a `/` at the start of the message box lists the ones you can use, with what each takes and does, and `/help` shows them all on one page. ([#298](https://github.com/apron-chat/apron-web/pull/298))
+- **New feature:** No more guessing a server's commands: where the server lists them ([`ext:command_list`](https://github.com/shazow/apron/blob/main/extensions/ext_command_list.md)), a `/` at the start of the message box lists the ones you can use, with what each takes and does, and `/help` shows them all on one page. ([#298](https://github.com/apron-chat/apron-web/pull/298))
 - **New feature:** Sign in with a passkey from any copy of Apron, not only one on the server's own domain: Apron sends you to the server's passkey page and finishes when you come back. ([#278](https://github.com/apron-chat/apron-web/pull/278))
-- **New feature:** Hide spoilers behind a bar: write `||text||`, or use the full composer's Spoiler button, and the text stays hidden until someone clicks it. ([#294](https://github.com/apron-chat/apron-web/pull/294))
+- **New feature:** Hide spoilers behind a bar: write `||text||` ([`ext:markdown`](https://github.com/shazow/apron/blob/main/extensions/ext_markdown.md)), or use the full composer's Spoiler button, and the text stays hidden until someone clicks it. ([#294](https://github.com/apron-chat/apron-web/pull/294))
 - **New feature:** Zoom into images in the full-screen viewer: pinch, double tap or Ctrl+wheel, and drag to move around. ([#303](https://github.com/apron-chat/apron-web/pull/303))
 - **Changed:** External sign-in finishes by itself, with no code to copy, and its choices use the server's own names, such as "Acme SSO". Servers with the older external sign-in aren't supported, so ask the server's admin to update. ([#278](https://github.com/apron-chat/apron-web/pull/278))
 - **Changed:** A click on a room's description opens it whole over the conversation, and Edit changes the title and description in place instead of in a dialog. A description you put away with × stays away when someone edits it; the header's Description button turns blue instead. ([#292](https://github.com/apron-chat/apron-web/pull/292), [#299](https://github.com/apron-chat/apron-web/pull/299), [#301](https://github.com/apron-chat/apron-web/pull/301))
