@@ -91,6 +91,20 @@ export class Preview {
 	}
 
 	/**
+	 * Opens the page opened last again as a first visit would, with nothing kept on this device (storage, history, the
+	 * service worker's cache), and the network back: a test's next case, without the cost of a new page. What the test
+	 * set up on the page itself (routes, scripts, its clock) stays.
+	 */
+	async fresh(fragment = ''): Promise<void> {
+		await this.page.context().setOffline(false);
+		await this.page.goto('about:blank');
+		const cdp = await this.page.context().newCDPSession(this.page);
+		await cdp.send('Storage.clearDataForOrigin', { origin: new URL(process.env.E2E_URL!).origin, storageTypes: 'all' });
+		await cdp.detach();
+		await this.reload(fragment);
+	}
+
+	/**
 	 * Opens the app's own route, `/` (with `fragment`), against `mockServer` (a scripted backend offering guests,
 	 * passkeys, email and tokens), and waits until it is connected as a guest.
 	 */
