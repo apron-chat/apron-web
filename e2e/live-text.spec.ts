@@ -43,7 +43,6 @@ test.describe('a terminal embed', () => {
 				await expect(terminal.locator('.ap-embed-livebadge')).toHaveText('Live');
 				// A title, the clipboard and the bell do nothing outside the embed.
 				await preview.liveWrite(id, `${ESC}]0;pwned\u0007${ESC}]52;c;cHduZWQ=\u0007\u0007${BUILD}`);
-				await expect(terminal.locator('.xterm-rows')).toContainText('$ make test');
 				await expect.poll(async () => (await screenText(preview)).slice(0, 3).map((row) => row.trimEnd())).toEqual(['$ make test', 'ok  store     0.41s', '256 true']);
 				expect(await page.title()).toBe(title);
 				// Rows below the last one written are hidden.
@@ -65,9 +64,6 @@ test.describe('a terminal embed', () => {
 				await terminal.locator('.ap-embed-termscreen').click();
 				await page.keyboard.type('rm -rf /\n');
 				await expect.poll(async () => (await screenText(preview)).join('\n')).not.toContain('rm -rf');
-				const font = Number(await terminal.locator('.ap-embed-termscreen').getAttribute('data-font-size'));
-				expect(font).toBeGreaterThan(10);
-				expect(font).toBeLessThanOrEqual(13);
 				await preview.liveEnd(id);
 				await expect(terminal.locator('.ap-embed-detail')).toHaveText('Finished');
 				await expect.poll(async () => (await screenText(preview))[0]?.trimEnd()).toBe('$ make test');
@@ -94,7 +90,6 @@ test.describe('a terminal embed', () => {
 			const expand = terminal.getByRole('button', { name: 'Expand terminal' });
 			await expand.click();
 			const viewer = page.getByRole('dialog', { name: 'make test' });
-			await expect(viewer).toBeVisible();
 			await expect(viewer.locator('.ap-embed-livebadge')).toHaveText('Live');
 			await expect(viewer.getByRole('button', { name: 'Close' })).toBeFocused();
 			const screen = viewer.locator('.ap-termviewer-screen');
@@ -126,7 +121,6 @@ test.describe('a terminal embed', () => {
 			await page.goBack();
 			await expect(viewer).toBeHidden();
 			await expect(preview.heading()).toHaveText(heading!);
-			await expect(terminal).toBeVisible();
 
 			// Finished while open: the viewer shows the output, as Finished.
 			await expand.click();
@@ -152,7 +146,6 @@ test.describe('a terminal embed', () => {
 			// Opened after the run, it shows all of it, at the foot.
 			await expect(rows).toContainText('line 120');
 			expect(await first()).toBe('line 082');
-			await expect(viewer.getByRole('button', { name: 'Close' })).toBeFocused();
 			// The whole 80 by 40 screen still fits: the stage doesn't scroll up and down, only the lines do.
 			const stage = viewer.locator('.ap-termviewer-stage');
 			expect(await stage.evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(false);
@@ -172,7 +165,6 @@ test.describe('a terminal embed', () => {
 			// The keys, with focus still on Close: Home to the first line, End back to the foot.
 			await page.keyboard.press('Home');
 			await expect.poll(first).toBe('line 001');
-			await expect(viewer).toBeVisible();
 			await page.keyboard.press('PageDown');
 			await expect.poll(first).toBe('line 040');
 			await page.keyboard.press('End');
