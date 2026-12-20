@@ -109,7 +109,7 @@ Some features have no capability:
 
 ## 3. `ext:settings`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_settings.md):
+Defined in [ext_settings.md](https://github.com/shazow/apron/blob/main/extensions/ext_settings.md):
 `server.ext.settings`, `{read_cursors?, read_receipts?, private_rooms?}`.
 
 ### 3.1 apron-web
@@ -131,7 +131,7 @@ Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/
 
 ## 4. `ext:limits`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_limits.md):
+Defined in [ext_limits.md](https://github.com/shazow/apron/blob/main/extensions/ext_limits.md):
 a category of limit, `data.ext.limits`, on `retry_after` errors.
 
 ### 4.1 apron-web
@@ -206,7 +206,7 @@ Access-Control-Expose-Headers: Apron-Connection-Status, Retry-After
 
 ## 6. `ext:media`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_media.md):
+Defined in [ext_media.md](https://github.com/shazow/apron/blob/main/extensions/ext_media.md):
 `server.ext.media`, the server's media origins and its file limits.
 
 ### 6.1 apron-web
@@ -243,7 +243,7 @@ Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/
 
 ## 7. `ext:permissions`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_permissions.md):
+Defined in [ext_permissions.md](https://github.com/shazow/apron/blob/main/extensions/ext_permissions.md):
 `you.ext.permissions`, an object `{write?, add_members?, move_any?}`.
 
 ### 7.1 apron-web
@@ -276,7 +276,7 @@ Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/
 
 ## 8. `ext:bio`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_bio.md):
+Defined in [ext_bio.md](https://github.com/shazow/apron/blob/main/extensions/ext_bio.md):
 `ext.bio` on user objects, set with `me`.
 
 ### 8.1 apron-web
@@ -295,7 +295,7 @@ Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/
 
 ## 9. `ext:emoji`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_emoji.md):
+Defined in [ext_emoji.md](https://github.com/shazow/apron/blob/main/extensions/ext_emoji.md):
 `server.ext.emoji.catalog_url`, a catalog of custom emoji keyed by `:name:`.
 
 ### 9.1 apron-web
@@ -341,7 +341,7 @@ and whose archive it is.
 
 A message's sender shares the editing of its text with the users that it
 mentions.
-[EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_editors.md)
+[ext_editors.md](https://github.com/shazow/apron/blob/main/extensions/ext_editors.md)
 defines it.
 
 ### 11.1 apron-web
@@ -366,6 +366,7 @@ A `markdown` body is CommonMark, and clients MAY render common extensions
 These are the ones apron-web renders, and writes from its composer, so that
 other clients can render the same set. A client without one of them still
 shows its syntax as text, so the message stays readable.
+[`ext:markdown`](https://github.com/shazow/apron/blob/main/extensions/ext_markdown.md) defines spoilers and task lists for every client.
 
 | Syntax                         | apron-web renders                                 | As defined by                                                                                      |
 |--------------------------------|---------------------------------------------------|----------------------------------------------------------------------------------------------------|
@@ -373,7 +374,7 @@ shows its syntax as text, so the message stays readable.
 | `\| a \| b \|` and `\|---\|---\|` | a table, each column aligned as its `:` say     | [GFM tables](https://github.github.com/gfm/#tables-extension-)                                     |
 | `~~text~~` (two tildes)        | struck-through text                               | [GFM strikethrough](https://github.github.com/gfm/#strikethrough-extension-)                       |
 | `- [ ] task`, `- [x] done`     | a checklist ([§12.2](#122-task-lists))            | [GFM task list items](https://github.github.com/gfm/#task-list-items-extension-)                   |
-| `\|\|text\|\|`                 | a spoiler ([§12.1](#121-spoilers))                | this section                                                                                       |
+| `\|\|text\|\|`                 | a spoiler ([§12.1](#121-spoilers))                | [`ext:markdown`](https://github.com/shazow/apron/blob/main/extensions/ext_markdown.md#syntax)                                                                       |
 | `http(s)://…`, `apron:?…`      | a link, without `<` `>` around it                 | a bare URL runs to the next space, `<`, `>` or `"`, without `.,:;!?'*_~` or an unopened `)` at its end |
 | ```` ```lang ````              | code, highlighted as `lang` where apron-web knows it | the fence's info string (CommonMark)                                                               |
 
@@ -412,7 +413,7 @@ footnotes, definition lists, `==highlight==`, math, or typographic quotes.
 
 ## 13. `ext:command_list`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_command_list.md):
+Defined in [ext_command_list.md](https://github.com/shazow/apron/blob/main/extensions/ext_command_list.md):
 the `ext:command_list` request, which returns the commands that the user can
 use, as `/help` lists them.
 
@@ -592,7 +593,7 @@ original, is from; `via` is the link that wrote it here.
 
 ## 15. `ext:auth_external`
 
-Defined in [EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_auth_external.md):
+Defined in [ext_auth_external.md](https://github.com/shazow/apron/blob/main/extensions/ext_auth_external.md):
 `server.ext.auth_external.options`, the ways a server's `external` sign-in
 goes (such as a passkey, an Ethereum account or a Bluesky account), and
 `prefer`, which names one in a sign-in's begin.
@@ -624,7 +625,7 @@ goes (such as a passkey, an Ethereum account or a Bluesky account), and
 
 A message's sender suggests reactions to it, which clients offer as reactions
 that nobody has made yet.
-[EXTENSIONS.md](https://github.com/shazow/apron/blob/main/extensions/ext_suggest_reactions.md)
+[ext_suggest_reactions.md](https://github.com/shazow/apron/blob/main/extensions/ext_suggest_reactions.md)
 defines it. It has no capability: apron-web reads it on any server.
 
 ### 16.1 apron-web
