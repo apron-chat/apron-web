@@ -36,6 +36,8 @@ export const test = base.extend<Fixtures>({
 /** The app on `/__preview`, and the in-memory server behind it. */
 export class Preview {
 	#routesScripts = false;
+	/** Whether the page last opened was `/` (`openRoot`), not the preview. */
+	#root = false;
 
 	constructor(
 		readonly page: Page,
@@ -71,8 +73,21 @@ export class Preview {
 		await this.page.addInitScript((knobs) => {
 			(window as unknown as { __APRON_PREVIEW__: unknown }).__APRON_PREVIEW__ = knobs;
 		}, this.knobs);
+		this.#root = false;
 		await this.page.goto(`${base}/__preview${fragment}`);
 		await expect(this.page.getByTestId('message-list').locator('article[data-message-id]').first()).toBeVisible();
+	}
+
+	/**
+	 * Loads the page opened last (the preview, or `/` with its scripted server, as set up) again, afresh, at `fragment`,
+	 * as a new visit to that address would: unlike `goto` to an address that differs only in its fragment, which stays
+	 * in the page. What this device keeps (drafts, history) stays, as it would; the preview's server starts over.
+	 */
+	async reload(fragment = ''): Promise<void> {
+		await this.page.goto('about:blank');
+		if (!this.#root) return this.open(fragment);
+		await this.page.goto(`${process.env.E2E_URL}/${fragment}`);
+		await expect(this.page.getByTestId('connection-status')).toHaveText('Connected');
 	}
 
 	/**
@@ -84,6 +99,7 @@ export class Preview {
 		if (!base) throw new Error('E2E_URL is unset: run through `npm run e2e` (global-setup serves the build).');
 		await this.page.clock.setFixedTime(NOW);
 		await mockServer(this.page, options);
+		this.#root = true;
 		await this.page.goto(`${base}/${fragment}`);
 		await expect(this.page.getByTestId('connection-status')).toHaveText('Connected');
 	}
