@@ -477,6 +477,8 @@ test.describe('commands (ext:command_list)', () => {
 		test.use({ knobs: { capabilities: ['ext:command_list'], commands: COMMANDS, account: true } });
 
 		test('are offered with apron-web’s own, replaced by the server’s of the same name, and asked for as a guest’s first command starts; without the extension, none', async ({ preview, page }) => {
+			// Several cases in one page, each from a fresh start: longer than one case is given.
+			test.slow();
 			await test.step('listed: offered with apron-web’s own as a command is typed, forms after their first word, and all of them in the reference', async () => {
 				await preview.open();
 				const field = page.getByTestId('message-input');

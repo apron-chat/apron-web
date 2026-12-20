@@ -33,6 +33,8 @@ test.use(DEVICES.desktop);
 
 test.describe('a server that keeps private rooms', () => {
 	test('a new private thread or room stays private, or says so where the server drops private', async ({ preview, page }) => {
+		// Several cases in one page, each from a fresh start: longer than one case is given.
+		test.slow();
 		await test.step('a server that keeps private rooms opens a new thread of a private room to reply in', async () => {
 			await preview.open();
 			await createRoom(preview, 'Secret plans', { private: true });

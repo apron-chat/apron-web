@@ -315,6 +315,8 @@ test.describe('a room’s description on a phone', () => {
 	test.use(DEVICES.phone);
 
 	test('put away, stays away until read; read whole as tall as it reads; Show less exactly where Read all was; Back asks before an edit goes', async ({ preview, page }) => {
+		// Several cases in one page, each from a fresh start: longer than one case is given.
+		test.slow();
 		await preview.open();
 		const sheet = page.getByTestId('description-sheet');
 

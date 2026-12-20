@@ -59,6 +59,8 @@ for (const [device, wide] of [['desktop', true], ['tablet', false]] as const) {
 		test.use(DEVICES[device]);
 
 		test(`sits clear of the hovered message's words, opens ⋯ as a menu inside the timeline, and ${wide ? 'shows each icon’s words beside it in a wide pane; each action acts on its row’s message' : 'shows icons alone where the pane is narrow'}`, async ({ preview, page, context }) => {
+			// Several cases in one page, each from a fresh start: longer than one case is given.
+			test.slow();
 			if (wide) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 			await preview.open();
 
@@ -150,7 +152,7 @@ for (const [device, wide] of [['desktop', true], ['tablet', false]] as const) {
 				expect(box!.y).toBeGreaterThanOrEqual(frame!.y);
 				expect(await list.evaluate((el) => el.scrollTop)).toBe(before);
 				await page.keyboard.press('Escape');
-				await expect(menu).not.toHaveAttribute('aria-orientation', 'vertical');
+				await expect(row.locator('[role="toolbar"][aria-orientation="vertical"]')).toHaveCount(0);
 			});
 
 			if (!wide) return;
@@ -166,7 +168,8 @@ for (const [device, wide] of [['desktop', true], ['tablet', false]] as const) {
 				await expect(toolbar.getByRole('button', { name: 'Text copied', exact: true })).toBeVisible();
 				expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Try **markdown**, emoji :wave:, and mentioning @ada.');
 				await page.keyboard.press('Escape');
-				await expect(toolbar).not.toHaveAttribute('aria-orientation', 'vertical');
+				// The menu closed: the toolbar is back in its row, or gone with the pointer.
+				await expect(row.locator('[role="toolbar"][aria-orientation="vertical"]')).toHaveCount(0);
 			});
 
 			// Select mode last, so it can't change what the other steps' clicks do.
