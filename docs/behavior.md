@@ -177,7 +177,8 @@ connection to check over: while the connection is down, the line under your
 name in the account bar says "Reconnecting…" instead, with everything kept on
 screen, and once back the pill says it's checking. A drop that stalls, or one
 that needs you, adds a pill with the status and Try Again, centred on the room
-header's bottom edge as offline's is (on a phone, a row above the header); the
+header's bottom edge as offline's is (on a phone, a row above the header, with
+room above and below its buttons); the
 account bar keeps to "Reconnecting…". Nothing else changes with it: the controls, who you
 are and the history this device keeps stay as they were, as offline. The way back says nothing in words for its first 1.5 seconds, counted
 from when the client starts trying again where you can see it: the drop, or,
@@ -190,14 +191,10 @@ moment of neither. After a reload that shows what this device kept, the first
 connection runs it too, and "Checking for new messages…" waits until there is a
 connection to check over. Under reduced motion the line doesn't sweep: it
 breathes slowly, all along. On a phone, whose account bar is out of sight, the
-line is the only sign that anything is under way at first; once the doubt has
-lasted 5 seconds, the room header's subtitle says it too, in place of the topic
-or who's typing: "Reconnecting…", or "Connecting…" while the socket is still
-being checked or a first connection comes up. It goes while a pill says it, and
-comes back, with the line, once the stall's pill is put away with its ×;
-offline's, put away, leaves "Offline" there. With no room open, the start
-screen's banner says it the same way: nothing in a reconnect's first moments,
-and "Connecting…" during a long check. A screen reader hears it from one live
+line is the only sign that anything is under way until the stall's pill; it
+comes back once that pill is put away with its ×. With no room open, the start
+screen's banner says nothing in a reconnect's first moments, and "Connecting…"
+once a check of the socket has gone on for 5 seconds. A screen reader hears it from one live
 region, which the pills don't replace, and a way back that said nothing doesn't
 say "Connected" either. A tab
 waiting while hidden shows nothing either, and the pill's "Still trying to

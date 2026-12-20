@@ -21,8 +21,8 @@ export const RECONNECT_QUIET_MS = 1_500;
  */
 export const CONNECTION_LINE_AFTER_MS = 1_000;
 /**
- * How long the connection has to be in doubt before it's said in words where the account bar can't be seen (the room
- * header's subtitle, on a phone, and the start screen): "Connecting…" or "Reconnecting…".
+ * How long the connection has to be in doubt before it's said in words outside the account bar (the start screen, and
+ * to screen readers): "Connecting…" or "Reconnecting…".
  */
 export const CONNECTION_WORDS_AFTER_MS = 5_000;
 
@@ -275,8 +275,8 @@ export class SessionView {
 	 */
 	readonly connectionInDoubt = $derived(Boolean(this.live.checkingConnection) || (this.connection === 'reconnecting' && !this.waitingToReconnect) || (this.connection === 'connecting' && this.showingHeld));
 	/**
-	 * The connection's state in words, once it has been in doubt for CONNECTION_WORDS_AFTER_MS, for where the account
-	 * bar can't be seen: "Reconnecting…", or "Connecting…" while a socket is checked or a first connection comes up.
+	 * The connection's state in words, once it has been in doubt for CONNECTION_WORDS_AFTER_MS, for the start screen
+	 * and screen readers: "Reconnecting…", or "Connecting…" while a socket is checked or a first connection comes up.
 	 * None offline, whose own pill and account bar say so.
 	 */
 	readonly connectionWords = $derived(!this.doubtLong || this.offline ? undefined : this.connection === 'reconnecting' ? 'Reconnecting…' : 'Connecting…');

@@ -887,7 +887,7 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 	.ap-roomhead:has(> .ap-roomhead-text > .ap-roomhead-sub) > .ap-roomhead-faces { margin-block-end: var(--leading-sm); }
 }
 /* The ‹ back to the rooms list, and typing in the subtitle, are for phones: wider, the rooms list is beside the pane and typing shows above the composer. */
-.ap-roomhead-back, .ap-roomhead-typing, .ap-roomhead-status { display: none; }
+.ap-roomhead-back, .ap-roomhead-typing { display: none; }
 .ap-roomhead-members, .ap-roomhead-description, .ap-roomhead-close, .ap-roomhead-actions { flex: none; }
 .ap-roomhead-description { --ap-icon-size: 15px; }
 /* The description being edited (DescriptionSheet): the title a field on the editor's column, half its width, a name not a
@@ -922,9 +922,7 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-roomhead-tag-at { background: var(--accent); color: var(--on-accent); }
 @media (max-width: 719px) {
 	.ap-roomhead-back { display: inline-grid; }
-	.ap-roomhead-typing, .ap-roomhead-status { display: block; }
-	/* The connection's words stand in for the rest of the subtitle, typing too. */
-	.ap-roomhead-status ~ .ap-roomhead-sub { display: none; }
+	.ap-roomhead-typing { display: block; }
 	/* Phones keep the header's room for the title: Description's icon alone, its name in its label. */
 	.ap-roomhead .ap-roomhead-description { padding: 0 var(--space-2); }
 	.ap-roomhead-description-word { display: none; }
@@ -1082,8 +1080,8 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 @container (max-width: 560px) {
 	.ap-connection-pill { position: static; order: -1; height: auto; }
 	.ap-connection-pill .ap-status { flex: 1; justify-content: center; padding-block: var(--space-1); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
-	/* Room for its buttons, which a row's own padding is too slim to take. */
-	.ap-connection-pill .ap-status-action { padding-block: var(--space-1_5); }
+	/* Room for its buttons, which a row's own padding is too slim to take, with a little to spare above and below them. */
+	.ap-connection-pill .ap-status-action { padding-block: var(--space-2); }
 }
 .ap-connection-pill .ap-status { min-width: 0; }
 .ap-connection-pill .ap-status-text { flex: none; min-width: 0; }

@@ -34,11 +34,6 @@
 		faces?: Face[];
 		/** names from live `activity` typing; replaces the subtitle while present, on phones only (wide layouts show a <TypingIndicator> above the composer) */
 		typing?: string[];
-		/**
-		 * The connection's state in words, such as "Reconnecting…": replaces the subtitle, typing too, on phones only
-		 * (wide layouts say it in the account bar). Not read out: the page's live region says it.
-		 */
-		status?: string;
 		/** An open thread's replies, once its history has loaded, in place of the topic; `more`: older ones aren't loaded, so the count is a lower bound ("12+ replies"). */
 		replies?: { count: number; more?: boolean };
 		/** With `replies`: how the thread is shared with other servers (`ext:remote`), after its count ("2 replies · Shared remote · hosted by a.example"), with its tooltip. */
@@ -136,7 +131,7 @@
 		class?: ClassValue;
 	}
 	let {
-		room, name, topic, topicTail, topicTitle, private: isPrivate, faces, typing = [], status, replies, federation, note, onback, unreadElsewhere = 0, mentionsElsewhere = 0,
+		room, name, topic, topicTail, topicTitle, private: isPrivate, faces, typing = [], replies, federation, note, onback, unreadElsewhere = 0, mentionsElsewhere = 0,
 		thread, threadName, onroom, canJoin = false, onjoin, onmemberlist, memberListOpen = false, onedit, onleave, oncopylink, muteChoices, onmute, muted, onunmute, mutedWithRoom = false, busy = false, updating = false, onsearch, searchHint, onshortcuts,
 		ondescription, descriptionUpdated = false, descriptionDraft = false, reading, editing, tagTestid, topicTestid, joinTestid, descriptionTestid, actionsTestid, editTestid, leaveTestid, copyLinkTestid, searchTestid, muteTestid, unmuteTestid,
 		unmuteButtonTestid, class: className
@@ -238,7 +233,6 @@
 		{/if}
 		<!-- Over the pane the description shows itself: no topic, count or typing here. -->
 		{#if !sheet}
-		{#if status}<p class="ap-roomhead-sub ap-roomhead-status" data-testid="room-connection-words" aria-hidden="true">{status}</p>{/if}
 		{#if typing.length}
 			<p class="ap-roomhead-sub ap-roomhead-typing">{#if typing.length === 1}<bdi>{typing[0]}</bdi> is typing…{:else}{typing.length} people are typing…{/if}</p>
 		{:else if replies}

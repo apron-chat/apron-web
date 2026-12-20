@@ -986,14 +986,6 @@
 	$effect(() => () => {
 		appIcon.offline = false;
 	});
-	/**
-	 * The connection's state in words, on a phone's room header, where the account bar can't be seen: once it has been
-	 * in doubt for `CONNECTION_WORDS_AFTER_MS` ("Connecting…", "Reconnecting…"), or once a pill that said it, the stalled
-	 * reconnect's or offline's, was put away. Not while a pill says it.
-	 */
-	const headerWords = $derived(
-		session.offlineShown ? (offlineDismissed ? 'Offline' : undefined) : stallPillShown ? undefined : session.reconnectNeedsAttention ? (session.connectionWords ?? 'Reconnecting…') : session.connectionWords
-	);
 	/** Older messages load above those shown, reading back: a pill at the top of the timeline says so. */
 	let olderShown = $state(false);
 	/** The room or thread whose older messages the pill is for: switched away from, it doesn't linger over the next. */
@@ -5125,7 +5117,6 @@
 				moreReplies={Boolean(activeThread && threadRoom?.olderAvailable)}
 				waiting={Boolean(historyWait)}
 				updating={headerLineShown}
-				status={headerWords}
 				canEdit={canEditPane}
 				editDisabled={!paneSteady || !session.reachable}
 				canLeave={session.canManageRooms && !session.readOnly && Boolean(paneRoom?.joined)}

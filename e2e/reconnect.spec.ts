@@ -327,15 +327,12 @@ test.describe('a way back whose open room takes a while to catch up', () => {
 });
 
 test.describe('on a phone, where the account bar is out of sight', () => {
-	/** How long the connection is in doubt before the room header says it in words (`CONNECTION_WORDS_AFTER_MS`, `$lib/ui/session.svelte`). */
-	const WORDS_AFTER_MS = 5_000;
 	test.use({ ...DEVICES.phone });
 
-	test('the room header says "Reconnecting…" once the doubt has lasted, and again once the stall pill is put away', async ({ preview, page }) => {
+	test('the header\u2019s line runs until the stall\u2019s row takes over, and again once that is put away', async ({ preview, page }) => {
 		await preview.open('#room=general');
 		await expect(preview.message('Welcome to Apron!')).toBeVisible();
 		await stopClock(preview);
-		const words = page.getByTestId('room-connection-words');
 		// Away long enough to check the socket coming back, which hears nothing.
 		await setHidden(preview, true);
 		await page.clock.runFor(PROBE_AFTER_HIDDEN_MS);
@@ -355,31 +352,32 @@ test.describe('on a phone, where the account bar is out of sight', () => {
 		};
 		await runOn(LINE_AFTER_MS);
 		await expect(headerLine(preview)).toBeVisible();
-		await runOn(WORDS_AFTER_MS - LINE_AFTER_MS - 1);
-		await expect(words).toHaveCount(0);
-		await runOn(1);
-		// In place of the topic, beside the line: the check has given way to a reconnect by now, or is about to.
-		await expect(words).toBeVisible();
-		await expect(words).toHaveText(/^(Connecting|Reconnecting)…$/);
-		await runOn(1_000);
-		await expect(words).toHaveText('Reconnecting…');
+		// Only the line: no words under the room's name, which keeps its topic.
+		await runOn(STALL_MS - LINE_AFTER_MS - 1);
 		await expect(headerLine(preview)).toBeVisible();
-		// Stalled: the pill says it, with Try Again, and the header says nothing more.
-		await runOn(STALL_MS - WORDS_AFTER_MS - 1_000);
-		await expect(page.locator('.ap-connection-pill').getByRole('button', { name: 'Try Again' })).toBeVisible();
-		await expect(words).toHaveCount(0);
+		await expect(page.locator('.ap-connection-pill')).toHaveCount(0);
+		// Stalled: the row above the header says it, with Try Again clear of its edges, and the line stops.
+		await runOn(1);
+		const row = page.locator('.ap-connection-pill .ap-status');
+		const retry = row.getByRole('button', { name: 'Try Again' });
+		await expect(retry).toBeVisible();
 		await expect(headerLine(preview)).toHaveCount(0);
-		// Put away: the header says it again, its words at once and the line after its second.
+		const [box, button] = [await row.boundingBox(), await retry.boundingBox()];
+		expect(button!.y - box!.y).toBeGreaterThanOrEqual(2);
+		expect(box!.y + box!.height - 1 - (button!.y + button!.height)).toBeGreaterThanOrEqual(2);
+		// Put away a while later: the line comes back after its second, so something still says it.
+		await runOn(2_000);
+		await expect(headerLine(preview)).toHaveCount(0);
 		await page.getByTestId('connection-dismiss').click();
 		await expect(page.locator('.ap-connection-pill')).toHaveCount(0);
-		await expect(words).toHaveText('Reconnecting…');
-		await runOn(LINE_AFTER_MS);
+		await runOn(LINE_AFTER_MS - 1);
+		await expect(headerLine(preview)).toHaveCount(0);
+		await runOn(1);
 		await expect(headerLine(preview)).toBeVisible();
 		await expect(page.getByTestId('connection-status')).toHaveText('Still trying to reconnect…');
-		// Back: all of it goes, and it says so, having said it was down.
+		// Back: it goes, and it says so, having said it was down.
 		await page.clock.resume();
 		await release(preview);
-		await expect(words).toHaveCount(0);
 		await expect(headerLine(preview)).toHaveCount(0);
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	});

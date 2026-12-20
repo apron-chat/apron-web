@@ -33,16 +33,6 @@ describe('RoomHeader', () => {
 		expect(sub()).toEqual(['محمد is typing…']);
 	});
 
-	it('says the connection in its subtitle in place of typing and the topic, which says nothing to a screen reader', () => {
-		render({ topic: 'Deploys', typing: ['Alice'], status: 'Reconnecting…' });
-		const words = document.querySelector('[data-testid="room-connection-words"]')!;
-		expect(words.textContent).toBe('Reconnecting…');
-		expect(words.getAttribute('aria-hidden')).toBe('true');
-		// First, so phones can hide what follows it; wider, it's hidden itself and the rest shows.
-		expect(sub()).toEqual(['Reconnecting…', 'Alice is typing…']);
-		expect(words.classList.contains('ap-roomhead-status')).toBe(true);
-	});
-
 	it('runs a line along its foot while something is under way, which says nothing to a screen reader', () => {
 		const header = render({});
 		expect(header.querySelector('[data-testid="room-updating"]')).toBeNull();
