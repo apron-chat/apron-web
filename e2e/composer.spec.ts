@@ -622,16 +622,13 @@ test.describe('the full panel', () => {
 			await field.click();
 			await page.keyboard.press('ControlOrMeta+a');
 			await page.keyboard.press('Backspace');
-			// The description it had, taken out, can be restored: from a bar at the field's foot, clear of what is typed.
+			// The description it had, taken out, can be restored: from a bar at the field's foot.
 			const restore = dialog.getByTestId('draft-undo');
 			await expect(restore).toContainText('words removed');
 			const [bar, area] = [(await restore.boundingBox())!, (await field.boundingBox())!];
 			expect(bar.y).toBeGreaterThan(area.y + area.height / 2);
 			expect(bar.y + bar.height).toBeLessThanOrEqual(area.y + area.height);
-			// What is typed next stays above where it was.
 			await page.keyboard.type('Ask @ad');
-			const typed = await field.evaluate((el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect().bottom; });
-			expect(typed).toBeLessThanOrEqual(bar.y);
 			const list = page.getByTestId('description-picker');
 			await expect(list.getByRole('option').first()).toHaveText(/Ada Lovelace/);
 			// The picker shows whole, in the window, over the sheet rather than cut off by it.

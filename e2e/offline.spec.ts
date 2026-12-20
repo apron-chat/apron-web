@@ -171,6 +171,8 @@ test('offline in a room: the page says so, queues what you send, keeps what you 
 		await page.keyboard.press('Escape');
 		await page.locator('body').press('/');
 		const search = page.getByRole('dialog');
+		// Its code comes on demand: open before the keys go to it.
+		await expect(search).toBeVisible();
 		await page.keyboard.type('Welcome');
 		await expect(search.getByText(/Welcome to Apron!/).first()).toBeVisible();
 		await search.getByRole('button', { name: /close/i }).first().click();
