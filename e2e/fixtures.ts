@@ -38,6 +38,7 @@ export class Preview {
 	#routesScripts = false;
 	/** Whether the page last opened was `/` (`openRoot`), not the preview. */
 	#root = false;
+	#offsite = false;
 
 	constructor(
 		readonly page: Page,
@@ -69,7 +70,9 @@ export class Preview {
 		if (!base) throw new Error('E2E_URL is unset: run through `npm run e2e` (global-setup serves the build).');
 		await this.page.clock.setFixedTime(NOW);
 		// Nothing leaves this machine (the preview has no backend; a link preview or image would be a leak).
-		await this.page.route(OFFSITE, (route) => route.abort());
+		// Once: routed again, it would come before a test's own offsite routes set up since.
+		if (!this.#offsite) await this.page.route(OFFSITE, (route) => route.abort());
+		this.#offsite = true;
 		await this.page.addInitScript((knobs) => {
 			(window as unknown as { __APRON_PREVIEW__: unknown }).__APRON_PREVIEW__ = knobs;
 		}, this.knobs);
@@ -79,12 +82,29 @@ export class Preview {
 	}
 
 	/**
+	 * Leaves for a blank page. A viewer or sheet just closed may still be going back in history (`history.back()`, which
+	 * nothing awaits), and that navigation can cut this one short: once it has landed, this goes again.
+	 */
+	async #blank(): Promise<void> {
+		for (let attempt = 1; ; attempt++) {
+			try {
+				await this.page.goto('about:blank');
+				if (this.page.url() === 'about:blank') return;
+				if (attempt >= 4) throw new Error(`Still at ${this.page.url()} after going to about:blank`);
+			} catch (error) {
+				if (attempt >= 4 || !/ERR_ABORTED|interrupted by another navigation/.test(String(error))) throw error;
+			}
+			await this.page.waitForLoadState();
+		}
+	}
+
+	/**
 	 * Loads the page opened last (the preview, or `/` with its scripted server, as set up) again, afresh, at `fragment`,
 	 * as a new visit to that address would: unlike `goto` to an address that differs only in its fragment, which stays
 	 * in the page. What this device keeps (drafts, history) stays, as it would; the preview's server starts over.
 	 */
 	async reload(fragment = ''): Promise<void> {
-		await this.page.goto('about:blank');
+		await this.#blank();
 		if (!this.#root) return this.open(fragment);
 		await this.page.goto(`${process.env.E2E_URL}/${fragment}`);
 		await expect(this.page.getByTestId('connection-status')).toHaveText('Connected');
@@ -97,7 +117,7 @@ export class Preview {
 	 */
 	async forget(): Promise<void> {
 		await this.page.context().setOffline(false);
-		await this.page.goto('about:blank');
+		await this.#blank();
 		const cdp = await this.page.context().newCDPSession(this.page);
 		await cdp.send('Storage.clearDataForOrigin', { origin: new URL(process.env.E2E_URL!).origin, storageTypes: 'all' });
 		await cdp.detach();

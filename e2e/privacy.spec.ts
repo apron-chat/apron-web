@@ -31,9 +31,9 @@ async function startThread(preview: Preview, room: string, title: string): Promi
 
 test.use(DEVICES.desktop);
 
-test.describe('a server that keeps private rooms', () => {
+test.describe('private rooms and threads', () => {
 	test('a new private thread or room stays private, or says so where the server drops private', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await test.step('a server that keeps private rooms opens a new thread of a private room to reply in', async () => {
 			await preview.open();

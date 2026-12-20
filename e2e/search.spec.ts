@@ -22,7 +22,7 @@ async function historyLink(page: Page): Promise<void> {
 }
 
 test('suggests people and rooms, narrows, opens results, stays out of other dialogs, searches rooms and threads with Ctrl/⌘K, and loads more from the server', async ({ preview, page }) => {
-	// Several cases in one page, each from a fresh start: longer than one case is given.
+	// Several cases in one page: longer than one case is given.
 	test.slow();
 	await test.step('suggests people for user: and rooms for room:, narrows by room and by person, and opens a result in its room', async () => {
 		await preview.open();

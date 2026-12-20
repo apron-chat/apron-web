@@ -9,7 +9,7 @@ import { DEVICES, expect, test } from './fixtures';
 test.use(DEVICES.desktop);
 
 test('? shows the shortcuts; Alt+↑/↓ steps through the rooms list; the timeline is one Tab stop; the first Tab shows a skip link', async ({ preview, page }) => {
-	// Several cases in one page, each from a fresh start: longer than one case is given.
+	// Several cases in one page: longer than one case is given.
 	test.slow();
 	await test.step('? shows the keyboard shortcuts, but types a ? in a field; Ctrl+/ and the ⋯ menu show them too', async () => {
 		await preview.open();
@@ -200,7 +200,7 @@ test('? shows the shortcuts; Alt+↑/↓ steps through the rooms list; the timel
 });
 
 test('↑ goes up to the messages, Ctrl+↑ repeats your last, r replies and e edits, and none of them get in the way of what else is under way', async ({ preview, page }) => {
-	// Several cases in one page, each from a fresh start: longer than one case is given.
+	// Several cases in one page: longer than one case is given.
 	test.slow();
 	await test.step('↑ in the empty composer goes up to the messages, ↑ ↓ move between them, and Escape there cancels a reply', async () => {
 		await preview.open();
@@ -462,7 +462,7 @@ test.describe('Alt+↑/↓ onto a room listed to join', () => {
 	test.use({ knobs: { seed: 'rich' } });
 
 	test('opens it to read without joining, from Alt+↑/↓ or a click, Join or posting or /join joining it; a guest who only reads moves through messages from nothing focused', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await test.step('opens it to read without joining, with Join in its header; posting there joins it', async () => {
 			await preview.open();

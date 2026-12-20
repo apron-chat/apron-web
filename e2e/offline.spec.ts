@@ -1,3 +1,4 @@
+import type { Dialog } from '@playwright/test';
 import { DEVICES, expect, test, type Preview } from './fixtures';
 import { NOW } from '../scripts/qa/lib/helpers.js';
 import { UPLOADS, type MockOptions } from './mock-server';
@@ -79,7 +80,7 @@ function keptMessages(preview: Preview): Promise<number> {
 }
 
 test('offline in a room: the page says so, queues what you send, keeps what you can do here, and says at once what must wait for the network', async ({ preview, page }) => {
-	// Several cases in one page, each from a fresh start: longer than one case is given.
+	// Several cases in one page: longer than one case is given.
 	test.slow();
 	await test.step('the page says so, keeps what you can do here, and queues what you send until it is back', async () => {
 		await preview.open('#room=general');
@@ -207,7 +208,7 @@ test('offline in a room: the page says so, queues what you send, keeps what you 
 });
 
 test('offline, changes to messages already here show in place as they will be, dimmed and marked, and go once it is back', async ({ preview, page }) => {
-	// Several cases in one page, each from a fresh start: longer than one case is given.
+	// Several cases in one page: longer than one case is given.
 	test.slow();
 	await test.step('reactions, edits and deletes show in place, dimmed and marked, and go once it is back', async () => {
 		await preview.open('#room=general');
@@ -247,7 +248,8 @@ test('offline, changes to messages already here show in place as they will be, d
 		await expect(edited.getByTestId('pending-mark')).toHaveAccessibleName('Edit: queued');
 
 		// A delete: a tombstone, dimmed, with its mark; Discard queued action takes it back, and doing it again puts it back.
-		page.on('dialog', (dialog) => void dialog.accept());
+		const accept = (dialog: Dialog) => void dialog.accept();
+		page.on('dialog', accept);
 		await toDelete.hover();
 		await toDelete.getByRole('button', { name: 'More actions', exact: true }).click();
 		await page.getByRole('button', { name: 'Delete message', exact: true }).click();
@@ -269,6 +271,7 @@ test('offline, changes to messages already here show in place as they will be, d
 		await expect(preview.message('Mine to edit, edited away')).not.toHaveClass(/ap-msg-unconfirmed/);
 		await expect(preview.message('Mine to delete')).toHaveCount(0);
 		expect((await preview.sent('message')).filter((params) => params.message_id === deleteId && params.deleted)).toHaveLength(1);
+		page.off('dialog', accept);
 	});
 
 	await test.step('a row’s marks, oldest first, each open their own menu', async () => {
@@ -342,7 +345,7 @@ test.describe('on a phone', () => {
 });
 
 test('offline in threads and rooms you are in, or were', async ({ preview, page }) => {
-	// Several cases in one page, each from a fresh start: longer than one case is given.
+	// Several cases in one page: longer than one case is given.
 	test.slow();
 	await test.step('a reaction queued in a thread read without joining goes once back, joining it first as it would have online', async () => {
 		await preview.open();
@@ -420,6 +423,8 @@ test('offline in threads and rooms you are in, or were', async ({ preview, page 
 });
 
 test('a reload shows what this device kept: with the server unreachable, silent, or no network at all', async ({ preview, page }) => {
+	// Several cases in one page: longer than one case is given, and the way back below may take a while.
+	test.slow();
 	let unreachable = false;
 	let silent = false;
 	const from = { user_id: 'bob', name: 'Bob' };

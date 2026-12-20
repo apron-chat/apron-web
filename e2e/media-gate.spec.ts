@@ -72,7 +72,7 @@ async function openPicker(preview: Preview, id: string): Promise<void> {
 }
 
 test('by default nothing loads from elsewhere until asked; Block hides what its site would show; with Any site everything loads but a srcset, background or ping', async ({ preview, page }) => {
-	// Several cases in one page, each from a fresh start: longer than one case is given.
+	// Several cases in one page: longer than one case is given.
 	test.slow();
 	await test.step('by default, nothing loads from anywhere else until asked; Load loads that one, Always load its whole site', async () => {
 		const asked = watchTracker(page);

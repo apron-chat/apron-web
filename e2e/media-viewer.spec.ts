@@ -131,7 +131,7 @@ test.describe('the image viewer, zoomed with a mouse', () => {
 	test.use({ ...DEVICES.desktop });
 
 	test('zoomed with a mouse: a double click, a drag, Ctrl and the wheel, a trackpad pinch; the original drawn once zoomed past the preview; Escape and opened again at once', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await test.step('a double click zooms in where it lands, a drag moves it, Ctrl and the wheel zoom it, and a click beside it then closes nothing; a Safari trackpad pinch zooms it about the pointer, not the page', async () => {
 			await preview.open();

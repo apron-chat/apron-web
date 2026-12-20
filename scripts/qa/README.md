@@ -247,10 +247,12 @@ also keeps DOM snapshots and a screencast. To chase a flake, run its test with t
 Writing one: a test's new page costs about 1.5 s before it does anything, and a fresh start on the same page about
 0.5 s. So a new case that sets up as an existing test does goes in that test as a `test.step`, after
 `preview.fresh(fragment, knobs?)` (the preview again, with nothing kept on this device, and other knobs where given)
-or `preview.forget()` then `preview.openRoot(options)` (the scripted server). What a step sets up on the page (routes,
-init scripts, the clock) stays for the steps after it, so order them with that in mind. A test that runs past about
-8 s calls `test.slow()`. Assert what someone would notice: what shows, what goes out, and how parts sit relative to
-each other (inside, above, not overlapping), not pixel offsets or CSS values, unless a regression made one matter.
+or `preview.forget()` then `preview.openRoot(options)` (the scripted server); `preview.reload(fragment)` opens it
+again keeping what this device kept. What a step sets up on the page (routes, init scripts, the clock, the viewport,
+`page.on` handlers) stays for the steps after it: take a handler off (`page.off`) once its step is done, and order the
+steps with the rest in mind. A test that runs past about 8 s calls `test.slow()`. Assert what someone would notice:
+what shows, what goes out, and how parts sit relative to each other (inside, above, not overlapping), not pixel
+offsets, CSS values or incidental wording, unless a regression made one matter.
 
 | Spec | Checks |
 |---|---|

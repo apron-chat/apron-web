@@ -1,3 +1,4 @@
+import type { Dialog } from '@playwright/test';
 import { DEVICES, expect, test, type Preview } from './fixtures';
 
 /**
@@ -81,7 +82,7 @@ test.describe('a room’s description on a desktop', () => {
 	test.use(DEVICES.desktop);
 
 	test('put away, stays away until read; read whole over the conversation, edited there, and folded back into its first lines; the keyboard kept where it was', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await page.addInitScript(() => {
 			const seen: string[] = ((window as unknown as { seenErrors: string[] }).seenErrors = []);
@@ -149,10 +150,11 @@ test.describe('a room’s description on a desktop', () => {
 			await page.keyboard.press('ControlOrMeta+End');
 			await page.keyboard.type(' Mine.');
 			const asked: string[] = [];
-			page.on('dialog', (dialog) => {
+			const answer = (dialog: Dialog) => {
 				asked.push(dialog.message());
 				void (asked.length === 1 ? dialog.dismiss() : dialog.accept());
-			});
+			};
+			page.on('dialog', answer);
 			await page.keyboard.press('Escape');
 			await expect(sheet.getByTestId('description-input')).toBeVisible();
 			expect(asked).toHaveLength(1);
@@ -162,6 +164,7 @@ test.describe('a room’s description on a desktop', () => {
 			// The first step's save went as a room_set too: this one is told by its words.
 			await preview.waitForSent('room_set', (p) => p.room_id === 'general' && / Mine\.$/.test(p.description ?? ''));
 			expect(asked).toHaveLength(2);
+			page.off('dialog', answer);
 		});
 
 		await preview.fresh();
@@ -308,7 +311,7 @@ test.describe('a room’s description on a phone', () => {
 	test.use(DEVICES.phone);
 
 	test('put away, stays away until read; read whole as tall as it reads; Show less exactly where Read all was; Back asks before an edit goes', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await preview.open();
 		const sheet = page.getByTestId('description-sheet');

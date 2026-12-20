@@ -55,7 +55,7 @@ test.describe('external sign-in', () => {
 	test.use(DEVICES.desktop);
 
 	test('signs in on the server’s page: in a popup, by each way it lists, from Preferences, signed in already, cancelled, a window that reads as closed, or in this tab where popups are blocked', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await test.step('opens the server’s page in a popup and signs in with the code it sends back', async () => {
 			const requests: URLSearchParams[] = [];
@@ -250,7 +250,7 @@ test.describe('a passkey on the server’s passkey page', () => {
 	test.use(DEVICES.desktop);
 
 	test('signs in on the passkey page where a passkey here can’t, finds none, or errs, remembering whether it worked; offers it where a new passkey can’t be saved', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await test.step('signs in with the page’s code where this page can’t use the server’s passkeys, hinting nothing it doesn’t know', async () => {
 			const requests: URLSearchParams[] = [];

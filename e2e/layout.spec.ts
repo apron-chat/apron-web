@@ -310,7 +310,7 @@ test.describe('the panels on a desktop', () => {
 				await expect(button('Hide rooms')).toBeVisible();
 			});
 
-			await test.step(`a drag of a panel's border handle toward the conversation widens it, and one away narrows it (${dir})`, async () => {
+			await test.step(`a drag of a panel's border handle, or an arrow key on it, toward the conversation widens it, and away narrows it (${dir})`, async () => {
 				await showMembers(preview);
 				/** Toward the conversation, along the screen's x axis, from a panel at the line's start (rooms) or end (members). */
 				const inward = (panel: 'rooms' | 'members') => ((panel === 'rooms') === (dir === 'ltr') ? 1 : -1);
@@ -331,6 +331,13 @@ test.describe('the panels on a desktop', () => {
 					await expect.poll(() => widthOf(locator), { message: `${panel}: dragged toward the conversation, wider` }).toBeCloseTo(before + 60, 0);
 					await dragBy(handle, -60 * inward(panel));
 					await expect.poll(() => widthOf(locator), { message: `${panel}: dragged away from it, narrower` }).toBeCloseTo(before, 0);
+					// From the keyboard too: the arrow pointing toward the conversation widens it, the other narrows it back.
+					const [toward, away] = inward(panel) === 1 ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
+					await handle.focus();
+					await page.keyboard.press(toward);
+					await expect.poll(() => widthOf(locator), { message: `${panel}: ${toward} widens` }).toBeGreaterThan(before);
+					await page.keyboard.press(away);
+					await expect.poll(() => widthOf(locator), { message: `${panel}: ${away} narrows` }).toBeCloseTo(before, 0);
 				}
 			});
 

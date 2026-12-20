@@ -45,7 +45,7 @@ test.describe('an uploaded Markdown file', () => {
 	test.use({ ...DEVICES.desktop, knobs: { capabilities: ['embed:upload'] } });
 
 	test('a Markdown file opens rendered and a plain text file as written, on a plain click, each closing back to its card', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await test.step('an uploaded Markdown file opens rendered on a plain click, scrolls inside the viewer, and closes back to its card, Back included; where the server doesn’t let it be read, says so and offers Download', async () => {
 			const errors: string[] = [];

@@ -12,7 +12,7 @@ test.describe('signed in to an account', () => {
 	test.use({ knobs: { account: true } });
 
 	test('starts private rooms from a profile, a member’s menu or the + beside Private; a guest is listed its private rooms but can’t start one', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await test.step('Message on a profile card, or Direct message in a member\'s menu, starts a private room with them, which opens under Private; mentioning someone who isn’t in it sends without adding them unless ticked; a private room someone else added you to says so until put away', async () => {
 			await preview.open();

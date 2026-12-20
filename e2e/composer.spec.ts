@@ -18,7 +18,7 @@ test.describe('writing in the composer', () => {
 	test.use({ ...DEVICES.desktop, knobs: { people: { grace: { roles: ['moderator'] } } } });
 
 	test('mentions and role mentions go out in body.mentions, line breaks and quotes as typed and pasted, a command as typed, and a draft past one line grows', async ({ preview, page, context }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await preview.open();
@@ -516,7 +516,7 @@ test.describe('the full panel', () => {
 	const written = (preview: Preview) => preview.composer().evaluate((el) => (el as HTMLElement).innerText.replace(/\n$/, ''));
 
 	test('opens from Expand, formats, previews and sends; makes way for the room’s description, written in the same editor; leaves the latest messages in view, read', async ({ preview, page }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
@@ -622,9 +622,16 @@ test.describe('the full panel', () => {
 			await field.click();
 			await page.keyboard.press('ControlOrMeta+a');
 			await page.keyboard.press('Backspace');
-			// The description it had, taken out, can be restored.
-			await expect(dialog.getByTestId('draft-undo')).toContainText('words removed');
+			// The description it had, taken out, can be restored: from a bar at the field's foot, clear of what is typed.
+			const restore = dialog.getByTestId('draft-undo');
+			await expect(restore).toContainText('words removed');
+			const [bar, area] = [(await restore.boundingBox())!, (await field.boundingBox())!];
+			expect(bar.y).toBeGreaterThan(area.y + area.height / 2);
+			expect(bar.y + bar.height).toBeLessThanOrEqual(area.y + area.height);
+			// What is typed next stays above where it was.
 			await page.keyboard.type('Ask @ad');
+			const typed = await field.evaluate((el) => { const range = document.createRange(); range.selectNodeContents(el); return range.getBoundingClientRect().bottom; });
+			expect(typed).toBeLessThanOrEqual(bar.y);
 			const list = page.getByTestId('description-picker');
 			await expect(list.getByRole('option').first()).toHaveText(/Ada Lovelace/);
 			// The picker shows whole, in the window, over the sheet rather than cut off by it.
@@ -1145,7 +1152,7 @@ test.describe('a long draft kept from a Mention, and Restore after one change ta
 		test.use(DEVICES.phone);
 
 		test('Enter inserts a new line; the full panel fills the pane; a draft of many lines, all selected as the keyboard goes, is kept from Mention, and a tap on Restore puts it back', async ({ preview, page }) => {
-			// Several cases in one page, each from a fresh start: longer than one case is given.
+			// Several cases in one page: longer than one case is given.
 			test.slow();
 			await preview.open();
 			await test.step('Enter on a handheld device inserts a new line, and Send sends both lines', async () => {

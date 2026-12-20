@@ -215,6 +215,8 @@ test.describe('the server pane', () => {
 		});
 
 		await test.step('Sign out without Keep local history asks first, and declined stays signed in', async () => {
+			// Kept by default for an account.
+			await expect(preferences.getByTestId('keep-history')).toBeChecked();
 			await preferences.getByTestId('keep-history').uncheck();
 			let asked = '';
 			page.once('dialog', (dialog) => { asked = dialog.message(); void dialog.dismiss(); });

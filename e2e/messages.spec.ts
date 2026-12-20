@@ -59,7 +59,7 @@ for (const [device, wide] of [['desktop', true], ['tablet', false]] as const) {
 		test.use(DEVICES[device]);
 
 		test(`sits clear of the hovered message's words, opens ⋯ as a menu inside the timeline, and ${wide ? 'shows each icon’s words beside it in a wide pane; each action acts on its row’s message' : 'shows icons alone where the pane is narrow'}`, async ({ preview, page, context }) => {
-			// Several cases in one page, each from a fresh start: longer than one case is given.
+			// Several cases in one page: longer than one case is given.
 			test.slow();
 			if (wide) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 			await preview.open();
@@ -366,6 +366,8 @@ test.describe('a message’s text', () => {
 			const row = preview.message('The butler');
 			const spoilers = row.getByRole('button', { name: 'Spoiler', exact: true });
 			await expect(spoilers).toHaveCount(2);
+			// Its text drawn in no colour at all: there, but not to be read.
+			await expect(spoilers.nth(0)).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
 			const clue = row.getByRole('link', { name: 'the clue' });
 			await expect(clue).toBeHidden();
 
@@ -396,7 +398,7 @@ test.describe('a message’s text', () => {
 			await expect(spoiler).toHaveClass(/ap-spoiler-shown/);
 			// A click on its text hides it again, a button as it was.
 			await spoiler.click();
-			await expect(spoiler).not.toHaveClass(/ap-spoiler-shown/);
+			await expect(spoiler).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
 
 			// From the keyboard: Enter or Space shows it and hides it again while the keyboard has it.
 			await spoiler.focus();

@@ -99,7 +99,7 @@ test.describe('ext:permissions and ext:settings', () => {
 	test.use({ knobs: { seed: 'rich', permissions: { write: false }, server: { auth: ['guest', 'external'] } } });
 
 	test('a guest who may not write reads, signs in, copies, and reads rooms not joined; other permissions and settings offer what they allow', async ({ preview, page, context }) => {
-		// Several cases in one page, each from a fresh start: longer than one case is given.
+		// Several cases in one page: longer than one case is given.
 		test.slow();
 		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await preview.open();
@@ -477,7 +477,7 @@ test.describe('commands (ext:command_list)', () => {
 		test.use({ knobs: { capabilities: ['ext:command_list'], commands: COMMANDS, account: true } });
 
 		test('are offered with apron-web’s own, replaced by the server’s of the same name, and asked for as a guest’s first command starts; without the extension, none', async ({ preview, page }) => {
-			// Several cases in one page, each from a fresh start: longer than one case is given.
+			// Several cases in one page: longer than one case is given.
 			test.slow();
 			await test.step('listed: offered with apron-web’s own as a command is typed, forms after their first word, and all of them in the reference', async () => {
 				await preview.open();
