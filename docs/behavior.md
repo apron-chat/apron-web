@@ -55,7 +55,9 @@ Where the server pings (§1), a tab shown again after 10 seconds or more away,
 or a network that comes back, checks at once that its socket still answers:
 one ping, and a socket that hears nothing back (a `pong`, or any other frame)
 within 5 seconds is replaced as if it had closed, rather than looking connected
-for up to a whole ping interval after a laptop slept. A new connection is
+for up to a whole ping interval after a laptop slept. A check that hasn't heard
+back within a second runs the room header's thin line (below) until it does, or
+until the way back that follows says more. A new connection is
 waited on the same way: it gets 10 seconds to open and bring the server's
 `server` frame, or it is dropped as if it had failed (browsers put no limit on
 a handshake, and one sent into a network that went away waits out the system's
@@ -175,24 +177,45 @@ connection to check over: while the connection is down, the line under your
 name in the account bar says "Reconnecting…" instead, with everything kept on
 screen, and once back the pill says it's checking. A drop that stalls, or one
 that needs you, adds a pill with the status and Try Again, centred on the room
-header's bottom edge as offline's is (on a phone, a row above the header); the
+header's bottom edge as offline's is (on a phone, a row above the header, with
+room above and below its buttons); the
 account bar keeps to "Reconnecting…". Nothing else changes with it: the controls, who you
-are and the history this device keeps stay as they were, as offline. The way back says nothing at all for its first 1.5 seconds, counted
+are and the history this device keeps stay as they were, as offline. The way back says nothing in words for its first 1.5 seconds, counted
 from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
-back to it. Most reconnects are done by then, so they show nothing. A tab
+back to it. Most reconnects are done by then, so they say nothing. Only the
+room header's thin line runs, once the way back has taken a second, until the
+open room has caught up or another pill says more: the stall's or offline's, or
+the timeline's, which it stays up for, so one hands over to the other with no
+moment of neither. After a reload that shows what this device kept, the first
+connection runs it too, and "Checking for new messages…" waits until there is a
+connection to check over. Under reduced motion the line doesn't sweep: it
+breathes slowly, all along. On a phone, whose account bar is out of sight, the
+line is the only sign that anything is under way until the stall's pill; it
+comes back once that pill is put away with its ×. With no room open, the start
+screen's banner says nothing in a reconnect's first moments, and "Connecting…"
+once a check of the socket has gone on for 5 seconds. A screen reader hears it from one live
+region, which the pills don't replace, and a way back that said nothing doesn't
+say "Connected" either. A tab
 waiting while hidden shows nothing either, and the pill's "Still trying to
 reconnect…" also counts only from then, never the time the tab was away (hiding
 the tab mid-reconnect stops the count; a browser offline while the tab shows
-still counts). Its **Try Again** shows the new attempt at once. While the server
+still counts). A way back that follows a check of the socket gone unanswered
+counts from that check: coming back to a dead socket says "Still trying" 10
+seconds after coming back, as coming back to a closed one does (where the check
+waits longer than that, 30 seconds after another went unanswered within 3
+minutes, the pill shows 10 seconds after coming back
+all the same, with Try Again, which gives up on the check and starts over). Its
+**Try Again** shows the new attempt at once, and the stall counts afresh from
+it. While the server
 has asked the client to wait (`retry_after`, or the connection status's
 `Retry-After`), the pill counts the wait down and Try Again waits with it.
 
 The pill is only for the open room or thread, whose newest messages may not be
 shown yet. Once it's current, other rooms still catching up (as after a reload
-or reconnect) show as a thin line running along the foot of the room header,
-on the same timing as the pill and never with it, and the open room's own
-catch-up goes page after page before theirs. Reading back, older messages
+or reconnect) show nothing in it: only the rooms list marks each one, with a …
+at the end of its row; the open room's own catch-up goes page after page
+before theirs. Reading back, older messages
 loading show as a pill at the top of the timeline, "Loading earlier messages…"
 (or replies), over where the day floats (which steps aside meanwhile); it takes
 no space either.

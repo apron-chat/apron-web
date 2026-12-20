@@ -462,12 +462,16 @@ describe('liveness pings', () => {
 		vi.advanceTimersByTime(5_000);
 		show('visible');
 		expect(pings(first)).toBe(0);
-		// Away for longer: one ping now, and anything heard back keeps the socket, a pong or any other frame.
+		expect(snapshot?.checkingConnection).toBeUndefined();
+		// Away for longer: one ping now, and anything heard back keeps the socket, a pong or any other frame. The
+		// snapshot says the connection is being checked until then.
 		show('hidden');
 		vi.advanceTimersByTime(10_000);
 		show('visible');
 		expect(pings(first)).toBe(1);
+		expect(snapshot?.checkingConnection).toBe(true);
 		first.receive({ method: 'message', params: { message_id: '1724803200001', log_id: '1724803200001', room_id: 'lobby', from: { user_id: 'bo' }, body: { text: 'hi' } } });
+		expect(snapshot?.checkingConnection).toBeUndefined();
 		vi.advanceTimersByTime(10_000);
 		expect(snapshot?.status).toBe('connected');
 		expect(FakeSocket.instances).toHaveLength(1);
@@ -480,8 +484,10 @@ describe('liveness pings', () => {
 		expect(pings(first)).toBe(before + 1);
 		vi.advanceTimersByTime(4_999);
 		expect(snapshot?.status).toBe('connected');
+		expect(snapshot?.checkingConnection).toBe(true);
 		vi.advanceTimersByTime(1);
 		expect(snapshot?.status).toBe('reconnecting');
+		expect(snapshot?.checkingConnection).toBeUndefined();
 		expect(first.readyState).toBe(FakeSocket.CLOSED);
 		vi.advanceTimersByTime(1_000);
 		expect(FakeSocket.instances).toHaveLength(2);

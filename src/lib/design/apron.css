@@ -860,14 +860,17 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 /* A private room's or thread's header: washed with its cards' plum, its lock in the hue. */
 .ap-roomhead-private { background: color-mix(in srgb, var(--private-soft) 60%, var(--bg-100)); }
 .ap-roomhead-private .ap-lock { color: var(--private); }
-/* Other rooms catching up, with this one shown as it is (`updating`): a short accent glint running along the header's foot. */
+/* Something under way with this room shown as it is (`updating`: the connection checked or coming back): a short accent
+   glint running along the header's foot. */
 .ap-roomhead-updating { position: absolute; inset-inline: 0; bottom: 0; height: 2px; overflow: hidden; pointer-events: none; animation: ap-roomhead-updating-in var(--duration-medium) ease-out; }
 .ap-roomhead-updating::after { content: ''; position: absolute; top: 0; bottom: 0; inset-inline-start: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: ap-roomhead-updating 1.4s ease-in-out infinite; }
 @keyframes ap-roomhead-updating { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 :where([dir='rtl']) .ap-roomhead-updating::after { animation-name: ap-roomhead-updating-rtl; }
 @keyframes ap-roomhead-updating-rtl { from { transform: translateX(100%); } to { transform: translateX(-250%); } }
 @keyframes ap-roomhead-updating-in { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .ap-roomhead-updating { animation: none; } .ap-roomhead-updating::after { width: 100%; opacity: var(--opacity-dim); animation: none; } }
+/* Reduced motion: no sweep, but the whole line breathes slowly, as the spinner slows: a line that stands still reads as stuck. */
+@media (prefers-reduced-motion: reduce) { .ap-roomhead-updating { animation: none; } .ap-roomhead-updating::after { width: 100%; background: var(--accent); transform: none; animation: ap-roomhead-updating-breathe 2.4s ease-in-out infinite; } }
+@keyframes ap-roomhead-updating-breathe { 0%, 100% { opacity: .15; } 50% { opacity: .7; } }
 .ap-roomhead-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); }
 .ap-roomhead-text-opens { cursor: pointer; }
 .ap-roomhead-name { margin: 0; font-size: var(--text-body); line-height: var(--leading-field); font-weight: 600; white-space: nowrap; }
@@ -1077,8 +1080,8 @@ html[data-keyboard] .ap-shell-viewport .ap-composer { margin-bottom: var(--space
 @container (max-width: 560px) {
 	.ap-connection-pill { position: static; order: -1; height: auto; }
 	.ap-connection-pill .ap-status { flex: 1; justify-content: center; padding-block: var(--space-1); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
-	/* Room for its buttons, which a row's own padding is too slim to take. */
-	.ap-connection-pill .ap-status-action { padding-block: var(--space-1_5); }
+	/* Room for its buttons, which a row's own padding is too slim to take, with a little to spare above and below them. */
+	.ap-connection-pill .ap-status-action { padding-block: var(--space-2); }
 }
 .ap-connection-pill .ap-status { min-width: 0; }
 .ap-connection-pill .ap-status-text { flex: none; min-width: 0; }

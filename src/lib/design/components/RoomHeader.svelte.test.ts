@@ -33,7 +33,7 @@ describe('RoomHeader', () => {
 		expect(sub()).toEqual(['محمد is typing…']);
 	});
 
-	it('runs a line along its foot while other rooms catch up, which says nothing to a screen reader', () => {
+	it('runs a line along its foot while something is under way, which says nothing to a screen reader', () => {
 		const header = render({});
 		expect(header.querySelector('[data-testid="room-updating"]')).toBeNull();
 		dom.unmount();

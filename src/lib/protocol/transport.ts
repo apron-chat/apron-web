@@ -184,6 +184,14 @@ export class Transport {
 		return this.#isRunning;
 	}
 
+	/**
+	 * An open socket is being checked (`probe`): the page came back, or the network did, and its ping waits for an
+	 * answer. Until one comes, or the socket goes, it may be dead.
+	 */
+	get checking(): boolean {
+		return this.#waiting !== undefined && !this.#waiting.opening;
+	}
+
 	/** The backoff has run since it last started over: the next connection is a reconnect. */
 	get retrying(): boolean {
 		return this.#reconnectAttempt > 0;
@@ -353,8 +361,11 @@ export class Transport {
 			this.#heardAt = this.#now();
 			// Anything heard answers a probe: the socket is alive, and needs no standby. One still opening is waited
 			// on for its greeting, which the client tells of (`greeted`).
-			if (this.#waiting && !this.#waiting.opening) this.#heard();
+			const answered = this.checking;
+			if (answered) this.#heard();
 			this.#hooks.frame(event.data);
+			// The check is over: the client says so (`checking`), the frame read first.
+			if (answered) this.#hooks.emit();
 		};
 		socket.onerror = () => {
 			this.#hooks.errored(this.#isCurrentSocket(id, socket));
@@ -577,6 +588,7 @@ export class Transport {
 		const overdue = this.#overdue();
 		socket.send(PING_FRAME);
 		this.#waitFor(socket, false, overdue);
+		this.#hooks.emit();
 	}
 
 	/**

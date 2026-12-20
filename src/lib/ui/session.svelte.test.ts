@@ -24,6 +24,23 @@ const client = () => ({ selectRoom: vi.fn(), awaitRoom: vi.fn() }) as unknown as
 const ready = (fields: Partial<ClientSnapshot> = {}): ClientSnapshot => ({ ...blankSnapshot(), status: 'connected', authenticated: true, you: ada, roomsListed: true, ...fields });
 
 describe('SessionView, primed with a view kept on this device', () => {
+	it('is in doubt while it connects with the view from before up, and says so after a while', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.prime(kept);
+		session.apply({ ...blankSnapshot(), status: 'connecting' }, client());
+		flushSync();
+		expect(session.connectionInDoubt).toBe(true);
+		vi.advanceTimersByTime(5_000);
+		expect(session.connectionWords).toBe('Connecting…');
+		session.apply(ready({ rooms: [room('general', ['1', '2'])], activeRoom: 'general' }), client());
+		flushSync();
+		expect(session.connectionInDoubt).toBe(false);
+		expect(session.connectionWords).toBeUndefined();
+		session.dispose();
+	});
+
 	it('shows it while the session comes up, as catching up, and keeps nothing of it', () => {
 		const session = new SessionView();
 		session.prime(kept);
@@ -222,6 +239,73 @@ describe('SessionView through a reconnect', () => {
 		expect(session.stalled).toBe(false);
 		vi.advanceTimersByTime(1);
 		expect(session.stalled).toBe(true);
+		session.dispose();
+	});
+
+	it('counts a stall from the check that found the socket dead, and not from a check it answered', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		session.apply(live(), client());
+		// Back after a while: the check is answered, and the next drop counts from itself.
+		session.apply(live({ checkingConnection: true }), client());
+		vi.advanceTimersByTime(3_000);
+		session.apply(live(), client());
+		vi.advanceTimersByTime(60_000);
+		session.apply(dropped(Date.now(), { retryingSince: Date.now() }), client());
+		vi.advanceTimersByTime(9_999);
+		expect(session.stalled).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(session.stalled).toBe(true);
+		session.apply(live(), client());
+		// The check goes unanswered for 5 s, and the way back after it: stalled 10 s from the check, not from the drop.
+		session.apply(live({ checkingConnection: true }), client());
+		vi.advanceTimersByTime(5_000);
+		session.apply(dropped(Date.now(), { retryingSince: Date.now() }), client());
+		vi.advanceTimersByTime(4_999);
+		expect(session.stalled).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(session.stalled).toBe(true);
+		session.dispose();
+	});
+
+	it('says a long check in words, stalls while the check still waits, and counts afresh from Try Again', () => {
+		vi.useFakeTimers();
+		onTestFinished(() => { vi.useRealTimers(); });
+		const session = new SessionView();
+		const chat = Object.assign(client(), { retryNow: vi.fn() });
+		session.apply(live(), chat);
+		// Back after a while: a patient check (30 s) waits on a socket that may be dead.
+		session.apply(live({ checkingConnection: true }), chat);
+		flushSync();
+		expect(session.connectionInDoubt).toBe(true);
+		vi.advanceTimersByTime(4_999);
+		expect(session.connectionWords).toBeUndefined();
+		vi.advanceTimersByTime(1);
+		expect(session.connectionWords).toBe('Connecting…');
+		vi.advanceTimersByTime(4_999);
+		expect(session.reconnectNeedsAttention).toBe(false);
+		vi.advanceTimersByTime(1);
+		// Ten seconds back, with the check still waiting: it needs you, as a stalled reconnect would.
+		expect(session.stalled).toBe(true);
+		expect(session.reconnectNeedsAttention).toBe(true);
+		// Try Again drops the socket and starts over: its stall counts from now, not from the check.
+		session.retryNow(chat);
+		expect(chat.retryNow).toHaveBeenCalledOnce();
+		session.apply(dropped(Date.now(), { retryingSince: Date.now() }), chat);
+		flushSync();
+		expect(session.stalled).toBe(false);
+		expect(session.connectionWords).toBeUndefined();
+		vi.advanceTimersByTime(5_000);
+		expect(session.connectionWords).toBe('Reconnecting…');
+		vi.advanceTimersByTime(4_999);
+		expect(session.stalled).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(session.stalled).toBe(true);
+		session.apply(live(), chat);
+		flushSync();
+		expect(session.connectionInDoubt).toBe(false);
+		expect(session.connectionWords).toBeUndefined();
 		session.dispose();
 	});
 

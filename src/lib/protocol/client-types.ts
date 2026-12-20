@@ -444,6 +444,13 @@ export interface ClientSnapshot {
 	 * a moment and count a stall only from when someone could see it.
 	 */
 	retryingSince?: number;
+	/**
+	 * The connection is being checked: the page came back after a while
+	 * hidden (or the network did), and a ping waits on the socket's answer.
+	 * Until one comes it may be dead, with nothing to say so yet; once it is
+	 * found to be, a reconnect follows.
+	 */
+	checkingConnection?: boolean;
 }
 
 /**
