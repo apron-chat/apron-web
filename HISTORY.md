@@ -36,12 +36,12 @@ entry with links to its PRs, like
 or to its commit (`.../commit/<hash>`) when a commit has no PR number. If several PRs
 built one feature, give it one entry.
 
-When a change works only on servers with an extension, name the extension in
-the entry and link it to its definition in shazow/apron, which is the authority
-on extensions, like
+When an entry names an extension, or a change works only on servers with one,
+name it in the entry and link it to its definition in shazow/apron, which is
+the authority on extensions, like
 ([`ext:bio`](https://github.com/shazow/apron/blob/main/extensions/ext_bio.md)).
-EXT.md's section on each extension links to where it's defined, drafts such as
-`ext:remote` included. Link an Apron project or resource to its repository or
+EXT.md links each extension to where it's defined, drafts such as `ext:remote`
+included. Link an Apron project or resource to its repository or
 page when an entry names it, like the
 [Publicist Bot](https://github.com/apron-chat/apron-pub-bot); leave outside
 products, such as Bluesky or 1Password, unlinked.
@@ -113,7 +113,7 @@ surprised that nobody told them. If neither, leave it out.
 - **Changed:** Reacting in a room or thread you're only reading now joins it first, as posting does, so your reaction no longer vanishes; its members see you join. ([#378](https://github.com/apron-chat/apron-web/pull/378))
 - **Improved:** Coming back to Apron, especially on a phone, no longer looks frozen while it checks whether the connection survived: after a second, a thin line runs along the bottom of the room's header until it's back. "Still trying to reconnect…" now comes after 10 seconds instead of 15 or more. ([#381](https://github.com/apron-chat/apron-web/pull/381))
 - **Improved:** Screen readers reliably hear the connection pill, such as "Still trying to reconnect…", as it appears. ([#381](https://github.com/apron-chat/apron-web/pull/381))
-- **Improved:** A reaction that isn't an emoji, such as `lgtm` or a bot's `[Accept]` button ([`ext:text_reactions`](https://github.com/shazow/apron/blob/main/extensions/ext_text_reactions.md)), shows as text instead of a blank square. ([#376](https://github.com/apron-chat/apron-web/pull/376))
+- **Improved:** A reaction that isn't an emoji, such as a bot's `[Accept]` button ([`ext:text_reactions`](https://github.com/shazow/apron/blob/main/extensions/ext_text_reactions.md)) or `lgtm`, shows as text instead of a blank square. ([#376](https://github.com/apron-chat/apron-web/pull/376))
 - **Fixed:** The list that opens as you type a command, mention or emoji no longer covers the pictures and files attached to your draft. ([#375](https://github.com/apron-chat/apron-web/pull/375))
 
 ## Week of 2026-12-07

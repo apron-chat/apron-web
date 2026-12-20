@@ -366,7 +366,8 @@ A `markdown` body is CommonMark, and clients MAY render common extensions
 These are the ones apron-web renders, and writes from its composer, so that
 other clients can render the same set. A client without one of them still
 shows its syntax as text, so the message stays readable.
-[`ext:markdown`](https://github.com/shazow/apron/blob/main/extensions/ext_markdown.md) defines spoilers and task lists for every client.
+[`ext:markdown`](https://github.com/shazow/apron/blob/main/extensions/ext_markdown.md)
+defines this set, so that clients that implement it render and write it alike.
 
 | Syntax                         | apron-web renders                                 | As defined by                                                                                      |
 |--------------------------------|---------------------------------------------------|----------------------------------------------------------------------------------------------------|
@@ -374,7 +375,7 @@ shows its syntax as text, so the message stays readable.
 | `\| a \| b \|` and `\|---\|---\|` | a table, each column aligned as its `:` say     | [GFM tables](https://github.github.com/gfm/#tables-extension-)                                     |
 | `~~text~~` (two tildes)        | struck-through text                               | [GFM strikethrough](https://github.github.com/gfm/#strikethrough-extension-)                       |
 | `- [ ] task`, `- [x] done`     | a checklist ([§12.2](#122-task-lists))            | [GFM task list items](https://github.github.com/gfm/#task-list-items-extension-)                   |
-| `\|\|text\|\|`                 | a spoiler ([§12.1](#121-spoilers))                | [`ext:markdown`](https://github.com/shazow/apron/blob/main/extensions/ext_markdown.md#syntax)                                                                       |
+| `\|\|text\|\|`                 | a spoiler ([§12.1](#121-spoilers))                | [`ext:markdown`](https://github.com/shazow/apron/blob/main/extensions/ext_markdown.md#syntax) |
 | `http(s)://…`, `apron:?…`      | a link, without `<` `>` around it                 | a bare URL runs to the next space, `<`, `>` or `"`, without `.,:;!?'*_~` or an unopened `)` at its end |
 | ```` ```lang ````              | code, highlighted as `lang` where apron-web knows it | the fence's info string (CommonMark)                                                               |
 
