@@ -100,10 +100,15 @@ describe('ConnectionNotice', () => {
 	});
 	it('says nothing coming back from a way down it didn’t say, and “Connected” after one it did, in one live region', () => {
 		const session = limited(0);
-		Object.assign(session, { reconnectNeedsAttention: false, reconnectQuiet: true });
-		session.snapshot = { ...session.snapshot, error: undefined, retryAfterMs: undefined } as unknown as ClientSnapshot;
+		Object.assign(session, { connection: 'connected', reconnectNeedsAttention: false });
+		session.snapshot = { ...session.snapshot, status: 'connected', authenticated: true, disconnectedAt: undefined, error: undefined, retryAfterMs: undefined } as unknown as ClientSnapshot;
 		render(ConnectionNotice, { session: session as unknown as SessionView, onretry: () => undefined });
 		const region = document.querySelector('[data-testid="connection-status"]');
+		expect(heard()).toBe('Connected');
+		// Down, and back within its quiet first moments.
+		Object.assign(session, { connection: 'reconnecting', reconnectQuiet: true });
+		session.snapshot = { ...session.snapshot, status: 'reconnecting', authenticated: false, disconnectedAt: 1 } as unknown as ClientSnapshot;
+		flushSync();
 		expect(heard()).toBe('');
 		session.connection = 'connected';
 		session.reconnectQuiet = false;
@@ -158,5 +163,46 @@ describe('ConnectionNotice', () => {
 		expect(heard()).toBe('Still trying to reconnect…');
 		tryAgain().click();
 		expect(retry).toHaveBeenCalledOnce();
+	});
+	it('says “Connected” after a way down it said, however quiet its last moments were', () => {
+		const session = limited(0);
+		Object.assign(session, { reconnectNeedsAttention: false, offlineShown: true });
+		session.snapshot = { ...session.snapshot, error: undefined, retryAfterMs: undefined } as unknown as ClientSnapshot;
+		render(ConnectionNotice, { session: session as unknown as SessionView, onretry: () => undefined });
+		expect(heard()).toBe('Offline – Showing local history');
+		// The network back: its first moments quiet, and back within them.
+		Object.assign(session, { offlineShown: false, reconnectQuiet: true });
+		flushSync();
+		expect(heard()).toBe('');
+		session.connection = 'connected';
+		session.reconnectQuiet = false;
+		session.snapshot = { ...session.snapshot, status: 'connected', authenticated: true, disconnectedAt: undefined } as unknown as ClientSnapshot;
+		flushSync();
+		expect(heard()).toBe('Connected');
+	});
+
+	it('shows the next stalled check’s pill, once one was put away', () => {
+		const session = $state({
+			connection: 'connected',
+			reconnectNeedsAttention: true,
+			reconnectQuiet: false,
+			waitingToReconnect: false,
+			starting: false,
+			stalled: true,
+			offlineShown: false,
+			doubtStart: 1_000,
+			connectionWords: 'Connecting…' as string | undefined,
+			snapshot: { status: 'connected', authenticated: true, you: { user_id: 'u' }, checkingConnection: true } as unknown as ClientSnapshot
+		});
+		render(ConnectionNotice, { session: session as unknown as SessionView, onretry: () => undefined });
+		button('Dismiss').click();
+		flushSync();
+		expect(document.querySelector('.ap-connection-pill')).toBeNull();
+		// It answers; a while later another check stalls.
+		Object.assign(session, { reconnectNeedsAttention: false, stalled: false, doubtStart: undefined, connectionWords: undefined });
+		flushSync();
+		Object.assign(session, { reconnectNeedsAttention: true, stalled: true, doubtStart: 90_000, connectionWords: 'Connecting…' });
+		flushSync();
+		expect(document.querySelector('.ap-connection-pill')).not.toBeNull();
 	});
 });

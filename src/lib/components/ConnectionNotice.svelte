@@ -56,10 +56,12 @@
 	 */
 	const pillShown = $derived(!session.offlineShown && !(session.connection === 'reconnecting' && !session.reconnectNeedsAttention) && !(session.starting && session.connection === 'connecting') && (session.connection !== 'connected' || checkStalled) && dismissedFor !== shownFor);
 	/**
-	 * Said nothing of the way down (a quick way back, or a hidden tab's): "Connected" isn't said either, as nothing was
-	 * missed. Until something else is said.
+	 * Something was said of this way down since the connection was last there ("Offline", "Reconnecting…"), so its
+	 * way back is said too. A way down that said nothing (a quick one, or a hidden tab's) doesn't say "Connected"
+	 * either, as nothing was missed. Said of the first connection, as coming up says "Connecting…".
 	 */
-	let unsaid = false;
+	let saidDown = true;
+	let wasConnected = false;
 	/**
 	 * The live region's words, the pill's as it shows, put away or not. A socket's check that has gone on a while says
 	 * "Connecting…" (`connectionWords`), as the page shows it.
@@ -71,8 +73,13 @@
 			: session.offlineShown ? 'Offline – Showing local history'
 			: session.connection === 'reconnecting' && !session.reconnectNeedsAttention && (session.reconnectQuiet || session.waitingToReconnect) ? ''
 			: spoken;
-		if (words === 'Connected') return unsaid ? '' : words;
-		unsaid = words === '';
+		if (words === 'Connected') {
+			wasConnected = true;
+			return saidDown ? words : '';
+		}
+		// A new way down starts with nothing said of it.
+		if (wasConnected) saidDown = wasConnected = false;
+		if (words) saidDown = true;
 		return words;
 	});
 </script>

@@ -22,8 +22,9 @@ export function connectionStateOf(snapshot: Pick<ClientSnapshot, 'status' | 'aut
  * this changes. The outage's start is part of it, so the next outage, once the connection was back in between, shows
  * the pill again.
  */
-export function pillKey(session: { snapshot: Pick<ClientSnapshot, 'disconnectedAt' | 'held'>; connection: ConnectionState; reconnectNeedsAttention: boolean }): string {
-	return `${session.snapshot.disconnectedAt}:${session.connection}:${session.reconnectNeedsAttention}:${session.snapshot.held}`;
+export function pillKey(session: { snapshot: Pick<ClientSnapshot, 'disconnectedAt' | 'held'>; connection: ConnectionState; reconnectNeedsAttention: boolean; doubtStart?: number }): string {
+	// A check of the socket that stalls is still connected, with no outage begun: told apart by when its doubt began.
+	return `${session.snapshot.disconnectedAt ?? session.doubtStart}:${session.connection}:${session.reconnectNeedsAttention}:${session.snapshot.held}`;
 }
 
 /** A transport-level failure during a reconnect is expected noise; anything else (auth refused, bad frames) is worth surfacing. */

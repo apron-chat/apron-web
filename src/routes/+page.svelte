@@ -957,7 +957,8 @@
 	});
 	let backOnlineTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
-		if (!outage || !session.ready || paneCatchingUp || checkingShown) return;
+		// Not while a check of the socket that is still connected has stalled: that's still the way down.
+		if (!outage || !session.ready || paneCatchingUp || checkingShown || session.reconnectNeedsAttention) return;
 		untrack(() => {
 			const was = outage!;
 			outage = undefined;

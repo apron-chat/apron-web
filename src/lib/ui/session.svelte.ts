@@ -226,7 +226,11 @@ export class SessionView {
 	 * "Still trying" as soon as coming back to a closed one does. Over once ready again, while a hidden tab waits, or
 	 * stopped.
 	 */
-	private doubtSince: number | undefined;
+	private doubtSince = $state<number | undefined>();
+	/** When the connection came into doubt, while it lasts (`doubtSince`): one stalled check's pill from the next's. */
+	get doubtStart(): number | undefined {
+		return this.doubtSince;
+	}
 	/** The last ready snapshot of this session: what a reconnect keeps showing of how you're signed in. */
 	private lastReady = $state.raw<ClientSnapshot | undefined>();
 
