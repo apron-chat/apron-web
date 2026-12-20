@@ -244,6 +244,14 @@ A failed test's trace keeps its actions, console and network, with a screenshot 
 also keeps DOM snapshots and a screencast. To chase a flake, run its test with them and many times over:
 `E2E_TRACE=full npx playwright test -c e2e/playwright.config.ts e2e/<spec>.spec.ts:<line> --repeat-each 30`.
 
+Writing one: a test's new page costs about 1.5 s before it does anything, and a fresh start on the same page about
+0.5 s. So a new case that sets up as an existing test does goes in that test as a `test.step`, after
+`preview.fresh(fragment, knobs?)` (the preview again, with nothing kept on this device, and other knobs where given)
+or `preview.forget()` then `preview.openRoot(options)` (the scripted server). What a step sets up on the page (routes,
+init scripts, the clock) stays for the steps after it, so order them with that in mind. A test that runs past about
+8 s calls `test.slow()`. Assert what someone would notice: what shows, what goes out, and how parts sit relative to
+each other (inside, above, not overlapping), not pixel offsets or CSS values, unless a regression made one matter.
+
 | Spec | Checks |
 |---|---|
 | `composer.spec.ts` | Mentions: `@ad`, the arrow keys and Tab make a chip that goes out as `@ada` with `mentions: ["ada"]`; Escape dismisses the picker so Enter sends the text; Backspace after a chip gives back the name; on a phone Enter is a new line. |
