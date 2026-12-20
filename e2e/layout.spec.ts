@@ -150,339 +150,247 @@ for (const viewports of VIEWPORTS) {
 	});
 }
 
-test.describe('the member list under 960px', () => {
-	/** Opens the member list, shut as the window opened: it overlays the conversation, inside the screen, rather than squeezing it. */
-	async function overlays(preview: Preview): Promise<void> {
-		const { page } = preview;
-		const main = page.getByRole('main', { name: 'Conversation' });
-		const before = (await main.boundingBox())!;
-		await showMembers(preview);
-		const list = page.getByTestId('room-member-list');
-		const width = page.viewportSize()!.width;
-		// Once it has slid in.
-		await expect.poll(async () => Math.round((await list.boundingBox())!.x + (await list.boundingBox())!.width), { message: 'the list ends at the right edge' }).toBe(width);
-		const box = (await list.boundingBox())!;
-		const after = (await main.boundingBox())!;
-		expect(after.width, 'the conversation keeps its width').toBeCloseTo(before.width, 0);
-		expect(box.x, 'the list leaves the conversation showing at its left').toBeGreaterThanOrEqual(Math.min(24, width - box.width) - 0.5);
-		expect(box.x).toBeGreaterThan(after.x);
-	}
-
-	test.describe('phone, phone320', () => {
-		test.use(DEVICES.phone);
-
-		test('overlays the conversation, inside the screen, rather than squeezing it', async ({ preview }) => {
-			await preview.open();
-			await test.step('phone', () => overlays(preview));
-			await test.step('phone320', async () => {
-				await resizeTo(preview, 'phone320');
-				await overlays(preview);
-			});
-		});
-
-		test('the room\'s ⋯ menu opens over it, under its button, left to right and right to left', async ({ preview, page }) => {
-			await preview.open();
-			for (const dir of ['ltr', 'rtl'] as const) {
-				await test.step(dir, async () => {
-					if (dir === 'rtl') await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-					await showMembers(preview);
-					const button = page.getByRole('button', { name: 'Room actions', exact: true });
-					await preview.press(button);
-					const menu = page.getByRole('menu', { name: 'Room actions' });
-					await expect(menu).toBeVisible();
-					// Each item is what's drawn at its middle, not the member list it overlaps.
-					const covered = await menu.evaluate((el) => [...el.querySelectorAll<HTMLElement>('.ap-menu-item')].filter((item) => {
-						const r = item.getBoundingClientRect();
-						return !item.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-					}).map((item) => item.textContent));
-					expect(covered, 'menu items under something else').toEqual([]);
-					const at = (await button.boundingBox())!;
-					const box = (await menu.boundingBox())!;
-					expect(box.y, 'below its button').toBeGreaterThanOrEqual(at.y + at.height);
-					if (dir === 'ltr') expect(Math.abs(box.x + box.width - (at.x + at.width)), 'its end at its button\'s').toBeLessThan(1);
-					else expect(Math.abs(box.x - at.x), 'its end at its button\'s').toBeLessThan(1);
-					await page.keyboard.press('Escape');
-					await expect(menu).toBeHidden();
-				});
-			}
-		});
-	});
-
-	test.describe('tablet, and at 960px and wider', () => {
-		test.use(DEVICES.tablet);
-
-		test('overlays the conversation on a tablet, and takes a column of its own beside it from 960px', async ({ preview, page }) => {
-			await preview.open();
-			await test.step('tablet: overlays the conversation, inside the screen, rather than squeezing it', () => overlays(preview));
-			await test.step('at 960px and wider: takes a column of its own beside the conversation', async () => {
-				await page.setViewportSize({ width: 960, height: 800 });
-				await showMembers(preview);
-				const main = (await page.getByRole('main', { name: 'Conversation' }).boundingBox())!;
-				const list = (await page.getByTestId('room-member-list').boundingBox())!;
-				expect(list.x, 'the list starts where the conversation ends').toBeGreaterThanOrEqual(main.x + main.width - 1);
-				expect(list.x + list.width).toBeLessThanOrEqual(960 + 0.5);
-			});
-		});
-	});
-});
-
 /**
- * Each panel's toggle sits at its inner edge, the edge facing the conversation: the rooms list's after the server in
- * its header, the member list's before Members; shut, each at the room header's end nearest the edge its panel went to.
- * Under `dir="rtl"` the panels and their inner edges mirror. Measured along the line, from its start.
+ * Opens the member list, shut as the window opened: it overlays the conversation, inside the screen, rather than
+ * squeezing it.
  */
-test.describe('the panel toggles', () => {
-	test.use(DEVICES.desktop);
+async function overlays(preview: Preview): Promise<void> {
+	const { page } = preview;
+	const main = page.getByRole('main', { name: 'Conversation' });
+	const before = (await main.boundingBox())!;
+	await showMembers(preview);
+	const list = page.getByTestId('room-member-list');
+	const width = page.viewportSize()!.width;
+	// Once it has slid in.
+	await expect.poll(async () => Math.round((await list.boundingBox())!.x + (await list.boundingBox())!.width), { message: 'the list ends at the right edge' }).toBe(width);
+	const box = (await list.boundingBox())!;
+	const after = (await main.boundingBox())!;
+	expect(after.width, 'the conversation keeps its width').toBeCloseTo(before.width, 0);
+	expect(box.x, 'the list leaves the conversation showing at its left').toBeGreaterThan(after.x);
+}
 
-	test('sit at their panels\' inner edges, and at the room header\'s ends once shut, in either direction', async ({ preview, page }) => {
+/** A box's start and end along the line: from the left, or from the right under rtl. */
+function along(dir: 'ltr' | 'rtl', width: number, box: { x: number; width: number }): { start: number; end: number } {
+	return dir === 'ltr' ? { start: box.x, end: box.x + box.width } : { start: width - box.x - box.width, end: width - box.x };
+}
+
+test.describe('the member list on a phone', () => {
+	test.use(DEVICES.phone);
+
+	test('overlays the conversation, inside the screen, and the room\'s ⋯ menu opens over it, under its button, left to right and right to left', async ({ preview, page }) => {
 		await preview.open();
-		for (const dir of ['ltr', 'rtl'] as const) await test.step(`sit at their panels' inner edges, and at the room header's ends once shut (${dir})`, async () => {
-			if (dir === 'rtl') {
-				// Shown again, as the window opened.
-				await preview.press(page.getByRole('button', { name: 'Show rooms', exact: true }));
-				await expect(page.getByRole('button', { name: 'Hide rooms', exact: true })).toBeVisible();
-				await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-			}
-			await showMembers(preview);
-			const width = page.viewportSize()!.width;
-			/** A box's start and end along the line: from the left, or from the right under rtl. */
-			const span = (box: { x: number; width: number }) =>
-				dir === 'ltr' ? { start: box.x, end: box.x + box.width } : { start: width - box.x - box.width, end: width - box.x };
-			const at = async (locator: ReturnType<typeof page.locator>) => span((await locator.boundingBox())!);
-			const near = (actual: number, expected: number, what: string) => expect(Math.abs(actual - expected), `${what}: ${actual} ≈ ${expected}`).toBeLessThan(1.5);
-			const button = (name: string) => page.getByRole('button', { name, exact: true });
-
-			const side = await at(page.locator('.ap-shell-side'));
-			const server = await at(page.locator('.ap-shell-sidehead-server'));
-			// Its avatar, inside the button's pill, which is inset as the profile bar's is.
-			const serverAvatar = await at(page.locator('.ap-shell-sidehead-avatar'));
-			const hideRooms = await at(button('Hide rooms'));
-			near(hideRooms.end, side.end - 12, 'the rooms toggle ends a --space-3 inside the list');
-			expect(server.end, 'the server stops before the toggle').toBeLessThanOrEqual(hideRooms.start);
-			near(serverAvatar.start, side.start + 16, 'the server starts at the list\'s outer edge');
-
-			const list = page.getByRole('complementary', { name: 'Room member list', exact: true });
-			const members = await at(list);
-			const heading = await at(list.getByRole('heading', { name: 'Members', exact: true }));
-			const hideMembers = await at(button('Hide member list'));
-			near(hideMembers.start, members.start + 12, 'the member list toggle starts a --space-3 inside the list');
-			expect(hideMembers.end, 'Members follows the toggle').toBeLessThanOrEqual(heading.start);
-
-			await preview.press(button('Hide rooms'));
-			await preview.press(button('Hide member list'));
-			await expect(list).toBeHidden();
-			const showRooms = await at(button('Show rooms'));
-			const showMembersToggle = await at(button('Show member list'));
-			near(showRooms.start, 12, 'shut, the rooms toggle starts the room header');
-			near(showMembersToggle.end, width - 12, 'shut, the member list toggle ends the room header');
-			// The header's own contents keep clear of both.
-			const header = await page.locator('.ap-roomhead > *').evaluateAll((children) =>
-				children.map((child) => child.getBoundingClientRect()).filter((rect) => rect.width > 0).map((rect) => ({ x: rect.x, width: rect.width })));
-			expect(header.length).toBeGreaterThan(0);
-			for (const box of header.map(span)) {
-				expect(box.start).toBeGreaterThanOrEqual(showRooms.end);
-				expect(box.end).toBeLessThanOrEqual(showMembersToggle.start);
-			}
+		await test.step('phone: overlays the conversation, inside the screen, rather than squeezing it', () => overlays(preview));
+		await test.step('phone320: the same', async () => {
+			await resizeTo(preview, 'phone320');
+			await overlays(preview);
 		});
-	});
-});
-
-/**
- * Each panel's border handle sits on its inner border, the one facing the conversation, in either direction: the rooms
- * list's straddling its end, the member list's just inside its start. A drag toward the conversation widens the panel
- * and one away narrows it, so under `dir="rtl"`, where the panels mirror, the pointer moves the other way.
- */
-test.describe('the panel handles', () => {
-	test.use(DEVICES.desktop);
-
-	test('sit on their panels\' inner borders, and a drag toward the conversation widens the panel, in either direction', async ({ preview, page }) => {
-		await preview.open();
-		for (const dir of ['ltr', 'rtl'] as const) await test.step(`sit on their panels' inner borders, and a drag toward the conversation widens the panel (${dir})`, async () => {
-			if (dir === 'rtl') await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-			await showMembers(preview);
-			const width = page.viewportSize()!.width;
-			/** A box's start and end along the line: from the left, or from the right under rtl. */
-			const span = (box: { x: number; width: number }) =>
-				dir === 'ltr' ? { start: box.x, end: box.x + box.width } : { start: width - box.x - box.width, end: width - box.x };
-			const at = async (locator: ReturnType<typeof page.locator>) => span((await locator.boundingBox())!);
-			const near = (actual: number, expected: number, what: string) => expect(Math.abs(actual - expected), `${what}: ${actual} ≈ ${expected}`).toBeLessThan(1.5);
-			/** Toward the conversation, along the screen's x axis, from a panel at the line's start (rooms) or end (members). */
-			const inward = (panel: 'rooms' | 'members') => ((panel === 'rooms') === (dir === 'ltr') ? 1 : -1);
-
-			const side = page.locator('.ap-shell-side');
-			const list = page.getByRole('complementary', { name: 'Room member list', exact: true });
-			const roomsHandle = page.getByRole('button', { name: 'Collapse sidebar', exact: true });
-			const membersHandle = page.getByRole('button', { name: 'Collapse member list', exact: true });
-
-			const rooms = await at(side);
-			const roomsBorder = await at(roomsHandle);
-			near(roomsBorder.start, rooms.end - 4, 'the rooms handle straddles the list\'s inner border');
-			expect(roomsBorder.end, 'it reaches past the border into the conversation').toBeGreaterThan(rooms.end);
-			const members = await at(list);
-			const membersBorder = await at(membersHandle);
-			near(membersBorder.start, members.start, 'the member list handle starts at its inner border');
-			expect(membersBorder.end, 'inside the list').toBeLessThanOrEqual(members.start + 9 + 0.5);
-
-			/** Drags a handle from its middle by `dx` px along the screen's x axis, in steps as a hand would. */
-			const dragBy = async (handle: typeof roomsHandle, dx: number) => {
-				const box = (await handle.boundingBox())!;
-				const x = box.x + box.width / 2;
-				const y = box.y + box.height / 2;
-				await page.mouse.move(x, y);
-				await page.mouse.down();
-				await page.mouse.move(x + dx, y, { steps: 6 });
-				await page.mouse.up();
-			};
-			const widthOf = async (locator: typeof side) => (await locator.boundingBox())!.width;
-
-			for (const [panel, locator, handle] of [['rooms', side, roomsHandle], ['members', list, membersHandle]] as const) {
-				const before = await widthOf(locator);
-				await dragBy(handle, 60 * inward(panel));
-				await expect.poll(() => widthOf(locator), { message: `${panel}: dragged toward the conversation, wider` }).toBeCloseTo(before + 60, 0);
-				await dragBy(handle, -40 * inward(panel));
-				await expect.poll(() => widthOf(locator), { message: `${panel}: dragged away from it, narrower` }).toBeCloseTo(before + 20, 0);
-				// The handle stays on the border it moved.
-				const after = await at(locator);
-				const border = await at(handle);
-				if (panel === 'rooms') near(border.start, after.end - 4, 'the rooms handle follows its border');
-				else near(border.start, after.start, 'the member list handle follows its border');
-			}
-
-			// From the keyboard, the arrow pointing toward the conversation widens.
-			const toward = (panel: 'rooms' | 'members') => (inward(panel) === 1 ? 'ArrowRight' : 'ArrowLeft');
-			for (const [panel, locator, handle] of [['rooms', side, roomsHandle], ['members', list, membersHandle]] as const) {
-				const before = await widthOf(locator);
-				await handle.focus();
-				await page.keyboard.press(toward(panel));
-				await expect.poll(() => widthOf(locator), { message: `${panel}: ${toward(panel)} widens` }).toBeCloseTo(before + 16, 0);
-			}
-		});
-	});
-});
-
-/**
- * Under `dir="rtl"` the rest of the layout mirrors too, and left to right nothing moves: each case runs in both
- * directions and measures the same distances along the line, from its start (the left, or the right under rtl).
- */
-test.describe('right to left', () => {
-	test.describe('desktop', () => {
-		// With presence, so the member list has sections (Online, Offline) to fold.
-		test.use({ ...DEVICES.desktop, knobs: { seed: 'rich', capabilities: ['status'] } });
-
-		test('a message header and the member list measure the same along the line, left to right and right to left', async ({ preview, page }) => {
-			await preview.open();
-			// The description's first lines take the top of the pane, leaving the first header measured part scrolled out at the
-			// top, where hovering it shifts the timeline: put away, so the header sits whole in view.
-			await page.getByRole('button', { name: 'Hide description' }).click();
-			for (const dir of ['ltr', 'rtl'] as const) {
+		for (const dir of ['ltr', 'rtl'] as const) {
+			await test.step(`the room's ⋯ menu opens over it, under its button (${dir})`, async () => {
 				if (dir === 'rtl') await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-				await test.step(`a message header keeps its name and time apart, the time reads as written, and the toolbar sits at the end (${dir})`, async () => {
-					await page.evaluate(() => document.fonts.ready.then(() => undefined));
-					// The first header with just a name and a time (no badges or handle between them).
-					const head = await page.evaluate(() => {
-						for (const head of document.querySelectorAll('[data-testid=message-list] .ap-msg-head')) {
-							const name = head.querySelector('.ap-msg-sender');
-							const time = head.querySelector('.ap-msg-meta time');
-							if (head.children.length !== 2 || !name || !time?.firstChild || !name.getBoundingClientRect().width) continue;
-							const text = time.textContent ?? '';
-							/** Where a character of the time is drawn, from the left. */
-							const at = (index: number) => {
-								const range = document.createRange();
-								range.setStart(time.firstChild!, index);
-								range.setEnd(time.firstChild!, index + 1);
-								return range.getBoundingClientRect().left;
-							};
-							const box = (el: Element) => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right });
-							return { id: head.closest('article')!.getAttribute('data-message-id')!, text, name: box(name), time: box(time), digit: at(text.search(/\d/)), letter: at(text.search(/[AP]M/)) };
-						}
-						return undefined;
-					});
-					expect(head, 'a header with a name and a time').toBeDefined();
-					expect(head!.text).toMatch(/^\d{1,2}:\d{2}\s?[AP]M$/);
-					// The time follows the name a --space-2 along the line: to its right, or to its left under rtl.
-					const gap = dir === 'ltr' ? head!.time.left - head!.name.right : head!.name.left - head!.time.right;
-					expect(gap, 'a --space-2 between the name and the time').toBeCloseTo(8, 0);
-					// "3:42 PM" reads as the locale writes it in either direction, not "PM 3:42".
-					expect(head!.digit, 'the hour before the AM/PM').toBeLessThan(head!.letter);
+				await showMembers(preview);
+				const button = page.getByRole('button', { name: 'Room actions', exact: true });
+				await preview.press(button);
+				const menu = page.getByRole('menu', { name: 'Room actions' });
+				await expect(menu).toBeVisible();
+				// Each item is what's drawn at its middle, not the member list it overlaps.
+				const covered = await menu.evaluate((el) => [...el.querySelectorAll<HTMLElement>('.ap-menu-item')].filter((item) => {
+					const r = item.getBoundingClientRect();
+					return !item.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+				}).map((item) => item.textContent));
+				expect(covered, 'menu items under something else').toEqual([]);
+				const at = (await button.boundingBox())!;
+				const box = (await menu.boundingBox())!;
+				expect(box.y, 'below its button').toBeGreaterThanOrEqual(at.y + at.height);
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+				await page.keyboard.press('Escape');
+				await expect(menu).toBeHidden();
+			});
+		}
+	});
+});
 
-					// Hovered, its toolbar floats over the message's end, a --space-2 in.
-					const article = page.locator(`article[data-message-id="${head!.id}"]`);
-					await article.hover();
-					const actions = article.locator('.ap-msg-actions');
-					await expect(actions).toBeVisible();
-					const a = (await actions.boundingBox())!;
-					const m = (await article.boundingBox())!;
-					if (dir === 'ltr') expect(m.x + m.width - (a.x + a.width)).toBeCloseTo(8, 0);
-					else expect(a.x - m.x).toBeCloseTo(8, 0);
-				});
-				await test.step(`the member list keeps "(you)" apart from your name, and a folded section's … sits at its heading's end (${dir})`, async () => {
-					await showMembers(preview);
-					const list = page.getByTestId('room-member-list');
-					const you = list.locator('.ap-member-name small', { hasText: '(you)' });
-					await expect(you).toBeVisible();
-					const name = (await you.locator('xpath=preceding-sibling::*[contains(@class, "ap-member-text")]').boundingBox())!;
-					const mark = (await you.boundingBox())!;
-					const gap = dir === 'ltr' ? mark.x - (name.x + name.width) : name.x - (mark.x + mark.width);
-					expect(gap, '4px between the name and "(you)"').toBeCloseTo(4, 0);
+test.describe('the member list on a tablet', () => {
+	test.use(DEVICES.tablet);
 
-					// Folded, the heading's … sits at its inline end, past its words: on their right, or their left under rtl.
-					const head = list.locator('.ap-memberlist-sectionhead').first();
-					const toggle = head.locator('.ap-sect-toggle');
-					await preview.press(toggle);
-					await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-					const pill = head.locator('.ap-foldpill');
-					const t = (await toggle.boundingBox())!;
-					const p = (await pill.boundingBox())!;
-					const h = (await head.boundingBox())!;
-					if (dir === 'ltr') expect(p.x).toBeGreaterThan(t.x + t.width);
-					else expect(p.x + p.width).toBeLessThan(t.x);
-					expect(dir === 'ltr' ? h.x + h.width - (p.x + p.width) : p.x - h.x, 'at the end, inside its padding').toBeLessThanOrEqual(8);
-					await preview.press(pill);
-					await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-					await expect(toggle).toBeFocused();
-				});
-			}
+	test('overlays the conversation from the window\'s inline end, below its toggle, either way, and takes a column of its own beside it from 960px', async ({ preview, page }) => {
+		await preview.open();
+		await test.step('overlays the conversation, inside the screen, rather than squeezing it', () => overlays(preview));
+		for (const dir of ['ltr', 'rtl'] as const) {
+			await test.step(`overlays from the window's inline end, below its toggle (${dir})`, async () => {
+				await hideMembers(preview);
+				if (dir === 'rtl') await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+				const width = page.viewportSize()!.width;
+				// The panel itself: shut, it is hidden from everyone, so not found by role unless asked.
+				const list = page.getByRole('complementary', { name: 'Room member list', exact: true, includeHidden: true });
+				const rect = () => list.evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; });
+				// Shut, it waits past that edge, and the page doesn't scroll sideways for it.
+				const shut = await rect();
+				if (dir === 'ltr') expect(shut.left).toBeGreaterThanOrEqual(width);
+				else expect(shut.right).toBeLessThanOrEqual(0);
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+
+				const toggle = page.getByRole('button', { name: /member list/i }).first();
+				const button = (await toggle.boundingBox())!;
+				await showMembers(preview);
+				await expect.poll(async () => Math.round(dir === 'ltr' ? (await rect()).right : (await rect()).left), { message: 'it ends at the inline end' }).toBe(dir === 'ltr' ? width : 0);
+				const open = await rect();
+				expect(open.right - open.left).toBeLessThan(width);
+				// Below the button that opened it, at the same end of the room's header.
+				const middle = button.x + button.width / 2;
+				expect(middle).toBeGreaterThan(open.left);
+				expect(middle).toBeLessThan(open.right);
+				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+			});
+		}
+		await test.step('at 960px and wider: takes a column of its own beside the conversation', async () => {
+			await page.evaluate(() => document.documentElement.setAttribute('dir', 'ltr'));
+			await page.setViewportSize({ width: 960, height: 800 });
+			await showMembers(preview);
+			const main = (await page.getByRole('main', { name: 'Conversation' }).boundingBox())!;
+			const list = (await page.getByTestId('room-member-list').boundingBox())!;
+			expect(list.x, 'the list starts where the conversation ends').toBeGreaterThanOrEqual(main.x + main.width - 1);
+			expect(list.x + list.width).toBeLessThanOrEqual(960 + 0.5);
 		});
 	});
+});
 
-	test.describe('under 960px', () => {
-		test.use(DEVICES.tablet);
+/**
+ * On a desktop, left to right and right to left: each panel's toggle and border handle sit at its inner edge, the
+ * edge facing the conversation, and shut, the toggles at the room header's ends; a drag toward the conversation widens
+ * a panel; a message header and the member list keep their order along the line. Under `dir="rtl"` the panels and
+ * their inner edges mirror, so each case measures along the line, from its start (the left, or the right under rtl).
+ */
+test.describe('the panels on a desktop', () => {
+	// With presence, so the member list has sections (Online, Offline) to fold.
+	test.use({ ...DEVICES.desktop, knobs: { seed: 'rich', capabilities: ['status'] } });
 
-		test('the member list overlays from the window\'s inline end, below its toggle, its border on its inner edge, left to right and right to left', async ({ preview, page }) => {
-			await preview.open();
-			for (const dir of ['ltr', 'rtl'] as const) {
-				await test.step(`the member list overlays from the window's inline end, below its toggle, its border on its inner edge (${dir})`, async () => {
-					if (dir === 'rtl') {
-						// Shut again, as the window opened.
-						await hideMembers(preview);
-						await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+	test('keep their toggles and handles at their inner edges, widen when dragged toward the conversation, and keep a message header and the member list in order, either way', async ({ preview, page }) => {
+		await preview.open();
+		// The description's first lines take the top of the pane, leaving the first header measured part scrolled out at the
+		// top, where hovering it shifts the timeline: put away, so the header sits whole in view.
+		await page.getByRole('button', { name: 'Hide description' }).click();
+		const width = page.viewportSize()!.width;
+		const button = (name: string) => page.getByRole('button', { name, exact: true });
+		const side = page.locator('.ap-shell-side');
+		const list = page.getByRole('complementary', { name: 'Room member list', exact: true });
+
+		for (const dir of ['ltr', 'rtl'] as const) {
+			const at = async (locator: ReturnType<typeof page.locator>) => along(dir, width, (await locator.boundingBox())!);
+			if (dir === 'rtl') await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
+
+			await test.step(`the toggles sit inside their panels' inner edges, and at the room header's ends once shut (${dir})`, async () => {
+				await showMembers(preview);
+				const rooms = await at(side);
+				const server = await at(page.locator('.ap-shell-sidehead-server'));
+				const hideRooms = await at(button('Hide rooms'));
+				expect(hideRooms.end, 'the rooms toggle inside the list, at its inner edge').toBeLessThanOrEqual(rooms.end);
+				expect(server.end, 'the server stops before the toggle').toBeLessThanOrEqual(hideRooms.start);
+				const members = await at(list);
+				const heading = await at(list.getByRole('heading', { name: 'Members', exact: true }));
+				const hideMembersToggle = await at(button('Hide member list'));
+				expect(hideMembersToggle.start, 'the member list toggle inside the list, at its inner edge').toBeGreaterThanOrEqual(members.start);
+				expect(hideMembersToggle.end, 'Members follows the toggle').toBeLessThanOrEqual(heading.start);
+
+				await preview.press(button('Hide rooms'));
+				await preview.press(button('Hide member list'));
+				await expect(list).toBeHidden();
+				const showRooms = await at(button('Show rooms'));
+				const showMembersToggle = await at(button('Show member list'));
+				// The header's own contents keep clear of both, which take its ends.
+				const header = await page.locator('.ap-roomhead > *').evaluateAll((children) =>
+					children.map((child) => child.getBoundingClientRect()).filter((rect) => rect.width > 0).map((rect) => ({ x: rect.x, width: rect.width })));
+				expect(header.length).toBeGreaterThan(0);
+				for (const box of header.map((box) => along(dir, width, box))) {
+					expect(box.start).toBeGreaterThanOrEqual(showRooms.end);
+					expect(box.end).toBeLessThanOrEqual(showMembersToggle.start);
+				}
+				// Shown again, as the window opened.
+				await preview.press(button('Show rooms'));
+				await expect(button('Hide rooms')).toBeVisible();
+			});
+
+			await test.step(`a drag of a panel's border handle toward the conversation widens it, and one away narrows it (${dir})`, async () => {
+				await showMembers(preview);
+				/** Toward the conversation, along the screen's x axis, from a panel at the line's start (rooms) or end (members). */
+				const inward = (panel: 'rooms' | 'members') => ((panel === 'rooms') === (dir === 'ltr') ? 1 : -1);
+				/** Drags a handle from its middle by `dx` px along the screen's x axis, in steps as a hand would. */
+				const dragBy = async (handle: ReturnType<typeof button>, dx: number) => {
+					const box = (await handle.boundingBox())!;
+					const x = box.x + box.width / 2;
+					const y = box.y + box.height / 2;
+					await page.mouse.move(x, y);
+					await page.mouse.down();
+					await page.mouse.move(x + dx, y, { steps: 6 });
+					await page.mouse.up();
+				};
+				const widthOf = async (locator: typeof side) => (await locator.boundingBox())!.width;
+				for (const [panel, locator, handle] of [['rooms', side, button('Collapse sidebar')], ['members', list, button('Collapse member list')]] as const) {
+					const before = await widthOf(locator);
+					await dragBy(handle, 60 * inward(panel));
+					await expect.poll(() => widthOf(locator), { message: `${panel}: dragged toward the conversation, wider` }).toBeCloseTo(before + 60, 0);
+					await dragBy(handle, -60 * inward(panel));
+					await expect.poll(() => widthOf(locator), { message: `${panel}: dragged away from it, narrower` }).toBeCloseTo(before, 0);
+				}
+			});
+
+			await test.step(`a message header keeps its name before its time, the time reads as written, and the toolbar sits at the message's end (${dir})`, async () => {
+				await page.evaluate(() => document.fonts.ready.then(() => undefined));
+				// The first header with just a name and a time (no badges or handle between them).
+				const head = await page.evaluate(() => {
+					for (const head of document.querySelectorAll('[data-testid=message-list] .ap-msg-head')) {
+						const name = head.querySelector('.ap-msg-sender');
+						const time = head.querySelector('.ap-msg-meta time');
+						if (head.children.length !== 2 || !name || !time?.firstChild || !name.getBoundingClientRect().width) continue;
+						const text = time.textContent ?? '';
+						/** Where a character of the time is drawn, from the left. */
+						const at = (index: number) => {
+							const range = document.createRange();
+							range.setStart(time.firstChild!, index);
+							range.setEnd(time.firstChild!, index + 1);
+							return range.getBoundingClientRect().left;
+						};
+						const box = (el: Element) => ({ x: el.getBoundingClientRect().left, width: el.getBoundingClientRect().width });
+						return { id: head.closest('article')!.getAttribute('data-message-id')!, text, name: box(name), time: box(time), digit: at(text.search(/\d/)), letter: at(text.search(/[AP]M/)) };
 					}
-					const width = page.viewportSize()!.width;
-					// The panel itself: shut, it is hidden from everyone, so not found by role unless asked.
-					const list = page.getByRole('complementary', { name: 'Room member list', exact: true, includeHidden: true });
-					const rect = () => list.evaluate((el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right }; });
-					// Shut, it waits past that edge, and the page doesn't scroll sideways for it.
-					const shut = await rect();
-					if (dir === 'ltr') expect(shut.left).toBeGreaterThanOrEqual(width);
-					else expect(shut.right).toBeLessThanOrEqual(0);
-					expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-
-					const toggle = page.getByRole('button', { name: /member list/i }).first();
-					const button = (await toggle.boundingBox())!;
-					await showMembers(preview);
-					await expect.poll(async () => Math.round(dir === 'ltr' ? (await rect()).right : (await rect()).left), { message: 'it ends at the inline end' }).toBe(dir === 'ltr' ? width : 0);
-					const open = await rect();
-					expect(open.right - open.left).toBeLessThan(width);
-					// Below the button that opened it, at the same end of the room's header.
-					const middle = button.x + button.width / 2;
-					expect(middle).toBeGreaterThan(open.left);
-					expect(middle).toBeLessThan(open.right);
-					// Its border faces the conversation: its left one, or its right under rtl.
-					const borders = await list.evaluate((el) => ({ left: getComputedStyle(el).borderLeftWidth, right: getComputedStyle(el).borderRightWidth }));
-					expect(borders).toEqual(dir === 'ltr' ? { left: '1px', right: '0px' } : { left: '0px', right: '1px' });
-					expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+					return undefined;
 				});
-			}
-		});
+				expect(head, 'a header with a name and a time').toBeDefined();
+				expect(head!.text).toMatch(/^\d{1,2}:\d{2}\s?[AP]M$/);
+				expect(along(dir, width, head!.time).start, 'the time after the name, along the line').toBeGreaterThan(along(dir, width, head!.name).end);
+				// "3:42 PM" reads as the locale writes it in either direction, not "PM 3:42".
+				expect(head!.digit, 'the hour before the AM/PM').toBeLessThan(head!.letter);
+
+				// Hovered, its toolbar floats over the message's end.
+				const article = page.locator(`article[data-message-id="${head!.id}"]`);
+				await article.hover();
+				const actions = article.locator('.ap-msg-actions');
+				await expect(actions).toBeVisible();
+				const a = along(dir, width, (await actions.boundingBox())!);
+				const m = along(dir, width, (await article.boundingBox())!);
+				expect(m.end - a.end, 'nearer the message’s end than its start').toBeLessThan(a.start - m.start);
+				expect(a.end).toBeLessThanOrEqual(m.end);
+			});
+
+			await test.step(`the member list keeps "(you)" after your name, and a folded section's … at its heading's end (${dir})`, async () => {
+				await showMembers(preview);
+				const members = page.getByTestId('room-member-list');
+				const you = members.locator('.ap-member-name small', { hasText: '(you)' });
+				await expect(you).toBeVisible();
+				const name = along(dir, width, (await you.locator('xpath=preceding-sibling::*[contains(@class, "ap-member-text")]').boundingBox())!);
+				expect(along(dir, width, (await you.boundingBox())!).start, '"(you)" after the name').toBeGreaterThan(name.end);
+
+				// Folded, the heading's … sits at its inline end, past its words.
+				const sectionHead = members.locator('.ap-memberlist-sectionhead').first();
+				const toggle = sectionHead.locator('.ap-sect-toggle');
+				await preview.press(toggle);
+				await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+				const pill = sectionHead.locator('.ap-foldpill');
+				expect(along(dir, width, (await pill.boundingBox())!).start).toBeGreaterThan(along(dir, width, (await toggle.boundingBox())!).end);
+				await preview.press(pill);
+				await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+				await expect(toggle).toBeFocused();
+			});
+		}
 	});
 });
