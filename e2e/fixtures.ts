@@ -221,6 +221,11 @@ export class Preview {
 		);
 	}
 
+	/** Someone else moves a thread to another room (§4.2.4), delivered live. */
+	moveThread(thread: string, to: string): Promise<void> {
+		return this.page.evaluate(([thread, to]) => (window as any).__apronPreview.moveThread(thread, to), [thread, to] as const);
+	}
+
 	/** Its sender saves a message again with a new body (§4.4), delivered live. */
 	edit(messageId: string, body: string | Record<string, unknown>): Promise<void> {
 		return this.page.evaluate(([id, body]) => (window as any).__apronPreview.edit(id, body), [messageId, body] as const);

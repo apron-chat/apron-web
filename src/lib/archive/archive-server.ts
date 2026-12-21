@@ -207,5 +207,5 @@ export class ArchiveServer {
 /** `you` as this server signs one in: allowed only to read (`ext:permissions` `write: false`). */
 function readOnly(you: Identity): Identity {
 	const ext = isJsonObject(you.ext) ? you.ext : {};
-	return { ...cloneJson(you), ext: { ...cloneJson(ext), permissions: { write: false, add_members: false, move_any: false } } };
+	return { ...cloneJson(you), ext: { ...cloneJson(ext), permissions: { write: false, add_members: false, move_any: false, move_rooms: false } } };
 }

@@ -69,6 +69,7 @@
 	import { EXTERNAL_OPTION_PREFIX, expandExternal, externalOptions, schemeNames, signOutThen, usableSchemes } from '$lib/ui/sign-in';
 	import Avatar from '$lib/design/components/Avatar.svelte';
 	import { hueOf } from '$lib/ui/messages';
+	import { inPrivate } from '$lib/ui/move-targets';
 	import TypingDots from '$lib/design/components/TypingDots.svelte';
 	import Plus from '@lucide/svelte/icons/plus';
 	import ProfileEditor from '$lib/design/components/ProfileEditor.svelte';
@@ -135,11 +136,7 @@
 	 */
 	async function exportChats(options: { privateRooms: boolean }): Promise<{ name: string; rooms: number; messages: number; privateLeftOut: number } | undefined> {
 		const rooms = new Map(client.snapshot().rooms.map((room) => [room.id, room]));
-		const inPrivate = (id: string): boolean => {
-			for (let at: string | undefined = id, depth = 0; at !== undefined && depth < 64; at = rooms.get(at)?.parentRoomId, depth++) if (rooms.get(at)?.private === true) return true;
-			return false;
-		};
-		const unopened = [...rooms.values()].filter((room) => room.parentRoomId !== undefined && !room.loaded && !room.resumed && (options.privateRooms || !inPrivate(room.id)));
+		const unopened = [...rooms.values()].filter((room) => room.parentRoomId !== undefined && !room.loaded && !room.resumed && (options.privateRooms || !inPrivate(room, (id) => rooms.get(id))));
 		await Promise.allSettled(unopened.map((room) => client.loadRoom(room.id)));
 		const file = exportArchive(client.url, client.snapshot(), client.storedRecords(), client.roomSyncs(), options);
 		if (file.rooms === 0) return undefined;

@@ -268,12 +268,18 @@ export const SCENES: Scene[] = [
 			await page.getByRole('button', { name: 'Close description', exact: true }).click();
 			await expect(page.getByTestId('thread-renamed')).toBeVisible();
 			await look();
-			// Your message in a thread can move back to its room.
+			// Your message in a thread can move back to its room: Move to… opens the picker with the room first.
 			const mine = await send(preview, 'Back to the room with this');
 			await mine.click({ modifiers: ['Shift'] });
-			await page.getByTestId('selection-bar').getByRole('button', { name: 'Move to thread ▾', exact: true }).click();
 			await look();
+			await page.getByTestId('selection-bar').getByRole('button', { name: 'Move to…', exact: true }).click();
+			const picker = page.getByRole('dialog', { name: 'Move messages to', exact: true });
+			await expect(picker.getByRole('option', { name: 'Back to general', exact: true })).toBeVisible();
+			await look();
+			// Escape empties the field (`room:#general `), then closes the picker.
 			await page.keyboard.press('Escape');
+			await page.keyboard.press('Escape');
+			await expect(picker).toBeHidden();
 			// A thread not joined: read from its card, with Join in the header.
 			await preview.openRoom('general');
 			await page.locator('[data-testid="thread-card"][data-thread="thread_offsite"]').click();
@@ -299,10 +305,14 @@ export const SCENES: Scene[] = [
 			for (const message of mine.slice(1)) await message.getByRole('checkbox', { name: 'Select message' }).check();
 			await expect(bar).toContainText('3 messages selected');
 			await look();
-			const menu = bar.getByRole('button', { name: 'Move to thread ▾', exact: true });
-			await menu.click();
+			// Move to… picks a thread of the room, by its title.
+			await bar.getByRole('button', { name: 'Move to…', exact: true }).click();
+			const picker = page.getByRole('dialog', { name: 'Move messages to', exact: true });
+			await expect(picker.getByRole('option', { name: 'Deploy checklist', exact: true })).toBeVisible();
 			await look();
-			await menu.click();
+			await page.keyboard.press('Escape');
+			await page.keyboard.press('Escape');
+			await expect(picker).toBeHidden();
 			await page.getByTestId('new-thread').click();
 			await expect(page.getByRole('dialog', { name: 'Move to a new thread', exact: true })).toBeVisible();
 			await look();

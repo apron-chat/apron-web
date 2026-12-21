@@ -6,7 +6,6 @@ import Mention from './Mention.svelte';
 import LinkCard from './LinkCard.svelte';
 import RoomHeader from './RoomHeader.svelte';
 import RoomItem from './RoomItem.svelte';
-import SelectionBar from './SelectionBar.svelte';
 import ThreadItem from './ThreadItem.svelte';
 import ThreadMarker from './ThreadMarker.svelte';
 import * as dom from '$lib/test/dom';
@@ -30,7 +29,6 @@ const rows: Array<[where: string, component: Component<any>, props: Record<strin
 	['ThreadMarker, its card', ThreadMarker, { thread: 't1', name: '' }, () => shown('Untitled'), ['Untitled', 't1']],
 	['ThreadMarker, its Moved to line', ThreadMarker, { thread: 't1', name: '  ', moved: true }, () => shown('Untitled'), ['Untitled', 't1']],
 	['ThreadItem', ThreadItem, { thread: 't1', name: '   ' }, () => shown('Untitled'), ['Untitled', 't1']],
-	['SelectionBar, a thread to move to', SelectionBar, { count: 1, threads: [{ thread: 't1', name: ' ' }], open: true }, () => shown('Untitled'), ['Untitled', 't1']],
 	['RoomHeader, the open thread', RoomHeader, { room: 'ops', name: 'Ops', thread: 't1', threadName: '', onroom: vi.fn() }, () => shown('Untitled'), ['Untitled', 't1']],
 	['Mention, a thread', Mention, { roomId: 't1', thread: true, hash: true, onopen: vi.fn() }, () => {
 		const chip = dom.button('#Untitled');

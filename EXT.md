@@ -36,7 +36,7 @@ the fallback of that capability:
 | `ext:settings` | follows the server's settings ([§3](#3-extsettings))                                            | keeps read cursors on the server; states no limit of private rooms |
 | `ext:limits`   | holds back the requests that a refused request's category of limit covers ([§4](#4-extlimits)) | holds back by method ([§2](#2-the-boundary)) |
 | `ext:media`    | loads embed media from the server's media origins, and fits files to its limits ([§6](#6-extmedia)) | loads embed media from the server's origin; refuses no file |
-| `ext:permissions` | offers writing, adding members, and moving others' messages as `you` allows ([§7](#7-extpermissions)) | writes; offers adding members in any room, as PROTOCOL.md allows; moves your own messages only |
+| `ext:permissions` | offers writing, adding members, and moving others' messages and threads as `you` allows ([§7](#7-extpermissions)) | writes; offers adding members in any room and moving threads, as PROTOCOL.md allows; moves your own messages only |
 | `ext:bio`      | shows bios on profile cards, and edits your own ([§8](#8-extbio)); also with `ext`              | no bios                            |
 | `ext:emoji`    | shows the server's custom emoji in reactions and text, and offers them to pick ([§9](#9-extemoji)) | shows keys as text, and in reactions as a placeholder |
 | `ext:archive`  | says whose archive it reads, and when it was written ([§10](#10-extarchive))                    | says only that you read            |
@@ -244,7 +244,7 @@ Defined in [ext_media.md](https://github.com/shazow/apron/blob/main/extensions/e
 ## 7. `ext:permissions`
 
 Defined in [ext_permissions.md](https://github.com/shazow/apron/blob/main/extensions/ext_permissions.md):
-`you.ext.permissions`, an object `{write?, add_members?, move_any?}`.
+`you.ext.permissions`, an object `{write?, add_members?, move_any?, move_rooms?}`.
 
 ### 7.1 apron-web
 
@@ -253,8 +253,8 @@ Defined in [ext_permissions.md](https://github.com/shazow/apron/blob/main/extens
   its default: `write` on, the others off. So does every key when
   `permissions` isn't an object, such as an older server's list of names.
 - Without the extension, apron-web offers what PROTOCOL.md allows: it
-  writes, offers adding members in any room (§4.2.2), and offers to move
-  only your own messages. The server decides: a `denied` add shows its
+  writes, offers adding members in any room (§4.2.2) and moving threads
+  (§4.2.4), and offers to move only your own messages. The server decides: a `denied` add shows its
   reason where it was asked, and an `unsupported` one stops the offer.
 - With `write: false`, apron-web only reads: it replaces the composer with a
   note, and offers no reactions, edits, moves, deletions, joins, leaves, room
@@ -270,6 +270,8 @@ Defined in [ext_permissions.md](https://github.com/shazow/apron/blob/main/extens
   the thread is in a private room.
 - apron-web offers to move the messages of other users only with `move_any`.
   Without it, it offers to move only your own messages.
+- apron-web offers Move thread to… only with `move_rooms`, and only for a
+  thread that isn't private and isn't under a private room.
 - apron-web shows roles as badges only. They grant nothing.
 
 ---

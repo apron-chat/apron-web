@@ -71,6 +71,7 @@ import {
 	type RoomSnapshot,
 	type RoomSync,
 	type SendOptions,
+	THREAD_NOT_MOVED,
 	type UploadFile,
 	type UploadState,
 	type WebSocketFactory
@@ -814,6 +815,7 @@ export class ChatClient {
 					...(record?.private === true ? { private: true } : {}),
 					...(this.roomMutedUntil(room.id) !== undefined ? { mutedUntil: this.roomMutedUntil(room.id) } : {}),
 					...(this.store.firstRoomLogId(room.id) !== undefined ? { firstRecordLogId: this.store.firstRoomLogId(room.id) } : {}),
+					...(thread && this.store.movedIn.has(room.id) ? { movedInLogId: this.store.movedIn.get(room.id) } : {}),
 					...(typeof record?.description === 'string' && record.description ? { description: record.description } : {}),
 					...(record && isJsonObject(record.ext) ? { ext: record.ext } : {}),
 					...(renames.length ? { renames } : {}),
@@ -2105,8 +2107,44 @@ export class ChatClient {
 		if (this.store.putMessage(record)) this.settleSave(this.pendingMessageSaves, record.message_id, messageClientFields(record));
 	}
 
+	/**
+	 * Stores a room record by the replay rule, from any source: live, a listing, or a page of any room's history, which
+	 * holds a thread's move too (§4.3.1). A record that moves a thread (§4.2.4) takes it out of the listings of its
+	 * other rooms' threads, and a thread not shown goes into its new room's listing, with what was known of it.
+	 */
 	private installRoom(record: RoomRecord): void {
-		if (this.store.putRoom(record)) this.settleSave(this.pendingRoomSaves, record.room_id, roomClientFields(record));
+		const parent = record.parent_room_id;
+		// Only a thread moves: a top-level room's record isn't looked up for one.
+		const before = parent === undefined ? undefined : this.store.room(record.room_id)?.parent_room_id;
+		if (!this.store.putRoom(record)) return;
+		this.settleSave(this.pendingRoomSaves, record.room_id, roomClientFields(record));
+		if (parent === undefined || before === undefined || before === parent) return;
+		const carried = this.unlistThread(record.room_id, parent);
+		this.forgetListings(before);
+		if (this.rooms.has(record.room_id)) return;
+		const threads = this.threadDirectory.get(parent);
+		if (carried && (threads || this.rooms.has(parent)) && !threads?.some((known) => known.id === record.room_id)) {
+			const delivery = {
+				...(carried.latestLogId !== undefined ? { latest_log_id: carried.latestLogId } : {}),
+				...(carried.historyLogId !== undefined ? { history_log_id: carried.historyLogId } : {})
+			};
+			this.threadDirectory.set(parent, [...(threads ?? []), { ...this.unjoinedListing(record, delivery, carried.members), ...(carried.memberCount !== undefined ? { memberCount: carried.memberCount } : {}) }]);
+		}
+		this.forgetListings(parent);
+	}
+
+	/** Takes `roomId` out of the listings of every room's threads but `parent`'s, forgetting those listings; returns what one said of it. */
+	private unlistThread(roomId: string, parent: string): RoomListing | undefined {
+		let carried: RoomListing | undefined;
+		for (const [other, threads] of this.threadDirectory) {
+			if (other === parent) continue;
+			const found = threads.find((known) => known.id === roomId);
+			if (!found) continue;
+			carried ??= found;
+			this.threadDirectory.set(other, threads.filter((known) => known.id !== roomId));
+			this.forgetListings(other);
+		}
+		return carried;
 	}
 
 	/**
@@ -2243,14 +2281,30 @@ export class ChatClient {
 	 * them: only the fields the patch changes are sent, and `null` is sent as
 	 * `""`, which clears one. `ext` merges one level into its keys (§4.12),
 	 * so only the patch's keys go, an empty value clears one, and only to a
-	 * server with capability `ext`. `parent_room_id` and `private` are fixed
-	 * at creation and never sent.
+	 * server with capability `ext`. `private` is fixed at creation and never
+	 * sent.
+	 *
+	 * `parentRoomId` moves a thread into that room (§4.2.4): sent only when it
+	 * differs from the thread's parent. The server logs the move and sends its
+	 * record in a `room_update` before the result; if that record (or the one
+	 * stored) still has the old parent, as from a server that ignored the
+	 * field, the save rejects with `THREAD_NOT_MOVED`. A top-level room can't
+	 * become a thread, so that is refused without asking.
 	 */
 	updateRoom(roomId: string, patch: RoomPatch): OperationHandle<RoomResult> {
 		// The record expected back builds on the latest submitted update while one is unconfirmed.
 		const stored = this.store.room(roomId);
 		const state: JsonObject = { ...(this.pendingRoomSaves.get(roomId)?.state ?? (stored ? roomClientFields(stored) : {})) };
 		const params: JsonObject = { room_id: roomId };
+		const target = patch.parentRoomId;
+		// One the server didn't make stays among the unconfirmed: asked for again, it's sent again.
+		const moving = target !== undefined && (target !== state.parent_room_id || target !== stored?.parent_room_id);
+		if (moving) {
+			// A save never adds `parent_room_id` (§4.2.4): only a thread moves.
+			if (stored && stored.parent_room_id === undefined) return rejectedHandle('room_set', new Error('Only a thread can move to another room'));
+			params.parent_room_id = target;
+			state.parent_room_id = target;
+		}
 		for (const key of ['title', 'description'] as const) {
 			const value = patch[key];
 			if (value === undefined) continue;
@@ -2261,7 +2315,15 @@ export class ChatClient {
 		if (patch.ext !== undefined && this.hasCap('ext')) params.ext = patch.ext;
 		const handle = this.enqueueRequest<RoomResult>('room_set', params, { visible: true, allowBeforeAuth: false });
 		this.trackSave(this.pendingRoomSaves, roomId, handle, state, () => this.store.room(roomId)?.log_id);
-		return handle;
+		if (!moving) return handle;
+		// The move's record comes before the result (§4.2.3): one that still has the old parent means it didn't move.
+		return {
+			id: handle.id,
+			promise: handle.promise.then((result) => {
+				if (this.store.room(roomId)?.parent_room_id !== target) throw new Error(THREAD_NOT_MOVED);
+				return result;
+			})
+		};
 	}
 
 	/**
@@ -2837,9 +2899,14 @@ export class ChatClient {
 			: { filter: 'not_joined', members: true };
 		return this.cachedListing(parentRoomId ?? '', params, maxAgeMs, (listed) => {
 			this.keptListings.delete(parentRoomId ?? '');
-			if (parentRoomId === undefined) this.directory = listed.not_joined;
-			else this.threadDirectory.set(parentRoomId, listed.not_joined);
-			return listed.not_joined;
+			if (parentRoomId === undefined) {
+				this.directory = listed.not_joined;
+				return listed.not_joined;
+			}
+			// A thread whose stored record is newer and names another room moved there (§4.2.4): a listing that crossed the move doesn't bring it back.
+			const threads = listed.not_joined.filter((listing) => (this.store.room(listing.id)?.parent_room_id ?? parentRoomId) === parentRoomId);
+			this.threadDirectory.set(parentRoomId, threads);
+			return threads;
 		});
 	}
 
@@ -2998,12 +3065,14 @@ export class ChatClient {
 					this.installRoom(record);
 				}
 				const first = this.store.firstRoomLogId(record.room_id);
+				const movedIn = this.store.movedIn.get(record.room_id);
 				listed[key].push({
 					id: record.room_id,
 					title: roomTitle(record.room_id, record),
 					...(untitledThread(record) ? { untitled: true as const } : {}),
 					record,
 					...(first !== undefined ? { firstRecordLogId: first } : {}),
+					...(movedIn !== undefined ? { movedInLogId: movedIn } : {}),
 					...(record.parent_room_id !== undefined ? { parentRoomId: record.parent_room_id } : {}),
 					...(decoded.delivery.latest_log_id !== undefined ? { latestLogId: decoded.delivery.latest_log_id } : {}),
 					...(Object.hasOwn(decoded.delivery, 'history_log_id') ? { historyLogId: decoded.delivery.history_log_id } : {}),
@@ -4617,21 +4686,31 @@ export class ChatClient {
 		if (this.activeRoomId === roomId) this.activeRoomId = this.defaultRoomId();
 	}
 
-	/** A record of a room not joined, such as a new thread in a joined room: listings that show it take it. */
-	private noteUnjoinedRoom(record: RoomRecord, delivery: RoomDelivery): void {
+	/** A listing of a room not joined, from its record and delivery fields. */
+	private unjoinedListing(record: RoomRecord, delivery: RoomDelivery, members: Identity[]): RoomListing {
 		const first = this.store.firstRoomLogId(record.room_id);
-		const listing = (members: Identity[]): RoomListing => ({
+		const movedIn = this.store.movedIn.get(record.room_id);
+		return {
 			id: record.room_id,
 			title: roomTitle(record.room_id, record),
 			...(untitledThread(record) ? { untitled: true as const } : {}),
 			record,
 			...(first !== undefined ? { firstRecordLogId: first } : {}),
+			...(movedIn !== undefined ? { movedInLogId: movedIn } : {}),
 			...(record.parent_room_id !== undefined ? { parentRoomId: record.parent_room_id } : {}),
 			...(delivery.latest_log_id !== undefined ? { latestLogId: delivery.latest_log_id } : {}),
 			...(Object.hasOwn(delivery, 'history_log_id') ? { historyLogId: delivery.history_log_id } : {}),
 			members,
 			joined: false
-		});
+		};
+	}
+
+	/**
+	 * A record of a room not joined, such as a new thread in a joined room: listings that show it take it. A moved
+	 * thread's (§4.2.4) has left its other rooms' listings already (`installRoom`).
+	 */
+	private noteUnjoinedRoom(record: RoomRecord, delivery: RoomDelivery): void {
+		const listing = (members: Identity[]): RoomListing => this.unjoinedListing(record, delivery, members);
 		// A record without `members` leaves the listed members, and a truncated list's total, as they were (§4.2.1).
 		const replace = (listings: RoomListing[]) => listings.map((known) => known.id === record.room_id ? { ...listing(known.members), ...(known.memberCount !== undefined ? { memberCount: known.memberCount } : {}) } : known);
 		if (this.directory) this.directory = replace(this.directory);
@@ -5005,12 +5084,26 @@ export class ChatClient {
 				if (own) this.observeHead(own, record.log_id);
 				return true;
 			};
-		for (const record of records.rooms) this.installRoom(record);
+		for (const record of records.rooms) {
+			if (room && record.room_id !== room.id) this.noteMoveIn(room, record);
+			this.installRoom(record);
+		}
 		for (const record of records.messages) if (retained(record)) this.installMessage(record);
 		for (const record of records.reactions) if (retained(record)) this.store.putReaction(record);
 		for (const record of records.memberships) this.store.putMembership(record);
 		// Embedded reference snapshots install regardless of any room's bound.
 		for (const record of records.embedded) this.installMessage(record);
+	}
+
+	/**
+	 * Another room's record in `room`'s log is a thread's move (§4.3.1): one with `room` as its parent moved it here,
+	 * which its card's place needs even when no record from before the move was seen.
+	 */
+	private noteMoveIn(room: RoomState, record: RoomRecord): void {
+		if (record.parent_room_id !== room.id || record.log_id === undefined || !this.store.noteMove(record.room_id, record.log_id, room.id)) return;
+		const movedInLogId = this.store.movedIn.get(record.room_id);
+		const listings = this.threadDirectory.get(room.id);
+		if (listings?.some((known) => known.id === record.room_id)) this.threadDirectory.set(room.id, listings.map((known) => (known.id === record.room_id ? { ...known, movedInLogId } : known)));
 	}
 
 	private applyLive(live: LiveRecord): void {
