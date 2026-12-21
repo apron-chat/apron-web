@@ -149,6 +149,8 @@ describe('thread grouping', () => {
 		expect(threadEntry(room('opaque', [], { parentRoomId: 'general', firstRecordLogId: '40', record: { room_id: 'opaque', log_id: '90' } })).anchor).toBe('40');
 		expect(threadEntry(room(String(base + 5000), [], { parentRoomId: 'general' })).anchor).toBe(String(base + 5000));
 		expect(threadEntry(room('opaque', [], { parentRoomId: 'general', record: { room_id: 'opaque', log_id: '42' } })).anchor).toBe('42');
+		// One that moved here sits where its move is logged in this room's feed (§4.3.1), not where it was started.
+		expect(threadEntry(room(String(base + 5000), [], { parentRoomId: 'ops', movedInLogId: String(base + 9000) })).anchor).toBe(String(base + 9000));
 	});
 
 	it('previews the description as text and the latest message on one line, with its sender', () => {

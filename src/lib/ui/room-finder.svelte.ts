@@ -1,8 +1,12 @@
 /**
- * Search Local History's rooms and threads (`SearchDialog`'s other mode): those the page knows of, ranked by name
+ * Search Local History's rooms and threads (`SearchDialog`'s other mode), and the room picker's
+ * (`RoomPickerDialog`, where a thread or messages move): those the page knows of, ranked by name
  * (`$lib/ui/room-search`), each as the rooms list draws it. `room:` narrows it to a room's threads, and then the
  * threads of that room you haven't joined are listed from the server (`room_list` with `parent_room_id`), as the
- * rooms list lists the open room's, reusing a listing as recent as the client keeps one.
+ * rooms list lists the open room's, reusing a listing as recent as the client keeps one. A picker finds only the
+ * rooms it can use (`eligible`), and only those you can see now: joined, open, or listed, not ones known only from
+ * a record this device keeps. It may list a room first while `room:` names it (`pinned`), such as the room picked
+ * messages go back to.
  */
 import { untrack } from 'svelte';
 import type { RoomResult, SearchFoot } from '$lib/design/components/types';
@@ -11,7 +15,7 @@ import { markdownText } from '$lib/protocol/markdown';
 import type { Identity } from '$lib/protocol/types';
 import { minuteNow } from './clock.svelte';
 import { roomFaces } from './faces';
-import { knownRooms, rankRooms, wantedOf, type FoundRooms, type KnownRoom } from './room-search';
+import { knownRooms, matchTier, rankRooms, wantedOf, type FoundRooms, type KnownRoom } from './room-search';
 import { snippet, type SearchQuery } from './search';
 import { idAgo, idDateTime, idIso } from './time';
 
@@ -34,6 +38,21 @@ export interface RoomFinderHost {
 	readonly active: boolean;
 	/** The server lists rooms (capability `rooms`). */
 	readonly canList: boolean;
+	/** Only these are found, such as where a thread can move; the rest still name a thread's room. */
+	readonly eligible?: (room: KnownRoom) => boolean;
+	/** Rooms known only from a record this device keeps (one left, say) are found too. Default true. */
+	readonly stored?: boolean;
+	/** A room listed first while `room:` names it, as a destination of its own beside its threads (`RoomPick`'s `pinned`). */
+	readonly pinned?: PinnedRoom;
+}
+
+/** A room listed first while its threads are (`RoomFinderHost.pinned`): its `room_id`, its name, and the line under it. */
+export interface PinnedRoom {
+	id: string;
+	/** What it's named, such as "Back to General". */
+	label: string;
+	/** Under its title, such as "Back to the room". */
+	detail: string;
 }
 
 /** Where the listing of a room's threads is: under way, done, or refused and why. */
@@ -54,17 +73,17 @@ export class RoomFinder {
 
 	/** Made as the dialog's component starts: it lists the threads of each room `room:` comes to name. */
 	constructor(host: RoomFinderHost) {
-		this.known = $derived(host.active ? knownRooms(host.rooms, [...host.listed, ...Object.values(host.threadsListed).flat()], host.client.storedRooms()) : []);
+		this.known = $derived(host.active ? knownRooms(host.rooms, [...host.listed, ...Object.values(host.threadsListed).flat()], host.stored === false ? [] : host.client.storedRooms()) : []);
 		this.byId = $derived(new Map(this.known.map((room) => [room.id, room])));
-		this.found = $derived(host.active ? rankRooms(this.known, { text: host.query.text, rooms: host.query.rooms }) : undefined);
+		this.found = $derived(host.active ? rankRooms(this.known, { text: host.query.text, rooms: host.query.rooms }, undefined, host.eligible) : undefined);
 		this.results = $derived.by(() => {
 			if (!this.found) return [];
-			const scoped = this.found.scope.length === 1;
+			const scope = this.found.scope;
 			const wanted = wantedOf(host.query.text);
 			const shown = new Map(host.rooms.map((room) => [room.id, room]));
 			const now = minuteNow();
-			return this.found.rooms.map((room): RoomResult => {
-				const parent = room.parentRoomId === undefined || scoped ? undefined : this.byId.get(room.parentRoomId)?.title ?? room.parentRoomId;
+			const resultOf = (room: KnownRoom): RoomResult => {
+				const parent = room.parentRoomId === undefined || scope.length === 1 ? undefined : this.byId.get(room.parentRoomId)?.title ?? room.parentRoomId;
 				const description = room.description ? markdownLine(room.description) : '';
 				const member = shown.get(room.id);
 				const faces = room.private && room.parentRoomId === undefined && member ? roomFaces(member, host.you) : undefined;
@@ -80,7 +99,15 @@ export class RoomFinder {
 					...(member?.mutedUntil !== undefined ? { muted: true } : {}),
 					...(room.activeId !== undefined && !room.joined ? { ago: { text: idAgo(room.activeId, now), datetime: idIso(room.activeId), title: `Last active ${idDateTime(room.activeId)}` } } : {})
 				};
-			});
+			};
+			const results = this.found.rooms.map(resultOf);
+			// The pinned room, first while its threads are listed, and as long as what's typed matches it: under no heading.
+			const pin = host.pinned;
+			const room = pin && scope.length === 1 && scope[0].id === pin.id ? scope[0] : undefined;
+			if (!pin || !room || matchTier(room, wanted, true) === undefined) return results;
+			const pinned: RoomResult = { ...resultOf(room), label: pin.label, detail: pin.detail };
+			delete pinned.group;
+			return [pinned, ...results];
 		});
 		this.foot = $derived.by(() => {
 			const scope = this.found?.scope ?? [];

@@ -2,16 +2,11 @@
 	import type { ClassValue } from 'svelte/elements';
 	import Button from './Button.svelte';
 	import TypingDots from './TypingDots.svelte';
-	import { roomName, roomNameTip } from './util';
 
 	interface Props {
 		count: number;
-		/** Threads to move to, each by `room_id` and `title` ("Untitled" without one, with its `room_id` on hover). */
-		threads?: Array<{ thread: string; name?: string }>;
-		/** In a thread: its parent room's ID, offered first in the menu as Move to room. */
-		room?: string;
-		/** Called with the chosen thread's ID, or with `room`. */
-		onmove?: (thread: string) => void;
+		/** Shows Move to…, which picks where the messages go: a room or thread, in a picker of the caller's. */
+		onmove?: () => void;
 		/** Shows New thread; leave out when you can't create threads (capability `rooms`). */
 		onnewthread?: () => void;
 		oncancel?: () => void;
@@ -22,8 +17,6 @@
 		status?: 'idle' | 'saving';
 		/** After a move the server partly refused: how many of the picked messages it refused, of how many. */
 		denied?: { failed: number; total: number };
-		/** Whether the Move to thread menu is open. Bindable, so you can close it yourself (on Escape, or once a move starts). */
-		open?: boolean;
 		/** `data-testid` on New thread. */
 		newThreadTestid?: string;
 		/** Classes for the bar, added to its own. */
@@ -31,9 +24,8 @@
 		/** A `data-testid` for the bar. */
 		testid?: string;
 	}
-	let { count, threads = [], room, onmove, onnewthread, oncancel, oncopy, onselectrange, status = 'idle', denied, open = $bindable(false), newThreadTestid, class: className, testid }: Props = $props();
+	let { count, onmove, onnewthread, oncancel, oncopy, onselectrange, status = 'idle', denied, newThreadTestid, class: className, testid }: Props = $props();
 	const saving = $derived(status === 'saving');
-	const hasMenu = $derived(threads.length > 0 || room !== undefined);
 
 	/** Whether Copy to clipboard just worked, so it reads Copied until the timer clears it. */
 	let copied = $state(false);
@@ -45,11 +37,6 @@
 		copied = true;
 		clearTimeout(copiedTimer);
 		copiedTimer = setTimeout(() => (copied = false), 1500);
-	}
-
-	function move(target: string) {
-		open = false;
-		onmove?.(target);
 	}
 </script>
 
@@ -65,21 +52,7 @@
 		{:else}
 			<Button size="sm" variant="ghost" onclick={oncancel} label="Cancel" />
 			{#if oncopy}<Button size="sm" onclick={copy} disabled={!count} label={copied ? 'Copied' : 'Copy to clipboard'} />{/if}
-			{#if hasMenu}
-				<span class="ap-selbar-pick">
-					<Button size="sm" onclick={() => (open = !open)} aria-haspopup="listbox" aria-expanded={open} disabled={!count} label="Move to thread ▾" />
-					{#if open}
-						<ul class="ap-menu" role="listbox" aria-label="Move to thread">
-							{#if room !== undefined}
-								<li><button type="button" class="ap-menu-item" role="option" aria-selected="false" onclick={() => move(room)}>Move to room</button></li>
-							{/if}
-							{#each threads as t (t.thread)}
-								<li><button type="button" class="ap-menu-item" role="option" aria-selected="false" data-thread={t.thread} onclick={() => move(t.thread)}><bdi title={roomNameTip(t.name, t.thread, { thread: true })}>{roomName(t.name, t.thread, { thread: true })}</bdi></button></li>
-							{/each}
-						</ul>
-					{/if}
-				</span>
-			{/if}
+			{#if onmove}<Button size="sm" onclick={() => onmove()} disabled={!count} aria-haspopup="dialog" label="Move to…" />{/if}
 			{#if onnewthread}<Button size="sm" variant="primary" onclick={onnewthread} disabled={!count} data-testid={newThreadTestid} label="New thread" />{/if}
 		{/if}
 	</span>

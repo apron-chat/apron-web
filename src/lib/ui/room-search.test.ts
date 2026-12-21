@@ -54,6 +54,14 @@ describe('rankRooms', () => {
 		room('t-old', 'Old deploy keys', { parentRoomId: 'eng', joined: false, activeId: '5' })
 	];
 
+	it('finds only the rooms eligible takes, while room: still names any known room', () => {
+		const topLevel = (candidate: KnownRoom) => candidate.parentRoomId === undefined;
+		expect(rankRooms(known, { text: 'dep', rooms: [] }, undefined, topLevel).rooms.map((found) => found.id)).toEqual(['bots', 'departures']);
+		// eng isn't eligible itself, but room:eng still finds its eligible threads.
+		const notEng = (candidate: KnownRoom) => candidate.id !== 'eng' && candidate.id !== 't-old';
+		expect(rankRooms(known, { text: '', rooms: ['eng'] }, undefined, notEng).rooms.map((found) => found.id)).toEqual(['t-checklist', 't-deps']);
+	});
+
 	it('puts joined rooms first, then the better match, then the newer', () => {
 		const found = rankRooms(known, { text: 'dep', rooms: [] });
 		expect(found.rooms.map((found) => found.id)).toEqual(['t-checklist', 't-freeze', 'bots', 'departures', 't-deps', 't-old']);

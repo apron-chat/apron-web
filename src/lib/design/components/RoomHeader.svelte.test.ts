@@ -71,6 +71,51 @@ describe('RoomHeader', () => {
 		expect(document.querySelector('.ap-menu-item')?.textContent?.trim()).toBe('Copy link to thread');
 	});
 
+	it('offers Move thread to… after Edit in a thread’s ⋯ menu, never in a room’s', () => {
+		const onmove = vi.fn();
+		render({ thread: 'deploy', threadName: 'Deploy', onedit: () => {}, onleave: () => {}, onmove, moveTestid: 'move-thread' });
+		dom.button('Thread actions').click();
+		flushSync();
+		const items = [...document.querySelectorAll<HTMLButtonElement>('.ap-menu-item')];
+		expect(items.map((item) => item.textContent?.trim())).toEqual(['Edit thread', 'Move thread to…', 'Leave thread']);
+		items[1].click();
+		expect(onmove).toHaveBeenCalledOnce();
+		dom.unmount();
+		render({ onedit: () => {}, onmove });
+		dom.button('Room actions').click();
+		flushSync();
+		expect([...document.querySelectorAll('.ap-menu-item')].map((item) => item.textContent?.trim())).toEqual(['Edit room']);
+	});
+
+	it('asks `canMove` only while the ⋯ menu is open, or when Move would be all it holds', () => {
+		let asked = 0;
+		let movable = false;
+		const canMove = () => {
+			asked += 1;
+			return movable;
+		};
+		render({ thread: 'deploy', threadName: 'Deploy', onleave: () => {}, onmove: () => {}, canMove });
+		expect(asked).toBe(0);
+		dom.button('Thread actions').click();
+		flushSync();
+		expect(asked).toBeGreaterThan(0);
+		expect([...document.querySelectorAll('.ap-menu-item')].map((item) => item.textContent?.trim())).toEqual(['Leave thread']);
+		dom.unmount();
+		movable = true;
+		render({ thread: 'deploy', threadName: 'Deploy', onleave: () => {}, onmove: () => {}, canMove });
+		dom.button('Thread actions').click();
+		flushSync();
+		expect([...document.querySelectorAll('.ap-menu-item')].map((item) => item.textContent?.trim())).toEqual(['Move thread to…', 'Leave thread']);
+		dom.unmount();
+		// Nothing else in it: the ⋯ shows only where Move is offered.
+		render({ thread: 'deploy', threadName: 'Deploy', onmove: () => {}, canMove });
+		expect(document.querySelector('[aria-label="Thread actions"]')).not.toBeNull();
+		dom.unmount();
+		movable = false;
+		render({ thread: 'deploy', threadName: 'Deploy', onmove: () => {}, canMove });
+		expect(document.querySelector('[aria-label="Thread actions"]')).toBeNull();
+	});
+
 	it('offers Mute in the ⋯ menu with how long, worked out as it opens, and while muted offers Unmute, as a bell-off button left of it and in it', async () => {
 		const onmute = vi.fn();
 		const onunmute = vi.fn();

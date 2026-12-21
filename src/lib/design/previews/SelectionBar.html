@@ -1,4 +1,4 @@
-<!-- @dsCard group="Timeline" height=640 subtitle="Select mode with the bar; in a thread, its menu open with Move to room; a move the server partly refused" -->
+<!-- @dsCard group="Timeline" height=640 subtitle="Select mode with the bar; a move under way; without New thread; a move the server partly refused" -->
 <!doctype html>
 <html>
 <head><meta charset="utf-8"><title>SelectionBar</title></head>
@@ -17,14 +17,13 @@
   msg({ sender: bob, time: '14:04', grouped: true, body: { html: 'Crash is in the new queue client.' }, selected: true });
   msg({ sender: dana, time: '14:20', body: { html: 'Rolled back worker to 1.8.3.' }, selected: true });
   msg({ sender: alice, time: '14:31', body: { html: 'Retro at 16:00, same link as last week.' } });
-  add(A.SelectionBar, { count: 3, threads: [{ thread: 'deploy', name: 'Deploy' }, { thread: 'mig-0042', name: 'Migration 0042' }], onselectrange: none, oncopy: function () { return true; }, onnewthread: none });
+  add(A.SelectionBar, { count: 3, onmove: none, onselectrange: none, oncopy: function () { return true; }, onnewthread: none });
   add(A.SelectionBar, { count: 3, status: 'saving' });
-  // In a thread: the menu offers the room first. Without onnewthread (no capability `rooms`) there is no New thread.
-  var spacer = document.createElement('div'); spacer.style.height = '96px'; root.appendChild(spacer);
-  add(A.SelectionBar, { count: 2, room: 'ops', threads: [{ thread: 'mig-0042', name: 'Migration 0042' }], open: true, onselectrange: none });
-  add(A.SelectionBar, { count: 2, denied: { failed: 2, total: 5 }, threads: [{ thread: 'deploy', name: 'Deploy' }], onnewthread: none });
+  // In a thread: without onnewthread (no capability `rooms`) there is no New thread.
+  add(A.SelectionBar, { count: 2, onmove: none, onselectrange: none });
+  add(A.SelectionBar, { count: 2, denied: { failed: 2, total: 5 }, onmove: none, onnewthread: none });
   var narrow = document.createElement('div'); narrow.style.width = '470px'; root.appendChild(narrow);
-  add(A.SelectionBar, { count: 3, threads: [{ thread: 'deploy', name: 'Deploy' }], onselectrange: none, onnewthread: none }, narrow);
+  add(A.SelectionBar, { count: 3, onmove: none, onselectrange: none, onnewthread: none }, narrow);
 </script>
 </body>
 </html>

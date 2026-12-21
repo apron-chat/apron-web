@@ -372,12 +372,14 @@ export function messageClientFields(record: MessageRecord): JsonObject {
 }
 
 /**
- * A room's client fields as an update would submit them (§4.2.4): all but
- * `parent_room_id` and `private`, which are fixed at creation, and `ext`,
- * which `room_set` merges (§4.12).
+ * A room's client fields as an update would leave them (§4.2.4): all but
+ * `private`, which is fixed at creation, and `ext`, which `room_set` merges
+ * (§4.12). `parent_room_id` counts, so a move's save settles only once a
+ * record has the new parent.
  */
 export function roomClientFields(record: RoomRecord): JsonObject {
 	const fields: JsonObject = {};
+	if (record.parent_room_id !== undefined) fields.parent_room_id = record.parent_room_id;
 	if (record.title !== undefined) fields.title = record.title;
 	if (record.description !== undefined) fields.description = record.description;
 	return fields;
