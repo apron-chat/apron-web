@@ -2136,7 +2136,7 @@ its address with a copy button, and the protocol version it speaks. Escape, or
 a press outside or on the dimmed page, closes it. At its foot, **Connect to
 another server…** opens the connect screen, and **Disconnect**, at the other
 end in the danger tone, closes the connection, drops what the page held from it
-and opens the connect screen without a Cancel: connecting again, to it or to
+and opens the connect screen without its ×: connecting again, to it or to
 another server, is the way back. What this device kept for it (the saved
 session, its history) stays, so connecting to it again doesn't ask to sign in
 again; a reload connects to it again too. In the preview and an export read on
@@ -2147,7 +2147,7 @@ ever offers what the server offers. First it takes a WebSocket URL or an HTTP(S)
 choice shows, since nothing is known of a server that hasn't answered, and nothing contacts it yet (a link to it, or
 an address typed, reaches no one). **Continue** (or picking a recent server) reads that server's `server` frame
 ([PROTOCOL.md §3.1](https://github.com/shazow/apron/blob/main/PROTOCOL.md#31-server-frame)) on a connection of its
-own that sends nothing and closes once greeted, leaving the current session as it is, so Cancel still returns to it.
+own that sends nothing and closes once greeted, leaving the current session as it is, so the × still returns to it.
 An address that can't be reached, doesn't answer, or answers but not as an Apron server (no `apron` version, or no
 scheme in `auth`) says so, with **Try again**. The greeting is kept for as long as the page is open, so going back
 (**Change**, beside the server) or opening the screen again offers the same schemes without contacting the server
@@ -2173,12 +2173,24 @@ its `avatar` (or its initials) and its `title` (or its host), always above
 its address, which a server can't copy as it can a title and an avatar, then
 its `description`, and its `server.welcome`
 ([PROTOCOL.md §3.2](https://github.com/shazow/apron/blob/main/PROTOCOL.md#32-authentication)),
-both rendered as CommonMark and sanitized like a message.
+both rendered as CommonMark and sanitized like a message. The welcome starts
+folded to its first three lines, as a room's description does: where it runs
+longer it fades out over a fourth, with **Read all**, and a click anywhere on it
+(not on a link) or the keyboard reaching a link under the fold unfolds it;
+**Show less** folds it again.
+The screen is one panel of three bands: a header with the app's name, "Apron
+Chat", stamped small and quiet into its center (a static mark, quieter than the
+server's name under it) and, where there is a session to go back to, an × at
+its end that leaves the screen as it was (dropping a passkey prompt, a server's
+sign-in page or a greeting under way); the form; and a footer listing recent
+servers. Header and footer share the page's shade, the form between them the
+card's. Wider than 480 px it is a centered card, 440 px wide; narrower, it docks
+to the screen's edges, the footer at its foot, so the form has the width.
 A server without the `guest` scheme opens this screen by itself once, since
 nothing works before signing in, and so does a session held for a sign-in
 (below) with nothing on screen yet. The server and name
-are stored in local storage, and the last few backends are listed under the
-form, each once by its address normalized by RFC 3986 (lowercase scheme and
+are stored in local storage, and the last few backends are listed in the
+panel's footer, each once by its address normalized by RFC 3986 (lowercase scheme and
 host, no default port, `/` for an empty path, percent-encoding normalized,
 no fragment, which a WebSocket URL can't carry; `ws:` and `wss:` are two servers), with the title and avatar its last
 `server` frame sent, and always its address. A server is never found by its

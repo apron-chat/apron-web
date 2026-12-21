@@ -1,6 +1,22 @@
 {
-	"connect--desktop": {},
-	"connect--phone": {},
+	"connect--desktop": {
+		"color-contrast": {
+			"impact": "serious",
+			"help": "Elements must meet minimum color contrast ratio thresholds",
+			"targets": [
+				"h1"
+			]
+		}
+	},
+	"connect--phone": {
+		"color-contrast": {
+			"impact": "serious",
+			"help": "Elements must meet minimum color contrast ratio thresholds",
+			"targets": [
+				"h1"
+			]
+		}
+	},
 	"preferences--desktop": {},
 	"preferences--phone": {},
 	"room--desktop": {

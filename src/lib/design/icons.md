@@ -14,10 +14,10 @@ is out of date: `npx vitest run src/lib/design/components/Icons.test.ts -u` rewr
 | `bell-off` | components/PauseNotifications.svelte<br>design/components/AddedBanner.svelte<br>design/components/ProfileBar.svelte<br>design/components/RoomHeader.svelte<br>design/components/RoomRow.svelte<br>design/components/SearchPanel.svelte |
 | `bold` | components/FormatToolbar.svelte |
 | `check` | /src/routes/+page.svelte<br>design/components/CopyButton.svelte<br>design/components/Icons.svelte<br>design/components/PeoplePicker.svelte |
-| `chevron-down` | design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte<br>design/components/ThreadDescription.svelte |
+| `chevron-down` | design/components/ConnectHeader.svelte<br>design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte<br>design/components/ThreadDescription.svelte |
 | `chevron-left` | /src/routes/+page.svelte<br>design/components/MediaViewer.svelte<br>design/components/RoomHeader.svelte |
 | `chevron-right` | design/components/MediaViewer.svelte<br>design/components/MenuButton.svelte<br>design/components/SidebarHead.svelte |
-| `chevron-up` | design/components/DescriptionSheet.svelte |
+| `chevron-up` | design/components/ConnectHeader.svelte<br>design/components/DescriptionSheet.svelte |
 | `circle-alert` | design/components/PendingCounts.svelte<br>design/components/PendingMarks.svelte |
 | `circle-dashed` | design/components/PendingMarks.svelte |
 | `clock` | design/components/PendingMarks.svelte<br>design/components/RateLimitNotice.svelte |

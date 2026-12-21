@@ -94,8 +94,8 @@ test.describe('the server pane', () => {
 			await expect(form.getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio')).toHaveText(['Guest', 'Passkey', 'Email', 'Token']);
 			await page.getByTestId('connect-server').getByRole('button', { name: 'Change', exact: true }).click();
 			await expect(page.getByTestId('server-url-input')).toHaveValue('wss://server.apron.chat/');
-			// Cancel goes back to the chat as it was.
-			await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+			// The header's × goes back to the chat as it was.
+			await page.getByRole('button', { name: 'Close', exact: true }).click();
 			await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 		});
 
@@ -130,7 +130,7 @@ test.describe('the server pane', () => {
 			await expect(warning).toHaveCount(0);
 			await page.getByTestId('server-url-input').fill('wss://mybox.tailnet.ts.net/ws');
 			await expect(warning).toHaveCount(0);
-			await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+			await page.getByRole('button', { name: 'Close', exact: true }).click();
 			await expect(form).toHaveCount(0);
 		});
 
@@ -151,7 +151,7 @@ test.describe('the server pane', () => {
 			await preview.openConnect();
 			await own.click();
 			await expect(page.getByTestId('connect-server')).toBeVisible();
-			await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+			await page.getByRole('button', { name: 'Close', exact: true }).click();
 			await expect(form).toHaveCount(0);
 		});
 
@@ -160,7 +160,7 @@ test.describe('the server pane', () => {
 			await pane.getByRole('button', { name: 'Disconnect', exact: true }).click();
 			await expect(form).toBeVisible();
 			// Nothing to cancel back to: the connection is closed, and stays closed.
-			await expect(form.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+			await expect(page.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 			await expect(page.getByTestId('server-url-input')).toHaveValue('wss://server.apron.chat/');
 			// Another server here is connected in this tab.
 			await page.getByTestId('server-url-input').fill('wss://scene.apron.chat/piper');
@@ -267,9 +267,9 @@ test.describe('the server pane', () => {
 
 test.describe('the connect screen for a server signed in to before', () => {
 	test.use(DEVICES.desktop);
-	const WELCOME = 'Welcome to the demo server. Some tips for getting started:\n\n- Guests only read: create an account with a passkey to post.\n- See [the guide](https://example.com/guide) for more.\n\nPlease be kind.';
+	const WELCOME = 'Welcome to the demo server. Some tips for getting started:\n\n- Guests only read: create an account with a passkey to post.\n- Use /help to see what this server can do.\n- Rooms you join show in the sidebar.\n- See [the guide](https://example.com/guide) for more.\n\nPlease be kind.';
 
-	test('chooses the way last used to sign in first, which is mark enough, and folds the server’s welcome to two lines, shown whole on a first visit', async ({ preview, page }) => {
+	test('chooses the way last used to sign in first, which is mark enough, and folds the server’s welcome to three lines', async ({ preview, page }) => {
 		const mock: MockOptions = { server: { welcome: WELCOME } };
 		await preview.openRoot(mock);
 		const form = page.getByRole('form', { name: 'Sign in' });
@@ -281,10 +281,26 @@ test.describe('the connect screen for a server signed in to before', () => {
 			await preview.openConnect({ signIn: true });
 		};
 
-		await test.step('on a first visit, the whole welcome', async () => {
+		await test.step('folds the server’s welcome to three lines, with Read all, and Show less once read', async () => {
 			await preview.openConnect({ signIn: true });
+			await expect(welcome).toHaveClass(/ap-welcome-clipped/);
+			await welcome.getByRole('button', { name: 'Read all', exact: true }).click();
 			await expect(welcome).not.toHaveClass(/ap-welcome-folded/);
+			// Focus stays where Read all was, on the welcome it unfolded.
+			await expect(welcome.locator('.ap-welcome-body')).toBeFocused();
 			await expect(welcome.getByRole('link', { name: 'the guide' })).toBeVisible();
+			await welcome.getByRole('button', { name: 'Show less', exact: true }).click();
+			await expect(welcome).toHaveClass(/ap-welcome-clipped/);
+		});
+
+		await test.step('a click anywhere on the folded welcome unfolds it, and so does the keyboard reaching a hidden link', async () => {
+			await welcome.locator('.ap-welcome-body').click({ position: { x: 8, y: 8 } });
+			await expect(welcome).not.toHaveClass(/ap-welcome-folded/);
+			await preview.reload();
+			await preview.openConnect({ signIn: true });
+			await expect(welcome).toHaveClass(/ap-welcome-folded/);
+			await welcome.getByRole('link', { name: 'the guide' }).focus();
+			await expect(welcome).not.toHaveClass(/ap-welcome-folded/);
 		});
 
 		await test.step('the way last used is chosen first, which is mark enough', async () => {
@@ -293,22 +309,6 @@ test.describe('the connect screen for a server signed in to before', () => {
 			await expect(schemes.getByRole('radio', { name: 'Email', exact: true })).toBeChecked();
 			await expect(form).not.toContainText('last used');
 			await expect(page.getByTestId('connect-email-input')).toBeVisible();
-		});
-
-		await test.step('folds the server’s welcome to two lines, with More; the keyboard reaching a hidden link unfolds it', async () => {
-			await expect(welcome).toHaveClass(/ap-welcome-clipped/);
-			await welcome.getByRole('button', { name: 'More', exact: true }).click();
-			await expect(welcome).not.toHaveClass(/ap-welcome-folded/);
-			await expect(welcome.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
-			// Focus stays where More was, on the welcome it unfolded.
-			await expect(welcome.locator('.ap-welcome-body')).toBeFocused();
-			await expect(welcome.getByRole('link', { name: 'the guide' })).toBeVisible();
-			// Again, from the keyboard: focus on the link under the fold unfolds the welcome.
-			await preview.reload();
-			await preview.openConnect({ signIn: true });
-			await expect(welcome).toHaveClass(/ap-welcome-folded/);
-			await welcome.getByRole('link', { name: 'the guide' }).focus();
-			await expect(welcome).not.toHaveClass(/ap-welcome-folded/);
 		});
 
 		await test.step('with a passkey last: no hint about passkeys, until something goes wrong', async () => {
@@ -320,11 +320,11 @@ test.describe('the connect screen for a server signed in to before', () => {
 			await expect(form.locator('.ap-form-hint')).toContainText('saves a new passkey');
 		});
 
-		await test.step('a welcome that fits in two lines shows as it is', async () => {
+		await test.step('a welcome that fits in three lines shows as it is', async () => {
 			mock.server = { welcome: 'Be kind.' };
 			await returning('email');
 			await expect(welcome).not.toHaveClass(/ap-welcome-clipped/);
-			await expect(welcome.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
+			await expect(welcome.getByRole('button', { name: 'Read all', exact: true })).toHaveCount(0);
 		});
 	});
 });
@@ -376,11 +376,11 @@ test.describe('a link to a server not used here', () => {
 		await openLink(preview, { opened, servers });
 		const form = page.getByRole('form', { name: 'Sign in' });
 
-		await test.step('says when the address isn’t an Apron server, and Cancel stays where the page was', async () => {
+		await test.step('says when the address isn’t an Apron server, and × stays where the page was', async () => {
 			await form.getByRole('button', { name: 'Continue', exact: true }).click();
 			await expect(form).toContainText('This address answered, but not as an Apron server.');
 			await expect(form.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
-			await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+			await page.getByRole('button', { name: 'Close', exact: true }).click();
 			await expect(form).toHaveCount(0);
 			await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 		});
@@ -426,7 +426,7 @@ test.describe('a link to a server not used here', () => {
 		expect(after.filter((frame) => frame.method === 'me')).toEqual([]);
 	});
 
-	test('connects nowhere while it asks, taking no other window’s server, nor on Cancel, which leaves Use here to take it', async ({ preview, page, context }) => {
+	test('connects nowhere while it asks, taking no other window’s server, nor on ×, which leaves Use here to take it', async ({ preview, page, context }) => {
 		const opened: string[] = [];
 		await preview.openRoot({ opened });
 		const own = opened[0];
@@ -451,8 +451,8 @@ test.describe('a link to a server not used here', () => {
 		expect(tabOpened).toEqual([]);
 		expect(await tab.evaluate(() => (window as unknown as { locksAsked: string[] }).locksAsked)).toEqual([]);
 		await expect(page.getByTestId('connection-status')).toHaveText('Connected');
-		// Cancel: this tab stays on its own server, which the first window has, so it says so rather than take it.
-		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+		// ×: this tab stays on its own server, which the first window has, so it says so rather than take it.
+		await tab.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(form).toHaveCount(0);
 		const elsewhere = tab.getByTestId('open-elsewhere');
 		await expect(elsewhere).toBeVisible();
@@ -512,7 +512,7 @@ test.describe('on a phone', () => {
 			await expect(form).toBeVisible();
 			await expect(page.getByTestId('server-url-input')).toHaveValue('wss://chat.gone.example/');
 			// Connecting stopped: there's nothing to cancel back to.
-			await expect(form.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+			await expect(page.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 		});
 
 		await test.step('recent servers can be starred, staying at the top, and forgotten, and stay so', async () => {
@@ -542,7 +542,7 @@ test.describe('on a phone', () => {
 			await expect(page.getByTestId('connection-status')).toHaveText('Still trying to reach chat.gone.example…');
 			await page.getByRole('button', { name: 'Change server', exact: true }).click();
 			await expect(form).toBeVisible();
-			await expect(form.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0);
+			await expect(page.getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
 		});
 	});
 });

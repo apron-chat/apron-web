@@ -435,7 +435,7 @@ export const SCENES: Scene[] = [
 			await look();
 			await card.getByRole('radiogroup', { name: 'Passkey', exact: true }).getByRole('radio', { name: /^Create account/ }).click();
 			await look();
-			await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+			await page.getByRole('button', { name: 'Close', exact: true }).click();
 			await expect(card).toBeHidden();
 			// The connect screen as it is, from the server pane.
 			await page.getByRole('button', { name: /^Server: / }).click();
@@ -453,7 +453,7 @@ export const SCENES: Scene[] = [
 			await look();
 			// Disconnected, the connect screen joins anew: its guest, chosen among the ways in, joins with Join (as it does
 			// for another server than the one connected; for that one, it says Done).
-			await card.getByRole('button', { name: 'Cancel', exact: true }).click();
+			await page.getByRole('button', { name: 'Close', exact: true }).click();
 			await expect(card).toBeHidden();
 			await page.getByRole('button', { name: /^Server: / }).click();
 			await page.getByTestId('server-pane').getByRole('button', { name: 'Disconnect', exact: true }).click();
