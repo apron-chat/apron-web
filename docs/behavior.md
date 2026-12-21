@@ -1700,7 +1700,8 @@ isn't private and isn't under a private room, and only where the server grants `
 (found and drawn the same way, each named by its title), narrowed to the rooms the thread can move into, the top-level rooms you can see
 (joined, open, or listed to join) that aren't private, but its own. Picking one saves the thread with that
 `parent_room_id`. It keeps its `room_id`, members and replies, and the pane goes with it, under its new room, in place
-of the destination it was at; anyone with it open follows it there too. Its card moves to the new room's feed, where
+of the destination it was at; anyone with it open follows it there too, and what they were doing in it stays (a draft,
+picked messages, the scroll position). A link or Back that names it under its old room opens it where it is now. Its card moves to the new room's feed, where
 the move is logged (§4.3.1), and out of the old room's, and the lists of threads to join follow. A refusal shows
 as "Move refused: " and the server's words; a server that answers but leaves the thread where it was (one that
 doesn't know moves) gets "The server didn’t move the thread".

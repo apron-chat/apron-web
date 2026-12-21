@@ -109,7 +109,9 @@ surprised that nobody told them. If neither, leave it out.
 
 ## Week of 2026-12-21
 
+- **New feature:** A thread that belongs in another room can move there: **Move thread to…** in its ⋯ menu takes it along with its replies and members, and links to it still work. Private threads stay put, and the server has to let you move threads ([`ext:permissions`](https://github.com/shazow/apron/blob/main/extensions/ext_permissions.md)). ([#342](https://github.com/apron-chat/apron-web/pull/342))
 - **Changed:** The connect screen gives its form more room: on a phone it now fills the screen edge to edge instead of floating in a card, and on a computer the card is wider. To leave it, use the × at its top instead of Cancel; a server's long welcome now starts folded to three lines, with **Read all**. ([#385](https://github.com/apron-chat/apron-web/pull/385))
+- **Changed:** Messages posted in the wrong room can move to the right one: the selection bar's **Move to…** replaces the menu of threads you've joined with a search that also reaches other rooms and their threads, though not other private rooms. It opens on this room's threads; press Backspace to clear that filter and search everywhere. ([#342](https://github.com/apron-chat/apron-web/pull/342))
 
 ## Week of 2026-12-14
 

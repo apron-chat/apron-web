@@ -1,7 +1,7 @@
 /**
  * What the page asks of a move before the room picker loads: whether a room is private or under a private room, and
  * whether to offer moving the open thread (§4.2.4). Where a thread or picked messages may go is the picker's
- * (`$lib/ui/room-picks`), which loads with it. Who can see a thread or a message never changes by a move here.
+ * (`$lib/ui/room-picks`), which loads with it. Who can see a thread never changes by a move here.
  */
 import type { Permissions } from '$lib/protocol/client-views';
 

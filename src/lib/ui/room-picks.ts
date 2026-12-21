@@ -2,8 +2,8 @@
  * What the room picker (`RoomPickerDialog`) is for, a preset per use: what it says, the rooms and threads it may
  * pick (§4.2.4, §4.4), where it starts, and a room it lists first. Moving a thread (Move thread to… in its header's
  * ⋯ menu), and moving picked messages (Move to… in the selection bar). Loaded with the picker, not with the page
- * (`roomPicks` in `$lib/components/lazy`). Who can see a thread or a message never changes by a move here: nothing
- * moves into or out of a private room, or a thread under one, but within one.
+ * (`roomPicks` in `$lib/components/lazy`). Nothing moves into or out of a private room, or a thread under one, but
+ * within one; and messages of a private thread go no further than its room and that room's threads.
  */
 import { inPrivate, type Placed } from './move-targets';
 import type { PinnedRoom } from './room-finder.svelte';
