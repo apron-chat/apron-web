@@ -187,6 +187,35 @@ describe('a server frame that offers guests again', () => {
 		expect(next.sent.filter((frame) => frame.method === 'auth').map((frame) => (frame.params as Record<string, unknown>).scheme)).toEqual(['guest']);
 		expect(snap().signInDeclined).toBeUndefined();
 	});
+
+	it('is over once the user signs in: a drop after that is away, not signed out', async () => {
+		vi.useFakeTimers();
+		const { client, snap } = startClient();
+		latest().open();
+		latest().receive({ method: 'server', params: { apron: 10, auth: ['token'], capabilities: ['rooms'] } });
+		expect(snap().signInDeclined).toBe(true);
+		const signIn = client.signInWithLink('Hk41x9');
+		const link = latest();
+		link.open();
+		link.receive({ method: 'server', params: { apron: 10, auth: ['token'], capabilities: ['rooms'] } });
+		await settle();
+		link.receive({ id: link.request('auth').id, result: { you: { user_id: 'ada' }, token: 'st_ada' } });
+		await signIn;
+		expect(snap().authenticated).toBe(true);
+		latest().drop();
+		expect(snap().authenticated).toBe(false);
+		expect(snap().signInDeclined).toBeUndefined();
+	});
+
+	it('is over once the user disconnects', () => {
+		vi.useFakeTimers();
+		const { client, snap } = startClient();
+		latest().open();
+		latest().receive({ method: 'server', params: { apron: 10, auth: ['token'], capabilities: ['rooms'] } });
+		expect(snap().signInDeclined).toBe(true);
+		client.disconnect();
+		expect(snap().signInDeclined).toBeUndefined();
+	});
 });
 
 describe('a guest sign-in refused with retry_after', () => {

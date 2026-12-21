@@ -508,9 +508,10 @@ export class ChatClient {
 	private connectionErrored = false;
 	/**
 	 * This connection's own sign-in found no way in it could take by itself (no `guest`, and no token to resume):
-	 * signing in is the user's to choose now, on the sign-in screen. A replacing `server` frame that offers a way again
-	 * (a lobby that reopens) changes what that screen offers, and signs in as no one meanwhile. A session held for its
-	 * own sign-in (a passkey, an email or the server's page) is `reconnectHeld` instead, worked out again by each frame.
+	 * signing in is the user's to choose now, on the sign-in screen, until they do or a new connection starts. A
+	 * replacing `server` frame that offers a way again (a lobby that reopens) changes what that screen offers, and
+	 * signs in as no one meanwhile. A session held for its own sign-in (a passkey, an email or the server's page) is
+	 * `reconnectHeld` instead, worked out again by each frame.
 	 */
 	private ownSignInDeclined = false;
 	private disconnectedAt?: number;
@@ -707,6 +708,7 @@ export class ChatClient {
 		// Nothing is held for a sign-in any more: connecting again connects afresh.
 		this.reconnectHeld = false;
 		this.signInNeeded = undefined;
+		this.ownSignInDeclined = false;
 		this.stop();
 		this.disconnected = true;
 	}
@@ -898,7 +900,7 @@ export class ChatClient {
 			retryAfterMs: this.retryAfterRemaining(),
 			...(this.limits.size ? { limits: Object.fromEntries([...this.limits].map(([scope, { until }]) => [scope, { until }])) } : {}),
 			...(this.reconnectHeld ? { held: true } : {}),
-			...(this.ownSignInDeclined && !this.authenticated ? { signInDeclined: true } : {}),
+			...(this.ownSignInDeclined ? { signInDeclined: true } : {}),
 			...(this.reconnectHeld && this.signInNeeded ? { signInNeeded: this.signInNeeded } : {}),
 			...(this.disconnectedAt !== undefined ? { disconnectedAt: this.disconnectedAt } : {}),
 			...(this.retryingSince !== undefined ? { retryingSince: this.retryingSince } : {}),
@@ -1604,6 +1606,7 @@ export class ChatClient {
 		if (connection.url !== this.serverUrl) this.switchServer(connection.url);
 		this.reconnectHeld = false;
 		this.signInNeeded = undefined;
+		this.ownSignInDeclined = false;
 		this.endConnection({ view: 'discard', reason: 'Signed in', close: 'signed in on another connection' });
 		this.connectionErrored = false;
 		this.disconnectedAt = undefined;
@@ -3892,6 +3895,7 @@ export class ChatClient {
 		// Signed in: a connection held for this sign-in reconnects on its own again.
 		this.reconnectHeld = false;
 		this.signInNeeded = undefined;
+		this.ownSignInDeclined = false;
 		this.authenticated = true;
 		startupMark('signed-in');
 		this.authRequested = false;
