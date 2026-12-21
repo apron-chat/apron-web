@@ -73,7 +73,7 @@ describe('moving a thread (updateRoom with parentRoomId)', () => {
 		await expect(again.promise).rejects.toThrow(THREAD_NOT_MOVED);
 		// Asked once more, the move is sent again rather than taken as made.
 		const third = client.updateRoom('104', { parentRoomId: 'ops' });
-		expect(socket.sent.filter((frame) => frame.method === 'room_set').map((frame) => frame.params?.parent_room_id)).toEqual(['ops', 'ops', 'ops']);
+		expect(socket.sent.filter((frame) => frame.method === 'room_set').map((frame) => (frame.params as { parent_room_id?: string } | undefined)?.parent_room_id)).toEqual(['ops', 'ops', 'ops']);
 		await socket.reply('room_set', { room_id: '104' });
 		await expect(third.promise).rejects.toThrow(THREAD_NOT_MOVED);
 	});
