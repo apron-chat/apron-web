@@ -291,6 +291,8 @@ test.describe('the connect screen for a server signed in to before', () => {
 			await expect(welcome.getByRole('link', { name: 'the guide' })).toBeVisible();
 			await welcome.getByRole('button', { name: 'Show less', exact: true }).click();
 			await expect(welcome).toHaveClass(/ap-welcome-clipped/);
+			// Folded again, focus moves to Read all, which took Show less's place.
+			await expect(welcome.getByRole('button', { name: 'Read all', exact: true })).toBeFocused();
 		});
 
 		await test.step('a click anywhere on the folded welcome unfolds it, and so does the keyboard reaching a hidden link', async () => {
@@ -370,7 +372,7 @@ test.describe('a link to a server not used here', () => {
 		await preview.page.goto(`${process.env.E2E_URL}/#server=${encodeURIComponent(PIPER)}&room=eng`);
 	}
 
-	test('says when the address isn’t an Apron server, Cancel staying where the page was; shows its address alone and contacts it only on Continue, then offers just what it offers', async ({ preview, page }) => {
+	test('says when the address isn’t an Apron server, Close staying where the page was; shows its address alone and contacts it only on Continue, then offers just what it offers', async ({ preview, page }) => {
 		const opened: string[] = [];
 		const servers: Record<string, Record<string, unknown>> = { [PIPER]: { auth: [] } };
 		await openLink(preview, { opened, servers });

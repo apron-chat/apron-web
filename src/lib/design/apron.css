@@ -1900,8 +1900,7 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 /* The panel's footer, on the header's shade; its rows' tiles, a step up from it, line up with the body's text. */
 .ap-connect-recent { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--ap-connect-pad) var(--space-4); background: var(--bg-200); border-top: 1px solid var(--line); }
 .ap-connect-recent .ap-connect-tile { background: var(--bg-300); }
-.ap-connect-recent-row { margin-inline: calc(-1 * var(--space-2)); }
-.ap-connect-recent-row { display: flex; align-items: center; gap: var(--space-1); }
+.ap-connect-recent-row { display: flex; align-items: center; gap: var(--space-1); margin-inline: calc(-1 * var(--space-2)); }
 .ap-connect-recent-row > .ap-connect-recent-item { flex: 1; min-width: 0; }
 .ap-connect-recent-starred { color: var(--accent); }
 .ap-connect-recent-starred svg { fill: currentColor; }
@@ -1936,7 +1935,9 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 	.ap-connect-panel { --ap-connect-pad: var(--space-4); flex: 1 0 auto; width: 100%; margin-block: 0; border: 0; border-radius: 0; }
 	.ap-connect-bar { padding-top: env(safe-area-inset-top); }
 	.ap-connect-actions .ap-btn[type='submit'] { height: calc(var(--control-xl) + var(--space-1)); }
+	/* The panel's last band clears the home indicator, the footer or, without one, the card. */
 	.ap-connect-recent { padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
+	.ap-connect-card:last-child { padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
 }
 
 /* Dialog — a modal panel: a title with an optional subtitle and a close button, a body, and an optional footer of actions */

@@ -102,6 +102,8 @@ export const THEMES = [
 	--base-link: light-dark(#1b3a8f, #b3cbff);
 	/* Firmer than the bases give */
 	--ink-muted: light-dark(#33353f, #d6d4de);
+	/* The connect screen's stamped name, as firm as other quiet text */
+	--ink-stamp: var(--ink-muted);
 	--line: light-dark(#8f8a82, #5c5c6e);
 	--line-strong: light-dark(#3d3a35, #c8c8d4);`
 		)

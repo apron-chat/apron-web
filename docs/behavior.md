@@ -2184,7 +2184,7 @@ server's name under it) and, where there is a session to go back to, an × at
 its end that leaves the screen as it was (dropping a passkey prompt, a server's
 sign-in page or a greeting under way); the form; and a footer listing recent
 servers. Header and footer share a raised shade, apart from the form between
-them and from the page behind. Wider than 480 px it is a centered card, 440 px
+them and from the page behind. From 480 px wide it is a centered card, 440 px
 wide; narrower, it docks
 to the screen's edges, the footer at its foot, so the form has the width.
 A server without the `guest` scheme opens this screen by itself once, since
@@ -2317,7 +2317,7 @@ sheet only ever opens for a tap:
   waited on.
 - The panel is busy from the tap on (also while the client waits for
   requests sent as the old identity to settle). Where the panel has a
-  **Cancel**, it stops the ceremony, whether it is still waiting or the
+  ×, it stops the ceremony, whether it is still waiting or the
   browser's sheet is up, and closes the panel.
 
 The client runs a ceremony only when its RP ID (`rp.id` when creating,

@@ -42,27 +42,47 @@
 	const folded = $derived(unfoldedFor !== (server?.address ?? ''));
 	/** The welcome runs past its fold: folded, it fades out, with Read all; unfolded, Show less. */
 	let overflows = $state(false);
+	let content: HTMLElement | undefined;
+	/** Whether the welcome runs past its fold: asked only while folded, as only then does the fold cut it. */
+	const runsPast = (content: HTMLElement): boolean => content.offsetHeight > content.parentElement!.clientHeight + 1;
 	/**
 	 * Measures the welcome against its fold as either lays out (a ResizeObserver: no layout forced of its own), while it
-	 * is folded: unfolded, it fits by definition, and keeps the answer it had folded. The fold is watched too: folding
-	 * changes its height while the welcome keeps its own, as when another server's starts folded.
+	 * is folded: unfolded, it keeps the answer it had folded, and Show less asks again (it may fit by then, the window
+	 * wider or the welcome shorter). The fold is watched too: folding changes its height while the welcome keeps its
+	 * own, as when another server's starts folded.
 	 */
-	function measure(content: HTMLElement) {
-		const fold = content.parentElement!;
+	function measure(node: HTMLElement) {
+		content = node;
+		const fold = node.parentElement!;
 		const observer = new ResizeObserver(() => {
-			if (fold.closest('.ap-welcome-folded')) overflows = content.offsetHeight > fold.clientHeight + 1;
+			if (fold.closest('.ap-welcome-folded')) overflows = runsPast(node);
 		});
-		observer.observe(content);
+		observer.observe(node);
 		observer.observe(fold);
-		return () => observer.disconnect();
+		return () => {
+			observer.disconnect();
+			if (content === node) content = undefined;
+		};
 	}
 	const unfold = () => (unfoldedFor = server?.address ?? '');
 	let body = $state<HTMLElement>();
+	let readAll = $state<HTMLButtonElement>();
 	/** Read all leaves focus on the welcome it unfolded, not on a button that now says Show less. */
 	async function more(): Promise<void> {
 		unfold();
 		await tick();
 		body?.focus();
+	}
+	/**
+	 * Show less folds it again and leaves focus on Read all, which takes its place; where the welcome fits by now, there is
+	 * no Read all, and focus goes to the welcome.
+	 */
+	async function less(): Promise<void> {
+		unfoldedFor = undefined;
+		await tick();
+		if (content) overflows = runsPast(content);
+		await tick();
+		(overflows ? readAll : body)?.focus();
 	}
 	/** Cut off, a click anywhere on the welcome unfolds it, but not one on a link or a button, or one that ends a selection. */
 	function click(event: MouseEvent): void {
@@ -97,8 +117,8 @@
 		<div class="ap-welcome-body" tabindex="-1" bind:this={body}><div class="ap-msg-text" {@attach measure}>{@render welcome()}</div></div>
 		{#if overflows}
 			<div class="ap-welcome-foot">
-				{#if folded}<button class="ap-btn ap-btn-sm ap-btn-ghost ap-welcome-more" type="button" onclick={more}>Read all<ChevronDown size={16} strokeWidth={2} aria-hidden="true" /></button>
-				{:else}<button class="ap-btn ap-btn-sm ap-btn-ghost ap-welcome-more" type="button" onclick={() => (unfoldedFor = undefined)}>Show less<ChevronUp size={16} strokeWidth={2} aria-hidden="true" /></button>{/if}
+				{#if folded}<button class="ap-btn ap-btn-sm ap-btn-ghost ap-welcome-more" type="button" bind:this={readAll} onclick={more}>Read all<ChevronDown size={16} strokeWidth={2} aria-hidden="true" /></button>
+				{:else}<button class="ap-btn ap-btn-sm ap-btn-ghost ap-welcome-more" type="button" onclick={less}>Show less<ChevronUp size={16} strokeWidth={2} aria-hidden="true" /></button>{/if}
 			</div>
 		{/if}
 	</div>
