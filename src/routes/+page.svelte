@@ -792,13 +792,12 @@
 	let threadRoom = $derived(activeThreadEntry ? session.room(activeThreadEntry.id) : undefined);
 	/** The open thread's room as its live record says: another room than the one open once it moved (§4.2.4). */
 	let activeThreadParent = $derived(activeThread ? session.room(activeThread)?.parentRoomId : undefined);
-	// Before the pane draws, so it never shows the moved thread as gone from its old room.
+	// Before the pane draws, so it never shows the moved thread as gone from its old room: as it moves, and when Back
+	// returns to it under the room it was in.
 	$effect.pre(() => {
 		const parent = activeThreadParent;
-		if (parent === undefined) return;
-		untrack(() => {
-			if (activeThread && selectedRoomId !== undefined && parent !== selectedRoomId) followMovedThread(parent, activeThread);
-		});
+		const thread = activeThread;
+		if (thread && parent !== undefined && selectedRoomId !== undefined && parent !== selectedRoomId) untrack(() => followMovedThread(parent, thread));
 	});
 	/** The room the pane shows and the composer posts to: the open thread (itself a room), else the room. */
 	/**
@@ -2476,6 +2475,13 @@
 				linked = { ...target, room: parent, thread: target.room };
 				return;
 			}
+		} else {
+			// One that names a thread under the room it was in before it moved (§4.2.4) opens it where it is now.
+			const parent = session.room(target.thread)?.parentRoomId ?? client.roomRecord(target.thread)?.parent_room_id;
+			if (typeof parent === 'string' && parent !== target.room) {
+				linked = { ...target, room: parent };
+				return;
+			}
 		}
 		// Until it has all opened, the URL keeps naming the whole link, so a reload tries it again.
 		const keepLink = () => scrubUrl(addressOf(target.room, target.thread, target.message, target.user));
@@ -2499,8 +2505,11 @@
 		}
 		if (target.thread && activeThread !== target.thread) {
 			if (!listed(target.thread) && !client.viewRoom(target.thread)) {
-				// The room's threads are listed without it: the room is as far as the link goes.
-				if ((session.snapshot.threadDirectory[target.room] !== undefined && !session.snapshot.keptListings?.includes(target.room)) || !session.canManageRooms) abandonLink('thread');
+				if (session.canManageRooms && (session.snapshot.threadDirectory[target.room] === undefined || session.snapshot.keptListings?.includes(target.room))) return;
+				// The room's threads are listed without it: it moved to another room, or the room is as far as the link goes.
+				const parent = session.canManageRooms ? threadParent(client, target.server, target.thread) : null;
+				if (parent && parent !== target.room) linked = { ...target, room: parent };
+				else if (parent !== undefined) abandonLink('thread');
 				return;
 			}
 			showThread(target.room, target.thread, 'replace');
@@ -2539,7 +2548,7 @@
 		linkedParents.set(key, undefined);
 		const settle = (parent: string | null) => {
 			linkedParents.set(key, parent);
-			if (linked?.room === roomId && !linked.thread) linked = { ...linked };
+			if (linked && (linked.thread ?? linked.room) === roomId) linked = { ...linked };
 		};
 		chat.listMembers(roomId).then((listings) => settle(listings.find((listing) => listing.id === roomId)?.parentRoomId ?? null), () => settle(null));
 		return undefined;
@@ -4864,6 +4873,7 @@
 	 */
 	async function moveSelection(target: string): Promise<void> {
 		if (!client || !paneRoom || !session.canEdit) return;
+		if (!session.reachable) return onceBack('Move');
 		// Back to the room, everyone is there already; into another room, no one is added. Into a thread, the authors
 		// come too.
 		const result = await selection.move(client, target, ownMessage, target === activeRoom?.id || placedRoom(target)?.parentRoomId === undefined ? undefined : moveAuthors());
@@ -4873,11 +4883,14 @@
 
 	/**
 	 * Opens the room picker, with a preset made from `$lib/ui/room-picks` (`make`), which loads with the picker: at once
-	 * once it has.
+	 * once it has, unless the pane shows something else by then.
 	 */
 	function openPicker(make: (picks: typeof RoomPicks) => RoomPicks.RoomPick, onpick: (roomId: string) => void): void {
 		void roomPicks.component;
-		void roomPicks.whenLoaded().then((picks) => (picker = { preset: make(picks), onpick }));
+		const [room, thread] = [selectedRoomId, activeThread];
+		void roomPicks.whenLoaded().then((picks) => {
+			if (selectedRoomId === room && activeThread === thread) picker = { preset: make(picks), onpick };
+		});
 	}
 
 	/**
@@ -4904,20 +4917,28 @@
 	 */
 	function moveThread(thread: string, target: string): void {
 		if (!client) return;
+		if (!session.reachable) return onceBack('Move');
 		feedback.track(client.updateRoom(thread, { parentRoomId: target }), 'Moving thread…', undefined, 'Move refused');
 	}
 
 	/**
 	 * The open thread moved to another room (§4.2.4), by you or anyone: the pane goes with it, under its new room, in
-	 * place of the destination it was at (not a new history entry). A room you can't open leaves it where it was, as
-	 * one no longer there.
+	 * place of the destination it was at (not a new history entry). It is the same thread, so all else stays as it was:
+	 * what's being written or recorded, the picked messages, where it is scrolled to, the phone's rooms list. A room you
+	 * can't open leaves it where it was, as one no longer there.
 	 */
 	function followMovedThread(parent: string, thread: string): void {
 		if (!client) return;
-		for (const [message, started] of startedThreads) if (started === thread) startedThreads.delete(message);
 		if (!session.rooms.some((room) => room.id === parent) && !client.viewRoom(parent)) return;
 		if (activeRoom?.id !== parent) session.chooseRoom(client, parent);
-		setDestination(parent, thread, 'replace');
+		selectedRoomId = parent;
+		// What it offers was for the thread's place before.
+		picker = undefined;
+		try {
+			replaceState(addressOf(parent, thread), { room: parent, thread, ...(page.state.rooms ? { rooms: true } : {}) });
+		} catch {
+			// The router isn't started yet (in development): the entry keeps the room it was in, which leads here too.
+		}
 	}
 
 	/**

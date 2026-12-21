@@ -217,7 +217,7 @@ export interface Permissions {
 	add_members: boolean;
 	/** May move other users' messages; without it, only their own. */
 	move_any: boolean;
-	/** May move threads into other rooms (§4.2.4, a `room_set` with another `parent_room_id`); without it, Move to… isn't offered. */
+	/** May move threads into other rooms (§4.2.4, a `room_set` with another `parent_room_id`); without it, Move thread to… isn't offered. */
 	move_rooms: boolean;
 }
 

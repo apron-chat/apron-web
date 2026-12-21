@@ -71,6 +71,11 @@ describe('moving a thread (updateRoom with parentRoomId)', () => {
 		const again = client.updateRoom('104', { parentRoomId: 'ops' });
 		await socket.reply('room_set', { room_id: '104' });
 		await expect(again.promise).rejects.toThrow(THREAD_NOT_MOVED);
+		// Asked once more, the move is sent again rather than taken as made.
+		const third = client.updateRoom('104', { parentRoomId: 'ops' });
+		expect(socket.sent.filter((frame) => frame.method === 'room_set').map((frame) => frame.params?.parent_room_id)).toEqual(['ops', 'ops', 'ops']);
+		await socket.reply('room_set', { room_id: '104' });
+		await expect(third.promise).rejects.toThrow(THREAD_NOT_MOVED);
 	});
 
 	it('passes the server’s refusal on as it is', async () => {
@@ -166,5 +171,25 @@ describe('a move in a room’s history (§4.3.1)', () => {
 		await settle();
 		expect(client.storedRooms().find((record) => record.room_id === '104')?.parent_room_id).toBe('ops');
 		expect(listed('general')).toEqual([]);
+	});
+
+	it('puts the card of a thread first seen after its move where its new room’s page logs the move, joined or not', async () => {
+		await authenticate(['rooms', 'history']);
+		const other = { room_id: '105', log_id: '109', prev_log_id: '107', parent_room_id: 'ops', title: 'Renamed since' };
+		await socket.reply('room_list', { joined: [{ ...ops, latest_log_id: '108', history_log_id: '100' }, { ...moved, members: [{ user_id: 'guest_1' }] }] });
+		const threads = client.listRooms('ops');
+		await socket.reply('room_list', { not_joined: [other] });
+		await threads;
+		// Both already in ops as listed: nothing says they moved.
+		expect(room('104')?.movedInLogId).toBeUndefined();
+		const request = socket.sent.filter((frame) => frame.method === 'history').find((frame) => bounds(frame.params).room_id === 'ops')!;
+		socket.receive({ id: request.id, result: {
+			rooms: [ops, moved, { ...other, log_id: '107', prev_log_id: '105', title: 'Other' }, { room_id: '103', log_id: '108', prev_log_id: '103', parent_room_id: 'general', title: 'Moved out' }], messages: [],
+			first_log_id: '101', last_log_id: '108', more: false, latest_log_id: '108', history_log_id: '100'
+		} });
+		await settle();
+		expect(room('104')?.movedInLogId).toBe('106');
+		// Where it moved, not where it was last renamed.
+		expect(snapshot.threadDirectory.ops).toEqual([expect.objectContaining({ id: '105', title: 'Renamed since', movedInLogId: '107' })]);
 	});
 });

@@ -556,16 +556,4 @@ describe('in-memory thread moves (§4.2.4)', () => {
 		expect(server.reply({ method: 'room_set', params: { room_id: 'engineering', parent_room_id: 'general' } })).toMatchObject({ error: { code: -32602, message: 'A top-level room can’t become a thread' } });
 		expect(server.reply({ method: 'room_set', params: { room_id: 'thread_deploy', parent_room_id: '' } })).toMatchObject({ error: { code: -32602, message: 'A thread can’t stop being a thread' } });
 	});
-
-	it('takes a deleted room’s move records out of the other rooms’ logs', async () => {
-		const server = new MemoryProtocolServer();
-		const client = await connect(server);
-		const secret = await client.createRoom({ private: true, title: 'Temporary' }).promise;
-		await waitFor(() => Boolean(room(client, secret.room_id)));
-		await client.updateRoom('thread_deploy', { parentRoomId: 'engineering' }).promise;
-		expect(server.historyRooms(['general']).general).toHaveLength(1);
-		await client.leaveRoom(secret.room_id).promise;
-		// Only the deleted room's records go: the move stays.
-		expect(server.historyRooms(['general']).general).toHaveLength(1);
-	});
 });

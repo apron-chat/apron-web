@@ -43,6 +43,87 @@ test.describe('moving a thread', () => {
 		await expect(page.locator('[data-testid="thread-list"] button[data-thread="thread_deploy"]')).toHaveCount(0);
 	});
 
+	test('moved by someone else while open, it stays as it was under its new room; a link or Back to its old place opens it where it is now', async ({ preview, page }) => {
+		const card = page.locator('[data-testid="thread-list"] button[data-thread="thread_deploy"]');
+		await preview.open('#room=general');
+		await preview.openThread('thread_deploy');
+		await expect(preview.heading()).toHaveText('general › Deploy checklist');
+		const message = preview.message('Thread replies are ordinary messages in a child room.');
+
+		await test.step('what is being written and what is picked stay', async () => {
+			await message.click({ modifiers: ['Shift'] });
+			await expect(page.getByTestId('selection-bar')).toContainText('1 message selected');
+			await preview.moveThread('thread_deploy', 'engineering');
+			await expect(preview.heading()).toHaveText('engineering › Deploy checklist');
+			await expect(page).toHaveURL(/#room=engineering&thread=thread_deploy$/);
+			await expect(page.getByTestId('selection-bar')).toContainText('1 message selected');
+			await page.keyboard.press('Escape');
+			await preview.composer().click();
+			await page.keyboard.type('Half a thought');
+			await preview.moveThread('thread_deploy', 'general');
+			await expect(preview.heading()).toHaveText('general › Deploy checklist');
+			await expect(preview.composer()).toHaveText('Half a thought');
+			await expect(preview.composer()).toBeFocused();
+			await expect(page.getByText('This thread is no longer available on the server.')).toHaveCount(0);
+		});
+
+		await test.step('Back to it under the room it was in', async () => {
+			await preview.openRoom('engineering');
+			await preview.moveThread('thread_deploy', 'engineering');
+			await expect(card).toBeVisible();
+			await page.goBack();
+			await expect(preview.heading()).toHaveText('engineering › Deploy checklist');
+			await expect(page).toHaveURL(/#room=engineering&thread=thread_deploy$/);
+			await expect(message).toBeVisible();
+		});
+
+		await test.step('Back from it to its own old place', async () => {
+			await preview.moveThread('thread_deploy', 'general');
+			await expect(preview.heading()).toHaveText('general › Deploy checklist');
+			await preview.openRoom('engineering');
+			await preview.moveThread('thread_deploy', 'engineering');
+			await card.click();
+			await expect(preview.heading()).toHaveText('engineering › Deploy checklist');
+			await page.goBack();
+			await expect(preview.heading()).toHaveText('engineering');
+			await page.goBack();
+			await expect(preview.heading()).toHaveText('engineering › Deploy checklist');
+		});
+
+		await test.step('a link naming the room it was in', async () => {
+			await preview.openRoom('general');
+			await page.evaluate(() => (location.hash = 'room=general&thread=thread_deploy'));
+			await expect(preview.heading()).toHaveText('engineering › Deploy checklist');
+			await expect(page).toHaveURL(/#room=engineering&thread=thread_deploy$/);
+			// Settled there: it doesn't go back and forth.
+			await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+			await expect(preview.heading()).toHaveText('engineering › Deploy checklist');
+			await expect(message).toBeVisible();
+		});
+
+		await test.step('and one to a thread not joined, which only the server knows moved', async () => {
+			await preview.openRoom('general');
+			await page.evaluate(() => (location.hash = 'room=engineering&thread=thread_offsite'));
+			await expect(preview.heading()).toHaveText('general › Offsite planning');
+			await expect(page.getByRole('alert')).toHaveCount(0);
+		});
+	});
+
+	test('with the connection lost while the picker is open, says it can be moved once it is back', async ({ preview, page }) => {
+		await preview.open('#room=general&thread=thread_deploy');
+		await page.getByTestId('room-actions').click();
+		await page.getByTestId('move-thread').click();
+		const picker = page.getByRole('dialog', { name: 'Move thread to' });
+		await expect(picker.getByRole('option', { name: /engineering/ })).toBeVisible();
+		await page.context().setOffline(true);
+		await page.evaluate(() => (window as any).__apronPreview.sockets.forEach((socket: { close(): void }) => socket.close()));
+		await expect(page.getByTestId('connection-status')).toHaveText('Offline – Showing local history');
+		await picker.getByRole('option', { name: /engineering/ }).click();
+		await expect(page.getByRole('alert').filter({ hasText: 'Move once you’re back online' })).toBeVisible();
+		expect(await preview.sent('room_set')).toEqual([]);
+		await expect(preview.heading()).toHaveText('general › Deploy checklist');
+	});
+
 	test.describe('without move_rooms', () => {
 		test.use({ knobs: { permissions: { add_members: true, move_rooms: false } } });
 
@@ -143,5 +224,18 @@ test.describe('moving messages with Move to…', () => {
 		expect(moved.room_id).toBe('general');
 		await expect(bar).toBeHidden();
 		expect(await preview.sent('room_join')).toEqual([]);
+	});
+});
+
+test.describe('on a phone', () => {
+	test.use(DEVICES.phone);
+
+	test('a thread moved while the rooms list is open leaves the list open', async ({ preview, page }) => {
+		await preview.open('#room=general&thread=thread_deploy');
+		await preview.roomsPane();
+		await preview.moveThread('thread_deploy', 'engineering');
+		await expect(page).toHaveURL(/#room=engineering&thread=thread_deploy$/);
+		await expect(page.getByTestId('thread-list').first()).toBeInViewport();
+		await expect(page.locator('[data-testid="thread-list"] button[data-thread="thread_deploy"]')).toBeInViewport();
 	});
 });

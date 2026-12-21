@@ -151,6 +151,8 @@ export class ProtocolStore {
 	private readonly roomParents = new Map<string, Map<string, string>>();
 	/** Where a thread last moved into its room (§4.2.4), per room: `movedIn`, which this changes. */
 	private readonly moves = new Map<string, string>();
+	/** The `log_id`s of records known to be moves whatever came before them (`noteMove`). */
+	private readonly knownMoves = new Set<string>();
 	private readonly messageRecords = new Map<string, MessageRecord>();
 	private readonly reactionSets = new Map<string, Map<string, ReactionSet>>();
 	private readonly homes = new Map<string, Set<string>>();
@@ -386,18 +388,30 @@ export class ProtocolStore {
 		return true;
 	}
 
-	/** Notes a record's parent, and where the room last moved by the records seen: one whose parent differs from the one before it. */
+	/** Notes that the thread's record at `logId` moved it into `parent`, as another room's log says (§4.3.1). Whether that was news. */
+	noteMove(roomId: string, logId: string, parent: string): boolean {
+		if (this.knownMoves.has(logId)) return false;
+		this.knownMoves.add(logId);
+		this.noteParent(roomId, logId, parent);
+		this.touched.add(roomId);
+		return true;
+	}
+
+	/**
+	 * Notes a record's parent, and where the room last moved by the records seen: one whose parent differs from the one
+	 * before it, or that is known to be a move.
+	 */
 	private noteParent(roomId: string, logId: string, parent: string): void {
 		let parents = this.roomParents.get(roomId);
 		if (!parents) this.roomParents.set(roomId, (parents = new Map()));
 		// Until a room moves, every record seen has the same parent: one more like them moves nothing.
-		const same = !this.moves.has(roomId) && (parents.size === 0 || parents.values().next().value === parent);
+		const same = !this.knownMoves.has(logId) && !this.moves.has(roomId) && (parents.size === 0 || parents.values().next().value === parent);
 		parents.set(logId, parent);
 		if (same) return;
 		let previous: string | undefined;
 		let moved: string | undefined;
 		for (const [at, value] of [...parents].sort(([a], [b]) => compareLogIds(a, b))) {
-			if (previous !== undefined && value !== previous) moved = at;
+			if (this.knownMoves.has(at) || (previous !== undefined && value !== previous)) moved = at;
 			previous = value;
 		}
 		if (moved === undefined) this.moves.delete(roomId);
@@ -639,6 +653,7 @@ export class ProtocolStore {
 		this.roomTitles.clear();
 		this.roomParents.clear();
 		this.moves.clear();
+		this.knownMoves.clear();
 		this.messageRecords.clear();
 		this.reactionSets.clear();
 		this.homes.clear();

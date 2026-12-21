@@ -2297,7 +2297,8 @@ export class ChatClient {
 		const state: JsonObject = { ...(this.pendingRoomSaves.get(roomId)?.state ?? (stored ? roomClientFields(stored) : {})) };
 		const params: JsonObject = { room_id: roomId };
 		const target = patch.parentRoomId;
-		const moving = target !== undefined && target !== state.parent_room_id;
+		// One the server didn't make stays among the unconfirmed: asked for again, it's sent again.
+		const moving = target !== undefined && (target !== state.parent_room_id || target !== stored?.parent_room_id);
 		if (moving) {
 			// A save never adds `parent_room_id` (§4.2.4): only a thread moves.
 			if (stored && stored.parent_room_id === undefined) return rejectedHandle('room_set', new Error('Only a thread can move to another room'));
@@ -5083,12 +5084,26 @@ export class ChatClient {
 				if (own) this.observeHead(own, record.log_id);
 				return true;
 			};
-		for (const record of records.rooms) this.installRoom(record);
+		for (const record of records.rooms) {
+			if (room && record.room_id !== room.id) this.noteMoveIn(room, record);
+			this.installRoom(record);
+		}
 		for (const record of records.messages) if (retained(record)) this.installMessage(record);
 		for (const record of records.reactions) if (retained(record)) this.store.putReaction(record);
 		for (const record of records.memberships) this.store.putMembership(record);
 		// Embedded reference snapshots install regardless of any room's bound.
 		for (const record of records.embedded) this.installMessage(record);
+	}
+
+	/**
+	 * Another room's record in `room`'s log is a thread's move (§4.3.1): one with `room` as its parent moved it here,
+	 * which its card's place needs even when no record from before the move was seen.
+	 */
+	private noteMoveIn(room: RoomState, record: RoomRecord): void {
+		if (record.parent_room_id !== room.id || record.log_id === undefined || !this.store.noteMove(record.room_id, record.log_id, room.id)) return;
+		const movedInLogId = this.store.movedIn.get(record.room_id);
+		const listings = this.threadDirectory.get(room.id);
+		if (listings?.some((known) => known.id === record.room_id)) this.threadDirectory.set(room.id, listings.map((known) => (known.id === record.room_id ? { ...known, movedInLogId } : known)));
 	}
 
 	private applyLive(live: LiveRecord): void {

@@ -461,6 +461,16 @@ export class MemoryProtocolServer {
 		return id;
 	}
 
+	/** Someone else moves a thread to another room (§4.2.4). */
+	moveThread(threadId: string, to: string): void {
+		const thread = this.rooms.get(threadId);
+		const from = thread?.parent_room_id;
+		if (!thread || !from || !this.rooms.has(to)) throw new Error(`Unknown thread or room: ${threadId}, ${to}`);
+		thread.parent_room_id = to;
+		this.nextLog(thread);
+		this.logMove(thread, from);
+	}
+
 	/**
 	 * Lets the oldest `count` messages of a room go, as a server's retention does: its history starts after them now
 	 * (`history_log_id`), which its members hear in a `room_update`.
@@ -1140,7 +1150,7 @@ export class MemoryProtocolServer {
 	 * (§4.3.1), and goes as `room_update` `updated` to the members of all three and to the mover, before the result.
 	 * Here every connection is the mover's.
 	 */
-	private logMove(thread: PreviewRoom, from: string, reply: (result?: JsonObject) => void): void {
+	private logMove(thread: PreviewRoom, from: string, reply: (result?: JsonObject) => void = () => {}): void {
 		const record = this.roomRecord(thread);
 		const { latest_log_id: _latest, history_log_id: _history, ...logged } = record;
 		for (const room of [thread, this.rooms.get(from), this.rooms.get(thread.parent_room_id!)]) {
@@ -1174,15 +1184,10 @@ export class MemoryProtocolServer {
 	/** A private room goes once its last member leaves (§4.2.4 leaves it to the server), its threads with it. */
 	private dropIfEmpty(room: PreviewRoom): void {
 		if (!room.private || room.members.size > 0) return;
-		const gone = new Set([room.room_id]);
 		this.rooms.delete(room.room_id);
 		for (const thread of [...this.rooms.values()]) {
-			if (thread.parent_room_id !== room.room_id) continue;
-			this.rooms.delete(thread.room_id);
-			gone.add(thread.room_id);
+			if (thread.parent_room_id === room.room_id) this.rooms.delete(thread.room_id);
 		}
-		// The records of a deleted room leave the other rooms' logs too (§4.3.1), or it would come back from them.
-		for (const other of this.rooms.values()) if (other.moves) other.moves = other.moves.filter((record) => !gone.has(String(record.room_id)));
 	}
 	/** Adds or removes another user (§4.2.2): a membership record in `room_update` to the room's members, before and after. */
 	private changeMember(room: PreviewRoom, userId: string, joined: boolean, reply: (result?: JsonObject) => void, fail: (message: string) => void): void {
