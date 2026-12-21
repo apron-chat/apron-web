@@ -3,28 +3,13 @@ import type { ClientSnapshot, ConnectionStatus, RoomSnapshot } from '$lib/protoc
 import { canEdit, canManageRooms, canReact, capabilitiesOf, hasEditors } from '$lib/protocol/client-views';
 import type { Identity, ServerParams } from '$lib/protocol/types';
 import { connectionStateOf, isSessionReady, reconnectErrorOf } from './connection';
+import { CONNECTION_WORDS_AFTER_MS, RECONNECT_QUIET_MS, RECONNECT_STALL_MS } from './connection-timing';
+
+export { CONNECTION_LINE_AFTER_MS, RECONNECT_QUIET_MS } from './connection-timing';
 
 /** The last authenticated view, held while a reconnect rebuilds it, and kept on the device for the next visit (`session-cache.ts`). */
 export type HeldSession = { rooms: RoomSnapshot[]; activeRoom?: string; you?: Identity; server?: ServerParams; threadDirectory?: ClientSnapshot['threadDirectory'] };
 
-/** How long a reconnect may run quietly before the UI escalates and offers a manual retry. */
-const RECONNECT_STALL_MS = 10_000;
-/**
- * How long the way back from a dropped connection shows nothing at all: no "Reconnecting…" or "Checking for new
- * messages…" pill, no loading marks on the rooms. A reconnect that's done by then (most are) goes unseen.
- */
-export const RECONNECT_QUIET_MS = 1_500;
-/**
- * How long the connection has to be in doubt before the room header's line says something is under way: a check
- * of a socket that may have died while the page was away, or the way back from one that did. A live socket answers
- * well within it, even on a phone's network just woken, so a check that finds it alive shows nothing.
- */
-export const CONNECTION_LINE_AFTER_MS = 1_000;
-/**
- * How long the connection has to be in doubt before it's said in words outside the account bar (the start screen, and
- * to screen readers): "Connecting…" or "Reconnecting…".
- */
-export const CONNECTION_WORDS_AFTER_MS = 5_000;
 
 /** A live room with nothing to show yet: recovering, or not loaded on this connection. Not once loading failed. */
 const showsNothingYet = (live: RoomSnapshot): boolean => live.timeline.order.length === 0 && !live.recoveryError && (!live.loaded || live.recovering);

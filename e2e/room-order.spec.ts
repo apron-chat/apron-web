@@ -1,8 +1,6 @@
 import type { BrowserContext, Page } from '@playwright/test';
+import { CARRIED_ID } from '../src/lib/ui/room-drag';
 import { DEVICES, expect, test, type Preview } from './fixtures';
-
-/** The carried room's copy (`CARRIED_ID`, `$lib/ui/room-drag`). */
-const CARRIED_ID = 'ap-room-carried';
 
 /** The sidebar's top-level rooms in an order of your own: dragged by their rows, or moved with Alt+↑/↓. */
 

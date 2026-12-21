@@ -907,10 +907,9 @@
 	$effect(() => () => checking.dispose());
 	/**
 	 * The connection is in doubt where you can see it: the room header's thin moving line. A socket checked after the
-	 * page came back, which may have died while it was away, or the way back from one that did, through its first
-	 * quiet moments too, when nothing else says so (on a phone, nothing at all says "Reconnecting…": the account bar
-	 * is in the hidden sidebar). Only once it outlasts `CONNECTION_LINE_AFTER_MS`, so a socket found alive shows
-	 * nothing. Once shown, it stays while the open pane catches up over the connection that's back, until the
+	 * page came back, which may have died while it was away, or the way back from one that did, its first quiet
+	 * moments counted in (on a phone, nothing at all says "Reconnecting…": the account bar is in the hidden sidebar).
+	 * Only once it outlasts `CONNECTION_LINE_AFTER_MS`, so a socket found alive, or a quick way back, shows nothing. Once shown, it stays while the open pane catches up over the connection that's back, until the
 	 * timeline's pill takes over, so the two meet with no gap; it stops for the stalled reconnect's pill (back once that's
 	 * put away) or offline, and never shows with the timeline's. After a reload, the first connection runs it too, with
 	 * the view from before up. Other rooms catching up don't run it: the open one is current, and the rooms list marks which.
