@@ -276,6 +276,11 @@ export class MockAccess {
 		this.accounts.set(token, { you: { user_id: userId, name: userId[0].toUpperCase() + userId.slice(1), roles: ['waiting'] }, waiting: true, general: false, token });
 	}
 
+	/** Closes every connection signed in as no one, as a server does that waits only so long for a sign-in. */
+	dropUnsigned(): void {
+		for (const conn of [...this.connections]) if (!conn.you) void conn.ws.close({ code: 1008, reason: 'authentication timed out' });
+	}
+
 	/** Sees only the lobby: a guest, or a waiting account. */
 	#restricted(conn: Connection): boolean {
 		return this.mode === 'lobby' && conn.you !== undefined && (conn.account === undefined || conn.account.waiting);
