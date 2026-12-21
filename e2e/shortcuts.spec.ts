@@ -451,7 +451,7 @@ test('? and / over the connect screen open neither the shortcuts nor search, the
 	await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 	await page.keyboard.press('Shift+?');
 	await page.keyboard.press('/');
-	await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await page.getByRole('button', { name: 'Close', exact: true }).click();
 	await expect(form).toHaveCount(0);
 	await expect(page.getByTestId('connection-status')).toHaveText('Connected');
 	await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);

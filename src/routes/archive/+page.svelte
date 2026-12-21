@@ -77,7 +77,6 @@
 		{#if asking}
 			{@const archive = asking.archive}
 			<div class="ap-connect-card" role="group" aria-label="Load images">
-				<h1 class="ap-connect-title">Apron</h1>
 				<p class="ap-connect-tag">Load its images?</p>
 				<p class="ap-form-hint" data-testid="archive-hosts">This export’s images load from {asking.hosts.join(', ')}. Loading them lets {asking.hosts.length === 1 ? 'that site' : 'those sites'} see that you’re reading it. Nothing loads from any other site: without them, images show as links and avatars as initials.</p>
 				<div class="ap-connect-actions">
@@ -87,7 +86,6 @@
 			</div>
 		{:else}
 		<form class="ap-connect-card" aria-label="Read an export" onsubmit={(event) => { event.preventDefault(); input?.click(); }} ondragover={(event) => event.preventDefault()} ondrop={dropped}>
-			<h1 class="ap-connect-title">Apron</h1>
 			<p class="ap-connect-tag">Read an export</p>
 			<p class="ap-form-hint">Choose a .jsonl file saved from Preferences, under History. Or drop it here. It opens in this tab, read-only, without signing in to its server.</p>
 			<input bind:this={input} class="ap-sr" type="file" accept=".jsonl,.ndjson,application/jsonl,application/x-ndjson" tabindex="-1" aria-hidden="true" data-testid="archive-file"

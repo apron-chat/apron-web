@@ -37,7 +37,6 @@
 		busy?: boolean;
 		/** Why passkeys can't be used in this browser, when they can't. */
 		passkeyUnavailable?: string;
-		canCancel: boolean;
 		/** Preselects a scheme, e.g. when the profile asks to sign in with a passkey. */
 		initialScheme?: Scheme;
 		/** Prefills the email field. */
@@ -53,6 +52,7 @@
 		/** The socket is up and signed in. */
 		/** Done: signed in, or signed out (`remember: false`, so the guest left behind isn't kept as the way in). */
 		onconnected: (options?: { remember?: boolean }) => void;
+		/** Back to the session the panel was opened from (`close()`). */
 		oncancel: () => void;
 		/** Signing out starts a different session: the page drops what it held from this one. */
 		onsignout: SignOutHandler;
@@ -65,7 +65,7 @@
 		inCard?: string;
 	}
 	let {
-		client, session, serverInput = $bindable(), displayName = $bindable(), busy = $bindable(false), passkeyUnavailable, canCancel,
+		client, session, serverInput = $bindable(), displayName = $bindable(), busy = $bindable(false), passkeyUnavailable,
 		initialScheme, initialEmail, initialError, header, initialChoosing = false, onconnect, onconnected, oncancel, onsignout, onnewtab, inCard = $bindable()
 	}: Props = $props();
 
@@ -166,8 +166,6 @@
 		if (last === 'guest' && here && registered) return undefined;
 		return last && (schemes as string[]).includes(last) ? last : undefined;
 	});
-	/** Signed in to the server in the field on this device before, any way, offered still or not: its welcome can start folded. */
-	let signedInBefore = $derived(loadLastSignIn(normalizedInput) !== undefined);
 	/** The address the panel opened on: a scheme asked for with it belongs to it. */
 	const openedOn = untrack(() => normalizedInput);
 	let asked = $derived((schemeFor ?? openedOn) === normalizedInput ? scheme : undefined);
@@ -775,6 +773,18 @@
 		}
 	}
 
+	/**
+	 * The page's ×: leaves the panel, dropping whatever it had under way (a passkey prompt, a page's sign-in, a greeting).
+	 * Just joined as a guest and ready, that is staying a guest.
+	 */
+	export function close(): void {
+		if (joinedAsGuest && view.phase === 'ready') return finish();
+		client.cancelPasskeyPrompt();
+		pageAbort?.abort();
+		greetings.cancel();
+		oncancel();
+	}
+
 	function finish(): void {
 		pending = false;
 		joinedAsGuest = false;
@@ -783,7 +793,7 @@
 </script>
 
 <!-- The header, told the server it shows once it has answered, and how to go back to choosing one. -->
-{#snippet top()}{@render header?.({ server: step === 'sign-in' ? known : undefined, address: normalizedInput, onchange: step === 'sign-in' ? change : undefined, returning: signedInBefore })}{/snippet}
+{#snippet top()}{@render header?.({ server: step === 'sign-in' ? known : undefined, address: normalizedInput, onchange: step === 'sign-in' ? change : undefined })}{/snippet}
 
 <!-- The design system's SignInForm draws the panel; this runs it. -->
 <SignInForm
@@ -795,5 +805,5 @@
 	hint={shownNotice || (quietPasskeyHint && !warnsUnencrypted ? '' : hint)} hintTone={(continuesOnPage && shownNotice) || (!shownNotice && warnsUnencrypted) ? 'warn' : undefined} error={errorText} {busy} submitWhileBusy={Boolean(pageAgain)}
 	submit={pageAgain ? 'Try again' : continuesOnPage ? `Continue on ${pageHost} ↗` : opensTab ? 'Connect' : view.primary.label} submitNewTab={!pageAgain && opensTab} submitElsewhere={pageAgain ? undefined : continuesOnPage ? `Continue on ${pageHost}, on the server’s sign-in page` : undefined} submitTestid={pageAgain ? 'sign-in-again' : opensTab ? 'connect-new-tab' : view.primary.action}
 	tokenTestid="connect-token-input" emailTestid="connect-email-input" codeTestid="connect-code-input" nameTestid="connect-name-input" passkeyChoiceTestid="passkey-choice"
-	secondary={continuesOnPage ? { label: 'Cancel', onclick: () => { pageOffer = undefined; notice = ''; } } : joinedAsGuest && view.phase === 'ready' ? { label: 'Stay a guest', onclick: finish } : canCancel ? { label: 'Cancel', onclick: () => { client.cancelPasskeyPrompt(); pageAbort?.abort(); greetings.cancel(); oncancel(); } } : codeBusy && pageAbort ? { label: 'Cancel', onclick: () => pageAbort?.abort() } : undefined}
+	secondary={continuesOnPage ? { label: 'Cancel', onclick: () => { pageOffer = undefined; notice = ''; } } : joinedAsGuest && view.phase === 'ready' ? { label: 'Stay a guest', onclick: finish } : codeBusy && pageAbort ? { label: 'Cancel', onclick: () => pageAbort?.abort() } : undefined}
 />

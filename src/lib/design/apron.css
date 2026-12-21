@@ -1793,28 +1793,47 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 .ap-roomform-actions { display: flex; gap: var(--space-2); margin-left: auto; }
 
 /* ConnectScreen — first run, or a new backend from the rail's + */
-.ap-connect { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-8) var(--space-4); background: var(--bg-000); }
-/* As the app's whole page: the viewport's height. */
-.ap-connect-page { height: 100dvh; }
-.ap-connect-card { display: flex; flex-direction: column; gap: var(--space-3); width: min(100%, 400px); box-sizing: border-box; padding: var(--space-6); background: var(--bg-100); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.ap-connect-title { margin: 0; font-size: 28px; line-height: var(--leading-display); font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
-.ap-connect-tag { margin: calc(-1 * var(--space-1_5)) 0 var(--space-1); font-size: var(--text-field); line-height: var(--leading-field); color: var(--ink-muted); }
+.ap-connect { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: var(--space-8) var(--space-4); background: var(--bg-000); }
+/* As the app's whole page: the viewport's height, scrolling within it. */
+.ap-connect-page { height: 100dvh; overflow-y: auto; }
+/* The panel, a card of three bands: header, body (the card's form) and footer (Recent). Its auto margins center it, and
+   let one taller than the page scroll from its top. */
+.ap-connect-panel { --ap-connect-pad: var(--space-6); display: flex; flex-direction: column; width: min(100%, 440px); margin-block: auto; box-sizing: border-box; background: var(--bg-100); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: clip; }
+/* Header and footer share a raised shade (--bg-200), apart from both the body between them (the card's) and the page behind. The header holds the app's name, centered and
+   stamped into the bar (a static mark, quieter than the server's name under it), and the × at its end. */
+.ap-connect-bar { position: sticky; top: 0; z-index: var(--z-raised); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: var(--header-h); box-sizing: border-box; padding-inline: var(--space-2); background: var(--bg-200); border-bottom: 1px solid var(--line); }
+.ap-connect-title { grid-column: 2; margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--ink-stamp); text-shadow: var(--stamp-edge); }
+.ap-connect-close { grid-column: 3; justify-self: end; }
+/* The body: rows 8 px apart, a group (the welcome, the sign-in choices, a notice) 20 px from the one before, the actions 24 px. */
+.ap-connect-card { flex: 1 0 auto; display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box; padding: var(--space-6) var(--ap-connect-pad); }
+.ap-connect-card > :is(.ap-welcome, .ap-seg-names, .ap-connect-warn, .ap-connect-intent) { margin-top: var(--space-3); }
+.ap-connect-tag { margin: 0; font-size: var(--text-field); line-height: var(--leading-field); color: var(--ink-muted); }
+.ap-connect-tag + .ap-fieldlabel { margin-top: var(--space-1); }
 .ap-field-mono { font-family: var(--font-mono); font-size: var(--text-ui); }
 /* The server's welcome (§3.2): its Markdown, rendered and sanitized like a message, above the sign-in fields. */
-.ap-welcome { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-200); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
+.ap-welcome { position: relative; margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg-200); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
 .ap-welcome p { margin: 0; }
 .ap-welcome p + p, .ap-welcome ul, .ap-welcome ol { margin-top: var(--space-1); }
 .ap-welcome ul, .ap-welcome ol { margin-bottom: 0; }
 .ap-welcome :is(ul, ol):not(.ap-task-list) { padding-inline-start: var(--space-6); }
-/* Folded for someone who has signed in here before: its first two lines, fading out, and More. */
-.ap-welcome-folded { display: flex; align-items: flex-end; gap: var(--space-2); }
-.ap-welcome-folded .ap-welcome-body { flex: 1; min-width: 0; max-height: calc(2 * var(--leading-ui)); overflow: hidden; }
-.ap-welcome-clipped .ap-welcome-body { mask-image: linear-gradient(to bottom, #000 50%, transparent); }
-.ap-welcome-more { flex: none; font-size: var(--text-ui); }
-/* Where More leaves focus: the welcome itself, which needs no ring of its own. */
+/* Folded, as a room's description is: its first three lines and a fourth's height more. Cut off, its foot, holding Read all,
+   lies over that fourth line, fading from clear to the welcome's ground, solid where Read all sits; the whole of it unfolds
+   it, and lifts a shade under the pointer. Unfolded, Show less sits under it. */
+.ap-welcome-folded .ap-welcome-body { max-height: calc(4 * var(--leading-ui)); overflow: hidden; }
+.ap-welcome-clipped { --ap-welcome-ground: var(--bg-200); padding-bottom: calc(var(--control-md) + var(--space-1)); cursor: pointer; }
+.ap-welcome-clipped:hover { --ap-welcome-ground: var(--bg-300); background: var(--bg-300); }
+.ap-welcome-unfolded { padding-bottom: var(--space-1); }
+.ap-welcome-foot { display: flex; justify-content: center; margin-top: var(--space-1); }
+.ap-welcome-clipped .ap-welcome-foot { position: absolute; inset-inline: 0; bottom: 0; box-sizing: border-box; height: calc(var(--leading-ui) + var(--control-md) + var(--space-1)); margin: 0; padding-bottom: var(--space-1); align-items: flex-end; border-radius: inherit; background: linear-gradient(to bottom, transparent, var(--ap-welcome-ground) calc(100% - var(--control-md) - var(--space-1))); pointer-events: none; }
+.ap-welcome-foot > * { pointer-events: auto; }
+.ap-welcome-more { gap: var(--space-1); color: var(--ink-muted); }
+.ap-welcome-clipped:hover .ap-welcome-more { color: var(--ink); }
+/* Where Read all leaves focus: the welcome itself, which needs no ring of its own. */
 .ap-welcome-body:focus { outline: none; }
-.ap-connect-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-1); }
+.ap-connect-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-4); }
 .ap-connect-actions .ap-btn { border-radius: var(--radius-sm); }
+/* The submit spans the row, beside whatever else is there (Cancel, Stay a guest). */
+.ap-connect-actions .ap-btn[type='submit'] { flex: 1; justify-content: center; height: var(--control-xl); }
 .ap-connect-other { align-self: flex-start; font-size: var(--text-ui); }
 .ap-seg { display: flex; gap: var(--space-0_5); padding: var(--space-0_5); margin-top: var(--space-0_5); background: var(--bg-200); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .ap-seg-item { font: inherit; flex: 1; height: var(--control-md); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-muted); font-size: var(--text-ui); font-weight: 600; cursor: pointer; }
@@ -1878,8 +1897,10 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 .ap-callout-body :is(p, ol, ul) { margin: 0; }
 .ap-callout-body :is(ol, ul) { padding-inline-start: var(--space-6); }
 .ap-callout-action { margin-top: var(--space-1); }
-.ap-connect-recent { display: flex; flex-direction: column; gap: var(--space-1); width: min(100%, 400px); }
-.ap-connect-recent-row { display: flex; align-items: center; gap: var(--space-1); }
+/* The panel's footer, on the header's shade; its rows' tiles, a step up from it, line up with the body's text. */
+.ap-connect-recent { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--ap-connect-pad) var(--space-4); background: var(--bg-200); border-top: 1px solid var(--line); }
+.ap-connect-recent .ap-connect-tile { background: var(--bg-300); }
+.ap-connect-recent-row { display: flex; align-items: center; gap: var(--space-1); margin-inline: calc(-1 * var(--space-2)); }
 .ap-connect-recent-row > .ap-connect-recent-item { flex: 1; min-width: 0; }
 .ap-connect-recent-starred { color: var(--accent); }
 .ap-connect-recent-starred svg { fill: currentColor; }
@@ -1908,6 +1929,16 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 /* Something to know that stops nothing, such as another protocol version: a warn outline, its title in warn. */
 .ap-connect-warn { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--warn); border-radius: var(--radius-md); font-size: var(--text-ui); line-height: var(--leading-ui); color: var(--ink); }
 .ap-connect-warn strong { color: var(--warn); }
+/* A phone: the panel docks to the screen's edges, its body filling what the header and footer leave. */
+@media (max-width: 479px) {
+	.ap-connect { padding: 0; align-items: stretch; }
+	.ap-connect-panel { --ap-connect-pad: var(--space-4); flex: 1 0 auto; width: 100%; margin-block: 0; border: 0; border-radius: 0; }
+	.ap-connect-bar { padding-top: env(safe-area-inset-top); }
+	.ap-connect-actions .ap-btn[type='submit'] { height: calc(var(--control-xl) + var(--space-1)); }
+	/* The panel's last band clears the home indicator, the footer or, without one, the card. */
+	.ap-connect-recent { padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
+	.ap-connect-card:last-child { padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); }
+}
 
 /* Dialog — a modal panel: a title with an optional subtitle and a close button, a body, and an optional footer of actions */
 .ap-dialog { --dialog-w: 420px; width: min(var(--dialog-w), calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); box-sizing: border-box; margin: auto; padding: 0; color: var(--ink); background: var(--bg-100); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); }

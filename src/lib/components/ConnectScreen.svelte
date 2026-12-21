@@ -21,6 +21,7 @@
 		passkeyUnavailable?: string;
 		/** The servers offered under the card (`bind:`): starring one or forgetting it here changes the list. */
 		recentServers: RecentServer[];
+		/** There is a session to go back to: an × in the header closes the panel (`SignIn.close`). */
 		canCancel: boolean;
 		/** Preselects a scheme, e.g. when the profile asks to sign in with a passkey. */
 		initialScheme?: Scheme;
@@ -69,18 +70,18 @@
 	{#snippet welcomeHtml()}{@html welcome}{/snippet}
 	{#snippet descriptionHtml()}{@html description}{/snippet}
 	<ConnectHeader
-		bind:url={serverInput} {busy} welcome={welcome ? welcomeHtml : undefined} welcomeFolded={step.returning} urlTestid="server-url-input"
+		bind:url={serverInput} {busy} welcome={welcome ? welcomeHtml : undefined} urlTestid="server-url-input"
 		server={step.server ? shown(step.server, step.address) : undefined} description={description ? descriptionHtml : undefined} serverTestid="connect-server"
 		onchange={step.onchange} linked={linked && linked.server === step.address ? `#${linked.room}` : undefined}
 		warning={step.server ? versionWarning(step.server.apron, PROTOCOL_VERSION, OLDEST_PROTOCOL_VERSION) : undefined}
 	/>
 {/snippet}
-<ConnectPage page {busy} {recent} onpickrecent={(picked) => (picked.newTab ? onnewtab?.(picked.url) : void signIn?.continueTo(picked.url))}
+<ConnectPage page {busy} {recent} onclose={canCancel ? () => signIn?.close() : undefined} onpickrecent={(picked) => (picked.newTab ? onnewtab?.(picked.url) : void signIn?.continueTo(picked.url))}
 	onstarrecent={(picked, starred) => (recentServers = starServer(recentServers, picked.url, starred))}
 	onforgetrecent={(picked) => (recentServers = forgetServer(recentServers, picked.url))}>
 	<SignIn
 		bind:this={signIn}
-		{client} {session} bind:serverInput bind:displayName bind:busy {passkeyUnavailable} {canCancel}
+		{client} {session} bind:serverInput bind:displayName bind:busy {passkeyUnavailable}
 		{initialScheme} {initialEmail} {initialError} {initialChoosing} {header} {onconnect} {onconnected} {oncancel} {onnewtab} {onsignout} bind:inCard
 	/>
 </ConnectPage>

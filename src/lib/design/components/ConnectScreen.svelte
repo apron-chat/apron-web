@@ -50,7 +50,7 @@
 		notice?: string;
 		/** The server's error `message` when it gave one (§1.1). */
 		error?: string;
-		/** Shows Cancel beside the submit, such as when there is a session to go back to. */
+		/** Shows an × in the header, such as when there is a session to go back to. */
 		oncancel?: () => void;
 		/** Something is under way: the Server field and the recent backends wait. Defaults to whether `status` is connecting or authing. */
 		busy?: boolean;
@@ -94,11 +94,11 @@
 	}
 </script>
 
-<ConnectPage class={className} {recent} {onpickrecent} {onstarrecent} {onforgetrecent} {busy} {page}>
+<ConnectPage class={className} onclose={oncancel} {recent} {onpickrecent} {onstarrecent} {onforgetrecent} {busy} {page}>
 	<SignInForm
 		{schemes} scheme={current} onscheme={(k) => (scheme = k)} passkeyChoice={current === 'webauthn' && signIn && signUp} {passkeyMode} onpasskeymode={(k) => (passkeyMode = k)}
 		bind:token bind:email bind:code bind:name {askName} sent={codeSent && current === 'email' ? { scheme: 'email', email } : undefined} {onrestart}
-		{hint} {error} {busy} secondary={oncancel && { label: 'Cancel', onclick: oncancel }} onsubmit={submit}
+		{hint} {error} {busy} onsubmit={submit}
 		submit={status === 'connecting' ? 'Connecting…' : status === 'authing' ? 'Signing in…' : current === 'email' ? (codeSent ? 'Sign in' : 'Email me a code') : current === 'webauthn' ? (passkeyAction === 'login' ? 'Sign in with passkey' : 'Create account with passkey') : 'Connect'}
 	>
 		{#snippet header()}<ConnectHeader bind:url {welcome} {busy} {server} {description} />{/snippet}

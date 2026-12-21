@@ -29,15 +29,17 @@
 </svelte:head>
 
 <div class="ap-connect ap-connect-page">
-	<div class="ap-connect-card" role="group" aria-label="Signing in">
-		<h1 class="ap-connect-title">Apron</h1>
-		{#if left === 'popup'}
-			<p class="ap-form-hint" role="status" data-testid="signed-in-close">Done. You can close this window and go back to Apron.</p>
-		{:else if left === 'none'}
-			<p class="ap-form-hint" role="status">Nothing to finish here.</p>
-			<div class="ap-connect-actions"><a class="ap-btn ap-btn-primary" href={resolve('/')}>Open Apron</a></div>
-		{:else}
-			<p class="ap-form-hint" role="status">Signing in…</p>
-		{/if}
+	<div class="ap-connect-panel">
+		<header class="ap-connect-bar"><h1 class="ap-connect-title">Apron Chat</h1></header>
+		<div class="ap-connect-card" role="group" aria-label="Signing in">
+			{#if left === 'popup'}
+				<p class="ap-form-hint" role="status" data-testid="signed-in-close">Done. You can close this window and go back to Apron.</p>
+			{:else if left === 'none'}
+				<p class="ap-form-hint" role="status">Nothing to finish here.</p>
+				<div class="ap-connect-actions"><a class="ap-btn ap-btn-primary" href={resolve('/')}>Open Apron</a></div>
+			{:else}
+				<p class="ap-form-hint" role="status">Signing in…</p>
+			{/if}
+		</div>
 	</div>
 </div>

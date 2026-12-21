@@ -107,6 +107,10 @@ When unsure, ask whether a regular user reading it would be glad to know, or
 surprised that nobody told them. If neither, leave it out.
 -->
 
+## Week of 2026-12-21
+
+- **Changed:** The connect screen gives its form more room: on a phone it now fills the screen edge to edge instead of floating in a card, and on a computer the card is wider. To leave it, use the × at its top instead of Cancel; a server's long welcome now starts folded to three lines, with **Read all**. ([#385](https://github.com/apron-chat/apron-web/pull/385))
+
 ## Week of 2026-12-14
 
 - **New feature:** Answer a bot with one click: reactions a message suggests ([`ext:suggest_reactions`](https://github.com/shazow/apron/blob/main/extensions/ext_suggest_reactions.md)), such as the [Publicist Bot](https://github.com/apron-chat/apron-pub-bot)'s 👍 / 👎 when it asks to publish your post, show under it as faded chips at 0, only for whoever the message is meant for. ([#376](https://github.com/apron-chat/apron-web/pull/376))
