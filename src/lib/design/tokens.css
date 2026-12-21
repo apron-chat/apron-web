@@ -19,8 +19,8 @@
 	--line-strong: #6d6d80;
 	--ink: #ece9e4;
 	--ink-muted: #a8a6b2;
-	/* The app's name, stamped into the connect screen's header: its shade, pressed in, with an edge catching the light (`--stamp-edge`). */
-	--ink-stamp: color-mix(in oklab, var(--ink) 26%, var(--bg-000));
+	/* The app's name, stamped into the connect screen's header (--bg-200): its shade, pressed in, with an edge catching the light (`--stamp-edge`). */
+	--ink-stamp: color-mix(in oklab, var(--ink) 26%, var(--bg-200));
 	--stamp-edge: 0 -1px 0 rgb(0 0 0 / .9), 0 1px 0 rgb(255 255 255 / .07);
 	--accent: #f28a3c;
 	--on-accent: #1c0f07;
@@ -238,7 +238,7 @@
 		--line-strong: #7c776f;
 		--ink: #1c1f33;
 		--ink-muted: #5b5d6c;
-		--ink-stamp: color-mix(in oklab, var(--ink) 34%, var(--bg-000));
+		--ink-stamp: color-mix(in oklab, var(--ink) 34%, var(--bg-200));
 		--stamp-edge: 0 1px 0 rgb(255 255 255 / .8);
 		--accent: #a83c14;
 		--on-accent: #ffffff;
@@ -277,7 +277,7 @@
 	--line-strong: #7c776f;
 	--ink: #1c1f33;
 	--ink-muted: #5b5d6c;
-	--ink-stamp: color-mix(in oklab, var(--ink) 34%, var(--bg-000));
+	--ink-stamp: color-mix(in oklab, var(--ink) 34%, var(--bg-200));
 	--stamp-edge: 0 1px 0 rgb(255 255 255 / .8);
 	--accent: #a83c14;
 	--on-accent: #ffffff;
