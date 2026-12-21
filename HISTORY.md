@@ -109,7 +109,6 @@ surprised that nobody told them. If neither, leave it out.
 
 ## Week of 2026-12-21
 
-- **Improved:** The thin line along the bottom of the room's header now waits 2 seconds instead of 1 before showing that Apron is reconnecting, so switching back to it from another app no longer flashes the line each time a quick reconnect would have finished on its own. ([#386](https://github.com/apron-chat/apron-web/pull/386))
 - **Changed:** The connect screen gives its form more room: on a phone it now fills the screen edge to edge instead of floating in a card, and on a computer the card is wider. To leave it, use the × at its top instead of Cancel; a server's long welcome now starts folded to three lines, with **Read all**. ([#385](https://github.com/apron-chat/apron-web/pull/385))
 
 ## Week of 2026-12-14

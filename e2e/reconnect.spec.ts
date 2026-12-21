@@ -1,23 +1,16 @@
 import { NOW } from '../scripts/qa/lib/helpers.js';
+import { CONNECTION_LINE_AFTER_MS, RECONNECT_QUIET_MS, RECONNECT_STALL_MS } from '../src/lib/ui/connection-timing';
+import { SHOW_AFTER_MS } from '../src/lib/ui/settle-flag';
+import { PROBE_AFTER_HIDDEN_MS } from '../src/lib/protocol/client-internals';
 import { DEVICES, expect, test, type Preview } from './fixtures';
 
 /**
  * Coming back from a dropped connection (behavior.md, "A short drop of the connection"): the page stays as it was,
  * says nothing for the way back's first moments, nor while a hidden tab waits, and only your own dot shows it.
  * The tab's visibility is played here, since a test's page is never hidden. So is time: the page runs on a fake
- * clock, stopped from just before the drop, so that each moment of the way back is checked where it falls.
+ * clock, stopped from just before the drop, so that each moment of the way back is checked where it falls. Its
+ * timings are the app's own, imported.
  */
-
-/** How long a way back says nothing (`RECONNECT_QUIET_MS`, `$lib/ui/session.svelte`). */
-const QUIET_MS = 1_500;
-/** How long a way back goes before it has stalled (`RECONNECT_STALL_MS`, `$lib/ui/session.svelte`). */
-const STALL_MS = 10_000;
-/** How long the timeline's pill waits before it shows, once there is something to show (`SHOW_AFTER_MS`, `$lib/ui/settle-flag`). */
-const PILL_AFTER_MS = 400;
-/** How long the connection is in doubt before the room header's line runs (`CONNECTION_LINE_AFTER_MS`, `$lib/ui/session.svelte`). */
-const LINE_AFTER_MS = 2_000;
-/** How long the page is hidden before coming back checks its socket (`PROBE_AFTER_HIDDEN_MS`, `$lib/protocol/client-internals`). */
-const PROBE_AFTER_HIDDEN_MS = 10_000;
 
 // A guest: the memory server signs in only guests, so a saved account's token would find no way back in.
 test.use({ ...DEVICES.desktop, knobs: { capabilities: ['status'] } });
@@ -129,11 +122,11 @@ test('a connection dropped while the tab is hidden says nothing there, and once 
 	// the header's line, which waits longer still (a quick way back, as switching apps brings, shows nothing).
 	await setHidden(preview, false);
 	await expectUndisturbed(preview);
-	await page.clock.runFor(QUIET_MS - 1);
+	await page.clock.runFor(RECONNECT_QUIET_MS - 1);
 	await expectUndisturbed(preview);
 	await expect(headerLine(preview)).toHaveCount(0);
 	// Then the line runs (on a phone, nothing else would say anything is under way).
-	await page.clock.runFor(LINE_AFTER_MS - QUIET_MS);
+	await page.clock.runFor(CONNECTION_LINE_AFTER_MS - RECONNECT_QUIET_MS);
 	await expect(headerLine(preview)).toHaveCount(0);
 	await page.clock.runFor(1);
 	await expect(headerLine(preview)).toBeVisible();
@@ -161,7 +154,7 @@ test('coming back to the tab after a while runs the header\u2019s line while its
 	// Away long enough to check the socket on the way back; it answers at once: nothing shows.
 	await hideAWhile();
 	await setHidden(preview, false);
-	await page.clock.runFor(LINE_AFTER_MS * 2);
+	await page.clock.runFor(CONNECTION_LINE_AFTER_MS * 2);
 	await expect(headerLine(preview)).toHaveCount(0);
 
 	// Away again, and this time the check hears nothing back (a socket the phone's network left): the line, after a
@@ -180,14 +173,14 @@ test('coming back to the tab after a while runs the header\u2019s line while its
 			await page.clock.runFor(step);
 		}
 	};
-	await runOn(LINE_AFTER_MS - 1);
+	await runOn(CONNECTION_LINE_AFTER_MS - 1);
 	await expect(headerLine(preview)).toHaveCount(0);
 	await runOn(1);
 	await expect(headerLine(preview)).toBeVisible();
 	await expect(page.locator('.ap-shell-banner, .ap-connection-pill, .ap-tlstatus')).toHaveCount(0);
 	// Still nothing back, nor from the connection opened beside it: the stall counts from coming back, not from the
 	// reconnect that the check gave way to, and its pill takes over from the line.
-	await runOn(STALL_MS - LINE_AFTER_MS - 1);
+	await runOn(RECONNECT_STALL_MS - CONNECTION_LINE_AFTER_MS - 1);
 	await expect(page.locator('.ap-connection-pill')).toHaveCount(0);
 	await expect(headerLine(preview)).toBeVisible();
 	await runOn(1);
@@ -213,7 +206,7 @@ test('a short drop while the tab shows keeps the page as it was, and what is typ
 	// Typing goes on through it; what is sent meanwhile waits above the composer for the connection (offline.spec.ts).
 	await page.keyboard.type(' a bit');
 	await expect(page.getByTestId('send-button')).toBeEnabled();
-	await page.clock.runFor(QUIET_MS - 1);
+	await page.clock.runFor(RECONNECT_QUIET_MS - 1);
 	await expectUndisturbed(preview);
 	// Not even the header's line yet: it waits for a way back that takes longer than this.
 	await expect(headerLine(preview)).toHaveCount(0);
@@ -234,7 +227,7 @@ test('a way back that takes longer says so after its first moments, then goes qu
 	await expect(ownDot(preview, 'unknown')).toBeVisible();
 	await expect(page.locator('.ap-tlstatus')).toHaveCount(0);
 	// Nothing up to the quiet moment's last instant.
-	await page.clock.runFor(QUIET_MS - 1);
+	await page.clock.runFor(RECONNECT_QUIET_MS - 1);
 	await expectUndisturbed(preview);
 	// Then it is said, in the account bar only: nothing can be checked for yet, so the timeline's foot says nothing.
 	await page.clock.runFor(1);
@@ -242,7 +235,7 @@ test('a way back that takes longer says so after its first moments, then goes qu
 	await expect(page.locator('.ap-profile-sub-away')).toHaveText('Reconnecting…');
 	// On offline's ground, as long as it says so.
 	await expect(page.locator('.ap-profile-away')).toHaveCount(1);
-	await page.clock.runFor(PILL_AFTER_MS);
+	await page.clock.runFor(SHOW_AFTER_MS);
 	await expect(page.locator('.ap-tlstatus')).toHaveCount(0);
 	await expect(page.locator('.ap-shell-banner, .ap-connection-pill')).toHaveCount(0);
 	await page.clock.resume();
@@ -260,7 +253,7 @@ test('a way back that stalls keeps the composer, the keyboard in it, and what is
 	await hold(preview);
 	await drop(preview);
 	// Well past the quiet moments and the stall, which each try meanwhile counts afresh: the way back says so.
-	await page.clock.runFor(STALL_MS * 1.5);
+	await page.clock.runFor(RECONNECT_STALL_MS * 1.5);
 	await expect(page.getByTestId('connection-status')).toHaveText('Still trying to reconnect…');
 	// Once, on the room's header with Try Again; the account bar keeps to its one word, and the timeline's foot to none.
 	await expect(page.locator('.ap-connection-pill').getByRole('button', { name: 'Try Again' })).toBeVisible();
@@ -308,7 +301,7 @@ test.describe('a way back whose open room takes a while to catch up', () => {
 		};
 		await hold(preview);
 		await drop(preview);
-		await runOn(LINE_AFTER_MS);
+		await runOn(CONNECTION_LINE_AFTER_MS);
 		await expect(headerLine(preview)).toBeVisible();
 		// Back: the open room catches up. Each step, the line or the pill says so, until the pill does.
 		await release(preview);
@@ -351,10 +344,10 @@ test.describe('on a phone, where the account bar is out of sight', () => {
 				await page.clock.runFor(step);
 			}
 		};
-		await runOn(LINE_AFTER_MS);
+		await runOn(CONNECTION_LINE_AFTER_MS);
 		await expect(headerLine(preview)).toBeVisible();
 		// Only the line: no words under the room's name, which keeps its topic.
-		await runOn(STALL_MS - LINE_AFTER_MS - 1);
+		await runOn(RECONNECT_STALL_MS - CONNECTION_LINE_AFTER_MS - 1);
 		await expect(headerLine(preview)).toBeVisible();
 		await expect(page.locator('.ap-connection-pill')).toHaveCount(0);
 		// Stalled: the row above the header says it, with Try Again clear of its edges, and the line stops.
@@ -371,7 +364,7 @@ test.describe('on a phone, where the account bar is out of sight', () => {
 		await expect(headerLine(preview)).toHaveCount(0);
 		await page.getByTestId('connection-dismiss').click();
 		await expect(page.locator('.ap-connection-pill')).toHaveCount(0);
-		await runOn(LINE_AFTER_MS - 1);
+		await runOn(CONNECTION_LINE_AFTER_MS - 1);
 		await expect(headerLine(preview)).toHaveCount(0);
 		await runOn(1);
 		await expect(headerLine(preview)).toBeVisible();
