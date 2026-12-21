@@ -157,8 +157,8 @@ test('coming back to the tab after a while runs the header\u2019s line while its
 	await page.clock.runFor(CONNECTION_LINE_AFTER_MS * 2);
 	await expect(headerLine(preview)).toHaveCount(0);
 
-	// Away again, and this time the check hears nothing back (a socket the phone's network left): the line, after a
-	// second, and nothing more yet.
+	// Away again, and this time the check hears nothing back (a socket the phone's network left): the line, once the
+	// check has gone unanswered for CONNECTION_LINE_AFTER_MS, and nothing more yet.
 	await hideAWhile();
 	await hold(preview);
 	await setHidden(preview, false);
