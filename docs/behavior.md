@@ -2183,8 +2183,9 @@ Chat", stamped small and quiet into its center (a static mark, quieter than the
 server's name under it) and, where there is a session to go back to, an × at
 its end that leaves the screen as it was (dropping a passkey prompt, a server's
 sign-in page or a greeting under way); the form; and a footer listing recent
-servers. Header and footer share the page's shade, the form between them the
-card's. Wider than 480 px it is a centered card, 440 px wide; narrower, it docks
+servers. Header and footer share a shade, the form between them a lighter one.
+Wider than 480 px it is a centered card, 440 px wide, floating over a darker
+page; narrower, it docks
 to the screen's edges, the footer at its foot, so the form has the width.
 A server without the `guest` scheme opens this screen by itself once, since
 nothing works before signing in, and so does a session held for a sign-in
