@@ -450,6 +450,12 @@ describe('SessionView with no network', () => {
 		// Sign in reconnects, and the new connection, as a lobby closed to guests, offers no way in it takes by itself.
 		session.apply({ ...blankSnapshot(), status: 'connected', you, signInDeclined: true }, client());
 		expect([session.signedOut, session.away]).toEqual([true, false]);
+		// It stays so as that connection drops: Sign in is offered, nothing is asked of the server, and no network is still signed out.
+		session.apply(live(), client());
+		session.apply({ ...blankSnapshot(), status: 'reconnecting', disconnectedAt: 1, you, signInDeclined: true }, client());
+		expect([session.away, session.reachable, session.connectionInDoubt, session.reconnectNeedsAttention]).toEqual([false, false, false, true]);
+		session.networkOffline = true;
+		expect([session.offline, session.reconnectNeedsAttention]).toEqual([false, false]);
 		session.dispose();
 	});
 });

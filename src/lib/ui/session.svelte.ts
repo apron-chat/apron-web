@@ -243,9 +243,9 @@ export class SessionView {
 	 * Not connected, and the browser has no network: the page shows what it has, and says it's offline rather than
 	 * that it's reconnecting. Not for a client stopped (`offline` status: a Disconnect) or a session signed out.
 	 */
-	readonly offline = $derived(this.networkOffline && this.connection !== 'connected' && this.live.status !== 'offline' && !this.live.held);
-	/** A reconnect that has stalled past the quiet window, or one the server refused. Offline, nothing needs you: it waits for the network. */
-	readonly reconnectNeedsAttention = $derived(!this.networkOffline && ((this.connection === 'reconnecting' && (this.stalled || Boolean(this.reconnectError))) || (this.stalled && Boolean(this.live.checkingConnection))));
+	readonly offline = $derived(this.networkOffline && this.connection !== 'connected' && this.live.status !== 'offline' && !this.signedOut);
+	/** Signed out, or a reconnect that has stalled past the quiet window, or one the server refused. Offline, nothing needs you: it waits for the network. */
+	readonly reconnectNeedsAttention = $derived(!this.networkOffline && (this.signedOut || (this.connection === 'reconnecting' && (this.stalled || Boolean(this.reconnectError))) || (this.stalled && Boolean(this.live.checkingConnection))));
 	/**
 	 * The session is still coming up: its rooms aren't listed yet, and nothing has gone wrong (offline, a refused
 	 * sign-in, a stalled reconnect). The page shows placeholders then, not "Not signed in" or "No rooms yet".
@@ -270,9 +270,9 @@ export class SessionView {
 	 * network did, open as far as the browser knows but maybe dead (`ClientSnapshot.checkingConnection`),
 	 * or reconnecting, other than while a hidden tab waits; or connecting with the view from before up (`showingHeld`,
 	 * after a reload), which looks as if it were there. One value, so what reads it isn't checked again as the parts
-	 * change, nor with each message.
+	 * change, nor with each message. Not signed out: nothing is on its way back until you sign in.
 	 */
-	readonly connectionInDoubt = $derived(Boolean(this.live.checkingConnection) || (this.connection === 'reconnecting' && !this.waitingToReconnect) || (this.connection === 'connecting' && this.showingHeld));
+	readonly connectionInDoubt = $derived(Boolean(this.live.checkingConnection) || (!this.signedOut && ((this.connection === 'reconnecting' && !this.waitingToReconnect) || (this.connection === 'connecting' && this.showingHeld))));
 	/**
 	 * The connection's state in words, once it has been in doubt for CONNECTION_WORDS_AFTER_MS, for the start screen
 	 * and screen readers: "Reconnecting…", or "Connecting…" while a socket is checked or a first connection comes up.
@@ -283,7 +283,7 @@ export class SessionView {
 	 * Not connected, and coming back as whoever is signed in: what you send waits for the connection, queued above the
 	 * composer. Not signed out, nor stopped (a Disconnect), nor before anyone has signed in.
 	 */
-	readonly away = $derived(!this.ready && this.you !== undefined && this.live.status !== 'offline' && !this.live.held && !this.live.signInNeeded && !this.live.signInDeclined);
+	readonly away = $derived(!this.ready && this.you !== undefined && this.live.status !== 'offline' && !this.signedOut && !this.live.signInNeeded);
 	/** `offline`, as the page says it: not for a reconnect's first moments, nor while a hidden tab waits. */
 	readonly offlineShown = $derived(this.offline && !this.reconnectQuiet && !this.waitingToReconnect);
 	/**
@@ -298,7 +298,7 @@ export class SessionView {
 	 * however long it takes, stalled or refused, as it does offline. Who you are, and how you signed in, don't change
 	 * with how the way back is going.
 	 */
-	readonly reconnectingKept = $derived(this.connection === 'reconnecting' && !this.live.held && this.lastReady !== undefined);
+	readonly reconnectingKept = $derived(this.connection === 'reconnecting' && !this.signedOut && this.lastReady !== undefined);
 	/**
 	 * Ready, or reconnecting as before: controls that come and go with the session (a room's +, the member list's
 	 * sections) stay as they were, rather than blinking out and back with a drop, short or long.
@@ -416,7 +416,7 @@ export class SessionView {
 	 * any reconnect from a ready session short of being signed out, quiet or not: a slow way back changes nothing you
 	 * may do, and the composer, which takes typing however the connection is, mustn't show meanwhile.
 	 */
-	readonly readOnly = $derived(Boolean(this.live.readOnly) || (this.connection === 'reconnecting' && !this.live.held && Boolean(this.lastReady?.readOnly)));
+	readonly readOnly = $derived(Boolean(this.live.readOnly) || (this.connection === 'reconnecting' && !this.signedOut && Boolean(this.lastReady?.readOnly)));
 	/** Reaction chips and the React action (capability `reactions`). */
 	readonly canReact = $derived(canReact(this.server));
 
@@ -449,7 +449,7 @@ export class SessionView {
 		if (this.primed && this.held && next.server && this.held.server !== next.server) this.held = { ...this.held, server: next.server };
 		// Kept only through a drop (`disconnectedAt`): a restart, a sign-out or a sign-in elsewhere starts over.
 		if (isSessionReady(next)) this.lastReady = next;
-		else if (next.disconnectedAt === undefined || next.status === 'offline' || next.held || (this.lastReady?.you && next.you && this.lastReady.you.user_id !== next.you.user_id)) this.lastReady = undefined;
+		else if (next.disconnectedAt === undefined || next.status === 'offline' || next.held || next.signInDeclined || (this.lastReady?.you && next.you && this.lastReady.you.user_id !== next.you.user_id)) this.lastReady = undefined;
 		if (next.status === 'offline' || (wasReady && isSessionReady(next) && next.rooms.length === 0)) {
 			// Offline, or a ready session that left its last room: nothing is being rebuilt.
 			this.held = undefined;

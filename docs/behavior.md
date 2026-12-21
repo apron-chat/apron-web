@@ -128,8 +128,8 @@ queued to send later, and in place of the composer the read-only bar says
 **Sign in**, as the banner's. Sign in reconnects; a connection that then finds
 no way to sign in by itself (no `guest` offered, and no token to resume, as
 when a lobby has closed to guests) opens the sign-in screen, and stays signed
-out the same way, with the bar and Sign in, until the user signs in: cancelling
-the screen brings back neither the composer nor the guest it was, and Sign in
+out the same way, with the bar and Sign in, through any drop and reconnect,
+until the user signs in: closing the screen brings back neither the composer nor the guest it was, and Sign in
 opens the screen again.
 One window or tab of a browser connects to a server at a time
 (`src/lib/ui/server-claim.ts`): the one most recently shown with its client
@@ -2211,9 +2211,11 @@ A server without the `guest` scheme opens this screen by itself once, since
 nothing works before signing in, and so does a session held for a sign-in
 (below) with nothing on screen yet. A connection that found no way to sign in
 by itself (no `guest`, and no token to resume) leaves
-signing in to the user until it ends: a new `server` frame on it that offers
-`guest` again (a lobby reopening) changes what the screen offers, Guest
-included, and signs in as no one until the user chooses. With no `guest`
+signing in to the user, on it and on the connections after it (a server may
+close one that doesn't sign in): a `server` frame that offers `guest` again (a
+lobby reopening) changes what the screen offers, Guest included, and signs in
+as no one until the user chooses. Only a kept session's token signs in by
+itself, once a frame offers `token`. With no `guest`
 (a server that takes members only by invitation), nothing of the server shows
 behind the screen: no placeholder rooms or messages, since no session is
 coming up. The server and name

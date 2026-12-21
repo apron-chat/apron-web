@@ -188,6 +188,35 @@ describe('a server frame that offers guests again', () => {
 		expect(snap().signInDeclined).toBeUndefined();
 	});
 
+	it('stays the user’s to choose through a drop, unlike a kept session, which resumes by itself', async () => {
+		vi.useFakeTimers();
+		const { snap } = startClient();
+		latest().open();
+		latest().receive({ method: 'server', params: { apron: 10, auth: ['webauthn'], capabilities: ['rooms'] } });
+		// The server drops who doesn't sign in, and the lobby has reopened by the next connection.
+		latest().drop();
+		expect(snap().signInDeclined).toBe(true);
+		const next = afterBackoff();
+		expect(snap().signInDeclined).toBe(true);
+		next.open();
+		next.receive({ method: 'server', params: { apron: 10, auth: ['webauthn', 'token', 'guest'], capabilities: ['rooms'] } });
+		await settle();
+		expect(next.sent.filter((frame) => frame.method === 'auth')).toEqual([]);
+		expect(snap()).toMatchObject({ signInDeclined: true, authenticated: false });
+	});
+
+	it('resumes a kept session once a frame offers a way to', async () => {
+		vi.useFakeTimers();
+		const storage = new Map([['apron.session:ws://fake.test/', 'st_ada']]);
+		const { snap } = startClient({ storage });
+		latest().open();
+		latest().receive({ method: 'server', params: { apron: 10, auth: ['guest'], capabilities: ['rooms'] } });
+		expect(snap().signInDeclined).toBe(true);
+		latest().receive({ method: 'server', params: { apron: 10, auth: ['guest', 'token'], capabilities: ['rooms'] } });
+		await settle();
+		expect(latest().request('auth').params).toMatchObject({ scheme: 'token', token: 'st_ada' });
+	});
+
 	it('is over once the user signs in: a drop after that is away, not signed out', async () => {
 		vi.useFakeTimers();
 		const { client, snap } = startClient();

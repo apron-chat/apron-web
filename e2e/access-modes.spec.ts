@@ -237,7 +237,7 @@ test.describe('a server with a lobby', () => {
 		expect(guestAuths()).toBe(before + 1);
 	});
 
-	test('a denied guest who opens Sign in and cancels stays signed out: no composer, and nothing to queue as the guest they were', async ({ page }) => {
+	test('a denied guest who opens Sign in and closes it stays signed out: no composer, and nothing to queue as the guest they were', async ({ page }) => {
 		const access = new MockAccess('lobby');
 		const preview = await open(page, access);
 		await expect(preview.message('I’m Nina, here for the meetup')).toBeVisible();
@@ -248,7 +248,7 @@ test.describe('a server with a lobby', () => {
 		await signedOut.getByRole('button', { name: 'Sign in', exact: true }).click();
 		const form = page.getByRole('form', { name: 'Sign in' });
 		await expect(form).toBeVisible();
-		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await page.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(form).toHaveCount(0);
 		// Still signed out: the bar, not a composer that would queue a message as the guest, never to be sent.
 		await expect(signedOut).toBeVisible();
@@ -257,6 +257,17 @@ test.describe('a server with a lobby', () => {
 		await expect(signedOut).toBeVisible();
 		await expect(preview.composer()).toHaveCount(0);
 		await expect(page.getByTestId('back-online')).toHaveCount(0);
+		// The lobby reopens, and the server drops who hasn't signed in: the next connection doesn't sign in as a guest either.
+		const guestAuths = () => access.sent.filter(({ frame }) => frame.method === 'auth' && frame.params?.scheme === 'guest').length;
+		const [before, opened] = [guestAuths(), access.opened];
+		access.setOpen(true);
+		access.dropUnsigned();
+		await expect.poll(() => access.opened).toBeGreaterThan(opened);
+		await page.waitForTimeout(1_000);
+		expect(guestAuths()).toBe(before);
+		await expect(signedOut).toBeVisible();
+		await expect(preview.composer()).toHaveCount(0);
+		await expect(page.getByTestId('connection-pill')).toHaveText('Signed out');
 		// Sign in again opens the sign-in screen again.
 		await signedOut.getByRole('button', { name: 'Sign in', exact: true }).click();
 		await expect(form).toBeVisible();
@@ -281,7 +292,7 @@ test.describe('a server with a lobby', () => {
 		await expect(signedOut).toBeVisible();
 		await signedOut.getByRole('button', { name: 'Sign in', exact: true }).click();
 		await expect(form).toBeVisible();
-		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await page.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(form).toHaveCount(0);
 		await page.waitForTimeout(1_000);
 		await expect(signedOut).toBeVisible();
