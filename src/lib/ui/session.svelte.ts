@@ -17,9 +17,10 @@ export const RECONNECT_QUIET_MS = 1_500;
 /**
  * How long the connection has to be in doubt before the room header's line says something is under way: a check
  * of a socket that may have died while the page was away, or the way back from one that did. A live socket answers
- * well within it, even on a phone's network just woken, so a check that finds it alive shows nothing.
+ * well within it, even on a phone's network just woken, so a check that finds it alive shows nothing; nor does a
+ * quick way back, as switching apps on a phone often brings. Past the reconnect's quiet moments (`RECONNECT_QUIET_MS`).
  */
-export const CONNECTION_LINE_AFTER_MS = 1_000;
+export const CONNECTION_LINE_AFTER_MS = 2_000;
 /**
  * How long the connection has to be in doubt before it's said in words outside the account bar (the start screen, and
  * to screen readers): "Connecting…" or "Reconnecting…".

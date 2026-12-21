@@ -15,7 +15,7 @@ const STALL_MS = 10_000;
 /** How long the timeline's pill waits before it shows, once there is something to show (`SHOW_AFTER_MS`, `$lib/ui/settle-flag`). */
 const PILL_AFTER_MS = 400;
 /** How long the connection is in doubt before the room header's line runs (`CONNECTION_LINE_AFTER_MS`, `$lib/ui/session.svelte`). */
-const LINE_AFTER_MS = 1_000;
+const LINE_AFTER_MS = 2_000;
 /** How long the page is hidden before coming back checks its socket (`PROBE_AFTER_HIDDEN_MS`, `$lib/protocol/client-internals`). */
 const PROBE_AFTER_HIDDEN_MS = 10_000;
 
@@ -113,7 +113,7 @@ async function expectUndisturbed(preview: Preview): Promise<void> {
 	await expect(page.locator('.ap-profile-sub-away')).toHaveCount(0);
 }
 
-test('a connection dropped while the tab is hidden says nothing there, and once it is shown, only the header\u2019s line', async ({ preview, page }) => {
+test('a connection dropped while the tab is hidden says nothing there, and once it is shown, nothing for its first moments, then the header\u2019s line', async ({ preview, page }) => {
 	await openWithStatus(preview);
 	await stopClock(preview);
 	await hold(preview);
@@ -125,16 +125,17 @@ test('a connection dropped while the tab is hidden says nothing there, and once 
 	await expectUndisturbed(preview);
 	await expect(headerLine(preview)).toHaveCount(0);
 
-	// Shown again, while the way back is slow: nothing for a second, then only the header's line runs (on a phone,
-	// nothing else would say anything is under way), through its first moments up to their last.
+	// Shown again, while the way back is slow: nothing at all through its first moments, up to their last, not even
+	// the header's line, which waits longer still (a quick way back, as switching apps brings, shows nothing).
 	await setHidden(preview, false);
 	await expectUndisturbed(preview);
-	await page.clock.runFor(LINE_AFTER_MS - 1);
+	await page.clock.runFor(QUIET_MS - 1);
+	await expectUndisturbed(preview);
+	await expect(headerLine(preview)).toHaveCount(0);
+	// Then the line runs (on a phone, nothing else would say anything is under way).
+	await page.clock.runFor(LINE_AFTER_MS - QUIET_MS);
 	await expect(headerLine(preview)).toHaveCount(0);
 	await page.clock.runFor(1);
-	await expect(headerLine(preview)).toBeVisible();
-	await page.clock.runFor(QUIET_MS - LINE_AFTER_MS - 1);
-	await expectUndisturbed(preview);
 	await expect(headerLine(preview)).toBeVisible();
 	await expect(ownDot(preview, 'unknown')).toBeVisible();
 	await page.clock.resume();
@@ -214,8 +215,8 @@ test('a short drop while the tab shows keeps the page as it was, and what is typ
 	await expect(page.getByTestId('send-button')).toBeEnabled();
 	await page.clock.runFor(QUIET_MS - 1);
 	await expectUndisturbed(preview);
-	// Only the header's line says something is under way, once it has taken a second.
-	await expect(headerLine(preview)).toBeVisible();
+	// Not even the header's line yet: it waits for a way back that takes longer than this.
+	await expect(headerLine(preview)).toHaveCount(0);
 	await page.clock.resume();
 	await release(preview);
 	await expect(ownDot(preview, 'online')).toBeVisible();
@@ -307,7 +308,7 @@ test.describe('a way back whose open room takes a while to catch up', () => {
 		};
 		await hold(preview);
 		await drop(preview);
-		await runOn(QUIET_MS);
+		await runOn(LINE_AFTER_MS);
 		await expect(headerLine(preview)).toBeVisible();
 		// Back: the open room catches up. Each step, the line or the pill says so, until the pill does.
 		await release(preview);
@@ -365,7 +366,7 @@ test.describe('on a phone, where the account bar is out of sight', () => {
 		const [box, button] = [await row.boundingBox(), await retry.boundingBox()];
 		expect(button!.y - box!.y).toBeGreaterThanOrEqual(2);
 		expect(box!.y + box!.height - 1 - (button!.y + button!.height)).toBeGreaterThanOrEqual(2);
-		// Put away a while later: the line comes back after its second, so something still says it.
+		// Put away a while later: the line comes back after its wait, so something still says it.
 		await runOn(2_000);
 		await expect(headerLine(preview)).toHaveCount(0);
 		await page.getByTestId('connection-dismiss').click();

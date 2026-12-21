@@ -56,7 +56,7 @@ or a network that comes back, checks at once that its socket still answers:
 one ping, and a socket that hears nothing back (a `pong`, or any other frame)
 within 5 seconds is replaced as if it had closed, rather than looking connected
 for up to a whole ping interval after a laptop slept. A check that hasn't heard
-back within a second runs the room header's thin line (below) until it does, or
+back within 2 seconds runs the room header's thin line (below) until it does, or
 until the way back that follows says more. A new connection is
 waited on the same way: it gets 10 seconds to open and bring the server's
 `server` frame, or it is dropped as if it had failed (browsers put no limit on
@@ -184,7 +184,8 @@ are and the history this device keeps stay as they were, as offline. The way bac
 from when the client starts trying again where you can see it: the drop, or,
 for a tab hidden meanwhile (which waits to reconnect until it's shown), coming
 back to it. Most reconnects are done by then, so they say nothing. Only the
-room header's thin line runs, once the way back has taken a second, until the
+room header's thin line runs, once the way back has taken 2 seconds (so a quick
+one, as switching apps on a phone often brings, shows nothing at all), until the
 open room has caught up or another pill says more: the stall's or offline's, or
 the timeline's, which it stays up for, so one hands over to the other with no
 moment of neither. After a reload that shows what this device kept, the first
