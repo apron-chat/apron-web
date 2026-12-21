@@ -5,7 +5,8 @@ import { ChatClient, timelineMessages, type ClientSnapshot } from '$lib/protocol
 import { MemoryProtocolServer } from '$lib/preview/memory-server';
 import { readKept } from '$lib/test/kept-history';
 import { deleteHistory, historyName, listHistories, openHistory, writeHistory, type Databases } from './history-db';
-import { HistoryKeeper, mergeOf, plannedRoom, PRUNE_MS, RESTORE_WINDOW, restoredState, type HistoryClient } from './history-keeper';
+import { HistoryKeeper, mergeOf, plannedRoom, RESTORE_WINDOW, restoredState, type HistoryClient } from './history-keeper';
+import { PRUNE_MS } from './history-timing';
 import type { RoomSync } from '$lib/protocol/client';
 import { decrement } from '$lib/protocol/client-internals';
 import type { RestoredState } from '$lib/protocol/client-types';

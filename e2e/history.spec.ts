@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { NOW } from '../scripts/qa/lib/helpers.js';
+import { FLUSH_MS } from '../src/lib/history/history-timing';
 import { OFFSITE } from './mock-server';
 import { DEVICES, expect, test, type Frame } from './fixtures';
 
@@ -12,8 +13,6 @@ import { DEVICES, expect, test, type Frame } from './fixtures';
 test.use(DEVICES.desktop);
 
 const DAY = 24 * 60 * 60 * 1000;
-/** The longest a batch of changes waits to be written (`FLUSH_MS`, `$lib/history/history-keeper`). */
-const FLUSH_MS = 2_000;
 const ada = { user_id: 'ada', name: 'Ada' };
 const you = { user_id: 'kept_1', name: 'Kept' };
 
