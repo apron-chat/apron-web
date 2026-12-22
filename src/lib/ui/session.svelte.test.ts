@@ -456,6 +456,10 @@ describe('SessionView with no network', () => {
 		expect([session.away, session.reachable, session.connectionInDoubt, session.reconnectNeedsAttention]).toEqual([false, false, false, true]);
 		session.networkOffline = true;
 		expect([session.offline, session.reconnectNeedsAttention]).toEqual([false, false]);
+		// A denial that left the session open (§1.1) signs nobody out.
+		session.networkOffline = false;
+		session.apply({ ...live(), held: true }, client());
+		expect([session.ready, session.signedOut, session.reconnectNeedsAttention]).toEqual([true, false, false]);
 		session.dispose();
 	});
 });

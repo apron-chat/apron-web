@@ -163,7 +163,8 @@ export class SessionView {
 	 * shows is the last view, disconnected, and nothing can be sent: not even queued, as `away` would.
 	 */
 	get signedOut(): boolean {
-		return Boolean(this.live.held || this.live.signInDeclined);
+		// A server may refuse something and leave the session as it is (§1.1): one that is ready isn't signed out.
+		return !this.ready && Boolean(this.live.held || this.live.signInDeclined);
 	}
 	/** A sign-in is under way (a passkey's, or an approval's). */
 	get authBusy(): boolean {
