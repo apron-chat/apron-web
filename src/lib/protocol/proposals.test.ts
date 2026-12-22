@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { findProposal, forgetProposal, newProposalState, rememberProposal, type Proposal } from './proposals';
+import { findProposal, forgetProposal, newProposalState, rememberProposal, proposalUsed, type Proposal } from './proposals';
 import { memoryStorage } from '$lib/test/storage';
 
 /** The email proposals this browser made (§4.11.1). */
@@ -19,6 +19,20 @@ describe('proposals', () => {
 		const states = new Set(Array.from({ length: 20 }, () => newProposalState()));
 		expect(states.size).toBe(20);
 		for (const state of states) expect(state).toMatch(/^[A-Za-z0-9_-]{43}$/);
+	});
+
+	it('tells when another window used a proposal, not when newer ones pushed it out', () => {
+		const saved = (...states: string[]) => JSON.stringify(states.map((state) => proposal(state)));
+		const used = (oldValue: string | null, newValue: string | null, key: string | null = 'apron.proposals') => proposalUsed({ key, oldValue, newValue }, 'a');
+		expect(used(saved('a', 'b'), saved('b'))).toBe(true);
+		// The last one: its key goes too.
+		expect(used(saved('a'), null)).toBe(true);
+		// Pushed out, another one used, just made, another key, and everything cleared at once.
+		expect(used(saved('a', 'b'), saved('b', 'c'))).toBe(false);
+		expect(used(saved('a', 'b'), saved('a'))).toBe(false);
+		expect(used(null, saved('a'))).toBe(false);
+		expect(used(saved('a'), null, 'apron.session:x')).toBe(false);
+		expect(used(null, null, null)).toBe(false);
 	});
 
 	it('remembers a few proposals until they expire or are used', () => {

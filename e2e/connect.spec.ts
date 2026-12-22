@@ -615,4 +615,55 @@ test.describe('another window of this browser', () => {
 		await expect(newerPage.getByTestId('open-elsewhere')).toBeVisible();
 		await newerPage.close();
 	});
+
+	test('signed in by the emailed link takes over from the one that asked for it, on its server or a new one, and Use here goes on as that account', async ({ preview, page, context }) => {
+		const HOOLI = 'wss://chat.hooli.example/';
+		const form = page.getByRole('form', { name: 'Sign in' });
+		const elsewhere = page.getByTestId('open-elsewhere');
+		await page.addInitScript(() => localStorage.setItem('apron.displayName', 'Someone'));
+		const sentTo: { url: string; frame: Record<string, any> }[] = [];
+		const options: MockOptions = { sentTo };
+		await preview.openRoot(options);
+
+		for (const [server, open] of [
+			['wss://server.apron.chat/', () => preview.openConnect({ signIn: true })],
+			// A server new to this browser: this window waits on the connect screen, connected to none.
+			[HOOLI, async () => {
+				await page.goto('about:blank');
+				await page.goto(`${process.env.E2E_URL}/#server=${encodeURIComponent(HOOLI)}`);
+				await form.getByRole('button', { name: 'Continue', exact: true }).click();
+			}]
+		] as const) {
+			await test.step(server, async () => {
+				await open();
+				await form.getByRole('radio', { name: 'Email', exact: true }).click();
+				await page.getByTestId('connect-email-input').fill('ada@example.com');
+				await form.getByRole('button', { name: 'Email me a code', exact: true }).click();
+				await expect(page.getByTestId('connect-code-input')).toBeVisible();
+				const asked = sentTo.filter(({ frame }) => frame.method === 'auth' && frame.params.scheme === 'email').at(-1)!;
+				expect(asked.url).toBe(server);
+
+				// The link opens in a tab of its own, which signs in.
+				const tab = await context.newPage();
+				await mockServer(tab, { you: { user_id: 'ada', name: 'Ada' }, token: 'st_ada' });
+				await tab.goto(`${process.env.E2E_URL}/#server=${encodeURIComponent(server)}&token=Hk41x9&state=${asked.frame.params.state}`);
+				await expect(tab.getByTestId('connection-status')).toHaveText('Connected');
+				await expect(elsewhere).toContainText(`Only one window at a time connects to ${new URL(server).host} in this browser.`);
+				await expect(form).toHaveCount(0);
+
+				// Use here: the account the link signed in, under its own name, not the guest or the form from before.
+				options.you = { user_id: 'ada', name: 'Ada' };
+				const before = sentTo.length;
+				await elsewhere.getByRole('button', { name: 'Use here' }).click();
+				await expect(page.getByTestId('connection-status')).toHaveText('Connected');
+				await expect(form).toHaveCount(0);
+				const after = sentTo.slice(before);
+				expect(after.filter(({ frame }) => frame.method === 'auth')).toMatchObject([{ url: server, frame: { params: { scheme: 'token', token: 'st_ada' } } }]);
+				expect(after.filter(({ frame }) => frame.method === 'me')).toEqual([]);
+				await expect(tab.getByTestId('open-elsewhere')).toBeVisible();
+				await tab.close();
+				options.you = undefined;
+			});
+		}
+	});
 });

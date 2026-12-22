@@ -1919,6 +1919,12 @@
 			if (event.key === HIDDEN_DESCRIPTIONS_KEY) hiddenDescriptions = loadHiddenDescriptions();
 			// The install offer answered in another tab is answered here too.
 			if (event.key === INSTALL_OFFER_KEY) installAnswered = installOfferAnswered();
+			// The sign-in this tab waits on a code for was finished in another, as by the email's link: that one has the server now.
+			const signedInTo = client?.signInCodeUsed(event);
+			if (client && signedInTo && !elsewhere) {
+				elsewhere = signedInTo;
+				client.disconnect();
+			}
 		};
 		window.addEventListener('storage', storageChanged);
 		// Any input on the page means someone is attending it (§4.5 `idle`). Captured, so a
@@ -2134,7 +2140,16 @@
 	/** Use here: this window takes its server back from the one that took it, and connects again. */
 	function useHere(): void {
 		if (!client || !elsewhere) return;
+		const url = elsewhere;
 		elsewhere = undefined;
+		// A sign-in here for another server than this window was on: it goes there, as it would have.
+		if (url !== client.url) {
+			leaveBackend();
+			serverInput = url;
+			saveServerUrl(url);
+		}
+		// Signed in there since: as that account, past the connect screen this window may have been on.
+		if (client.takeKeptSession(url)) connected();
 		client.start();
 	}
 

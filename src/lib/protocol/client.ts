@@ -3,7 +3,7 @@ import { startupMark } from '../startup-marks';
 import { requestPasskey, signalPasskeyLabel } from './webauthn';
 import { uploadEmbeds, writeEmbed } from './embeds';
 import { PROPOSAL_MS, SignInConnection, type RpcFailure } from './signin-connection';
-import { PROPOSAL_KEPT_MS, findProposal, forgetProposal, newProposalState, rememberProposal, type ProposalScheme } from './proposals';
+import { PROPOSAL_KEPT_MS, findProposal, forgetProposal, newProposalState, proposalUsed, rememberProposal, type ProposalScheme } from './proposals';
 import { parseExternal, type CodeRedemption, type External } from './external';
 import { ceremonyRpId, PasskeyPageNeeded, PasskeyPageOffered, passkeyRoute, passkeysOnlyFirstParty, usesPage } from './passkey-route';
 import { isWebAuthnError } from './webauthn-error';
@@ -655,6 +655,21 @@ export class ChatClient {
 		this.reconnectHeld = false;
 		this.signInNeeded = undefined;
 		this.showReconnectDivider = this.transport.retrying;
+	}
+
+	/**
+	 * Before a stopped client starts again, on the server at `url`: takes up the session this browser keeps for it
+	 * now, which another window may have signed in to since. Returns whether that changed the server or the session.
+	 */
+	takeKeptSession(url: string): boolean {
+		const before = this.sessionToken;
+		const moved = url !== this.serverUrl;
+		if (moved) this.switchServer(url);
+		else this.loadStoredSession();
+		if (!moved && this.sessionToken === before) return false;
+		// The account keeps its name: the one here was for whoever this client was.
+		this.displayName = '';
+		return true;
 	}
 
 	stop(): void {
@@ -1598,6 +1613,17 @@ export class ChatClient {
 		this.signInProposal = undefined;
 		proposal?.connection.close();
 		if (proposal) this.emit();
+	}
+
+	/**
+	 * Gives up this client's open sign-in proposal if `event`, a `storage` event, is another window using it up, by
+	 * its link or code. Returns the server it was for, if so.
+	 */
+	signInCodeUsed(event: StorageEvent): string | undefined {
+		const proposal = this.signInProposal;
+		if (!proposal?.proposed || !proposalUsed(event, proposal.state)) return undefined;
+		this.cancelSignInCode();
+		return proposal.url;
 	}
 
 	/** Closes `connection`, and forgets the open proposal if it was that one's. */

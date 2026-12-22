@@ -589,7 +589,10 @@ forgotten from local storage, so failures don't push out a live one. The connect
 for a code (pinging, and closed after `PROPOSAL_MS`) as the snapshot's
 `signInCode`, leaving this connection and its view untouched. A newer proposal,
 `cancelSignInCode()` and `stop()` close it, but the server keeps the proposal,
-and its link still works. `signInWithCode(code, name?, beforeSwitch?)`
+and its link still works. Approval forgets the proposal, which other windows
+see as a `storage` event (`proposalUsed`): the one still waiting for its code
+gives it up (`signInCodeUsed`), and the page steps aside for the window signed
+in. `signInWithCode(code, name?, beforeSwitch?)`
 approves on it (`auth` with `token` and the proposal's `state`, in the
 proposal's scheme); a `denied` code leaves it open to try again. If that
 connection closed meanwhile (a drop, a server restart), the proposal stays

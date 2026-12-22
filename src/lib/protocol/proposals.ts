@@ -65,6 +65,18 @@ export function forgetProposal(state: string, now = Date.now()): void {
 	if (left.length !== kept.length) writeProposals(left);
 }
 
+/**
+ * Whether `event`, a `storage` event, is another window of this browser using
+ * up the proposal with this `state` (`forgetProposal`). One that a newer
+ * proposal pushed out was not used: the list is then as long as before.
+ */
+export function proposalUsed(event: Pick<StorageEvent, 'key' | 'oldValue' | 'newValue'>, state: string): boolean {
+	if (event.key !== STORAGE_KEY) return false;
+	const before = parseProposals(event.oldValue);
+	const after = parseProposals(event.newValue);
+	return after.length < before.length && before.some((entry) => entry.state === state) && !after.some((entry) => entry.state === state);
+}
+
 function readProposals(now: number): Proposal[] {
 	let raw: string | null = null;
 	try {
@@ -72,10 +84,14 @@ function readProposals(now: number): Proposal[] {
 	} catch {
 		// Storage can be unavailable (private mode, blocked site data): nothing is known.
 	}
+	return parseProposals(raw).filter((entry) => entry.expires > now);
+}
+
+function parseProposals(raw: string | null): Proposal[] {
 	if (!raw) return [];
 	try {
 		const parsed: unknown = JSON.parse(raw);
-		return Array.isArray(parsed) ? parsed.filter((entry): entry is Proposal => isProposal(entry) && entry.expires > now) : [];
+		return Array.isArray(parsed) ? parsed.filter(isProposal) : [];
 	} catch {
 		return [];
 	}
