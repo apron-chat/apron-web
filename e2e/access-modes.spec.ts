@@ -141,6 +141,8 @@ test('a server that takes no guests, a closed lobby or a private one: only signi
 		await page.getByTestId('connect').click();
 		await connected(page);
 		await expect(preview.message(INTRO.text)).toBeVisible();
+		// Counted at once: the pill goes by itself in a few seconds.
+		expect(await page.getByTestId('back-online').count(), '"Back online", to someone who never was').toBe(0);
 		expect(guestSignIns(), 'guest sign-ins, the chosen one alone').toBe(1);
 	});
 
@@ -170,8 +172,7 @@ test('a server that takes no guests, a closed lobby or a private one: only signi
 	await test.step('the lobby opening again signs no one in: Sign in does, and offers Guest', async () => {
 		lobby.setOpen(true);
 		await lookAtWays(['Guest', 'Passkey', 'Token']);
-		// Waits out the one that joining showed, for about 3 s, though no one had been online here before.
-		await expect(page.getByTestId('back-online')).toHaveCount(0);
+		expect(await page.getByTestId('back-online').count()).toBe(0);
 		expect(guestSignIns(), 'guest sign-ins, none since').toBe(1);
 	});
 

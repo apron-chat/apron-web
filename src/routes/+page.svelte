@@ -937,6 +937,8 @@
 	let outage = $state.raw<{ room?: string; logId?: string; sentBefore: number } | undefined>();
 	$effect(() => {
 		if (!session.offlineShown && !session.reconnectNeedsAttention) return;
+		// Whoever hasn't signed in yet hasn't been away: on a server they must choose how to sign in to, say.
+		if (!session.you && !session.offlineShown) return;
 		untrack(() => {
 			if (outage) return;
 			const last = messages[messages.length - 1];
