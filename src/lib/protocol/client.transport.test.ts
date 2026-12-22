@@ -165,68 +165,58 @@ describe('connection errors', () => {
 	});
 });
 
-describe('a server frame that offers guests again', () => {
-	it('doesn’t sign in as a guest on a connection that left signing in to the user, and a new connection does', async () => {
+describe('signing in left to the user, on a connection with no way in to take by itself', () => {
+	const offering = (...auth: string[]) => ({ method: 'server', params: { apron: 10, auth, capabilities: ['rooms'] } });
+	const auths = () => latest().sent.filter((frame) => frame.method === 'auth').map((frame) => (frame.params as Record<string, unknown>).scheme);
+
+	/** A client whose first connection offers `auth`, which it can't take by itself. */
+	function declined(auth: string[], options: Parameters<typeof startClient>[0] = {}) {
 		vi.useFakeTimers();
-		const { client, snap } = startClient();
+		const started = startClient(options);
 		latest().open();
-		latest().receive({ method: 'server', params: { apron: 10, auth: ['webauthn', 'token'], capabilities: ['rooms'] } });
-		const auths = () => latest().sent.filter((frame) => frame.method === 'auth');
+		latest().receive(offering(...auth));
 		expect(auths()).toEqual([]);
-		expect(snap().signInDeclined).toBe(true);
-		// The lobby reopens: what the sign-in screen offers changes, and nothing signs in for the user.
-		latest().receive({ method: 'server', params: { apron: 10, auth: ['webauthn', 'token', 'guest'], capabilities: ['rooms'] } });
+		expect(started.snap().signInDeclined).toBe(true);
+		return started;
+	}
+
+	it('doesn’t sign in as a guest once guests are offered again, there or after a drop, until the user connects afresh', async () => {
+		const { client, snap } = declined(['webauthn', 'token']);
+		// A lobby reopens: what the sign-in screen offers changes, and nothing signs in for the user.
+		latest().receive(offering('webauthn', 'token', 'guest'));
 		expect(snap().server?.auth).toContain('guest');
 		expect(auths()).toEqual([]);
-		expect(snap().authenticated).toBe(false);
-		expect(snap().signInDeclined).toBe(true);
-		// Choosing Guest connects afresh, which signs in as one.
-		client.restart();
-		const next = afterBackoff();
-		await next.greet([], { auth: ['webauthn', 'token', 'guest'] });
-		expect(next.sent.filter((frame) => frame.method === 'auth').map((frame) => (frame.params as Record<string, unknown>).scheme)).toEqual(['guest']);
-		expect(snap().signInDeclined).toBeUndefined();
-	});
-
-	it('stays the user’s to choose through a drop, unlike a kept session, which resumes by itself', async () => {
-		vi.useFakeTimers();
-		const { snap } = startClient();
-		latest().open();
-		latest().receive({ method: 'server', params: { apron: 10, auth: ['webauthn'], capabilities: ['rooms'] } });
-		// The server drops who doesn't sign in, and the lobby has reopened by the next connection.
+		expect(snap()).toMatchObject({ signInDeclined: true, authenticated: false });
+		// The server drops who doesn't sign in: still so on the way back, and on the next connection.
 		latest().drop();
 		expect(snap().signInDeclined).toBe(true);
 		const next = afterBackoff();
 		expect(snap().signInDeclined).toBe(true);
 		next.open();
-		next.receive({ method: 'server', params: { apron: 10, auth: ['webauthn', 'token', 'guest'], capabilities: ['rooms'] } });
+		next.receive(offering('webauthn', 'token', 'guest'));
 		await settle();
-		expect(next.sent.filter((frame) => frame.method === 'auth')).toEqual([]);
+		expect(auths()).toEqual([]);
 		expect(snap()).toMatchObject({ signInDeclined: true, authenticated: false });
+		// Choosing Guest connects afresh, which signs in as one.
+		client.restart();
+		await afterBackoff().greet([], { auth: ['webauthn', 'token', 'guest'] });
+		expect(auths()).toEqual(['guest']);
+		expect(snap().signInDeclined).toBeUndefined();
 	});
 
 	it('resumes a kept session once a frame offers a way to', async () => {
-		vi.useFakeTimers();
-		const storage = new Map([['apron.session:ws://fake.test/', 'st_ada']]);
-		const { snap } = startClient({ storage });
-		latest().open();
-		latest().receive({ method: 'server', params: { apron: 10, auth: ['guest'], capabilities: ['rooms'] } });
-		expect(snap().signInDeclined).toBe(true);
-		latest().receive({ method: 'server', params: { apron: 10, auth: ['guest', 'token'], capabilities: ['rooms'] } });
+		declined(['guest'], { storage: new Map([['apron.session:ws://fake.test/', 'st_ada']]) });
+		latest().receive(offering('guest', 'token'));
 		await settle();
 		expect(latest().request('auth').params).toMatchObject({ scheme: 'token', token: 'st_ada' });
 	});
 
-	it('is over once the user signs in: a drop after that is away, not signed out', async () => {
-		vi.useFakeTimers();
-		const { client, snap } = startClient();
-		latest().open();
-		latest().receive({ method: 'server', params: { apron: 10, auth: ['token'], capabilities: ['rooms'] } });
-		expect(snap().signInDeclined).toBe(true);
+	it('is over once the user signs in, so that a drop after that is away, not signed out; or disconnects', async () => {
+		const { client, snap } = declined(['token']);
 		const signIn = client.signInWithLink('Hk41x9');
 		const link = latest();
 		link.open();
-		link.receive({ method: 'server', params: { apron: 10, auth: ['token'], capabilities: ['rooms'] } });
+		link.receive(offering('token'));
 		await settle();
 		link.receive({ id: link.request('auth').id, result: { you: { user_id: 'ada' }, token: 'st_ada' } });
 		await signIn;
@@ -234,16 +224,10 @@ describe('a server frame that offers guests again', () => {
 		latest().drop();
 		expect(snap().authenticated).toBe(false);
 		expect(snap().signInDeclined).toBeUndefined();
-	});
 
-	it('is over once the user disconnects', () => {
-		vi.useFakeTimers();
-		const { client, snap } = startClient();
-		latest().open();
-		latest().receive({ method: 'server', params: { apron: 10, auth: ['token'], capabilities: ['rooms'] } });
-		expect(snap().signInDeclined).toBe(true);
-		client.disconnect();
-		expect(snap().signInDeclined).toBeUndefined();
+		const other = declined(['token']);
+		other.client.disconnect();
+		expect(other.snap().signInDeclined).toBeUndefined();
 	});
 });
 
