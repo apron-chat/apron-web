@@ -299,6 +299,9 @@ describe('message helpers', () => {
 		// Bob has left; Dana has joined but has not spoken.
 		expect(peopleIn(messages, me, [{ user_id: 'alice' }, { user_id: 'carol' }, { user_id: 'dana' }]).map((p) => p.id)).toEqual(['carol', 'alice', 'dana', 'sam']);
 		expect(peopleIn(messages, me, []).map((p) => p.id)).toEqual(['sam']);
+		// Only some of the members listed: whoever wrote here may be one too.
+		expect(peopleIn(messages, me, [{ user_id: 'dana' }], 4).map((p) => p.id)).toEqual(expect.arrayContaining(['alice', 'dana', 'sam']));
+		expect(peopleIn(messages, me, [{ user_id: 'dana' }], 1).map((p) => p.id)).toEqual(['dana', 'sam']);
 		// Memberships keep the list current: posting without joining does not make a member.
 		expect(peopleIn(messages, me, [{ user_id: 'alice' }]).map((p) => p.id)).toEqual(['alice', 'sam']);
 	});

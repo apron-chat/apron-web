@@ -58,7 +58,8 @@ export interface RoomSnapshot {
 	untitled?: true;
 	/**
 	 * A top-level private room without a title (§4.2.4): `title` is its other
-	 * members' names (`peopleTitle`), "You" when no one else is left.
+	 * members' names (`peopleTitle`), "You" when no one else is left, or
+	 * "Private room" when the server listed none of the others.
 	 */
 	namedForMembers?: true;
 	/**
@@ -157,8 +158,9 @@ export interface RoomSnapshot {
 	 */
 	members?: Identity[];
 	/**
-	 * How many users have joined, when the server listed only the most
-	 * recently active in `members` (§4.2.1), as of that listing.
+	 * How many users have joined, where the server said (§4.2.1), kept current
+	 * by memberships. It listed only some of them in `members` when this is more
+	 * (`hasUnlisted`): read how many there are with `memberTotal`, not from `members`.
 	 */
 	memberCount?: number;
 	/** Transient notices shown in this room this session, in arrival order. */

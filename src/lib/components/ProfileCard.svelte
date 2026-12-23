@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { keepsBio, type ChatClient, type RoomSnapshot } from '$lib/protocol/client';
+	import { hasUnlisted, keepsBio, type ChatClient, type RoomSnapshot } from '$lib/protocol/client';
 	import { renderBio } from '$lib/protocol/markdown';
 	import { isSystemId } from '$lib/protocol/types';
 	import { lastSeen, ownStatusLabel } from '$lib/ui/user-status';
@@ -82,7 +82,7 @@
 	let bioHtml = $derived(bio ? renderBio(bio) : '');
 	/** Membership of the open room, when its listing is known; a large room may list only its recently active members (§4.2.1). */
 	let listed = $derived(request?.member || room?.members?.some((member) => directory.person(member)?.user_id === userId));
-	let partial = $derived(room?.members !== undefined && (room.memberCount ?? 0) > room.members.length);
+	let partial = $derived(room !== undefined && hasUnlisted(room));
 	let membership = $derived.by(() => {
 		if (!room) return undefined;
 		if (listed) return `Member of ${room.title}`;

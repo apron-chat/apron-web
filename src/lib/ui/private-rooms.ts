@@ -1,6 +1,7 @@
 import type { ChatClient } from '$lib/protocol/client';
 import type { ClientSnapshot, RoomSnapshot } from '$lib/protocol/client-types';
 import { UNSUPPORTED } from '$lib/protocol/client-internals';
+import { hasUnlisted } from '$lib/protocol/client-views';
 import { compareLogIds } from '$lib/protocol/reducer';
 import type { Identity } from '$lib/protocol/types';
 import { notPrivate } from './created';
@@ -36,7 +37,7 @@ export function othersIn(room: Pick<RoomSnapshot, 'members'> | undefined, you: s
 /** You are the last one in a room: its members are known, and none but you (a truncated listing counts the rest). */
 export function aloneIn(room: Pick<RoomSnapshot, 'members' | 'memberCount'> | undefined, you: string | undefined): boolean {
 	if (!room?.members || you === undefined) return false;
-	return othersIn(room, you).length === 0 && (room.memberCount ?? 0) <= 1;
+	return othersIn(room, you).length === 0 && !hasUnlisted(room);
 }
 
 /**
@@ -46,7 +47,7 @@ export function aloneIn(room: Pick<RoomSnapshot, 'members' | 'memberCount'> | un
 export function directRoomWith(rooms: readonly RoomSnapshot[], you: string | undefined, userId: string): RoomSnapshot | undefined {
 	if (you === undefined || userId === you) return undefined;
 	return rooms.find((room) => {
-		if (!isPrivateRoom(room) || !room.namedForMembers || !room.members || room.memberCount !== undefined) return false;
+		if (!isPrivateRoom(room) || !room.namedForMembers || !room.members || hasUnlisted(room)) return false;
 		const ids = new Set(room.members.map((member) => member.user_id));
 		return ids.size === 2 && ids.has(you) && ids.has(userId);
 	});
@@ -91,10 +92,11 @@ export const PRIVATE_LINE_TAIL = ' can see this room';
 
 /**
  * The line under an untitled private room's name: who can see it ("Private room – only you and Bob can see this
- * room"). The one other person's status is their face's dot beside it, not words here.
+ * room"). The one other person's status is their face's dot beside it, not words here. `partial`: the server listed only
+ * some of the members (`member_count`, §4.2.1), so it names no one as the only ones.
  */
-export function privateRoomLine(others: readonly string[]): string {
-	const who = others.length === 0 ? 'you' : others.length > 1 ? 'members' : `you and ${others[0]}`;
+export function privateRoomLine(others: readonly string[], partial = false): string {
+	const who = partial ? 'members' : others.length === 0 ? 'you' : others.length > 1 ? 'members' : `you and ${others[0]}`;
 	return `Private room – only ${who}${PRIVATE_LINE_TAIL}`;
 }
 

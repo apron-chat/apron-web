@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
-	import type { RoomSnapshot } from '$lib/protocol/client';
+	import { hasUnlisted, type RoomSnapshot } from '$lib/protocol/client';
 	import { markdownText } from '$lib/protocol/markdown';
 	import { maskSpoilers } from '$lib/protocol/spoiler';
 	import DesignRoomHeader from '$lib/design/components/RoomHeader.svelte';
@@ -119,7 +119,7 @@
 	 * where the room's description goes, before it, and after a thread's count of replies.
 	 */
 	let federation = $derived(!directory.remoteUsers ? undefined : directory.federation(thread ? pane : room));
-	let line = $derived(people ? privateRoomLine(people.map((member) => directory.name(member))) : '');
+	let line = $derived(people ? privateRoomLine(people.map((member) => directory.name(member)), hasUnlisted(room)) : '');
 </script>
 
 <!-- The design system's RoomHeader draws it; the app says which of its buttons apply. Recovering or loading shows at the foot of the timeline (TimelineLoading), where the new messages will appear. -->

@@ -130,6 +130,20 @@ test.describe('signed in to an account', () => {
 			await expect(page.getByTestId('private-list').locator('button[aria-current="page"]')).toHaveAccessibleName('Release crew');
 		});
 
+		await test.step('a private room the server lists only you in, though it counts someone else too, never says you are alone in it', async () => {
+			await preview.fresh('', { account: true, unlisted: ['grace'] });
+			const row = page.getByTestId('private-list').locator('button[data-room="private_1710000000050"]');
+			await expect(row).toHaveAccessibleName('Private room');
+			await row.click();
+			await expect(preview.heading()).toHaveText(/^Private room/);
+			await expect(page.getByRole('main')).not.toContainText('only you');
+			let asked = '';
+			page.once('dialog', (dialog) => { asked = dialog.message(); void dialog.dismiss(); });
+			await page.locator('header.ap-roomhead button[aria-haspopup]').last().click();
+			await page.getByRole('menuitem', { name: 'Leave room' }).click();
+			await expect.poll(() => asked).toBe('Leave Private room? It’s private: only someone in it can add you back.');
+		});
+
 		await test.step('as a guest, lists the private rooms you are in, but offers no way to start one', async () => {
 			await preview.fresh('', {});
 			const list = page.getByTestId('private-list');

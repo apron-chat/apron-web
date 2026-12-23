@@ -194,7 +194,21 @@ export function serverArchive(server: ServerParams | undefined): { server?: stri
 	return { ...(typeof from === 'string' ? { server: from } : {}), ...(typeof at === 'string' ? { exportedAt: at } : {}) };
 }
 
-/** What an untitled private room is called while its members aren't known (§4.2.4: its `room_id` is no name, §2.4). */
+/** What a room says of who is in it: `members`, which a server may cut short, and `memberCount`, how many there are (§4.2.1). */
+type Membership = { members?: readonly Identity[]; memberCount?: number };
+
+/** How many have joined a room: the server's count, which stands where its list of members is cut short. Undefined while neither is known. */
+export function memberTotal(room: Membership): number | undefined {
+	if (room.memberCount === undefined) return room.members?.length;
+	return Math.max(room.memberCount, room.members?.length ?? 0);
+}
+
+/** The server listed only some of a room's members (§4.2.1): anyone not among them could be one too. */
+export function hasUnlisted(room: Membership): boolean {
+	return room.members !== undefined && memberTotal(room)! > room.members.length;
+}
+
+/** What an untitled private room is called while its other members aren't known (§4.2.4: its `room_id` is no name, §2.4). */
 export const PRIVATE_ROOM = 'Private room';
 
 /**

@@ -1,4 +1,5 @@
 import type { RoomSnapshot } from '$lib/protocol/client';
+import { hasUnlisted } from '$lib/protocol/client-views';
 import { compareLogIds } from '$lib/protocol/reducer';
 import { isSystemId, type Identity } from '$lib/protocol/types';
 import type { Face } from '$lib/design/components/types';
@@ -13,12 +14,12 @@ const NONE: ReadonlyMap<string, Identity[]> = new Map();
  * newest message shown, not a system one, that they have read through, by `message_id`, in
  * the order the room lists them. A reader whose cursor is older than
  * everything shown, who is you, or who is no longer a member (where the
- * members are known) shows nowhere. Each is the room's member object
+ * members are all known) shows nowhere. Each is the room's member object
  * where it has one, else just the `user_id`.
  */
 export function receiptsByMessage(
 	timeline: readonly TimelineItem[],
-	room: Pick<RoomSnapshot, 'readers' | 'members'> | undefined,
+	room: Pick<RoomSnapshot, 'readers' | 'members' | 'memberCount'> | undefined,
 	you: string | undefined
 ): ReadonlyMap<string, Identity[]> {
 	const readers = room?.readers?.filter((reader) => reader.user_id !== you);
@@ -32,7 +33,7 @@ export function receiptsByMessage(
 		const at = newestThrough(ids, reader.message_id);
 		if (at === undefined) continue;
 		const member = room?.members?.find((entry) => entry.user_id === reader.user_id);
-		if (room?.members && !member) continue;
+		if (room?.members && !member && !hasUnlisted(room)) continue;
 		const person = member ?? { user_id: reader.user_id };
 		const people = placed.get(at);
 		if (people) people.push(person);

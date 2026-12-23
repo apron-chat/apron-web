@@ -84,6 +84,8 @@ export interface PreviewKnobs {
 	capabilities?: string[];
 	/** Capabilities of `PREVIEW_CAPABILITIES` not to advertise, e.g. `ext:permissions`. */
 	withoutCapabilities?: string[];
+	/** People its listings leave out of rooms' `members`, though `member_count` counts them (§4.2.1), as a server may the inactive. */
+	unlisted?: string[];
 	/** Refuses adding others (`room_join` with a `user_id`, §4.2.2) to a room that isn't private with `denied`, as server policy may. */
 	denyAdding?: boolean;
 	/**
@@ -885,7 +887,13 @@ export class MemoryProtocolServer {
 		return { room_id: room.room_id, ...(room.title !== undefined ? { title: room.title } : {}), log_id: String(room.log_id), latest_log_id: String(room.log_id), history_log_id: room.messages.length ? room.messages[0].log_id : null,
 			...(room.parent_room_id ? { parent_room_id: room.parent_room_id } : {}), ...(room.private ? { private: true } : {}), ...(room.description ? { description: room.description } : {}),
 			...(room.ext ? { ext: structuredClone(room.ext) } : {}),
-			...(members ? { members: [...room.members].map((id) => ({ user_id: id })) } : {}) };
+			...(members ? this.listedMembers(room) : {}) };
+	}
+
+	/** A room's `members`, less the `unlisted`, whom `member_count` counts with the rest. */
+	private listedMembers(room: PreviewRoom): JsonObject {
+		const listed = [...room.members].filter((id) => !this.knobs.unlisted?.includes(id));
+		return { members: listed.map((user_id) => ({ user_id })), ...(listed.length < room.members.size ? { member_count: room.members.size } : {}) };
 	}
 
 	private listRooms(params: JsonObject): JsonObject {
