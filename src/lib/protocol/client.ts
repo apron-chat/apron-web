@@ -145,7 +145,7 @@ import {
 	UNENCRYPTED_WARNING,
 	refusedUnencrypted
 } from './client-internals';
-import { capabilitiesOf, parseServerParams, peopleTitle, PRIVATE_ROOM, pushRegisterParams, pushStatusOf, sameRoomSnapshot, serverAddress, serverSettings, yourPermissions } from './client-views';
+import { capabilitiesOf, hasUnlisted, parseServerParams, peopleTitle, PRIVATE_ROOM, pushRegisterParams, pushStatusOf, sameRoomSnapshot, serverAddress, serverSettings, yourPermissions } from './client-views';
 import { reactionKey } from './custom-emoji';
 import { HistoryQueue } from './history-queue';
 import { toggleTask } from './task-list';
@@ -166,9 +166,11 @@ export {
 	defaultWebSocketUrl,
 	findMessage,
 	hasHistory,
+	hasUnlisted,
 	keepsBio,
 	MAX_BIO_CHARS,
 	mediaLimit,
+	memberTotal,
 	normalizeWebSocketUrl,
 	sameServer,
 	serverAddress,
@@ -243,8 +245,6 @@ export class ChatClient {
 	/** Read Receipts turned off on this device (`setReadReceipts`): your cursor in a private room stays here. */
 	private receiptsOff = false;
 	private readonly uploads = new Map<string, UploadState>();
-	/** Rooms whose `members` the server truncated (§4.2.1): the total it gave with them. */
-	private readonly memberCounts = new Map<string, number>();
 	/** This server answered adding or removing another user `unsupported` (§4.2.2). */
 	private memberChangesUnsupported = false;
 	/**
@@ -816,11 +816,15 @@ export class ChatClient {
 				const record = this.store.room(room.id);
 				const thread = typeof record?.parent_room_id === 'string';
 				const renames = this.store.roomRenames(room.id);
-				const members = this.currentMembers(this.store.members(room.id));
+				const membership = this.store.membership(room.id);
+				const known = this.currentMembers(membership?.list);
+				// From records alone (a restored room the server hasn't listed again), they may not be everyone.
+				const members = membership?.listed ? known : undefined;
+				const memberCount = membership?.count;
 				const namedForMembers = untitledPrivate(record);
 				const next: RoomSnapshot = {
 					id: room.id,
-					title: namedForMembers ? this.membersTitle(members) : roomTitle(room.id, record),
+					title: namedForMembers ? this.membersTitle(known, !members || hasUnlisted({ members, memberCount })) : roomTitle(room.id, record),
 					...(untitledThread(record) ? { untitled: true as const } : {}),
 					...(namedForMembers ? { namedForMembers: true as const } : {}),
 					joined: room.kind === 'joined',
@@ -848,7 +852,7 @@ export class ChatClient {
 					...(this.readCursor(room.id) !== undefined ? { readMessageId: this.readCursor(room.id) } : {}),
 					...(record?.private === true ? this.readersOf(room.id) : {}),
 					...(members ? { members } : {}),
-					...(this.memberCounts.has(room.id) ? { memberCount: this.memberCounts.get(room.id) } : {}),
+					...(memberCount !== undefined ? { memberCount } : {}),
 					notices: this.notices.get(room.id) ?? NO_NOTICES
 				};
 				// The same object while nothing in it changed: the page then redraws only the rooms that did, where a
@@ -1058,7 +1062,6 @@ export class ChatClient {
 		this.users.clear();
 		this.recordedUsers.clear();
 		this.userAliases.clear();
-		this.memberCounts.clear();
 		this.greatestLogId = undefined;
 		this.joinedComplete = false;
 		this.keptUserId = undefined;
@@ -3072,17 +3075,14 @@ export class ChatClient {
 	}
 
 	/**
-	 * A room's `members`, complete (§4.2.1, §4.2.3): current user objects,
+	 * A room's `members` (§4.2.1, §4.2.3), with `member_count` where they are only some of them: current user objects,
 	 * possibly partial, merged into the kept ones, that start its member list as of the room's
 	 * `latest_log_id` in the same frame.
 	 */
 	private noteMembers(roomId: string, delivery: RoomDelivery): void {
 		if (delivery.members === undefined) return;
-		// A list that is not truncated carries no count (§4.2.1).
-		if (delivery.member_count !== undefined) this.memberCounts.set(roomId, delivery.member_count);
-		else this.memberCounts.delete(roomId);
 		for (const member of delivery.members) this.noteUser(member);
-		this.store.seedMembers(roomId, delivery.members, delivery.latest_log_id);
+		this.store.seedMembers(roomId, delivery.members, delivery.latest_log_id, delivery.member_count);
 	}
 
 	/** A frame's `users` (§3.3): complete current user objects, which replace the kept ones. */
@@ -4386,12 +4386,15 @@ export class ChatClient {
 	/**
 	 * An untitled private room's title (`peopleTitle`): its members other than
 	 * you, each by the name kept for them, else the one listed, else their
-	 * `user_id`. "Private room" while its members aren't known.
+	 * `user_id`. "Private room" while none is known but there may be some
+	 * (`partial`): not listed yet, or the server listed only you (§4.2.1).
 	 */
-	private membersTitle(members: Identity[] | undefined): string {
+	private membersTitle(members: Identity[] | undefined, partial: boolean): string {
 		if (!members) return PRIVATE_ROOM;
 		const you = this.you?.user_id;
-		return peopleTitle(members.filter((member) => member.user_id !== you).map((member) => this.users.get(member.user_id)?.name || member.name || member.user_id));
+		const others = members.filter((member) => member.user_id !== you);
+		if (!others.length && partial) return PRIVATE_ROOM;
+		return peopleTitle(others.map((member) => this.users.get(member.user_id)?.name || member.name || member.user_id));
 	}
 
 	/**
@@ -5250,7 +5253,6 @@ export class ChatClient {
 		this.retainedRooms.clear();
 		this.store.clear();
 		this.store.takeTouched();
-		this.memberCounts.clear();
 		this.users.clear();
 		this.sawOffline.clear();
 		this.recordedUsers.clear();

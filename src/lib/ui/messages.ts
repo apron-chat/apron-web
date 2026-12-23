@@ -1,3 +1,5 @@
+import { hasUnlisted, leftOf } from '$lib/protocol/client-views';
+import type { MembershipRecord } from '$lib/protocol/reducer';
 import { markdownText, type MentionPerson } from '$lib/protocol/markdown';
 import { embedsLabel } from '$lib/protocol/embeds';
 import { cleanPlainText } from '$lib/protocol/plain-text';
@@ -100,16 +102,18 @@ export function mentionsMe(event: MessageRecord, me: Identity | undefined): bool
 /**
  * Who a composer can mention: the room's members (§4.2.2), kept current by
  * memberships, those who spoke most recently first; without a member list,
- * the room's recent senders. The viewer is marked `me` and is always present.
+ * the room's recent senders, who count too when the server listed only some
+ * of the members (`memberCount`), except those known to have left (`memberships`). The viewer is marked `me` and is always present.
  * Names, avatars and roles (for `@&role`) are the latest known.
  */
-export function peopleIn(messages: MessageRecord[], me: Identity | undefined, members?: Identity[]): MentionPerson[] {
+export function peopleIn(messages: MessageRecord[], me: Identity | undefined, members?: Identity[], memberCount?: number, memberships?: readonly MembershipRecord[]): MentionPerson[] {
 	const people: MentionPerson[] = [];
 	const seen = new Set<string>();
 	const listed = members && new Set(members.map((member) => member.user_id));
+	const left = members && !hasUnlisted({ members, memberCount }) ? undefined : leftOf(memberships);
 	const add = (from: Identity): void => {
 		if (!from?.user_id || seen.has(from.user_id) || isSystemId(from.user_id)) return;
-		if (listed && !listed.has(from.user_id) && from.user_id !== me?.user_id) return;
+		if (!listed?.has(from.user_id) && from.user_id !== me?.user_id && (left ? left.has(from.user_id) : true)) return;
 		seen.add(from.user_id);
 		const latest = directory.person(from) ?? from;
 		const origin = directory.remoteOn ? directory.remoteHost(from) : undefined;

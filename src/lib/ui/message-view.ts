@@ -1,5 +1,6 @@
 import { loadableOg } from '$lib/components/embeds/og';
 import type { Notice, RoomListing, RoomSnapshot, UploadState } from '$lib/protocol/client';
+import { memberTotal } from '$lib/protocol/client-views';
 import { markdownText, mentionLabel, mentionSegments, renderPlain } from '$lib/protocol/markdown';
 import { editedBy } from '$lib/protocol/editors';
 import { withoutBidiOverrides } from '$lib/protocol/plain-text';
@@ -329,7 +330,7 @@ function previewedByCard(embed: Embed, cards: readonly MessageLinkCard[] | undef
  */
 export function linkedRoomIn(rooms: readonly RoomSnapshot[], listed: ReadonlyMap<string, RoomListing>, roomId: string): LinkedRoom | undefined {
 	const room = rooms.find((candidate) => candidate.id === roomId);
-	if (room) return { id: roomId, parentRoomId: room.parentRoomId, description: room.description, members: room.memberCount ?? room.members?.length, private: room.private };
+	if (room) return { id: roomId, parentRoomId: room.parentRoomId, description: room.description, members: memberTotal(room), private: room.private };
 	const listing = listed.get(roomId);
 	if (!listing) return undefined;
 	// A listing without members asked for has none: its size isn't known.

@@ -1,4 +1,5 @@
 import type { ChatClient } from '$lib/protocol/client';
+import { hasUnlisted } from '$lib/protocol/client-views';
 import { isMentionableRole, type MentionPerson } from '$lib/protocol/markdown';
 import { compareLogIds, type TimelineState } from '$lib/protocol/reducer';
 import type { Identity } from '$lib/protocol/types';
@@ -33,7 +34,7 @@ export function isGuest(user: Identity): boolean {
  */
 export function absentMentions(mentions: readonly string[], room: { members?: readonly Identity[]; memberCount?: number }, skip: (userId: string) => boolean): string[] {
 	const members = room.members;
-	if (!members || (room.memberCount !== undefined && room.memberCount > members.length)) return [];
+	if (!members || hasUnlisted(room)) return [];
 	const memberIds = new Set(members.map((member) => member.user_id));
 	return [...new Set(mentions)].filter((userId) => !memberIds.has(userId) && !skip(userId));
 }
@@ -43,7 +44,7 @@ export function absentMentions(mentions: readonly string[], room: { members?: re
  * the server listed only some (`memberCount`), since then anyone could be one.
  */
 export function knownMemberIds(members: readonly Identity[] | undefined, memberCount: number | undefined): ReadonlySet<string> | undefined {
-	if (!members || (memberCount !== undefined && memberCount > members.length)) return undefined;
+	if (!members || hasUnlisted({ members, memberCount })) return undefined;
 	return new Set(members.map((member) => member.user_id));
 }
 
@@ -107,7 +108,7 @@ const NO_ONE: MentionPerson[] = [];
  * those `skip` names (you, the system identities, guests).
  */
 export function outsidersOf(known: readonly Identity[], members: readonly Identity[] | undefined, memberCount: number | undefined, skip: (user: Identity) => boolean): MentionPerson[] {
-	if (!members || (memberCount !== undefined && memberCount > members.length)) return NO_ONE;
+	if (!members || hasUnlisted({ members, memberCount })) return NO_ONE;
 	const here = new Set(members.map((member) => member.user_id));
 	const outside: MentionPerson[] = [];
 	for (const user of known) {

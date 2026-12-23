@@ -5,7 +5,7 @@
 	import { pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { passkeySupportError } from '$lib/protocol/webauthn';
-	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, keepsBio, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type SendOptions, type UploadState, type WebSocketFactory } from '$lib/protocol/client';
+	import { ChatClient, ConnectionLost, UNSUPPORTED, type OperationHandle, defaultWebSocketUrl, editableTitle, findMessage, hasUnlisted, keepsBio, memberTotal, normalizeWebSocketUrl, serverArchive, serverLook, serverMedia, serverSettings, timelineMessages, webPushKey, yourPermissions, type ClientSnapshot, type EmbedEdits, type MediaTypes, type Notice, type RoomSnapshot, type SendOptions, type UploadState, type WebSocketFactory } from '$lib/protocol/client';
 	import { embedsLabel, serverOrigin } from '$lib/protocol/embeds';
 	import { withoutBidiOverrides } from '$lib/protocol/plain-text';
 	import { compareLogIds } from '$lib/protocol/reducer';
@@ -1047,7 +1047,7 @@
 	let dropping = $state(false);
 	/** Files dropped on the conversation pane's `<main>`. */
 	const dropFiles = fromAction(fileDrop, () => ({ enabled: canAttach, onfiles: stageFiles, onactive: (active: boolean) => (dropping = active) }));
-	let people = $derived(peopleIn([...(activeThread ? timelineMessages(activeRoom) : []), ...messages], session.you, paneRoom?.members));
+	let people = $derived(peopleIn([...(activeThread ? timelineMessages(activeRoom) : []), ...messages], session.you, paneRoom?.members, paneRoom?.memberCount, paneRoom?.timeline.memberships));
 	/** Who isn't someone to mention or add: you, the system identities, guests. */
 	const notMentionable = (user: Identity): boolean => directory.isMe(user.user_id) || isSystemId(user.user_id) || isGuest(user);
 	/** No one, the same each time, so what follows from it doesn't rerun. */
@@ -1504,9 +1504,9 @@
 		const room = activeThread ? undefined : activeRoom;
 		if (!room?.private || room.parentRoomId !== undefined || paneHead !== 'start') return undefined;
 		const others = othersIn(room, session.you?.user_id);
-		const one = room.namedForMembers && others.length === 1 ? directory.person(others[0]) : undefined;
+		const one = room.namedForMembers && others.length === 1 && !hasUnlisted(room) ? directory.person(others[0]) : undefined;
 		const bio = one && keepsBio(session.server) ? directory.bio(one)?.split('\n')[0] : undefined;
-		const count = Math.max(room.memberCount ?? 0, room.members?.length ?? 0);
+		const count = memberTotal(room);
 		const detail = one ? `@${one.user_id}${bio ? ` · ${bio}` : ''}` : count ? `${count} ${count === 1 ? 'member' : 'members'}` : undefined;
 		return { name: room.title, faces: roomFaces(room, session.you), detail };
 	});
@@ -3708,8 +3708,8 @@
 		// A thread you're the last one in may not be there to join again: some servers drop empty ones.
 		const again = leaving.parentRoomId !== undefined ? threadRejoinHint(leaving)
 			: !leaving.private ? 'You can join it again from Other Rooms.'
-			: othersIn(leaving, session.you?.user_id).length ? 'It’s private: only someone in it can add you back.'
-			: 'No one else is in it, so it ends when you leave.';
+			: aloneIn(leaving, session.you?.user_id) ? 'No one else is in it, so it ends when you leave.'
+			: 'It’s private: only someone in it can add you back.';
 		if (!session.reachable) return onceBack('Leave');
 		if (!confirm(again ? `Leave ${leaving.title}? ${again}` : `Leave ${leaving.title}?`)) return;
 		if (activeThread && activeRoom) backToRoom();
@@ -4817,7 +4817,7 @@
 		const members = session.rooms.find((candidate) => candidate.id === room.id);
 		// A server may list only some of a large room's members (§4.2.1): only those are added.
 		const listed = members?.members?.length ?? 0;
-		const unlisted = members?.memberCount !== undefined && members.memberCount > listed;
+		const unlisted = members !== undefined && hasUnlisted(members);
 		void addRoomMembers(client, threadId, members, session.you?.user_id).then((failed) => {
 			const notes = [...(failed.length ? [couldNotAdd(failed, (userId) => directory.name({ user_id: userId }))] : []),
 				...(unlisted ? [`Only the ${listed} members the server listed were added to the thread, of ${members!.memberCount}.`] : [])];

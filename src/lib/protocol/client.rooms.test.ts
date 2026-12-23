@@ -30,9 +30,9 @@ afterEach(() => {
 const ids = () => snapshot.rooms.map((room) => room.id);
 const room = (id: string) => snapshot.rooms.find((candidate) => candidate.id === id);
 
-async function authenticate(caps: string[]): Promise<void> {
+async function authenticate(caps: string[], auth = ['guest']): Promise<void> {
 	socket.open();
-	socket.receive({ method: 'server', params: { apron: 11, auth: ['guest'], capabilities: caps } });
+	socket.receive({ method: 'server', params: { apron: 11, auth, capabilities: caps } });
 	await socket.reply('auth', { you: { user_id: 'guest_1', name: 'Guest' } });
 }
 
@@ -617,6 +617,76 @@ describe('room records and membership', () => {
 			{ room_id: 'r1', log_id: '45', members: [{ user_id: 'guest_1' }, { user_id: 'dev' }] }
 		] } });
 		expect([room('p2'), room('p3'), room('r1')].map((entry) => [entry?.title, entry?.namedForMembers])).toEqual([['Launch', undefined], ['Untitled', undefined], ['r1', undefined]]);
+	});
+
+	it('names an untitled private room "Private room", not "You", when the server listed none of its other members', async () => {
+		// As a server that leaves out inactive members does (§4.2.1): you alone listed, of 2.
+		const listed = (members: { user_id: string }[], count?: number) => socket.receive({ method: 'room_update', params: {
+			joined: [{ room_id: 'p1', log_id: '40', private: true, latest_log_id: '40', members, ...(count !== undefined ? { member_count: count } : {}) }], users: members
+		} });
+		listed([{ user_id: 'guest_1' }], 2);
+		expect(room('p1')).toMatchObject({ title: 'Private room', namedForMembers: true, memberCount: 2 });
+		// Listed in full once they're back, or once they left.
+		listed([{ user_id: 'guest_1' }, { user_id: 'bob' }]);
+		expect(room('p1')?.title).toBe('bob');
+		listed([{ user_id: 'guest_1' }], 1);
+		expect(room('p1')?.title).toBe('You');
+	});
+
+	it('does not take the memberships it kept for all of a restored room’s members', async () => {
+		// The one room with nothing new since the last visit isn't listed again: only your own join was kept.
+		const restored = (memberships: string[]) => {
+			harness = startClient({ storage: new Map([['apron.session:ws://fake.test/', 'session-1']]), onSnapshot: (next) => (snapshot = next) });
+			({ client, socket } = harness);
+			expect(client.restore({
+				userId: 'guest_1', complete: true, users: [{ user_id: 'bob', name: 'Bob' }],
+				rooms: [{ id: 'p1', latestLogId: '40', historyLogId: '1', floor: '1', checkpoint: '40', hasOlder: false }],
+				records: { rooms: [{ room_id: 'p1', log_id: '1', private: true }], messages: [], reactions: [], memberships: memberships.map((user_id, index) => ({ log_id: String(index + 1), room_id: 'p1', user: { user_id }, joined: true })) }
+			})).toBe(true);
+		};
+		restored(['guest_1']);
+		await authenticate(['rooms', 'history'], ['token']);
+		expect(socket.request('room_list').params).toMatchObject({ latest_log_id: '40' });
+		await socket.reply('room_list', { joined: [], left: [] });
+		expect(room('p1')).toMatchObject({ title: 'Private room' });
+		expect(room('p1')?.members).toBeUndefined();
+		// Opening it lists it.
+		const listed = client.listMembers('p1', 0);
+		await socket.reply('room_list', { joined: [{ room_id: 'p1', log_id: '1', private: true, latest_log_id: '40', members: [{ user_id: 'guest_1' }], member_count: 2 }] });
+		await listed;
+		expect(room('p1')).toMatchObject({ title: 'Private room', memberCount: 2, members: [{ user_id: 'guest_1' }] });
+		// Someone who is known to have joined still names it.
+		restored(['guest_1', 'bob']);
+		await authenticate(['rooms', 'history'], ['token']);
+		await socket.reply('room_list', { joined: [], left: [] });
+		expect(room('p1')?.title).toBe('Bob');
+	});
+
+	it('keeps member_count current as people join and leave, those the server did not list included', () => {
+		const change = (log_id: string, user_id: string, joined: boolean) => socket.receive({ method: 'room_update', params: { memberships: [{ log_id, room_id: 'big', members: [{ user: { user_id }, joined }] }] } });
+		const list = (latest_log_id: string, member_count: number) => socket.receive({ method: 'room_update', params: { joined: [{ room_id: 'big', log_id: '30', title: 'Big', latest_log_id, members: [{ user_id: 'guest_1' }, { user_id: 'bob' }], member_count }] } });
+		list('30', 50);
+		change('31', 'carol', true);
+		expect(room('big')?.memberCount).toBe(51);
+		// Told twice, it counts once.
+		change('31', 'carol', true);
+		expect(room('big')?.memberCount).toBe(51);
+		change('32', 'bob', false);
+		expect(room('big')?.memberCount).toBe(50);
+		// Someone never listed was one of the count.
+		change('33', 'dormant', false);
+		expect(room('big')).toMatchObject({ memberCount: 49, members: [{ user_id: 'guest_1' }, { user_id: 'carol' }] });
+		// A listing from before the last two changes: they stay on top of its count, as of its list.
+		list('31', 51);
+		expect(room('big')?.memberCount).toBe(49);
+		// Someone unlisted who came and went, or went and came back, since a listing leaves its count as it was.
+		change('34', 'eve', true);
+		change('35', 'eve', false);
+		change('36', 'fay', false);
+		change('37', 'fay', true);
+		expect(room('big')?.memberCount).toBe(49);
+		list('33', 49);
+		expect(room('big')?.memberCount).toBe(49);
 	});
 
 	it('keeps member_count for a truncated member list until a complete one replaces it, and through an update without members', async () => {

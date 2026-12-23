@@ -21,6 +21,8 @@ describe('private rooms', () => {
 		expect(aloneIn(room('t1'), 'ada')).toBe(false);
 		expect(aloneIn(room('t1', [], { members: members('ada'), memberCount: 3 }), 'ada')).toBe(false);
 		expect(aloneIn(room('t1', [], { members: members('ada') }), undefined)).toBe(false);
+		// A count that says you are the only one agrees with the list.
+		expect(aloneIn(room('t1', [], { members: members('ada'), memberCount: 1 }), 'ada')).toBe(true);
 	});
 
 	it('finds the conversation you already have with someone: untitled, private, just the two of you', () => {
@@ -40,6 +42,8 @@ describe('private rooms', () => {
 	it('says who can see a room', () => {
 		expect(privateRoomLine(['Bob'])).toBe('Private room – only you and Bob can see this room');
 		expect(privateRoomLine(['Bob', 'Carol'])).toBe('Private room – only members can see this room');
+		// A server that listed only some of them: not "only you", nor "only you and Bob".
+		expect([privateRoomLine([], true), privateRoomLine(['Bob'], true)]).toEqual(Array(2).fill('Private room – only members can see this room'));
 		expect(privateRoomLine([])).toBe('Private room – only you can see this room');
 	});
 

@@ -423,8 +423,9 @@ snapshots install like any other record. Room records keep `description` and `pr
 (fixed at creation); an untitled top-level private room's snapshot `title` is
 its other members' names (`peopleTitle`, `namedForMembers`), so everything
 that names a room names it the same way; a room's `members` from a listing come with its
-`member_count` when the server truncated them, kept until a complete list
-replaces it. `types.ts` also knows the system identities (`~server`, `~room`,
+`member_count` when the server truncated them, kept current by memberships until
+another listing replaces it: how many are in a room is `memberTotal`, and
+`hasUnlisted` says the list is short, so no one is taken for absent from it. `types.ts` also knows the system identities (`~server`, `~room`,
 `~private`). Reactions aggregate
 per message (counts per emoji, who reacted, whether you did), entries that
 differ only in U+FE0F as one, shown in their fully-qualified form, and are

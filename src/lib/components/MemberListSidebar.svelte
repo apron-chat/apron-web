@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ChatClient, RoomSnapshot } from '$lib/protocol/client';
+	import { memberTotal, type ChatClient, type RoomSnapshot } from '$lib/protocol/client';
 	import { isSystemId, type Identity } from '$lib/protocol/types';
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
@@ -116,7 +116,7 @@
 	 * A large room's listing may hold only its most recently active members, with the total (§4.2.1). Without the links
 	 * it lists (`ext:remote`), which the list leaves out.
 	 */
-	let total = $derived(room?.members === undefined ? undefined : Math.max(room.memberCount ?? 0, room.members.length) - remote.links.length);
+	let total = $derived(room?.members === undefined ? undefined : memberTotal(room)! - remote.links.length);
 	let changing = $derived(canChange && !session.snapshot.memberChangesUnsupported && Boolean(client) && Boolean(room?.joined));
 	/** The add form is open: it opens from the header's plus, since most visits are to see who is here. */
 	let addOpen = $state(false);
