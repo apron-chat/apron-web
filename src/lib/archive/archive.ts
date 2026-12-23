@@ -169,7 +169,8 @@ export function exportArchive(url: string, snapshot: ClientSnapshot, stored: Sto
 			...recordOf(id),
 			...(latest !== undefined ? { latest_log_id: latest } : {}),
 			...(start !== undefined ? { history_log_id: start } : {}),
-			...(room?.members ? { members: room.members.map((member) => ({ user_id: member.user_id })) } : {})
+			...(room?.members ? { members: room.members.map((member) => ({ user_id: member.user_id })) } : {}),
+			...(room?.memberCount !== undefined ? { member_count: room.memberCount } : {})
 		};
 	};
 	const rooms = [...listed];

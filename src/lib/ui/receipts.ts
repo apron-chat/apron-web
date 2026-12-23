@@ -1,5 +1,5 @@
 import type { RoomSnapshot } from '$lib/protocol/client';
-import { hasUnlisted } from '$lib/protocol/client-views';
+import { hasUnlisted, leftOf } from '$lib/protocol/client-views';
 import { compareLogIds } from '$lib/protocol/reducer';
 import { isSystemId, type Identity } from '$lib/protocol/types';
 import type { Face } from '$lib/design/components/types';
@@ -13,13 +13,13 @@ const NONE: ReadonlyMap<string, Identity[]> = new Map();
  * `ext.settings.read_receipts` `'private'`): each other member under the
  * newest message shown, not a system one, that they have read through, by `message_id`, in
  * the order the room lists them. A reader whose cursor is older than
- * everything shown, who is you, or who is no longer a member (where the
- * members are all known) shows nowhere. Each is the room's member object
+ * everything shown, who is you, or who is no longer a member (not listed,
+ * where all are, or known to have left) shows nowhere. Each is the room's member object
  * where it has one, else just the `user_id`.
  */
 export function receiptsByMessage(
 	timeline: readonly TimelineItem[],
-	room: Pick<RoomSnapshot, 'readers' | 'members' | 'memberCount'> | undefined,
+	room: (Pick<RoomSnapshot, 'readers' | 'members' | 'memberCount'> & { timeline?: Pick<RoomSnapshot['timeline'], 'memberships'> }) | undefined,
 	you: string | undefined
 ): ReadonlyMap<string, Identity[]> {
 	const readers = room?.readers?.filter((reader) => reader.user_id !== you);
@@ -28,12 +28,14 @@ export function receiptsByMessage(
 	// Not on a system message (`~…`), which draws as a line without them: the newest other one before it instead.
 	for (const item of timeline) if (item.kind === 'message' && !isSystemId(item.event.from?.user_id)) ids.push(item.event.message_id);
 	if (!ids.length) return NONE;
+	const everyone = room?.members !== undefined && !hasUnlisted(room);
+	const left = everyone ? undefined : leftOf(room?.timeline?.memberships);
 	const placed = new Map<string, Identity[]>();
 	for (const reader of readers) {
 		const at = newestThrough(ids, reader.message_id);
 		if (at === undefined) continue;
 		const member = room?.members?.find((entry) => entry.user_id === reader.user_id);
-		if (room?.members && !member && !hasUnlisted(room)) continue;
+		if (!member && (everyone || left?.has(reader.user_id))) continue;
 		const person = member ?? { user_id: reader.user_id };
 		const people = placed.get(at);
 		if (people) people.push(person);

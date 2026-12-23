@@ -301,6 +301,9 @@ describe('message helpers', () => {
 		expect(peopleIn(messages, me, []).map((p) => p.id)).toEqual(['sam']);
 		// Only some of the members listed: whoever wrote here may be one too.
 		expect(peopleIn(messages, me, [{ user_id: 'dana' }], 4).map((p) => p.id)).toEqual(expect.arrayContaining(['alice', 'dana', 'sam']));
+		const left = (joinedAgain: boolean) => [{ log_id: '8', entries: [{ user: { user_id: 'alice' }, joined: false }] }, ...(joinedAgain ? [{ log_id: '9', entries: [{ user: { user_id: 'alice' }, joined: true }] }] : [])];
+		expect(peopleIn(messages, me, [{ user_id: 'dana' }], 4, left(false)).map((p) => p.id)).not.toContain('alice');
+		expect(peopleIn(messages, me, [{ user_id: 'dana' }], 4, left(true)).map((p) => p.id)).toContain('alice');
 		expect(peopleIn(messages, me, [{ user_id: 'dana' }], 1).map((p) => p.id)).toEqual(['dana', 'sam']);
 		// Memberships keep the list current: posting without joining does not make a member.
 		expect(peopleIn(messages, me, [{ user_id: 'alice' }]).map((p) => p.id)).toEqual(['alice', 'sam']);

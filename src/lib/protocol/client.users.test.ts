@@ -149,6 +149,7 @@ describe('kept and recorded users', () => {
 
 	it('forgets a removed user (new of {}) with what they sent, reacted and joined, and unlinks a user_id retired into them', async () => {
 		await connect();
+		socket.receive({ method: 'room_update', params: { joined: [{ room_id: 'general', log_id: '10', title: 'General', latest_log_id: '10', history_log_id: '10', members: [] }] } });
 		// Two users show as Ada L; one of them was a guest before, and posted as one.
 		socket.receive({ method: 'message', params: { message_id: '11', log_id: '11', room_id: 'general', from: { user_id: 'guest_9', name: 'Guest 9' }, body: { text: 'as a guest' } } });
 		socket.receive({ method: 'user', params: { new: { user_id: 'ada', name: 'Ada L' }, old: { user_id: 'guest_9' } } });
@@ -224,7 +225,9 @@ describe('kept and recorded users', () => {
 		});
 		expect(snapshot.users.bob).toBeUndefined();
 		expect(snapshot.recordedUsers.bob).toEqual({ user_id: 'bob', name: 'Bob then' });
-		expect(snapshot.rooms[0].members?.map((member) => member.user_id)).toEqual(['bob']);
+		// Memberships alone don't say who else is in it, so there is no member list; one listed is kept current by them.
+		expect(snapshot.rooms[0].members).toBeUndefined();
+		socket.receive({ method: 'room_update', params: { updated: [], joined: [{ room_id: 'general', log_id: '10', title: 'General', latest_log_id: '13', members: [{ user_id: 'bob' }] }] } });
 		// The timeline keeps the record at its log_id for join and leave lines, and a live one after it.
 		expect(snapshot.rooms[0].timeline.memberships).toEqual([
 			{ log_id: '12', entries: [{ user: { user_id: 'bob', name: 'Bob then' }, joined: true }, { user: { user_id: 'carol' }, joined: false }] }

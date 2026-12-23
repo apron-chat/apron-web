@@ -154,7 +154,7 @@ export interface RoomSnapshot {
 	 * (`room_list` with `members`, or `room_update` `joined`) and kept current by
 	 * the memberships received live and in history. Each is the listed or
 	 * recorded user object; render it through the kept one. Undefined until
-	 * anything is known.
+	 * a listing gave them: memberships alone don't say who else is in it.
 	 */
 	members?: Identity[];
 	/**

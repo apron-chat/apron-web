@@ -28,6 +28,9 @@ describe('receiptsByMessage', () => {
 		// Listed only in part, they may still be in it.
 		const some = receiptsByMessage(timeline, { members: [members[0]], memberCount: 2, readers: [{ user_id: 'bob', message_id: '30' }] }, 'ada');
 		expect(Object.fromEntries(some)).toEqual({ '30': [{ user_id: 'bob' }] });
+		// Unless they are known to have left.
+		const memberships = [{ log_id: '29', entries: [{ user: { user_id: 'bob' }, joined: false }] }];
+		expect(receiptsByMessage(timeline, { members: [members[0]], memberCount: 2, timeline: { memberships }, readers: [{ user_id: 'bob', message_id: '30' }] }, 'ada').size).toBe(0);
 	});
 });
 

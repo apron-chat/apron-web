@@ -1047,7 +1047,7 @@
 	let dropping = $state(false);
 	/** Files dropped on the conversation pane's `<main>`. */
 	const dropFiles = fromAction(fileDrop, () => ({ enabled: canAttach, onfiles: stageFiles, onactive: (active: boolean) => (dropping = active) }));
-	let people = $derived(peopleIn([...(activeThread ? timelineMessages(activeRoom) : []), ...messages], session.you, paneRoom?.members, paneRoom?.memberCount));
+	let people = $derived(peopleIn([...(activeThread ? timelineMessages(activeRoom) : []), ...messages], session.you, paneRoom?.members, paneRoom?.memberCount, paneRoom?.timeline.memberships));
 	/** Who isn't someone to mention or add: you, the system identities, guests. */
 	const notMentionable = (user: Identity): boolean => directory.isMe(user.user_id) || isSystemId(user.user_id) || isGuest(user);
 	/** No one, the same each time, so what follows from it doesn't rerun. */
@@ -1504,7 +1504,7 @@
 		const room = activeThread ? undefined : activeRoom;
 		if (!room?.private || room.parentRoomId !== undefined || paneHead !== 'start') return undefined;
 		const others = othersIn(room, session.you?.user_id);
-		const one = room.namedForMembers && others.length === 1 ? directory.person(others[0]) : undefined;
+		const one = room.namedForMembers && others.length === 1 && !hasUnlisted(room) ? directory.person(others[0]) : undefined;
 		const bio = one && keepsBio(session.server) ? directory.bio(one)?.split('\n')[0] : undefined;
 		const count = memberTotal(room);
 		const detail = one ? `@${one.user_id}${bio ? ` · ${bio}` : ''}` : count ? `${count} ${count === 1 ? 'member' : 'members'}` : undefined;

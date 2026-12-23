@@ -39,6 +39,17 @@ async function exported(): Promise<{ source: ChatClient; text: string }> {
 }
 
 describe('exports', () => {
+	it('keeps how many a room has where the server listed only some of them', async () => {
+		const source = started('wss://chat.example/', new MemoryProtocolServer({ unlisted: ['ada'] }).factory);
+		await waitFor(() => Boolean(room(source.snapshot(), 'general')?.loaded));
+		const shown = room(source.snapshot(), 'general')!;
+		expect(shown.memberCount).toBe(shown.members!.length + 1);
+		const { text } = exportArchive(source.url, source.snapshot(), source.storedRecords(), source.roomSyncs(), { now: new Date('2026-10-27T12:00:00Z') });
+		const reader = started('ws://archive.invalid', new ArchiveServer(parseArchive(text)).factory);
+		await waitFor(() => Boolean(room(reader.snapshot(), 'general')?.loaded));
+		expect(room(reader.snapshot(), 'general')?.memberCount).toBe(shown.memberCount);
+	});
+
 	it('reads back as what the client showed, read-only, from a server in the page', async () => {
 		const { source, text } = await exported();
 		const archive = parseArchive(text);

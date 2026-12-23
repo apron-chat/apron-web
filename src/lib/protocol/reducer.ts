@@ -117,6 +117,8 @@ function countChange(known: MemberEntry | undefined, joined: boolean): number {
 interface MemberState {
 	/** The listing that seeded it was complete as of this `log_id`: records at or below it are already in it. */
 	asOf?: string;
+	/** A listing seeded it. Without one the entries are only whoever has records here, never known to be everyone. */
+	listed?: true;
 	entries: Map<string, MemberEntry>;
 	/** How many have joined, listed or not, where the listing said (`member_count`), kept current by memberships. */
 	count?: number;
@@ -450,7 +452,7 @@ export class ProtocolStore {
 	}
 
 	/**
-	 * Start a room's member list from a complete `members` listing (§4.2.1,
+	 * Start a room's member list from a `members` listing (§4.2.1,
 	 * §4.2.3), current as of the room's `latest_log_id` in it (`asOf`).
 	 * Memberships received with a greater `log_id` stay on top of it. `count`: its
 	 * `member_count`, how many joined when it lists only some of them.
@@ -462,12 +464,25 @@ export class ProtocolStore {
 		if (current && asOf !== undefined) {
 			for (const [userId, entry] of current.entries) {
 				if (entry.log_id === undefined || compareLogIds(entry.log_id, asOf) <= 0) continue;
-				if (count !== undefined) count += countChange(entries.get(userId), entry.joined);
+				if (count !== undefined) count += countChange(entries.get(userId) ?? this.memberAsOf(roomId, userId, asOf), entry.joined);
 				entries.set(userId, entry);
 			}
 		}
-		this.memberships.set(roomId, { ...(asOf !== undefined ? { asOf } : {}), entries, ...(count !== undefined ? { count } : {}) });
+		this.memberships.set(roomId, { ...(asOf !== undefined ? { asOf } : {}), listed: true, entries, ...(count !== undefined ? { count } : {}) });
 		this.touched.add(roomId);
+	}
+
+	/**
+	 * What a user the listing left out was as of it (`asOf`), from the first record after it: in the room if that says
+	 * they left, and not if it says they joined. Undefined without one.
+	 */
+	private memberAsOf(roomId: string, userId: string, asOf: string): MemberEntry | undefined {
+		for (const record of this.membershipLogs.get(roomId)?.records ?? []) {
+			if (compareLogIds(record.log_id, asOf) <= 0) continue;
+			const entry = record.entries.find((entry) => entry.user.user_id === userId);
+			if (entry) return { user: entry.user, joined: !entry.joined };
+		}
+		return undefined;
 	}
 
 	/**
@@ -500,9 +515,9 @@ export class ProtocolStore {
 
 	/**
 	 * A room's members (`members`), and how many have joined where its listing said (`member_count`, §4.2.1), since it may
-	 * list only some of them. Both in one, as a snapshot reads them of every room (perf budget).
+	 * list only some of them; `listed` when a listing gave them, rather than records alone. All in one, as a snapshot reads them of every room (perf budget).
 	 */
-	membership(roomId: string): Readonly<Pick<MemberState, 'list' | 'count'>> | undefined {
+	membership(roomId: string): Readonly<Pick<MemberState, 'list' | 'count' | 'listed'>> | undefined {
 		const state = this.memberships.get(roomId);
 		if (state) state.list ??= [...state.entries.values()].filter((entry) => entry.joined).map((entry) => entry.user);
 		return state;

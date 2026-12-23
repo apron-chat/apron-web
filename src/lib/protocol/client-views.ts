@@ -2,7 +2,7 @@
 import { parseOrigins, safeAvatar, serverOrigin } from './embeds';
 import { isLoopback } from './external';
 import { cleanPlainText, withoutBidiOverrides } from './plain-text';
-import { timelineEvents } from './reducer';
+import { timelineEvents, type MembershipRecord } from './reducer';
 import { isJsonObject, isString } from './types';
 import type {
 	JsonObject,
@@ -206,6 +206,19 @@ export function memberTotal(room: Membership): number | undefined {
 /** The server listed only some of a room's members (§4.2.1): anyone not among them could be one too. */
 export function hasUnlisted(room: Membership): boolean {
 	return room.members !== undefined && memberTotal(room)! > room.members.length;
+}
+
+const NOBODY: ReadonlySet<string> = new Set();
+
+/** Who is known to have left a room, by `user_id`, from their newest membership record (§4.2.2): for a room whose list doesn't settle it. */
+export function leftOf(memberships: readonly MembershipRecord[] | undefined): ReadonlySet<string> {
+	if (!memberships?.length) return NOBODY;
+	const left = new Set<string>();
+	for (const record of memberships) for (const { user, joined } of record.entries) {
+		if (joined) left.delete(user.user_id);
+		else left.add(user.user_id);
+	}
+	return left;
 }
 
 /** What an untitled private room is called while its other members aren't known (§4.2.4: its `room_id` is no name, §2.4). */

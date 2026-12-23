@@ -817,12 +817,14 @@ export class ChatClient {
 				const thread = typeof record?.parent_room_id === 'string';
 				const renames = this.store.roomRenames(room.id);
 				const membership = this.store.membership(room.id);
-				const members = this.currentMembers(membership?.list);
+				const known = this.currentMembers(membership?.list);
+				// From records alone (a restored room the server hasn't listed again), they may not be everyone.
+				const members = membership?.listed ? known : undefined;
 				const memberCount = membership?.count;
 				const namedForMembers = untitledPrivate(record);
 				const next: RoomSnapshot = {
 					id: room.id,
-					title: namedForMembers ? this.membersTitle(members, memberCount) : roomTitle(room.id, record),
+					title: namedForMembers ? this.membersTitle(known, !members || hasUnlisted({ members, memberCount })) : roomTitle(room.id, record),
 					...(untitledThread(record) ? { untitled: true as const } : {}),
 					...(namedForMembers ? { namedForMembers: true as const } : {}),
 					joined: room.kind === 'joined',
@@ -4384,14 +4386,14 @@ export class ChatClient {
 	/**
 	 * An untitled private room's title (`peopleTitle`): its members other than
 	 * you, each by the name kept for them, else the one listed, else their
-	 * `user_id`. "Private room" while its members aren't known, or when the
-	 * server listed only you of the `count` who joined (§4.2.1).
+	 * `user_id`. "Private room" while none is known but there may be some
+	 * (`partial`): not listed yet, or the server listed only you (§4.2.1).
 	 */
-	private membersTitle(members: Identity[] | undefined, count: number | undefined): string {
+	private membersTitle(members: Identity[] | undefined, partial: boolean): string {
 		if (!members) return PRIVATE_ROOM;
 		const you = this.you?.user_id;
 		const others = members.filter((member) => member.user_id !== you);
-		if (!others.length && hasUnlisted({ members, memberCount: count })) return PRIVATE_ROOM;
+		if (!others.length && partial) return PRIVATE_ROOM;
 		return peopleTitle(others.map((member) => this.users.get(member.user_id)?.name || member.name || member.user_id));
 	}
 
