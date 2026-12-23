@@ -1,7 +1,7 @@
 /** `ChatClient` internals: per-room state, tuning constants, and pure helpers. */
 import { roomName, titled, UNTITLED } from '../naming';
 import { punctuated, retryAfterLabel } from '../words';
-import { compareLogIds, createTimeline, type ReactionSummary, type TimelineState } from './reducer';
+import { compareLogIds, createTimeline, type MembershipRecord, type ReactionSummary, type TimelineState } from './reducer';
 import { reactionKey } from './custom-emoji';
 import { withoutBidiOverrides } from './plain-text';
 import {
@@ -85,6 +85,8 @@ export interface RoomState {
 	recoveredOn?: number;
 	/** The room as the last snapshot published it (`sameRoomSnapshot`). */
 	published?: RoomSnapshot;
+	/** Who was in a private room only you are left in (`ChatClient.formerMembers`), and what that was worked out from. */
+	former?: { log: readonly MembershipRecord[]; you: string; aliases: number; people: Identity[] | undefined };
 }
 
 export function newRoomState(id: string, kind: RoomKind = 'joined'): RoomState {

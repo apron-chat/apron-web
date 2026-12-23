@@ -226,9 +226,24 @@ export class ProtocolStore {
 
 	/**
 	 * `old` was retired into `next` (§3.3.3), as told: so were the IDs retired into `old` before. Orders the sets of
-	 * two IDs of one person held at the same `log_id` (tieOrder).
+	 * two IDs of one person held at the same `log_id` (tieOrder), and makes their memberships of a room one, so the
+	 * person is counted once, and is gone once `next` leaves: a member if either was, as a server merging two accounts
+	 * keeps every room of both, at the later `log_id`, so neither's older record replays over it.
 	 */
 	noteRetired(old: string, next: string): void {
+		for (const [roomId, state] of this.memberships) {
+			const retired = state.entries.get(old);
+			if (!retired) continue;
+			const current = state.entries.get(next);
+			const joined = retired.joined || current?.joined === true;
+			const log_id = current?.log_id === undefined ? retired.log_id : retired.log_id === undefined || compareLogIds(current.log_id, retired.log_id) >= 0 ? current.log_id : retired.log_id;
+			const user = current && (current.joined || !retired.joined) ? current.user : { ...retired.user, user_id: next };
+			state.entries.delete(old);
+			state.entries.set(next, { user, joined, ...(log_id !== undefined ? { log_id } : {}) });
+			if (state.count !== undefined && current) state.count += Number(joined) - Number(retired.joined) - Number(current.joined);
+			state.list = undefined;
+			this.touched.add(roomId);
+		}
 		for (const targets of this.retiredTargets.values()) if (targets.has(old)) targets.add(next);
 		const targets = this.retiredTargets.get(old) ?? new Set<string>();
 		targets.add(next);

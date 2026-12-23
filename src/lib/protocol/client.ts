@@ -822,9 +822,11 @@ export class ChatClient {
 				const members = membership?.listed ? known : undefined;
 				const memberCount = membership?.count;
 				const namedForMembers = untitledPrivate(record);
+				const partial = namedForMembers && (!members || hasUnlisted({ members, memberCount }));
+				const formerMembers = namedForMembers && members && !partial ? this.formerMembers(room, members) : undefined;
 				const next: RoomSnapshot = {
 					id: room.id,
-					title: namedForMembers ? this.membersTitle(known, !members || hasUnlisted({ members, memberCount })) : roomTitle(room.id, record),
+					title: namedForMembers ? this.membersTitle(known, partial, formerMembers) : roomTitle(room.id, record),
 					...(untitledThread(record) ? { untitled: true as const } : {}),
 					...(namedForMembers ? { namedForMembers: true as const } : {}),
 					joined: room.kind === 'joined',
@@ -853,6 +855,7 @@ export class ChatClient {
 					...(record?.private === true ? this.readersOf(room.id) : {}),
 					...(members ? { members } : {}),
 					...(memberCount !== undefined ? { memberCount } : {}),
+					...(formerMembers ? { formerMembers } : {}),
 					notices: this.notices.get(room.id) ?? NO_NOTICES
 				};
 				// The same object while nothing in it changed: the page then redraws only the rooms that did, where a
@@ -1027,7 +1030,11 @@ export class ChatClient {
 			this.noteRecorded(entry.user, entry.log_id);
 		}
 		for (const user of state.users) this.noteUser(cloneJson(user));
-		for (const [old, next] of Object.entries(state.aliases ?? {})) this.userAliases.set(old, next);
+		for (const [old, next] of Object.entries(state.aliases ?? {})) {
+			// Told again on resuming, a change already held changes nothing (`retireUserId`): the kept memberships are made one now.
+			this.store.noteRetired(old, next);
+			this.userAliases.set(old, next);
+		}
 		for (const sync of state.rooms) {
 			const room = Object.assign(newRoomState(sync.id, 'joined'), {
 				latestLogId: sync.latestLogId, historyLogId: sync.historyLogId, floor: sync.floor, checkpoint: sync.checkpoint,
@@ -4388,21 +4395,45 @@ export class ChatClient {
 	 * you, each by the name kept for them, else the one listed, else their
 	 * `user_id`. "Private room" while none is known but there may be some
 	 * (`partial`): not listed yet, or the server listed only you (§4.2.1).
+	 * With only you left in it, those who were (`former`), as "Bob (left)".
 	 */
-	private membersTitle(members: Identity[] | undefined, partial: boolean): string {
+	private membersTitle(members: Identity[] | undefined, partial: boolean, former: Identity[] | undefined): string {
 		if (!members) return PRIVATE_ROOM;
 		const you = this.you?.user_id;
 		const others = members.filter((member) => member.user_id !== you);
 		if (!others.length && partial) return PRIVATE_ROOM;
-		return peopleTitle(others.map((member) => this.users.get(member.user_id)?.name || member.name || member.user_id));
+		const name = (member: Identity) => this.users.get(member.user_id)?.name || member.name || member.user_id;
+		return former ? `${peopleTitle(former.map(name))} (left)` : peopleTitle(others.map(name));
+	}
+
+	/**
+	 * Who was in a room that only you are left in (`members`, all listed), from the membership records held of it,
+	 * whether or not one says they left: a server may delete an account, and its memberships with it, without a word.
+	 * Undefined with anyone else in it, or when no record names anyone. The same array until the records, you or the
+	 * retired IDs change: a snapshot asks each time.
+	 */
+	private formerMembers(room: RoomState, members: Identity[]): Identity[] | undefined {
+		const you = this.you?.user_id;
+		if (you === undefined || members.some((member) => member.user_id !== you)) return undefined;
+		const log = this.store.membershipLog(room.id);
+		const aliases = this.userAliases.revision;
+		if (room.former?.log === log && room.former.you === you && room.former.aliases === aliases) return room.former.people;
+		const former = new Map<string, Identity>();
+		for (const { entries } of log) for (const { user } of entries) {
+			const id = this.userAliases.get(user.user_id) ?? user.user_id;
+			if (id !== you) former.set(id, id === user.user_id ? user : { ...user, user_id: id });
+		}
+		const people = former.size ? [...former.values()] : undefined;
+		room.former = { log, you, aliases, people };
+		return people;
 	}
 
 	/**
 	 * A room's members under their current `user_id`s (§3.3): a membership of
-	 * an ID retired by a `user_id` change (a guest that became an account) stays
-	 * in the store until the room is listed again, beside the new ID's own, so
-	 * it shows as the identity that replaced it, once. The same array when no
-	 * member's ID is retired.
+	 * an ID retired by a `user_id` change (a guest that became an account) that
+	 * reached the store after the change (one held before it, or restored with
+	 * it, is made one with the new ID's, `noteRetired`) shows as the identity that replaced it, once. The
+	 * same array when no member's ID is retired.
 	 */
 	private currentMembers(members: Identity[] | undefined): Identity[] | undefined {
 		if (!members || !members.some((member) => this.userAliases.has(member.user_id))) return members;

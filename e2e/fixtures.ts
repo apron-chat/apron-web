@@ -213,6 +213,11 @@ export class Preview {
 		return this.page.evaluate(([room, description]) => (window as any).__apronPreview.describe(room, description), [room, description] as const);
 	}
 
+	/** Someone else leaves a room, delivered live. */
+	leave(room: string, user: string): Promise<void> {
+		return this.page.evaluate(([room, user]) => (window as any).__apronPreview.leave(room, user), [room, user] as const);
+	}
+
 	/** Someone else posts a message, delivered live. Returns its `message_id`. */
 	post(room: string, from: string, body: string | Record<string, unknown>, fields: Record<string, unknown> = {}): Promise<string> {
 		return this.page.evaluate(
