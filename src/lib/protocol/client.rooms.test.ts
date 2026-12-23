@@ -650,7 +650,15 @@ describe('room records and membership', () => {
 		expect(room('p1')?.title).toBe('Bob, cy (left)');
 		// Another account of yours, merged into this one since, is no one else.
 		socket.receive({ method: 'user', params: { new: { user_id: 'guest_1' }, old: { user_id: 'cy' } } });
-		expect(room('p1')?.title).toBe('Bob (left)');
+		expect(room('p1')).toMatchObject({ title: 'Bob (left)', members: [{ user_id: 'guest_1' }], memberCount: 1 });
+	});
+
+	it('keeps a merged account in a room either account was in', () => {
+		socket.receive({ method: 'room_update', params: { joined: [{ room_id: 'p4', log_id: '30', private: true, latest_log_id: '30', members: [{ user_id: 'guest_1' }, { user_id: 'bob' }], member_count: 2 }] } });
+		socket.receive({ method: 'room_update', params: { memberships: [{ log_id: '31', room_id: 'p4', members: [{ user: { user_id: 'cy' }, joined: true }] }] } });
+		socket.receive({ method: 'room_update', params: { memberships: [{ log_id: '32', room_id: 'p4', members: [{ user: { user_id: 'bob', name: 'Bob' }, joined: false }] }] } });
+		socket.receive({ method: 'user', params: { new: { user_id: 'bob', name: 'Bob' }, old: { user_id: 'cy' } } });
+		expect(room('p4')).toMatchObject({ title: 'Bob', members: [{ user_id: 'guest_1' }, { user_id: 'bob' }], memberCount: 2 });
 	});
 
 	it('counts a guest who became an account once', () => {
@@ -681,11 +689,11 @@ describe('room records and membership', () => {
 
 	it('does not take the memberships it kept for all of a restored room’s members', async () => {
 		// The one room with nothing new since the last visit isn't listed again: only your own join was kept.
-		const restored = (memberships: string[]) => {
+		const restored = (memberships: string[], aliases?: Record<string, string>) => {
 			harness = startClient({ storage: new Map([['apron.session:ws://fake.test/', 'session-1']]), onSnapshot: (next) => (snapshot = next) });
 			({ client, socket } = harness);
 			expect(client.restore({
-				userId: 'guest_1', complete: true, users: [{ user_id: 'bob', name: 'Bob' }],
+				userId: 'guest_1', complete: true, users: [{ user_id: 'bob', name: 'Bob' }, { user_id: 'dana', name: 'Dana' }], ...(aliases ? { aliases } : {}),
 				rooms: [{ id: 'p1', latestLogId: '40', historyLogId: '1', floor: '1', checkpoint: '40', hasOlder: false }],
 				records: { rooms: [{ room_id: 'p1', log_id: '1', private: true }], messages: [], reactions: [], memberships: memberships.map((user_id, index) => ({ log_id: String(index + 1), room_id: 'p1', user: { user_id }, joined: true })) }
 			})).toBe(true);
@@ -706,6 +714,13 @@ describe('room records and membership', () => {
 		await authenticate(['rooms', 'history'], ['token']);
 		await socket.reply('room_list', { joined: [], left: [] });
 		expect(room('p1')?.title).toBe('Bob');
+		// A guest who became an account, as kept: gone once the account leaves.
+		restored(['guest_1', 'guest_7'], { guest_7: 'dana' });
+		await authenticate(['rooms', 'history'], ['token']);
+		await socket.reply('room_list', { joined: [], left: [] });
+		expect(room('p1')?.title).toBe('Dana');
+		socket.receive({ method: 'room_update', params: { memberships: [{ log_id: '41', room_id: 'p1', members: [{ user: { user_id: 'dana' }, joined: false }] }] } });
+		expect(room('p1')?.title).toBe('Private room');
 	});
 
 	it('keeps member_count current as people join and leave, those the server did not list included', () => {

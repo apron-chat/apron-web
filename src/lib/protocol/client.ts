@@ -1030,7 +1030,11 @@ export class ChatClient {
 			this.noteRecorded(entry.user, entry.log_id);
 		}
 		for (const user of state.users) this.noteUser(cloneJson(user));
-		for (const [old, next] of Object.entries(state.aliases ?? {})) this.userAliases.set(old, next);
+		for (const [old, next] of Object.entries(state.aliases ?? {})) {
+			// Told again on resuming, a change already held changes nothing (`retireUserId`): the kept memberships are made one now.
+			this.store.noteRetired(old, next);
+			this.userAliases.set(old, next);
+		}
 		for (const sync of state.rooms) {
 			const room = Object.assign(newRoomState(sync.id, 'joined'), {
 				latestLogId: sync.latestLogId, historyLogId: sync.historyLogId, floor: sync.floor, checkpoint: sync.checkpoint,
@@ -4427,8 +4431,8 @@ export class ChatClient {
 	/**
 	 * A room's members under their current `user_id`s (§3.3): a membership of
 	 * an ID retired by a `user_id` change (a guest that became an account) that
-	 * reached the store after the change (one from before it is moved to the
-	 * new ID, `noteRetired`) shows as the identity that replaced it, once. The
+	 * reached the store after the change (one held before it, or restored with
+	 * it, is made one with the new ID's, `noteRetired`) shows as the identity that replaced it, once. The
 	 * same array when no member's ID is retired.
 	 */
 	private currentMembers(members: Identity[] | undefined): Identity[] | undefined {
