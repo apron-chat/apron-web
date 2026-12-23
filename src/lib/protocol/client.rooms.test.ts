@@ -659,6 +659,24 @@ describe('room records and membership', () => {
 		socket.receive({ method: 'room_update', params: { memberships: [{ log_id: '31', room_id: 'big', members: [{ user: { user_id: 'dana' }, joined: true }] }] } });
 		expect(room('big')?.members?.map((member) => member.user_id)).toEqual(['guest_1', 'dana']);
 		expect(room('big')?.memberCount).toBe(2);
+		// Gone once they leave, though they joined under both.
+		socket.receive({ method: 'room_update', params: { memberships: [{ log_id: '32', room_id: 'big', members: [{ user: { user_id: 'dana' }, joined: false }] }] } });
+		expect(room('big')?.members?.map((member) => member.user_id)).toEqual(['guest_1']);
+		expect(room('big')?.memberCount).toBe(1);
+	});
+
+	it('counts two accounts merged into one once', () => {
+		socket.receive({ method: 'room_update', params: { joined: [{ room_id: 'p2', log_id: '30', private: true, latest_log_id: '30', members: [{ user_id: 'guest_1' }, { user_id: 'bob' }, { user_id: 'cy' }], member_count: 3 }] } });
+		socket.receive({ method: 'user', params: { new: { user_id: 'bob', name: 'Bob' }, old: { user_id: 'cy' } } });
+		expect(room('p2')).toMatchObject({ title: 'Bob', memberCount: 2 });
+		socket.receive({ method: 'room_update', params: { memberships: [{ log_id: '31', room_id: 'p2', members: [{ user: { user_id: 'bob' }, joined: false }] }] } });
+		expect(room('p2')).toMatchObject({ title: 'Bob (left)', memberCount: 1 });
+	});
+
+	it('takes no one for gone from a private room whose `member_count` says someone is unlisted', () => {
+		socket.receive({ method: 'room_update', params: { joined: [{ room_id: 'p3', log_id: '30', private: true, latest_log_id: '32', members: [{ user_id: 'guest_1' }], member_count: 2 }], memberships: [{ log_id: '31', room_id: 'p3', members: [{ user: { user_id: 'bob', name: 'Bob' }, joined: true }] }] } });
+		expect(room('p3')?.title).toBe('Private room');
+		expect(room('p3')?.formerMembers).toBeUndefined();
 	});
 
 	it('does not take the memberships it kept for all of a restored room’s members', async () => {

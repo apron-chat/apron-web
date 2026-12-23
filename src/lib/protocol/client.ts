@@ -820,13 +820,13 @@ export class ChatClient {
 				const known = this.currentMembers(membership?.list);
 				// From records alone (a restored room the server hasn't listed again), they may not be everyone.
 				const members = membership?.listed ? known : undefined;
-				// A guest who became an account is one of the count under each `user_id`, and one person in the list.
-				const memberCount = membership?.count === undefined ? undefined : membership.count - ((membership.list?.length ?? 0) - (known?.length ?? 0));
+				const memberCount = membership?.count;
 				const namedForMembers = untitledPrivate(record);
-				const formerMembers = namedForMembers && members ? this.formerMembers(room.id, members, memberCount) : undefined;
+				const partial = namedForMembers && (!members || hasUnlisted({ members, memberCount }));
+				const formerMembers = namedForMembers && members && !partial ? this.formerMembers(room, members) : undefined;
 				const next: RoomSnapshot = {
 					id: room.id,
-					title: namedForMembers ? this.membersTitle(known, !members || hasUnlisted({ members, memberCount }), formerMembers) : roomTitle(room.id, record),
+					title: namedForMembers ? this.membersTitle(known, partial, formerMembers) : roomTitle(room.id, record),
 					...(untitledThread(record) ? { untitled: true as const } : {}),
 					...(namedForMembers ? { namedForMembers: true as const } : {}),
 					joined: room.kind === 'joined',
@@ -4405,25 +4405,31 @@ export class ChatClient {
 	/**
 	 * Who was in a room that only you are left in (`members`, all listed), from the membership records held of it,
 	 * whether or not one says they left: a server may delete an account, and its memberships with it, without a word.
-	 * Undefined with anyone else in it, or when no record names anyone.
+	 * Undefined with anyone else in it, or when no record names anyone. The same array until the records, you or the
+	 * retired IDs change: a snapshot asks each time.
 	 */
-	private formerMembers(roomId: string, members: Identity[], memberCount: number | undefined): Identity[] | undefined {
+	private formerMembers(room: RoomState, members: Identity[]): Identity[] | undefined {
 		const you = this.you?.user_id;
-		if (you === undefined || members.some((member) => member.user_id !== you) || hasUnlisted({ members, memberCount })) return undefined;
+		if (you === undefined || members.some((member) => member.user_id !== you)) return undefined;
+		const log = this.store.membershipLog(room.id);
+		const aliases = this.userAliases.revision;
+		if (room.former?.log === log && room.former.you === you && room.former.aliases === aliases) return room.former.people;
 		const former = new Map<string, Identity>();
-		for (const { entries } of this.store.membershipLog(roomId)) for (const { user } of entries) {
+		for (const { entries } of log) for (const { user } of entries) {
 			const id = this.userAliases.get(user.user_id) ?? user.user_id;
 			if (id !== you) former.set(id, id === user.user_id ? user : { ...user, user_id: id });
 		}
-		return former.size ? [...former.values()] : undefined;
+		const people = former.size ? [...former.values()] : undefined;
+		room.former = { log, you, aliases, people };
+		return people;
 	}
 
 	/**
 	 * A room's members under their current `user_id`s (§3.3): a membership of
-	 * an ID retired by a `user_id` change (a guest that became an account) stays
-	 * in the store until the room is listed again, beside the new ID's own, so
-	 * it shows as the identity that replaced it, once. The same array when no
-	 * member's ID is retired.
+	 * an ID retired by a `user_id` change (a guest that became an account) that
+	 * reached the store after the change (one from before it is moved to the
+	 * new ID, `noteRetired`) shows as the identity that replaced it, once. The
+	 * same array when no member's ID is retired.
 	 */
 	private currentMembers(members: Identity[] | undefined): Identity[] | undefined {
 		if (!members || !members.some((member) => this.userAliases.has(member.user_id))) return members;

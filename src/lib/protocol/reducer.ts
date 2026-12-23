@@ -226,9 +226,22 @@ export class ProtocolStore {
 
 	/**
 	 * `old` was retired into `next` (§3.3.3), as told: so were the IDs retired into `old` before. Orders the sets of
-	 * two IDs of one person held at the same `log_id` (tieOrder).
+	 * two IDs of one person held at the same `log_id` (tieOrder), and makes their memberships of a room one, the newer,
+	 * so the person is counted once, and is gone once `next` leaves.
 	 */
 	noteRetired(old: string, next: string): void {
+		for (const [roomId, state] of this.memberships) {
+			const retired = state.entries.get(old);
+			if (!retired) continue;
+			const current = state.entries.get(next);
+			// One a listing gave is as of the listing, so any record kept beside it is newer.
+			const newer = !current || (retired.log_id !== undefined && (current.log_id === undefined || compareLogIds(retired.log_id, current.log_id) > 0)) ? retired : current;
+			state.entries.delete(old);
+			state.entries.set(next, newer === retired ? { ...retired, user: { ...retired.user, user_id: next } } : newer);
+			if (state.count !== undefined && current) state.count += Number(newer.joined) - Number(retired.joined) - Number(current.joined);
+			state.list = undefined;
+			this.touched.add(roomId);
+		}
 		for (const targets of this.retiredTargets.values()) if (targets.has(old)) targets.add(next);
 		const targets = this.retiredTargets.get(old) ?? new Set<string>();
 		targets.add(next);

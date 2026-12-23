@@ -110,7 +110,7 @@ export function topLevelRooms(rooms: readonly RoomSnapshot[]): RoomSnapshot[] {
 }
 
 /**
- * Whether two snapshots of a room say the same: every field the same value, `renames`, `members` and `formerMembers` (made afresh
+ * Whether two snapshots of a room say the same: every field the same value, `renames` and `members` (made afresh
  * each time, or not) item by item.
  */
 export function sameRoomSnapshot(a: RoomSnapshot, b: RoomSnapshot): boolean {
@@ -121,7 +121,6 @@ export function sameRoomSnapshot(a: RoomSnapshot, b: RoomSnapshot): boolean {
 		if (a[key] === b[key]) continue;
 		if (key === 'renames' && sameItems(a.renames, b.renames, (x, y) => x.log_id === y.log_id && x.title === y.title && x.previous === y.previous)) continue;
 		if (key === 'members' && sameItems(a.members, b.members, (x, y) => x === y)) continue;
-		if (key === 'formerMembers' && sameItems(a.formerMembers, b.formerMembers, (x, y) => x === y || (x.user_id === y.user_id && x.name === y.name))) continue;
 		if (key === 'readers' && sameItems(a.readers, b.readers, (x, y) => x.user_id === y.user_id && x.message_id === y.message_id)) continue;
 		return false;
 	}
