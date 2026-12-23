@@ -58,8 +58,9 @@ export interface RoomSnapshot {
 	untitled?: true;
 	/**
 	 * A top-level private room without a title (§4.2.4): `title` is its other
-	 * members' names (`peopleTitle`), "You" when no one else is left, or
-	 * "Private room" when the server listed none of the others.
+	 * members' names (`peopleTitle`), "Private room" when the server listed
+	 * none of the others, or with no one else left, who was in it, as "Bob
+	 * (left)" (`formerMembers`), else "You".
 	 */
 	namedForMembers?: true;
 	/**
@@ -163,6 +164,8 @@ export interface RoomSnapshot {
 	 * (`hasUnlisted`): read how many there are with `memberTotal`, not from `members`.
 	 */
 	memberCount?: number;
+	/** Who was in an untitled private room (`namedForMembers`) that only you are left in, where a record here says; absent otherwise. */
+	formerMembers?: Identity[];
 	/** Transient notices shown in this room this session, in arrival order. */
 	notices: readonly Notice[];
 }

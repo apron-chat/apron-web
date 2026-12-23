@@ -820,11 +820,13 @@ export class ChatClient {
 				const known = this.currentMembers(membership?.list);
 				// From records alone (a restored room the server hasn't listed again), they may not be everyone.
 				const members = membership?.listed ? known : undefined;
-				const memberCount = membership?.count;
+				// A guest who became an account is one of the count under each `user_id`, and one person in the list.
+				const memberCount = membership?.count === undefined ? undefined : membership.count - ((membership.list?.length ?? 0) - (known?.length ?? 0));
 				const namedForMembers = untitledPrivate(record);
+				const formerMembers = namedForMembers && members ? this.formerMembers(room.id, members, memberCount) : undefined;
 				const next: RoomSnapshot = {
 					id: room.id,
-					title: namedForMembers ? this.membersTitle(known, !members || hasUnlisted({ members, memberCount })) : roomTitle(room.id, record),
+					title: namedForMembers ? this.membersTitle(known, !members || hasUnlisted({ members, memberCount }), formerMembers) : roomTitle(room.id, record),
 					...(untitledThread(record) ? { untitled: true as const } : {}),
 					...(namedForMembers ? { namedForMembers: true as const } : {}),
 					joined: room.kind === 'joined',
@@ -853,6 +855,7 @@ export class ChatClient {
 					...(record?.private === true ? this.readersOf(room.id) : {}),
 					...(members ? { members } : {}),
 					...(memberCount !== undefined ? { memberCount } : {}),
+					...(formerMembers ? { formerMembers } : {}),
 					notices: this.notices.get(room.id) ?? NO_NOTICES
 				};
 				// The same object while nothing in it changed: the page then redraws only the rooms that did, where a
@@ -4388,13 +4391,31 @@ export class ChatClient {
 	 * you, each by the name kept for them, else the one listed, else their
 	 * `user_id`. "Private room" while none is known but there may be some
 	 * (`partial`): not listed yet, or the server listed only you (§4.2.1).
+	 * With only you left in it, those who were (`former`), as "Bob (left)".
 	 */
-	private membersTitle(members: Identity[] | undefined, partial: boolean): string {
+	private membersTitle(members: Identity[] | undefined, partial: boolean, former: Identity[] | undefined): string {
 		if (!members) return PRIVATE_ROOM;
 		const you = this.you?.user_id;
 		const others = members.filter((member) => member.user_id !== you);
 		if (!others.length && partial) return PRIVATE_ROOM;
-		return peopleTitle(others.map((member) => this.users.get(member.user_id)?.name || member.name || member.user_id));
+		const name = (member: Identity) => this.users.get(member.user_id)?.name || member.name || member.user_id;
+		return former ? `${peopleTitle(former.map(name))} (left)` : peopleTitle(others.map(name));
+	}
+
+	/**
+	 * Who was in a room that only you are left in (`members`, all listed), from the membership records held of it,
+	 * whether or not one says they left: a server may delete an account, and its memberships with it, without a word.
+	 * Undefined with anyone else in it, or when no record names anyone.
+	 */
+	private formerMembers(roomId: string, members: Identity[], memberCount: number | undefined): Identity[] | undefined {
+		const you = this.you?.user_id;
+		if (you === undefined || members.some((member) => member.user_id !== you) || hasUnlisted({ members, memberCount })) return undefined;
+		const former = new Map<string, Identity>();
+		for (const { entries } of this.store.membershipLog(roomId)) for (const { user } of entries) {
+			const id = this.userAliases.get(user.user_id) ?? user.user_id;
+			if (id !== you) former.set(id, id === user.user_id ? user : { ...user, user_id: id });
+		}
+		return former.size ? [...former.values()] : undefined;
 	}
 
 	/**

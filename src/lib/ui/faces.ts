@@ -18,8 +18,9 @@ export function facesOf(people: readonly Identity[]): Face[] {
 	return people.map((person) => faceOf(person, people.length === 1));
 }
 
-/** Who a private room is with: the others in it, or you, alone in it. */
-export function roomFaces(room: Pick<RoomSnapshot, 'members'>, you: Identity | undefined): Face[] {
+/** Who a private room is with: the others in it, or who was before they left (without a status), or you, alone in it. */
+export function roomFaces(room: Pick<RoomSnapshot, 'members' | 'formerMembers'>, you: Identity | undefined): Face[] {
 	const others = othersIn(room, you?.user_id);
+	if (!others.length && room.formerMembers) return room.formerMembers.map((person) => faceOf(person, false));
 	return facesOf(others.length ? others : you ? [you] : []);
 }

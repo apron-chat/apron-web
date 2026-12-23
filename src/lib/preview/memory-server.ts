@@ -1096,6 +1096,12 @@ export class MemoryProtocolServer {
 		this.rooms.delete(room.room_id);
 		for (const thread of [...this.rooms.values()]) if (thread.parent_room_id === room.room_id) this.rooms.delete(thread.room_id);
 	}
+	/** Someone else leaves a room (§4.2.2), told live to its members. */
+	leave(roomId: string, userId: string): void {
+		const room = this.rooms.get(roomId);
+		if (room) this.changeMember(room, userId, false, () => {}, () => {});
+	}
+
 	/** Adds or removes another user (§4.2.2): a membership record in `room_update` to the room's members, before and after. */
 	private changeMember(room: PreviewRoom, userId: string, joined: boolean, reply: (result?: JsonObject) => void, fail: (message: string) => void): void {
 		const user = this.people[userId];
