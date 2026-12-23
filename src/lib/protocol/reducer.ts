@@ -495,15 +495,17 @@ export class ProtocolStore {
 	 * known about the room's members.
 	 */
 	members(roomId: string): Identity[] | undefined {
-		const state = this.memberships.get(roomId);
-		if (!state) return undefined;
-		state.list ??= [...state.entries.values()].filter((entry) => entry.joined).map((entry) => entry.user);
-		return state.list;
+		return this.membership(roomId)?.list;
 	}
 
-	/** How many have joined the room, where its listing said (`member_count`, §4.2.1): `members` may be only some of them. */
-	memberCount(roomId: string): number | undefined {
-		return this.memberships.get(roomId)?.count;
+	/**
+	 * A room's members (`members`), and how many have joined where its listing said (`member_count`, §4.2.1), since it may
+	 * list only some of them. Both in one, as a snapshot reads them of every room (perf budget).
+	 */
+	membership(roomId: string): Readonly<Pick<MemberState, 'list' | 'count'>> | undefined {
+		const state = this.memberships.get(roomId);
+		if (state) state.list ??= [...state.entries.values()].filter((entry) => entry.joined).map((entry) => entry.user);
+		return state;
 	}
 
 	/**

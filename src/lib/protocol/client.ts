@@ -816,8 +816,9 @@ export class ChatClient {
 				const record = this.store.room(room.id);
 				const thread = typeof record?.parent_room_id === 'string';
 				const renames = this.store.roomRenames(room.id);
-				const members = this.currentMembers(this.store.members(room.id));
-				const memberCount = this.store.memberCount(room.id);
+				const membership = this.store.membership(room.id);
+				const members = this.currentMembers(membership?.list);
+				const memberCount = membership?.count;
 				const namedForMembers = untitledPrivate(record);
 				const next: RoomSnapshot = {
 					id: room.id,
