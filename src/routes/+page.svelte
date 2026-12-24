@@ -1050,8 +1050,13 @@
 	/** Files dropped on the conversation pane's `<main>`. */
 	const dropFiles = fromAction(fileDrop, () => ({ enabled: canAttach, onfiles: stageFiles, onactive: (active: boolean) => (dropping = active) }));
 	let people = $derived(peopleIn([...(activeThread ? timelineMessages(activeRoom) : []), ...messages], session.you, paneRoom?.members, paneRoom?.memberCount, paneRoom?.timeline.memberships));
-	/** Who isn't someone to mention or add: you, the system identities, guests, and those waiting in a lobby. */
-	const notMentionable = (user: Identity): boolean => directory.isMe(user.user_id) || isSystemId(user.user_id) || isGuest(user) || isWaiting(user);
+	/** Who isn't someone to mention or add: you, the system identities, guests. */
+	const notMentionable = (user: Identity): boolean => directory.isMe(user.user_id) || isSystemId(user.user_id) || isGuest(user);
+	/**
+	 * Who isn't someone to add for being mentioned: those, and accounts waiting in a lobby, whom the server adds nowhere
+	 * until they're welcomed, though a moderator may mention one anywhere, as `/welcome @…` does.
+	 */
+	const notAddable = (user: Identity): boolean => notMentionable(user) || isWaiting(user);
 	/** No one, the same each time, so what follows from it doesn't rerun. */
 	const NO_ONE_OUTSIDE: { id: string; role?: string }[] = [];
 	const NO_NAMES: string[] = [];
@@ -1143,7 +1148,7 @@
 		const room = { members, memberCount: paneMemberCount };
 		// Only a draft that starts with `/` may be a command: only then is its text read here, on each key.
 		if (drafts.slashed && composerAction(drafts.text, { command: session.capabilities.command, rooms: false }).kind !== 'message') return NO_ONE_OUTSIDE;
-		const skip = (userId: string) => notMentionable(directory.person({ user_id: userId }) ?? { user_id: userId });
+		const skip = (userId: string) => notAddable(directory.person({ user_id: userId }) ?? { user_id: userId });
 		const roleOf = new Map<string, string>();
 		if (draftRoles.length) {
 			const memberIds = new Set(members.map((member) => member.user_id));

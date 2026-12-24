@@ -32,7 +32,7 @@ export function isGuest(user: Identity): boolean {
 /**
  * Whether `user` waits in a lobby for an admin or moderator to let them in: the `waiting` role, which a server with a
  * lobby gives the account a newcomer makes (recipes/welcome_lobby.md). Until then the server adds them to no room, so
- * they're never offered to add, nor to mention from outside a room, as guests aren't.
+ * they're never offered to add, whether picked or mentioned.
  */
 export function isWaiting(user: Identity): boolean {
 	return Array.isArray(user.roles) && user.roles.includes('waiting');
