@@ -9,7 +9,6 @@
 	import { messageOf, Task } from '$lib/ui/task.svelte';
 	import { addMembers, couldNotAdd, isGuest, isWaiting, roleSets, userIdToAdd } from '$lib/ui/members';
 	import { matching, pickable } from '$lib/ui/people';
-	import type { SessionView } from '$lib/ui/session.svelte';
 
 	/**
 	 * The member list's +: adds the people picked to the open room or thread (`room_join` with each `user_id`, §4.2.2),
@@ -21,12 +20,11 @@
 	 */
 	interface Props {
 		client: ChatClient;
-		session: SessionView;
 		room: RoomSnapshot;
 		/** It closed: done, or put away. */
 		onclose: () => void;
 	}
-	let { client, session, room, onclose }: Props = $props();
+	let { client, room, onclose }: Props = $props();
 
 	/** The most people listed at once: typing narrows it. */
 	const PEOPLE_SHOWN = 50;
@@ -44,7 +42,7 @@
 
 	let memberIds = $derived(new Set((room.members ?? []).map((member) => member.user_id)));
 	/** People the session knows who aren't members yet, but you, the system identities and those waiting in a lobby, by name. */
-	let others = $derived(pickable(Object.values(session.snapshot.users).filter((user) => !memberIds.has(user.user_id) && !isWaiting(user))));
+	let others = $derived(pickable(directory.known().filter((user) => !memberIds.has(user.user_id) && !isWaiting(user))));
 	/** Some of them look like guests: Hide guests is offered. */
 	let guests = $derived(others.some(isGuest));
 	/** Those offered: all of them, or, while Hide guests is ticked, all but the guests. */

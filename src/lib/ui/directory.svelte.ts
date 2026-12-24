@@ -346,9 +346,19 @@ class Directory {
 		return false;
 	}
 
-	/** Everyone the session knows (`snapshot.users`), from a record replaced only when they change. */
+	/**
+	 * Everyone the session knows (`snapshot.users`) as they are now: a `user_id` a change retired (§3.3.3) is the
+	 * identity that replaced it, whose old records show as theirs, not someone else to offer, whatever is still kept of
+	 * it. The same array until they change.
+	 */
+	private readonly live = $derived.by(() => {
+		const { users, userAliases } = this.users;
+		return Object.values(users).filter((user) => userAliases[user.user_id] === undefined);
+	});
+
+	/** Everyone the session knows, as people to pick, mention or add (`live`). */
 	known(): Identity[] {
-		return Object.values(this.users.users);
+		return this.live;
 	}
 
 	isMe(userId: string): boolean {

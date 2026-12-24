@@ -111,8 +111,10 @@ describe('directory', () => {
 		expect(renderMarkdown('@ada @guest_9 @bo', directory.resolve)).toBe(
 			'<button type="button" class="ap-chip ap-mention ap-mention-me" data-user-id="ada" title="@ada">@Ada (ada)</button> <button type="button" class="ap-chip ap-mention" data-user-id="guest_9" title="@guest_9">@Ada (guest_9)</button> <button type="button" class="ap-chip ap-mention" data-user-id="bo" title="@bo">@Bo</button>'
 		);
-		// An old message of Ada's renders under her kept name, and a retired ID counts as the identity that replaced it.
-		directory.apply(snapshot([ada, bo], { recordedUsers: { guest_2: { user_id: 'guest_2', name: 'Ada' } }, userAliases: { guest_2: 'ada' } }), undefined);
+		// An old message of Ada's renders under her kept name, and a retired ID counts as the identity that replaced it,
+		// whatever is still kept of it: it's no one else to know, mention or add.
+		directory.apply(snapshot([ada, bo, { user_id: 'guest_2', name: 'Guest' }], { recordedUsers: { guest_2: { user_id: 'guest_2', name: 'Ada' } }, userAliases: { guest_2: 'ada' } }), undefined);
+		expect(directory.known().map((user) => user.user_id)).toEqual(['ada', 'bo']);
 		expect(directory.name({ user_id: 'guest_2', name: 'Guest' })).toBe('Ada');
 		expect(directory.sharesName({ user_id: 'guest_2', name: 'Guest' })).toBe(false);
 		expect(directory.sharesName(ada)).toBe(false);

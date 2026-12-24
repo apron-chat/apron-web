@@ -49,7 +49,7 @@
 
 	let you = $derived(session.you?.user_id);
 	/** Everyone the session knows but you and the system identities, by name. */
-	let known = $derived(pickable(Object.values(session.snapshot.users)));
+	let known = $derived(pickable(directory.known()));
 	/** Those whose name or `@user_id` holds what's typed. */
 	let people = $derived(matching(known, query, PEOPLE_SHOWN).map(pickPerson));
 	let chosen = $derived(chosenIds.map((id) => pickPerson(directory.person({ user_id: id }) ?? { user_id: id })));
