@@ -25,9 +25,12 @@ describe('adding a member', () => {
 });
 
 describe('who is offered to add', () => {
-	it('leaves out guests: a guest_ user_id (§3.2) or the guest role', () => {
+	it('leaves out guests: the guest role, or without roles a guest_ user_id (§3.2)', () => {
+		// As servers send a guest outside a lobby: no roles at all.
 		expect(isGuest({ user_id: 'guest_1234' })).toBe(true);
+		// In a lobby (recipes/welcome_lobby.md), welcomed or not.
 		expect(isGuest({ user_id: 'ada', roles: ['guest'] })).toBe(true);
+		expect(isGuest({ user_id: 'guest_3', roles: ['guest', 'welcomed'] })).toBe(true);
 		expect(isGuest({ user_id: 'ada', roles: ['admin'] })).toBe(false);
 		expect(isGuest({ user_id: 'guestbook' })).toBe(false);
 		expect(isGuest({ user_id: 'preview_guest' })).toBe(false);
