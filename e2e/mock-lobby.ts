@@ -120,6 +120,18 @@ export class MockLobby {
 	}
 
 	/**
+	 * A guest came into the lobby, as the servers have it: its join is logged, a record whose `user` carries no roles,
+	 * and then those already there get its current object, roles and all, so they see it's a guest (§3.3.3).
+	 */
+	#arrived(conn: Connection): void {
+		const memberships = [{ log_id: String(++this.#logId), room_id: 'lobby', members: [{ user: { user_id: conn.you!.user_id, name: conn.you!.name }, joined: true }] }];
+		for (const other of this.#others(conn)) {
+			this.#send(other, { method: 'room_update', params: { memberships } });
+			this.#send(other, { method: 'user', params: { new: conn.you } });
+		}
+	}
+
+	/**
 	 * The guest on `conn` is now the waiting account `you`: the account's join of the lobby is logged, then everyone, the
 	 * connection itself too, gets `user` `new` with `old`, so what the guest posted shows as the account's (§3.3.3).
 	 */
@@ -145,7 +157,10 @@ export class MockLobby {
 			};
 			if (frame.method === 'ping') return this.#send(conn, { method: 'pong' });
 			if (frame.method === 'auth') {
-				if (params.scheme === 'guest' && this.open) return signIn({ user_id: `guest_${++this.#guests}`, name: `Guest ${this.#guests}`, roles: ['guest'] });
+				if (params.scheme === 'guest' && this.open) {
+					signIn({ user_id: `guest_${++this.#guests}`, name: `Guest ${this.#guests}`, roles: ['guest'] });
+					return this.#arrived(conn);
+				}
 				if (params.scheme === 'token' && params.token === ADMIN_TOKEN) return signIn({ user_id: 'ada', name: 'Ada', roles: ['admin'] }, ADMIN_TOKEN);
 				if (params.scheme === 'token' && params.token === INVITE_TOKEN) return signIn({ user_id: 'iris', name: 'Iris' }, 'iris-token');
 				if (params.scheme === 'webauthn' && params.action === 'register' && conn.you) {

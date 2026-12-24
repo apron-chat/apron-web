@@ -25,11 +25,12 @@ const connected = (page: Page) => expect(page.getByTestId('connection-status')).
 const signInForm = (page: Page) => page.getByRole('form', { name: 'Sign in' });
 /** The ways in the sign-in screen offers. */
 const ways = (page: Page) => signInForm(page).getByRole('radiogroup', { name: 'Sign in with' }).getByRole('radio');
-const guestBadge = (viewer: Preview, text: string) => viewer.message(text).locator('.ap-role', { hasText: 'guest' });
+/** The badge of `role` on the message that reads `text`, as `viewer` sees it. */
+const badge = (viewer: Preview, text: string, role: string) => viewer.message(text).locator('.ap-role', { hasText: role });
 
 test.use(DEVICES.desktop);
 
-test('a lobby: a guest sees only it, signs up as the same person under a new user, and is let into the rest by an admin’s /welcome, without a reload', async ({ page, browser }) => {
+test('a lobby: a guest sees only it, shows as one to those there, signs up as the same person under a new user, and is let into the rest by an admin’s /welcome, without a reload', async ({ page, browser }) => {
 	// Several cases in one visit, on two pages: longer than one case is given.
 	test.slow();
 	const lobby = new MockLobby();
@@ -42,6 +43,12 @@ test('a lobby: a guest sees only it, signs up as the same person under a new use
 			getClientExtensionResults: () => ({})
 		}) as unknown as Credential;
 	});
+	// An admin already in the lobby, in a browser of their own: one browser connects to a server from one window at a time (Web Locks).
+	const theirs = await browser.newContext();
+	const admin = await visit(await theirs.newPage(), lobby, ADMIN_TOKEN);
+	await connected(admin.page);
+	await admin.openRoom('lobby');
+	const members = await admin.showMembers();
 	const guest = await visit(page, lobby);
 	const room = (id: string) => page.getByTestId('room-list').locator(`button[data-room="${id}"]`);
 
@@ -54,18 +61,14 @@ test('a lobby: a guest sees only it, signs up as the same person under a new use
 		await expect(page.getByTestId('room-directory')).toHaveCount(0);
 	});
 
-	// Someone else, in a browser of their own: one browser connects to a server from one window at a time (Web Locks).
-	const theirs = await browser.newContext();
-	const admin = await visit(await theirs.newPage(), lobby, ADMIN_TOKEN);
-	await connected(admin.page);
-	await admin.openRoom('lobby');
-
-	await test.step('a guest’s messages show the role the server gives guests, whatever name they took, to them and to others', async () => {
+	await test.step('a guest shows as one, by the role the server gives guests, whatever name they took: to them, and at once to those already there', async () => {
+		// Its join is a record, without roles; the user notification after it carries them.
+		await expect(members.locator('li.ap-member[data-user="guest_1"] .ap-role', { hasText: 'guest' })).toBeVisible();
 		await guest.composer().fill('Hi, I’m Maya');
 		await guest.composer().press('Enter');
 		for (const viewer of [guest, admin]) {
-			await expect(guestBadge(viewer, 'Hi, I’m Maya')).toBeVisible();
-			await expect(guestBadge(viewer, INTRO.text)).toBeVisible();
+			await expect(badge(viewer, 'Hi, I’m Maya', 'guest')).toBeVisible();
+			await expect(badge(viewer, INTRO.text, 'guest')).toBeVisible();
 		}
 	});
 
@@ -80,7 +83,8 @@ test('a lobby: a guest sees only it, signs up as the same person under a new use
 		await expect(page.getByRole('button', { name: /^Open preferences/ })).toContainText('Maya Lin');
 		for (const viewer of [guest, admin]) {
 			await expect(viewer.message('Hi, I’m Maya')).toContainText('Maya Lin');
-			await expect(guestBadge(viewer, 'Hi, I’m Maya')).toHaveCount(0);
+			await expect(badge(viewer, 'Hi, I’m Maya', 'guest')).toHaveCount(0);
+			await expect(badge(viewer, 'Hi, I’m Maya', 'waiting')).toBeVisible();
 		}
 		const list = await admin.showMembers();
 		await expect(list.locator('button[data-user-id="wanda"]')).toBeVisible();
@@ -110,6 +114,8 @@ test('a lobby: a guest sees only it, signs up as the same person under a new use
 		expect(sent.reply_to).toBeUndefined();
 		await expect(page.getByTestId('message-list')).toContainText('Ada welcomed you in.');
 		await expect(room('general')).toBeVisible();
+		// Welcomed, the account's roles are cleared, and so is its badge on what it posted, for everyone.
+		for (const viewer of [guest, admin]) await expect(badge(viewer, 'Hi, I’m Maya', 'waiting')).toHaveCount(0);
 		// Not joined, and nothing told the client of it: it lists the rooms again.
 		await expect(page.getByTestId('room-directory').locator('button[data-join="projects"]')).toBeVisible();
 		expect(lobby.opened, 'connections opened, one for each page').toBe(2);

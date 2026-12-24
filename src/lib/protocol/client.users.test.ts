@@ -215,6 +215,29 @@ describe('kept and recorded users', () => {
 		expect(userIn(snapshot, { user_id: 'bob', avatar: 'https://example.com/old.png' }).avatar).toBe('');
 	});
 
+	it('shows the roles a user notification brings for someone known only from records, and keeps them cleared once cleared', async () => {
+		await connect();
+		socket.receive({ method: 'room_update', params: { joined: [{ room_id: 'general', log_id: '10', title: 'General', latest_log_id: '10', history_log_id: '10', members: [] }] } });
+		const general = () => snapshot.rooms.find((room) => room.id === 'general')!;
+		// A newcomer to a lobby (recipes/welcome_lobby.md): its join and its messages are records, without roles; its
+		// current object follows its join, with them.
+		socket.receive({ method: 'room_update', params: { memberships: [{ log_id: '11', room_id: 'general', members: [{ user: { user_id: 'guest_2', name: 'Ada Admin' }, joined: true }] }] } });
+		socket.receive({ method: 'user', params: { new: { user_id: 'guest_2', name: 'Ada Admin', roles: ['guest'] } } });
+		socket.receive({ method: 'message', params: { message_id: '12', log_id: '12', room_id: 'general', from: { user_id: 'guest_2', name: 'Ada Admin' }, body: { text: 'hi' } } });
+		const member = general().members![0];
+		const from = general().timeline.events['12'].from;
+		expect([userIn(snapshot, member).roles, userIn(snapshot, from).roles]).toEqual([['guest'], ['guest']]);
+		// A rename keeps them; a sign-up that keeps the user_id changes them; a welcome clears them.
+		socket.receive({ method: 'user', params: { new: { user_id: 'guest_2', name: 'Ada' } } });
+		expect(userIn(snapshot, from)).toEqual({ user_id: 'guest_2', name: 'Ada', roles: ['guest'] });
+		socket.receive({ method: 'user', params: { new: { user_id: 'guest_2', roles: ['waiting'] } } });
+		expect(userIn(snapshot, member).roles).toEqual(['waiting']);
+		socket.receive({ method: 'user', params: { new: { user_id: 'guest_2', roles: [] } } });
+		expect([userIn(snapshot, member).roles, userIn(snapshot, from).roles]).toEqual([[], []]);
+		// A record that carried roles, as one may (§3.3.1), doesn't bring them back.
+		expect(userIn(snapshot, { user_id: 'guest_2', name: 'Ada Admin', roles: ['guest'] }).roles).toEqual([]);
+	});
+
 	it('ignores users in a history page and applies its memberships', async () => {
 		await socket.greet(['history', 'rooms'], { room: { room_id: 'general', log_id: '10', title: 'General', latest_log_id: '13', history_log_id: '10' } });
 		await socket.reply('history', {
