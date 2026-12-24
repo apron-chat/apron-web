@@ -93,13 +93,13 @@ test('a lobby: a guest sees only it, shows as one to those there, signs up as th
 		await expect(room('general')).toHaveCount(0);
 	});
 
-	await test.step('mentioned in another room, the waiting account isn’t offered to add: the server adds it nowhere until it’s welcomed', async () => {
+	await test.step('mentioned in another room, the waiting account isn’t offered to add, as the server adds it nowhere until it’s welcomed, and its chip is greyed', async () => {
 		await admin.openRoom('general');
 		await admin.composer().click();
 		await admin.page.keyboard.type('@May');
 		await admin.suggests(/Maya Lin/);
 		await admin.page.keyboard.press('Tab');
-		await expect(admin.composer().locator('.ap-mention[data-user-id="wanda"]')).toBeVisible();
+		await expect(admin.composer().locator('.ap-mention[data-user-id="wanda"]')).toHaveClass(/ap-mention-quiet/);
 		await expect(admin.page.getByTestId('mention-outside-hint')).toHaveCount(0);
 		await admin.page.keyboard.press('ControlOrMeta+a');
 		await admin.page.keyboard.press('Backspace');
