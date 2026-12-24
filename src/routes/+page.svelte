@@ -5297,7 +5297,7 @@
 					/>
 				{/if}
 			{:else if session.signedOut}
-				<!-- Held (`denied`, or waiting for a sign-in): nothing typed could be sent, so no composer, and the banner's Sign in. -->
+				<!-- Signed out (`denied`, waiting for a sign-in, or no way to sign in by itself): nothing typed could be sent, so no composer, and the banner's Sign in. -->
 				<ReadOnlyBar signedOut onsignin={signInAgain} />
 			{:else if session.readOnly}
 				<ReadOnlyBar guest={!session.passkeySession} canSignIn={signInScheme(session.server, passkeyUnavailable) !== undefined} archive={archiveNote} onsignin={() => openConnect({ signIn: true })} />

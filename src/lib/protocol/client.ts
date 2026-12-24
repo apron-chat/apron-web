@@ -507,11 +507,12 @@ export class ChatClient {
 	/** The current socket carried an error about the connection; its message outlives the close. */
 	private connectionErrored = false;
 	/**
-	 * This connection's own sign-in found no way in it could take by itself (no `guest`, and no token to resume):
-	 * signing in is the user's to choose now, on the sign-in screen, through any reconnect (a server may drop who
-	 * doesn't sign in), until they do, retry or start over. A frame that offers a guest sign-in again (a lobby that
-	 * reopens) changes what that screen offers, and signs in as no one meanwhile. A session held for its own sign-in
-	 * (a passkey, an email or the server's page) is `reconnectHeld` instead, worked out again by each frame.
+	 * This connection's own sign-in found no way in it could take by itself (no token to resume, and no `guest`, or a
+	 * registered session that never becomes a guest): signing in is the user's to choose now, on the sign-in screen,
+	 * through any reconnect (a server may drop who doesn't sign in), until they do, retry or start over. A frame that
+	 * offers a guest sign-in again (a lobby that reopens) changes what that screen offers, and signs in as no one
+	 * meanwhile. A session held for its own sign-in (a passkey, an email or the server's page) is `reconnectHeld`
+	 * instead, worked out again by each frame.
 	 */
 	private ownSignInDeclined = false;
 	private disconnectedAt?: number;

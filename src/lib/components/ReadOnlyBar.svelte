@@ -14,8 +14,9 @@
 		/** Reading an archive (`ext:archive`): what it is, said in place of the guest's line, with no sign-in to offer. */
 		archive?: string;
 		/**
-		 * Signed out: the server denied the connection (§1.1) or waits for a sign-in, and nothing reconnects until you
-		 * sign in. Said in place of the rest, with the connection banner's Sign in.
+		 * Signed out: the server denied the connection (§1.1), the session waits for a sign-in, or the connection found
+		 * no way to sign in by itself, and nothing signs you in until you act. Said in place of the rest, with the
+		 * connection banner's Sign in.
 		 */
 		signedOut?: boolean;
 		onsignin: () => void;

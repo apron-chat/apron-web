@@ -129,8 +129,8 @@ queued to send later, and in place of the composer the read-only bar says
 no way to sign in by itself (no `guest` offered, and no token to resume, as
 when a lobby has closed to guests) opens the sign-in screen, and stays signed
 out the same way, with the bar and Sign in, through any drop and reconnect,
-until the user signs in: closing the screen brings back neither the composer nor the guest it was, and Sign in
-opens the screen again.
+until the user signs in: closing the screen brings back neither the composer
+nor the guest it was, and Sign in opens the screen again.
 One window or tab of a browser connects to a server at a time
 (`src/lib/ui/server-claim.ts`): the one most recently shown with its client
 running holds a Web Lock named for the server, taken from any other window with

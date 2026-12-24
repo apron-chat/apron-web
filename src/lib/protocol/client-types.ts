@@ -430,8 +430,9 @@ export interface ClientSnapshot {
 	/** The server denied the connection (§1.1): no reconnect until the user acts (`retryNow`). */
 	held?: boolean;
 	/**
-	 * This connection found no way to sign in by itself (no `guest` in `auth`, and no token to resume), and signs in
-	 * as no one until the user chooses a way on the sign-in screen: whoever was signed in before is signed out.
+	 * This connection found no way to sign in by itself (no token to resume, and no `guest` in `auth`, or a registered
+	 * session that never becomes a guest), and signs in as no one until the user chooses a way on the sign-in screen:
+	 * whoever was signed in before is signed out.
 	 */
 	signInDeclined?: boolean;
 	/**
