@@ -553,7 +553,10 @@ presence, or everyone listed online), only the header's count shows there are mo
 joined, with the `rooms` capability, a small **+** after the header's count
 (**Add member**) opens **Add people to …**, a centered dialog with the same
 people picker as New private conversation (below): the people the client knows
-who aren't members yet, but you and the system identities, narrowed by a name
+who aren't members yet, but you, the system identities and accounts waiting in
+a lobby (the `waiting` role, which the server adds nowhere until someone
+welcomes them), and guests only once **Hide guests** is unticked (the `guest`
+role, or, for a user without `roles`, a `guest_` ID), narrowed by a name
 or `@user_id` typed; when none of them matches, the `@user_id` typed is offered
 to add by it. **Add** sends `room_join` with each picked `user_id` in turn; one
 the server refuses doesn't stop the rest, stays picked, and the dialog says

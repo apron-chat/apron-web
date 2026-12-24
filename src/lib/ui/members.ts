@@ -30,6 +30,15 @@ export function isGuest(user: Identity): boolean {
 }
 
 /**
+ * Whether `user` waits in a lobby for an admin or moderator to let them in: the `waiting` role, which a server with a
+ * lobby gives the account a newcomer makes (recipes/welcome_lobby.md). Until then the server adds them to no room, so
+ * they're never offered to add, nor to mention from outside a room, as guests aren't.
+ */
+export function isWaiting(user: Identity): boolean {
+	return Array.isArray(user.roles) && user.roles.includes('waiting');
+}
+
+/**
  * Who of `mentions` (a draft's `body.mentions`, §3.5) isn't a member of `room`, once each, in the order mentioned, but
  * those `skip` names (such as you, the system identities and guests). None while the members aren't all known: before
  * any listing, or when the server listed only some of them (`memberCount`, §4.2.1), since then anyone could be one.

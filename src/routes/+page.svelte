@@ -64,7 +64,7 @@
 	import PrivateIntro from '$lib/design/components/PrivateIntro.svelte';
 	import AddedBanner from '$lib/design/components/AddedBanner.svelte';
 	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn } from '$lib/ui/private-rooms';
-	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
+	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, isWaiting, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
 	import { attachmentLimits, composerAction, isAvatarCommand, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
@@ -1050,8 +1050,8 @@
 	/** Files dropped on the conversation pane's `<main>`. */
 	const dropFiles = fromAction(fileDrop, () => ({ enabled: canAttach, onfiles: stageFiles, onactive: (active: boolean) => (dropping = active) }));
 	let people = $derived(peopleIn([...(activeThread ? timelineMessages(activeRoom) : []), ...messages], session.you, paneRoom?.members, paneRoom?.memberCount, paneRoom?.timeline.memberships));
-	/** Who isn't someone to mention or add: you, the system identities, guests. */
-	const notMentionable = (user: Identity): boolean => directory.isMe(user.user_id) || isSystemId(user.user_id) || isGuest(user);
+	/** Who isn't someone to mention or add: you, the system identities, guests, and those waiting in a lobby. */
+	const notMentionable = (user: Identity): boolean => directory.isMe(user.user_id) || isSystemId(user.user_id) || isGuest(user) || isWaiting(user);
 	/** No one, the same each time, so what follows from it doesn't rerun. */
 	const NO_ONE_OUTSIDE: { id: string; role?: string }[] = [];
 	const NO_NAMES: string[] = [];

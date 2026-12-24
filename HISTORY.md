@@ -114,7 +114,7 @@ surprised that nobody told them. If neither, leave it out.
 - **Fixed:** A private conversation with someone the server leaves out of its member list, such as after a long absence, no longer passes for an empty room called "You" that ends when you leave: it's called "Private room", and Leave warns that only someone in it can add you back. One that everyone else has left is named after them, such as "Bob (left)". ([#388](https://github.com/apron-chat/apron-web/pull/388), [#389](https://github.com/apron-chat/apron-web/pull/389))
 - **Fixed:** When a server signs you out, the message box gives way to **Sign in** instead of staying and sending nothing. ([#297](https://github.com/apron-chat/apron-web/pull/297))
 - **Fixed:** On a server that keeps newcomers in a lobby, Apron no longer signs you in as a guest by itself when the lobby reopens while you're choosing how to sign in. ([#297](https://github.com/apron-chat/apron-web/pull/297))
-- **Fixed:** Someone who joined as a guest and then made an account, on a server that keeps their guest ID, is no longer taken for a guest and hidden from Add Members. ([#297](https://github.com/apron-chat/apron-web/pull/297))
+- **Fixed:** Add Members no longer hides someone who made an account after joining as a guest, nor offers accounts still waiting in a server's lobby, which it can't add. ([#297](https://github.com/apron-chat/apron-web/pull/297))
 
 ## Week of 2026-12-14
 
