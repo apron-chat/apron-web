@@ -262,10 +262,11 @@ describe('MemberListSidebar', () => {
 		expect(dom.queryByRole('button', 'Add member')).toBeNull();
 	});
 
-	it('adds everyone with a role by @role, leaving guests out while Hide guests is ticked, the box shown only with guests to hide', async () => {
+	it('adds everyone with a role by @role, leaving guests out while Hide guests is ticked, the box shown only with guests to hide, and never offering an account waiting in a lobby', async () => {
 		const joinRoom = vi.fn(() => ({ promise: Promise.resolve({}) }));
-		// Guests as a lobby sends them (the guest role) and as servers do otherwise (no roles, a guest_ user_id).
-		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['guest', 'mod'] }, { user_id: 'guest_8', name: 'Drop-in' }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }];
+		// Guests as a lobby sends them (the guest role) and as servers do otherwise (no roles, a guest_ user_id); Wes
+		// waits in the lobby, where the server keeps him until someone welcomes him.
+		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['guest', 'mod'] }, { user_id: 'guest_8', name: 'Drop-in' }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }, { user_id: 'wes', name: 'Wes', roles: ['waiting'] }];
 		render([ada], { users: Object.fromEntries(known.map((user) => [user.user_id, user])) }, true, { joinRoom });
 		document.querySelector<HTMLButtonElement>('.ap-memberlist-addtoggle')!.click();
 		flushSync();
@@ -287,6 +288,9 @@ describe('MemberListSidebar', () => {
 		hide.click();
 		flushSync();
 		expect(names()).toEqual(['Cy', 'Di', 'Drop-in', 'Visitor']);
+		// Nor as a role's holder.
+		dom.type(field, '@wait');
+		expect(names()).toEqual(['wait']);
 		dom.type(field, '@mod');
 		dom.press(field, 'Enter');
 		flushSync();

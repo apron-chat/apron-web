@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { absentInMessages, absentMentions, absentMentionsCss, addMembers, byLastWrote, knownMemberIds, couldNotAdd, isGuest, lastWrote, memberSections, roleSets, unheldRoleHolders, userIdToAdd, outsidersOf } from './members';
+import { absentInMessages, absentMentions, absentMentionsCss, addMembers, byLastWrote, knownMemberIds, couldNotAdd, isGuest, isWaiting, lastWrote, memberSections, roleSets, unheldRoleHolders, userIdToAdd, outsidersOf } from './members';
 
 describe('adding a member', () => {
 	it('takes exactly the user_id typed, with or without @, and never a display name, which isn’t unique', () => {
@@ -36,6 +36,14 @@ describe('who is offered to add', () => {
 		expect(isGuest({ user_id: 'preview_guest' })).toBe(false);
 		// Roles given decide it: an account that kept a guest's ID (the Go server's sign-up) is no guest.
 		expect(isGuest({ user_id: 'guest_5', roles: [] })).toBe(false);
+	});
+
+	it('leaves out accounts waiting in a lobby: the waiting role, which a welcome clears', () => {
+		expect(isWaiting({ user_id: 'wanda', roles: ['waiting'] })).toBe(true);
+		expect(isWaiting({ user_id: 'wanda', roles: [] })).toBe(false);
+		expect(isWaiting({ user_id: 'wanda' })).toBe(false);
+		// A guest in the lobby is a guest (`isGuest`), not an account waiting.
+		expect(isWaiting({ user_id: 'guest_1', roles: ['guest'] })).toBe(false);
 	});
 
 	it('offers everyone with a role an @ names, the role named exactly first, then the most held', () => {
