@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { NOW } from '../scripts/qa/lib/helpers.js';
 import { DEVICES, Preview, expect, test } from './fixtures';
-import { ADMIN_TOKEN, CLOSED, INTRO, INVITE_TOKEN, LOBBY_DESCRIPTION, MockLobby } from './mock-lobby';
+import { ADMIN_TOKEN, CLOSED, INTRO, INVITE_TOKEN, LOBBY_DESCRIPTION, MockLobby, USED_INVITE, WAITING_SESSION } from './mock-lobby';
 
 /**
  * Access modes, with nothing beyond the core protocol: a server with a lobby, where guests and the accounts they make
@@ -136,7 +136,7 @@ test('a lobby: a guest sees only it, shows as one to those there, signs up as th
 	await theirs.close();
 });
 
-test('a server that takes no guests, a closed lobby or a private one: only signing in, by the user’s choice alone, before and after it signs a guest out; an invite link lets them in', async ({ page }) => {
+test('a server that takes no guests, a closed lobby or a private one: only signing in, by the user’s choice alone, before and after it signs a guest out; an invite link lets them in, and one used up says why', async ({ page }) => {
 	// Several cases in one visit: longer than one case is given.
 	test.slow();
 	const lobby = new MockLobby(false);
@@ -151,6 +151,14 @@ test('a server that takes no guests, a closed lobby or a private one: only signi
 		await expect(page.getByTestId('message-list')).toHaveCount(0);
 		await expect(page.getByTestId('room-list')).toHaveCount(0);
 		expect([...lobby.requests('auth'), ...lobby.requests('room_list')], 'asked of the server before signing in').toEqual([]);
+	});
+
+	await test.step('an invite link used up says why, on the sign-in screen it opened behind', async () => {
+		// In the same page: only the fragment changes.
+		await page.goto(`${process.env.E2E_URL}/#server=${encodeURIComponent(SERVER)}&token=${USED_INVITE.token}`);
+		await page.getByRole('dialog').getByRole('button', { name: 'Sign in', exact: true }).click();
+		await expect(signInForm(page)).toContainText(USED_INVITE.reason);
+		await expect(ways(page)).toHaveText(['Passkey', 'Token']);
 	});
 
 	await test.step('once the lobby opens, the screen offers Guest, and joins as one only when it’s chosen', async () => {
@@ -204,5 +212,26 @@ test('a server that takes no guests, a closed lobby or a private one: only signi
 		await expect(signedOut).toHaveCount(0);
 		await expect(preview.composer()).toBeVisible();
 		await expect(page.getByRole('button', { name: /^Open preferences/ })).toContainText(/add a sign-in/i);
+	});
+});
+
+test('a kept session the server refuses, as after it restarts closed to an account still waiting in its lobby: the sign-in screen says why, on the page that had it and on a new one', async ({ page, browser }) => {
+	const lobby = new MockLobby();
+	await visit(page, lobby, WAITING_SESSION.token);
+	await connected(page);
+	await expect(page.getByTestId('room-list').locator('button[data-room="lobby"]')).toBeVisible();
+
+	await test.step('the page that had it', async () => {
+		lobby.restart(false);
+		await expect(signInForm(page)).toContainText(WAITING_SESSION.refused);
+		await expect(ways(page)).toHaveText(['Passkey', 'Token']);
+	});
+
+	await test.step('a new page, whose screen opens by itself', async () => {
+		const theirs = await browser.newContext();
+		const fresh = await theirs.newPage();
+		await visit(fresh, lobby, WAITING_SESSION.token);
+		await expect(signInForm(fresh)).toContainText(WAITING_SESSION.refused);
+		await theirs.close();
 	});
 });
