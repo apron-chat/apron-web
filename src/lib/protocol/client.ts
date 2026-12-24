@@ -504,8 +504,19 @@ export class ChatClient {
 	 * sign-in screen rather than starting on its own. Cleared with the hold.
 	 */
 	private signInNeeded?: Exclude<SignInMethod, 'link'>;
+	/** Why the server refused the kept session (its own words), while held for signing in again. Cleared with the hold. */
+	private sessionRefused?: string;
 	/** The current socket carried an error about the connection; its message outlives the close. */
 	private connectionErrored = false;
+	/**
+	 * This connection's own sign-in found no way in it could take by itself (no token to resume, and no `guest`, or a
+	 * registered session that never becomes a guest): signing in is the user's to choose now, on the sign-in screen,
+	 * through any reconnect (a server may drop who doesn't sign in), until they do, retry or start over. A frame that
+	 * offers a guest sign-in again (a lobby that reopens) changes what that screen offers, and signs in as no one
+	 * meanwhile. A session held for its own sign-in (a passkey, an email or the server's page) is `reconnectHeld`
+	 * instead, worked out again by each frame.
+	 */
+	private ownSignInDeclined = false;
 	private disconnectedAt?: number;
 	/**
 	 * When this reconnect began where someone could see it: the drop, on a page
@@ -580,8 +591,7 @@ export class ChatClient {
 		this.signedInWith = undefined;
 		this.addedMethods = new Set();
 		this.retryAfterUntil = 0;
-		this.reconnectHeld = false;
-		this.signInNeeded = undefined;
+		this.settleSignIn();
 		// A registration belongs to the server it was made for.
 		this.pushRegistration = undefined;
 		this.pushUser = undefined;
@@ -648,12 +658,19 @@ export class ChatClient {
 		this.transport.connect();
 	}
 
+	/** Nothing is left to the user to sign in with any more: they signed in, or the next connection starts afresh. */
+	private settleSignIn(): void {
+		this.reconnectHeld = false;
+		this.signInNeeded = undefined;
+		this.sessionRefused = undefined;
+		this.ownSignInDeclined = false;
+	}
+
 	/** Runs, without connecting yet: what `start` does first, and a sign-in after a `disconnect` before it adopts its connection. */
 	private run(): void {
 		this.transport.run();
 		this.disconnected = false;
-		this.reconnectHeld = false;
-		this.signInNeeded = undefined;
+		this.settleSignIn();
 		this.showReconnectDivider = this.transport.retrying;
 	}
 
@@ -698,8 +715,7 @@ export class ChatClient {
 	 */
 	disconnect(): void {
 		// Nothing is held for a sign-in any more: connecting again connects afresh.
-		this.reconnectHeld = false;
-		this.signInNeeded = undefined;
+		this.settleSignIn();
 		this.stop();
 		this.disconnected = true;
 	}
@@ -719,8 +735,7 @@ export class ChatClient {
 			return;
 		}
 		this.transport.retire();
-		this.reconnectHeld = false;
-		this.signInNeeded = undefined;
+		this.settleSignIn();
 		this.endConnection({ view: 'discard', reason: 'Reconnecting', close: 'reconnecting' });
 		this.disconnectedAt = undefined;
 		this.retryingSince = undefined;
@@ -744,8 +759,7 @@ export class ChatClient {
 			this.emit();
 			return;
 		}
-		this.reconnectHeld = false;
-		this.signInNeeded = undefined;
+		this.settleSignIn();
 		// A socket that is open but never authenticated (or still opening) is stuck; drop it and start over, as
 		// if it had closed. Its close handler is ignored because the connection id advances in connectNow.
 		if (this.socket) this.endConnection({ view: 'suspend', reason: 'Connection closed', close: 'retrying' });
@@ -891,7 +905,9 @@ export class ChatClient {
 			retryAfterMs: this.retryAfterRemaining(),
 			...(this.limits.size ? { limits: Object.fromEntries([...this.limits].map(([scope, { until }]) => [scope, { until }])) } : {}),
 			...(this.reconnectHeld ? { held: true } : {}),
+			...(this.ownSignInDeclined ? { signInDeclined: true } : {}),
 			...(this.reconnectHeld && this.signInNeeded ? { signInNeeded: this.signInNeeded } : {}),
+			...(this.reconnectHeld && this.signInNeeded && this.sessionRefused ? { sessionRefused: this.sessionRefused } : {}),
 			...(this.disconnectedAt !== undefined ? { disconnectedAt: this.disconnectedAt } : {}),
 			...(this.retryingSince !== undefined ? { retryingSince: this.retryingSince } : {}),
 			...(this.transport.checking ? { checkingConnection: true } : {})
@@ -1594,8 +1610,7 @@ export class ChatClient {
 		const { socket, server, frames } = connection.detach();
 		this.signInConnections.delete(connection);
 		if (connection.url !== this.serverUrl) this.switchServer(connection.url);
-		this.reconnectHeld = false;
-		this.signInNeeded = undefined;
+		this.settleSignIn();
 		this.endConnection({ view: 'discard', reason: 'Signed in', close: 'signed in on another connection' });
 		this.connectionErrored = false;
 		this.disconnectedAt = undefined;
@@ -3742,8 +3757,10 @@ export class ChatClient {
 			return;
 		}
 		// A guest listed only in `signup` isn't a way to sign in (§3.2: `auth` lists those).
-		if (!resume && (this.passkeyRequired || !auth.includes('guest'))) {
+		// Nor is one offered again after signing in was left to the user (`ownSignInDeclined`) taken for them.
+		if (!resume && (this.passkeyRequired || this.ownSignInDeclined || !auth.includes('guest'))) {
 			this.error = signInAdvice(auth, this.server?.signup ?? []);
+			this.ownSignInDeclined = true;
 			this.emit();
 			return;
 		}
@@ -3782,6 +3799,7 @@ export class ChatClient {
 					this.sessionToken = undefined;
 					this.storeSession(undefined);
 					this.reconnectHeld = true;
+					this.sessionRefused = cause.message;
 					this.signInNeeded = this.signedInWith === 'email' || this.signedInWith === 'external' || this.signedInWith === 'token' ? this.signedInWith
 						: this.signedInWith === 'link' ? PROPOSAL_SCHEMES.find((scheme) => this.server?.auth.includes(scheme)) ?? 'email' : 'webauthn';
 					// A passkey signs in again on this connection: it stays open for that tap.
@@ -3879,8 +3897,7 @@ export class ChatClient {
 		this.error = undefined;
 		this.retryAfterUntil = 0;
 		// Signed in: a connection held for this sign-in reconnects on its own again.
-		this.reconnectHeld = false;
-		this.signInNeeded = undefined;
+		this.settleSignIn();
 		this.authenticated = true;
 		startupMark('signed-in');
 		this.authRequested = false;
@@ -5886,6 +5903,7 @@ function signInAdvice(auth: string[], signup: string[]): string {
 	if (auth.includes('external')) return 'Sign in on the server’s sign-in page from the connect screen.';
 	if (auth.includes('webauthn')) return joinByEmail ? 'Sign in with a passkey, or join with your email, from the connect screen.' : 'Sign in with a passkey from the connect screen.';
 	if (joinByEmail) return 'Join with your email from the connect screen.';
+	if (auth.includes('guest')) return 'Join as a guest from the connect screen.';
 	return 'No supported authentication scheme';
 }
 

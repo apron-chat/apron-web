@@ -13,6 +13,7 @@
 	import Avatar from '$lib/design/components/Avatar.svelte';
 	import { hueOf } from '$lib/ui/messages';
 	import { messageThem, START_FAILED } from '$lib/ui/private-rooms';
+	import { isWaiting } from '$lib/ui/members';
 	import { failure, Task } from '$lib/ui/task.svelte';
 
 	/**
@@ -93,8 +94,11 @@
 		canChange && !session.snapshot.memberChangesUnsupported && Boolean(client) && Boolean(room?.joined) && room?.members !== undefined && !listed && !me && !system
 	);
 
-	/** Message: for someone else, not a system identity, on a session that may start private rooms. */
-	let canMessageThem = $derived(canMessage && Boolean(client) && Boolean(onopenroom) && !me && !system);
+	/**
+	 * Message: for someone else, not a system identity, on a session that may start private rooms. Not for an account
+	 * waiting in a lobby, which the room couldn't take: it would be kept with only you in it.
+	 */
+	let canMessageThem = $derived(canMessage && Boolean(client) && Boolean(onopenroom) && !me && !system && !(person && isWaiting(person)));
 
 	// A new card starts without the last one's note, and free: what the last one started notes nothing here.
 	$effect(() => {

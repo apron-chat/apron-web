@@ -64,7 +64,7 @@
 	import PrivateIntro from '$lib/design/components/PrivateIntro.svelte';
 	import AddedBanner from '$lib/design/components/AddedBanner.svelte';
 	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn } from '$lib/ui/private-rooms';
-	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
+	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, isWaiting, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
 	import { attachmentLimits, composerAction, isAvatarCommand, isDebugRevealToken, revealTokenNotice } from '$lib/ui/commands';
@@ -642,6 +642,13 @@
 	let connectChoosing = $state(false);
 	/** Opened from Connect to another server…: another server than this one opens in a new tab (`connectInNewTab`). */
 	let connectNewTab = $state(false);
+	/** Why the connect screen opened, said there to start with: the server's reason for refusing the kept session (`sessionRefused`). */
+	let connectError = $state<string | undefined>();
+	/**
+	 * Counts the times the connect screen opened again while it was up, as a sign-in link that failed behind it opens it
+	 * (`links.failed`): drawn afresh, with that server, scheme and reason, which it reads only as it opens.
+	 */
+	let connectReopened = $state(0);
 	let recentServers = $state<RecentServer[]>([]);
 	let passkeyUnavailable = $state<string | undefined>();
 	let highlightedId = $state<string | undefined>();
@@ -685,6 +692,8 @@
 			connectScheme = scheme;
 			connectChoosing = false;
 			connectNewTab = false;
+			// Up already (a server without guests opens it by itself), it opens again, with the reason.
+			if (connectOpen) connectReopened++;
 			connectOpen = true;
 		}
 	});
@@ -937,6 +946,8 @@
 	let outage = $state.raw<{ room?: string; logId?: string; sentBefore: number } | undefined>();
 	$effect(() => {
 		if (!session.offlineShown && !session.reconnectNeedsAttention) return;
+		// Whoever hasn't signed in yet hasn't been away: on a server they must choose how to sign in to, say.
+		if (!session.you && !session.offlineShown) return;
 		untrack(() => {
 			if (outage) return;
 			const last = messages[messages.length - 1];
@@ -1159,15 +1170,28 @@
 		lastOutside = next;
 		return next;
 	});
-	/** Those of them the line names, to add: while you may, and but for a live message, which adds no one. */
-	let mentionedOutside = $derived(outsideMentioned !== NO_ONE_OUTSIDE && mayAddMentioned() && !composingLive ? outsideMentioned : NO_ONE_OUTSIDE);
+	/**
+	 * Those of them the line names, to add: while you may, and but for a live message, which adds no one; never an account
+	 * waiting in a lobby (`isWaiting`), whom the server adds nowhere until they're welcomed, though a moderator may
+	 * mention one anywhere.
+	 */
+	let mentionedOutside = $derived.by((): { id: string; role?: string }[] => {
+		if (outsideMentioned === NO_ONE_OUTSIDE || !mayAddMentioned() || composingLive) return NO_ONE_OUTSIDE;
+		const waiting = ({ id }: { id: string }) => isWaiting(directory.person({ user_id: id }) ?? { user_id: id });
+		if (!outsideMentioned.some(waiting)) return outsideMentioned;
+		const addable = outsideMentioned.filter((entry) => !waiting(entry));
+		return addable.length ? addable : NO_ONE_OUTSIDE;
+	});
 	/**
 	 * The mentions that won't reach anyone as the draft would go, whose chips are greyed: those of whom isn't here, by
-	 * `user_id` and by `&role`, unless Send is to add them.
+	 * `user_id` and by `&role`, but those Send is to add (and a role one of them holds).
 	 */
 	let quietMentions = $derived.by((): ReadonlySet<string> => {
-		if (outsideMentioned === NO_ONE_OUTSIDE || (mentionedOutside !== NO_ONE_OUTSIDE && addMentioned)) return NO_QUIET;
-		return new Set(outsideMentioned.flatMap(({ id, role }) => (role ? [id, `&${role}`] : [id])));
+		if (outsideMentioned === NO_ONE_OUTSIDE) return NO_QUIET;
+		const adding = addMentioned ? mentionedOutside : NO_ONE_OUTSIDE;
+		const reached = new Set(adding.map(({ role }) => role));
+		const quiet = outsideMentioned.filter((entry) => !adding.includes(entry)).flatMap(({ id, role }) => (role && !reached.has(role) ? [id, `&${role}`] : [id]));
+		return quiet.length ? new Set(quiet) : NO_QUIET;
 	});
 	/** Send adding whom the line names, in the open pane. */
 	let paneMentionAdding = $derived(mentionAdding && mentionAdding.roomId === paneRoom?.id ? mentionAdding : undefined);
@@ -1765,7 +1789,8 @@
 
 	// A server without guests (and no kept session to resume) can only be used signed in, and so can a
 	// session held until its user signs in again with nothing on screen yet: the connect screen, with the
-	// server's welcome (§3.2), opens once by itself, rather than leaving an empty app and an error.
+	// server's welcome (§3.2), opens once by itself, rather than leaving an empty app and an error. A kept
+	// session the server refused says why there (`sessionRefused`).
 	// Not while a sign-in link waits for its answer or is being used: that is a sign-in already.
 	let promptedSignIn = false;
 	$effect(() => {
@@ -1774,14 +1799,23 @@
 		const needed = snapshot.signInNeeded && session.rooms.length === 0 ? snapshot.signInNeeded : undefined;
 		if (!needed && (server.auth.includes('guest') || server.signup?.includes('guest') || !snapshot.error)) return;
 		promptedSignIn = true;
-		untrack(() => openConnect(needed ? { scheme: needed } : { signIn: true }));
+		const error = snapshot.sessionRefused;
+		untrack(() => openConnect(needed ? { scheme: needed, error } : { signIn: true, error }));
 	});
 
-	/** The banner's Sign in for a held session: the sign-in screen where it needs one, else a reconnect. */
+	/**
+	 * The banner's Sign in for a held session, and the signed-out bar's: the sign-in screen where it needs one, or where
+	 * this connection found no way in by itself (`signInDeclined`, a lobby closed to guests); else a reconnect, whose
+	 * own sign-in opens the sign-in screen once more if it finds no way in, as a first connection's does.
+	 */
 	function signInAgain(): void {
 		if (!client) return;
-		if (snapshot.signInNeeded) openConnect({ scheme: snapshot.signInNeeded });
-		else session.retryNow(client);
+		if (snapshot.signInNeeded) openConnect({ scheme: snapshot.signInNeeded, error: snapshot.sessionRefused });
+		else if (snapshot.signInDeclined) openConnect({ signIn: true });
+		else {
+			promptedSignIn = false;
+			session.retryNow(client);
+		}
 	}
 
 	// Leaving a pane ends its selection in setDestination; losing the capability ends it here.
@@ -2078,15 +2112,16 @@
 	/**
 	 * The profile's "Sign in with a passkey" (or "with email") opens here too,
 	 * carrying the handle typed there. `signIn` asks for the sign-in the server
-	 * offers that this browser can use (signInScheme).
+	 * offers that this browser can use (signInScheme). `error`: why, said there to start with.
 	 */
-	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string; another?: boolean } = {}): void {
+	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string; another?: boolean; error?: string } = {}): void {
 		if (previewMode) return;
 		connectNewTab = Boolean(options.another);
 		connectScheme = options.scheme ?? (options.signIn ? signInScheme(session.server, passkeyUnavailable) : undefined);
 		// Asked to sign in here, it opens at signing in; otherwise at choosing the server (another, a link's, or this one again).
 		connectChoosing = !options.scheme && !options.signIn;
 		links.failure = undefined;
+		connectError = options.error;
 		if (options.name) displayName = options.name;
 		connectOpen = true;
 	}
@@ -5058,13 +5093,15 @@
 		</EmptyState>
 	</main>
 {:else if connectOpen}
-	<ConnectScreen
-		{client} {session} bind:serverInput bind:displayName {passkeyUnavailable} bind:recentServers
-		canCancel={!disconnected && (session.rooms.length > 0 || session.ready || offeringLink)} initialScheme={connectScheme}
-		initialError={links.failure?.error} initialChoosing={connectChoosing} linked={offeringLink && linked ? { server: linked.server, room: linked.room } : undefined}
-		onconnect={leaveBackend} onconnected={connected} oncancel={stayAfterOffer} onsignout={signedOut}
-		onnewtab={connectNewTab ? connectInNewTab : undefined}
-	/>
+	{#key connectReopened}
+		<ConnectScreen
+			{client} {session} bind:serverInput bind:displayName {passkeyUnavailable} bind:recentServers
+			canCancel={!disconnected && (session.rooms.length > 0 || session.ready || offeringLink)} initialScheme={connectScheme}
+			initialError={links.failure?.error ?? connectError} initialChoosing={connectChoosing} linked={offeringLink && linked ? { server: linked.server, room: linked.room } : undefined}
+			onconnect={leaveBackend} onconnected={connected} oncancel={stayAfterOffer} onsignout={signedOut}
+			onnewtab={connectNewTab ? connectInNewTab : undefined}
+		/>
+	{/key}
 {:else}
 <!-- A message row's embed, through the app's media gates. -->
 {#snippet messageEmbed(item: MessageEmbed)}{@const embed = sourceEmbed(item.embed)}{#if embed}<EmbedItem {embed} upload={item.upload} detail={item.detail} />{/if}{/snippet}
@@ -5286,6 +5323,9 @@
 						oncancel={() => { selection.cancel(); (editor ?? composer)?.focus(); }}
 					/>
 				{/if}
+			{:else if session.signedOut}
+				<!-- Signed out (`denied`, waiting for a sign-in, or no way to sign in by itself): nothing typed could be sent, so no composer, and the banner's Sign in. -->
+				<ReadOnlyBar signedOut onsignin={signInAgain} />
 			{:else if session.readOnly}
 				<ReadOnlyBar guest={!session.passkeySession} canSignIn={signInScheme(session.server, passkeyUnavailable) !== undefined} archive={archiveNote} onsignin={() => openConnect({ signIn: true })} />
 			{:else}

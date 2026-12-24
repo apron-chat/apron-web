@@ -120,7 +120,17 @@ connects at once, and starts the backoff over. An explicit server retry window t
 seconds); after such a `denied` error the client stops reconnecting, shows
 **Signed out**, and waits for **Sign in**; the server's message follows only
 where Sign in can't take the user back (such as a server that no longer signs
-in the way they used, which says how to sign in instead).
+in the way they used, which says how to sign in instead). Held so (also while
+a session waits for its user to sign in again), the page shows what it had,
+disconnected, and not as offline: nothing checks for new messages, nothing is
+queued to send later, and in place of the composer the read-only bar says
+"You’re signed out, so nothing can be sent here. Sign in to go on." with
+**Sign in**, as the banner's. Sign in reconnects; a connection that then finds
+no way to sign in by itself (no `guest` offered, and no token to resume, as
+when a lobby has closed to guests) opens the sign-in screen, and stays signed
+out the same way, with the bar and Sign in, through any drop and reconnect,
+until the user signs in: closing the screen brings back neither the composer
+nor the guest it was, and Sign in opens the screen again.
 One window or tab of a browser connects to a server at a time
 (`src/lib/ui/server-claim.ts`): the one most recently shown with its client
 running holds a Web Lock named for the server, taken from any other window with
@@ -452,7 +462,12 @@ cleared avatar, name or `roles` stays cleared however stale the message; an
 empty or unknown name shows as the `user_id`. A
 `user` notification with `new` and `old` maps the retired ID to the new
 identity: the same account under a new `user_id`, such as a guest that
-becomes a new account. Signing in to an existing account isn't one: others
+becomes a new account: what the guest posted shows as the account's, under its
+name and roles (no `guest` badge), on the page that signed up too, which a
+server tells with the same notification after the `auth` result (a server that
+keeps the guest's `user_id` for the account sends none, and only the roles
+change); the retired ID is no one else, so nothing offers it to mention, add or
+talk to. Signing in to an existing account isn't one: others
 see the guest leave (a membership leave, `offline`) and the account arrive,
 two people, the guest's messages staying the guest's, and the connection
 that signed in takes its own identity from the `auth` result or `you`. Message headers, the member list and the list of who reacted show the muted
@@ -539,7 +554,10 @@ presence, or everyone listed online), only the header's count shows there are mo
 joined, with the `rooms` capability, a small **+** after the header's count
 (**Add member**) opens **Add people to …**, a centered dialog with the same
 people picker as New private conversation (below): the people the client knows
-who aren't members yet, but you and the system identities, narrowed by a name
+who aren't members yet, but you, the system identities and accounts waiting in
+a lobby (the `waiting` role, which the server adds nowhere until someone
+welcomes them), and guests only once **Hide guests** is unticked (the `guest`
+role, or, for a user without `roles`, a `guest_` ID), narrowed by a name
 or `@user_id` typed; when none of them matches, the `@user_id` typed is offered
 to add by it. **Add** sends `room_join` with each picked `user_id` in turn; one
 the server refuses doesn't stop the rest, stays picked, and the dialog says
@@ -547,7 +565,7 @@ why. Those added show in the room's timeline as any join does ("Ada joined"),
 not in the panel. Pressing a member's row
 anywhere drops down its menu beneath it (a right-click, the context menu key or a
 long press opens it where that was): **Profile** opens their profile card;
-**Direct message** (not to a system identity) opens the private conversation you
+**Direct message** (not to a system identity, nor to an account waiting in a lobby, as the card's Message) opens the private conversation you
 have with them, or starts one, as a profile card's Message does; and **Remove from
 room** removes them
 (`room_leave` with their `user_id`, after a confirm): how members bring people
@@ -778,7 +796,9 @@ here, with a copy button beside it), role badges, "(you)", a warning when anothe
 the same name, their bio where the server keeps one (plain text with its
 line breaks, never markup; its `http(s)` links open in a new tab), and whether they're in the open room. **Message**, the
 first of the card's actions, opens a private conversation with them (below), for
-anyone but you and the system identities, while you're signed in to an account
+anyone but you, the system identities and accounts waiting in a lobby (the
+`waiting` role: no room takes them until a `/welcome`, so a room started for them
+would be kept with only you in it), while you're signed in to an account
 (not a guest) on a server with the `rooms` capability. **Mention** puts their
 chip in the composer, and **Add to
 room** appears where the member list would let you add them, with whether they're in the room under it. Escape, a press
@@ -1601,7 +1621,8 @@ them is kept, and the note says who couldn't be added and why.
 
 The **+** beside Private opens **New private conversation**, a centered dialog:
 **To** holds the people picked as chips (each with its ×), over everyone the
-client knows but you and the system identities, sorted by name, each with
+client knows but you, the system identities and accounts waiting in a lobby
+(the `waiting` role, which no room takes until a `/welcome`), sorted by name, each with
 their avatar, status dot, name and `@user_id`, narrowed by a name or
 `@user_id` typed in the field. The field is a combobox and the people a
 listbox: the arrows move through them, Enter picks (or takes back) the one the
@@ -1613,6 +1634,9 @@ they join the chips instead, for a group. With two or more picked, an optional
 one person, else "Start conversation". It creates the room as Message does,
 then adds each person in turn; an add that fails doesn't stop the rest, the
 room is kept and opens, and a toast says who couldn't be added and why. Where
+no one could be added, the room, which holds only you, is kept as Message keeps
+one, but doesn't open: the dialog stays, saying who couldn't be added and why,
+and that the room is kept under Private. Where
 the server states a limit (`ext.settings.private_rooms`, [EXT.md §3.1](../EXT.md#31-apron-web)),
 the dialog's foot says how many private rooms you're in of it ("2 of 5"), and
 at the limit a warning takes the people's place, with your private rooms, the
@@ -2195,7 +2219,18 @@ wide; narrower, it docks
 to the screen's edges, the footer at its foot, so the form has the width.
 A server without the `guest` scheme opens this screen by itself once, since
 nothing works before signing in, and so does a session held for a sign-in
-(below) with nothing on screen yet. The server and name
+(below) with nothing on screen yet. Where the server refused the kept session
+(it ended, or the server takes members only now), the screen says why, in the
+server's words, as it does from the banner's **Sign in**. A connection that found no way to sign in
+by itself (no `guest`, and no token to resume) leaves
+signing in to the user, on it and on the connections after it (a server may
+close one that doesn't sign in): a `server` frame that offers `guest` again (a
+lobby reopening) changes what the screen offers, Guest included, and signs in
+as no one until the user chooses. Only a kept session's token signs in by
+itself, once a frame offers `token`. With no `guest`
+(a server that takes members only by invitation), nothing of the server shows
+behind the screen: no placeholder rooms or messages, since no session is
+coming up. The server and name
 are stored in local storage, and the last few backends are listed in the
 panel's footer, each once by its address normalized by RFC 3986 (lowercase scheme and
 host, no default port, `/` for an empty path, percent-encoding normalized,
@@ -2567,7 +2602,9 @@ worked is a switch to another server remembered, and the server listed under
 Recent; on the same server the account signed in before is signed out of as
 **Sign out** does, so push goes off for it here. If it fails (expired, used,
 `denied`), nothing changes: the page stays on its server, and the connect
-screen opens on the link's scheme, set to the link's server, with the reason;
+screen opens on the link's scheme, set to the link's server, with the reason
+(drawn again with it where the screen was open already, as a server without
+guests opens it before the link is used);
 for a link of no proposal here, it adds that the link may have been sent to
 add a way of signing in, which works where that account is signed in. An
 addition's link waits for a kept session to resume (through retries after a

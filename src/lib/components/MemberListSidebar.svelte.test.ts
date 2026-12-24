@@ -61,6 +61,26 @@ function sections() {
 }
 
 describe('MemberListSidebar', () => {
+	it('offers Direct message to members but an account waiting in a lobby, which a private room couldn’t take', () => {
+		const bo: Identity = { user_id: 'bo', name: 'Bo' }, wes: Identity = { user_id: 'wes', name: 'Wes', roles: ['waiting'] };
+		/** The choices of the menu a right-click on their row opens, in a list of its own: none where it would offer only Profile, which a click opens. */
+		const choicesFor = (user: Identity) => {
+			dom.unmount();
+			const snapshot = { ...blankSnapshot(), authenticated: true, you: ada, users: { ada, bo, wes } } as ClientSnapshot;
+			directory.apply(snapshot, undefined);
+			const room = { id: 'general', title: 'General', joined: true, members: [ada, bo, wes].map(({ user_id }) => ({ user_id })), timeline: { order: [], events: {} } } as unknown as RoomSnapshot;
+			const session = { snapshot, capabilities: snapshot.capabilities, canManageRooms: true } as unknown as SessionView;
+			dom.render(MemberListSidebar, { client: {} as never, session, room, open: true, canChange: false, canAdd: false, canMessage: true, onopenroom: vi.fn() });
+			flushSync();
+			document.querySelector(`li.ap-member[data-user="${user.user_id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
+			flushSync();
+			const menu = dom.queryByRole('menu', user.name);
+			return menu ? [...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent) : [];
+		};
+		expect(choicesFor(bo)).toEqual(['Profile', 'Direct message']);
+		expect(choicesFor(wes)).toEqual([]);
+	});
+
 	it('lists members by status, then by name, under Online and Offline, each with their role badges', () => {
 		const rows = render([
 			{ user_id: 'zed', name: 'Zed' },
@@ -262,10 +282,13 @@ describe('MemberListSidebar', () => {
 		expect(dom.queryByRole('button', 'Add member')).toBeNull();
 	});
 
-	it('adds everyone with a role by @role, leaving guests out while Hide guests is ticked, the box shown only with guests to hide', async () => {
+	it('adds everyone with a role by @role, leaving guests out while Hide guests is ticked, the box shown only with guests to hide, and never offering an account waiting in a lobby or a retired user_id', async () => {
 		const joinRoom = vi.fn(() => ({ promise: Promise.resolve({}) }));
-		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['mod'] }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }];
-		render([ada], { users: Object.fromEntries(known.map((user) => [user.user_id, user])) }, true, { joinRoom });
+		// Guests as a lobby sends them (the guest role) and as servers do otherwise (no roles, a guest_ user_id); Wes
+		// waits in the lobby, where the server keeps him until someone welcomes him. Cy was a guest, and Di had another
+		// user_id, before a change (§3.3.3): those IDs are theirs, not someone else's.
+		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['guest', 'mod'] }, { user_id: 'guest_8', name: 'Drop-in' }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }, { user_id: 'wes', name: 'Wes', roles: ['waiting'] }, { user_id: 'guest_6', name: 'Cy' }, { user_id: 'di_old', name: 'Di' }];
+		render([ada], { users: Object.fromEntries(known.map((user) => [user.user_id, user])), userAliases: { guest_6: 'cy', di_old: 'di' } }, true, { joinRoom });
 		document.querySelector<HTMLButtonElement>('.ap-memberlist-addtoggle')!.click();
 		flushSync();
 		const names = () => [...document.querySelectorAll('[data-testid="add-people"] .ap-pick-who-name')].map((name) => name.textContent);
@@ -285,7 +308,10 @@ describe('MemberListSidebar', () => {
 		// Shown again, the guest is offered, and picking the role again adds them after.
 		hide.click();
 		flushSync();
-		expect(names()).toEqual(['Cy', 'Di', 'Visitor']);
+		expect(names()).toEqual(['Cy', 'Di', 'Drop-in', 'Visitor']);
+		// Nor as a role's holder.
+		dom.type(field, '@wait');
+		expect(names()).toEqual(['wait']);
 		dom.type(field, '@mod');
 		dom.press(field, 'Enter');
 		flushSync();

@@ -430,11 +430,23 @@ export interface ClientSnapshot {
 	/** The server denied the connection (§1.1): no reconnect until the user acts (`retryNow`). */
 	held?: boolean;
 	/**
+	 * This connection found no way to sign in by itself (no token to resume, and no `guest` in `auth`, or a registered
+	 * session that never becomes a guest), and signs in as no one until the user chooses a way on the sign-in screen:
+	 * whoever was signed in before is signed out.
+	 */
+	signInDeclined?: boolean;
+	/**
 	 * Held because the session comes back only by signing in again, and the
 	 * way to: a passkey, an emailed code, the server's sign-in page, or a new
 	 * token, from the sign-in screen. Nothing prompts on its own meanwhile.
 	 */
 	signInNeeded?: 'webauthn' | 'email' | 'external' | 'token';
+	/**
+	 * Held so (`signInNeeded`) because the server refused the session kept to
+	 * resume: why, in its words (e.g. it takes members only now), for the
+	 * sign-in screen.
+	 */
+	sessionRefused?: string;
 	/**
 	 * When the transport dropped (or failed to open) while the client kept
 	 * running; cleared once a connection authenticates again. The protocol

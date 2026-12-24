@@ -165,6 +165,72 @@ describe('connection errors', () => {
 	});
 });
 
+describe('signing in left to the user, on a connection with no way in to take by itself', () => {
+	const offering = (...auth: string[]) => ({ method: 'server', params: { apron: 10, auth, capabilities: ['rooms'] } });
+	const auths = () => latest().sent.filter((frame) => frame.method === 'auth').map((frame) => (frame.params as Record<string, unknown>).scheme);
+
+	/** A client whose first connection offers `auth`, which it can't take by itself. */
+	function declined(auth: string[], options: Parameters<typeof startClient>[0] = {}) {
+		vi.useFakeTimers();
+		const started = startClient(options);
+		latest().open();
+		latest().receive(offering(...auth));
+		expect(auths()).toEqual([]);
+		expect(started.snap().signInDeclined).toBe(true);
+		return started;
+	}
+
+	it('doesn’t sign in as a guest once guests are offered again, there or after a drop, until the user connects afresh', async () => {
+		const { client, snap } = declined(['webauthn', 'token']);
+		// A lobby reopens: what the sign-in screen offers changes, and nothing signs in for the user.
+		latest().receive(offering('webauthn', 'token', 'guest'));
+		expect(snap().server?.auth).toContain('guest');
+		expect(auths()).toEqual([]);
+		expect(snap()).toMatchObject({ signInDeclined: true, authenticated: false });
+		// The server drops who doesn't sign in: still so on the way back, and on the next connection.
+		latest().drop();
+		expect(snap().signInDeclined).toBe(true);
+		const next = afterBackoff();
+		expect(snap().signInDeclined).toBe(true);
+		next.open();
+		next.receive(offering('webauthn', 'token', 'guest'));
+		await settle();
+		expect(auths()).toEqual([]);
+		expect(snap()).toMatchObject({ signInDeclined: true, authenticated: false });
+		// Choosing Guest connects afresh, which signs in as one.
+		client.restart();
+		await afterBackoff().greet([], { auth: ['webauthn', 'token', 'guest'] });
+		expect(auths()).toEqual(['guest']);
+		expect(snap().signInDeclined).toBeUndefined();
+	});
+
+	it('resumes a kept session once a frame offers a way to', async () => {
+		declined(['guest'], { storage: new Map([['apron.session:ws://fake.test/', 'st_ada']]) });
+		latest().receive(offering('guest', 'token'));
+		await settle();
+		expect(latest().request('auth').params).toMatchObject({ scheme: 'token', token: 'st_ada' });
+	});
+
+	it('is over once the user signs in, so that a drop after that is away, not signed out; or disconnects', async () => {
+		const { client, snap } = declined(['token']);
+		const signIn = client.signInWithLink('Hk41x9');
+		const link = latest();
+		link.open();
+		link.receive(offering('token'));
+		await settle();
+		link.receive({ id: link.request('auth').id, result: { you: { user_id: 'ada' }, token: 'st_ada' } });
+		await signIn;
+		expect(snap().authenticated).toBe(true);
+		latest().drop();
+		expect(snap().authenticated).toBe(false);
+		expect(snap().signInDeclined).toBeUndefined();
+
+		const other = declined(['token']);
+		other.client.disconnect();
+		expect(other.snap().signInDeclined).toBeUndefined();
+	});
+});
+
 describe('a guest sign-in refused with retry_after', () => {
 	let snapshot: ClientSnapshot;
 

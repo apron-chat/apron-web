@@ -22,9 +22,9 @@ export function connectionStateOf(snapshot: Pick<ClientSnapshot, 'status' | 'aut
  * this changes. The outage's start is part of it, so the next outage, once the connection was back in between, shows
  * the pill again.
  */
-export function pillKey(session: { snapshot: Pick<ClientSnapshot, 'disconnectedAt' | 'held'>; connection: ConnectionState; reconnectNeedsAttention: boolean; doubtStart?: number }): string {
+export function pillKey(session: { snapshot: Pick<ClientSnapshot, 'disconnectedAt' | 'held' | 'signInDeclined'>; connection: ConnectionState; reconnectNeedsAttention: boolean; doubtStart?: number }): string {
 	// A check of the socket that stalls is still connected, with no outage begun: told apart by when its doubt began.
-	return `${session.snapshot.disconnectedAt ?? session.doubtStart}:${session.connection}:${session.reconnectNeedsAttention}:${session.snapshot.held}`;
+	return `${session.snapshot.disconnectedAt ?? session.doubtStart}:${session.connection}:${session.reconnectNeedsAttention}:${session.snapshot.held}:${session.snapshot.signInDeclined}`;
 }
 
 /** A transport-level failure during a reconnect is expected noise; anything else (auth refused, bad frames) is worth surfacing. */
@@ -51,12 +51,16 @@ export function statusLabel(snapshot: ClientSnapshot, stalled: boolean, retryLef
 	const state = connectionStateOf(snapshot);
 	if (state === 'connected') return 'Connected';
 	if (state === 'offline') return 'Offline';
-	if (state === 'reconnecting') {
-		const error = reconnectErrorOf(snapshot);
+	const error = reconnectErrorOf(snapshot);
+	if (snapshot.held) {
 		// Where Sign in can take them back (`signInNeeded`), "Signed out" says enough: the reason ("Your session ended",
 		// "Sign in with your passkey…") only restates the button. Where it can't (a server that doesn't sign back in
 		// the way they used, a ban), the reason is what to do, so it stays.
-		if (snapshot.held) return snapshot.signInNeeded || !error ? 'Signed out' : `Signed out: ${error}`;
+		return snapshot.signInNeeded || !error ? 'Signed out' : `Signed out: ${error}`;
+	}
+	// Its reason only restates Sign in too, which opens on what the server offers.
+	if (snapshot.signInDeclined) return 'Signed out';
+	if (state === 'reconnecting') {
 		if (retryLeftMs && retryLeftMs > 0) return `${error || 'Connection limited'}. Retrying in ${retryAfterLabel(retryLeftMs)}…`;
 		if (error) return stalled ? (server ? `Can't reach ${server}: ${error}` : `Still disconnected: ${error}`) : error;
 		if (server) return stalled ? `Still trying to reach ${server}…` : `Reconnecting to ${server}…`;

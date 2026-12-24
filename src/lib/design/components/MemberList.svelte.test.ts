@@ -222,7 +222,7 @@ describe('MemberList', () => {
 			vi.useRealTimers();
 		});
 
-		it('offers only Profile while a change is under way, no Direct message to a system identity, and opens from ↓ on the name', async () => {
+		it('offers only Profile while a change is under way, no Direct message to a system identity or an account waiting in a lobby, and opens from ↓ on the name', async () => {
 			const onprofile = vi.fn();
 			render({ sections, onprofile, onmessage: vi.fn(), onremove: vi.fn(), busy: true });
 			tap(row('bo'));
@@ -234,6 +234,10 @@ describe('MemberList', () => {
 			await tick();
 			const menu = dom.byRole('menu', 'Bot');
 			expect([choices(), document.activeElement?.textContent, who('~bot').getAttribute('aria-controls')]).toEqual([['Profile', 'Remove from room'], 'Profile', menu.id]);
+			dom.unmount();
+			render({ sections: [{ key: 'online', label: 'Online', people: [{ user_id: 'wes', name: 'Wes', waiting: true }] }], onprofile, onmessage: vi.fn(), onremove: vi.fn() });
+			rightClick(row('wes'));
+			expect(choices()).toEqual(['Profile', 'Remove from room']);
 		});
 
 		it('opens where it was right-clicked or held, and the long press then opens no card; no Remove while one is under way', async () => {

@@ -7,25 +7,24 @@
 	import { faceOf } from '$lib/ui/faces';
 	import { hueOf } from '$lib/ui/messages';
 	import { messageOf, Task } from '$lib/ui/task.svelte';
-	import { addMembers, couldNotAdd, isGuest, roleSets, userIdToAdd } from '$lib/ui/members';
+	import { addMembers, couldNotAdd, isGuest, isWaiting, roleSets, userIdToAdd } from '$lib/ui/members';
 	import { matching, pickable } from '$lib/ui/people';
-	import type { SessionView } from '$lib/ui/session.svelte';
 
 	/**
 	 * The member list's +: adds the people picked to the open room or thread (`room_join` with each `user_id`, §4.2.2),
 	 * in the design system's AddMembersForm, from the people the session knows who aren't members yet, or by a
 	 * `@user_id` typed whole, or everyone with a role by `@role`. Guests aren't offered unless Hide guests is unticked: a
 	 * guest's `user_id` may last only as long as their session, and a server may not let them be added at all, but which
-	 * users are guests is a guess (`isGuest`). One the server refuses doesn't stop the rest, and stays picked, with why. Those added show in the timeline as their joins do.
+	 * users are guests is a guess (`isGuest`). An account waiting in a lobby (`isWaiting`) is never offered: the server
+	 * adds them nowhere until someone welcomes them. One the server refuses doesn't stop the rest, and stays picked, with why. Those added show in the timeline as their joins do.
 	 */
 	interface Props {
 		client: ChatClient;
-		session: SessionView;
 		room: RoomSnapshot;
 		/** It closed: done, or put away. */
 		onclose: () => void;
 	}
-	let { client, session, room, onclose }: Props = $props();
+	let { client, room, onclose }: Props = $props();
 
 	/** The most people listed at once: typing narrows it. */
 	const PEOPLE_SHOWN = 50;
@@ -42,8 +41,8 @@
 	const task = new Task<'saving', string>();
 
 	let memberIds = $derived(new Set((room.members ?? []).map((member) => member.user_id)));
-	/** People the session knows who aren't members yet, but you and the system identities, by name. */
-	let others = $derived(pickable(Object.values(session.snapshot.users).filter((user) => !memberIds.has(user.user_id))));
+	/** People the session knows who aren't members yet, but you, the system identities and those waiting in a lobby, by name. */
+	let others = $derived(pickable(directory.known().filter((user) => !memberIds.has(user.user_id) && !isWaiting(user))));
 	/** Some of them look like guests: Hide guests is offered. */
 	let guests = $derived(others.some(isGuest));
 	/** Those offered: all of them, or, while Hide guests is ticked, all but the guests. */

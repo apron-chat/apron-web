@@ -33,6 +33,10 @@ describe('connection state', () => {
 		// Signed out: without the reason where Sign in takes them back, with it where it can't.
 		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, held: true, signInNeeded: 'email', error: 'Your session ended' }), false)).toBe('Signed out');
 		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, held: true, error: 'Sign in another way from the connect screen.' }), false)).toBe('Signed out: Sign in another way from the connect screen.');
+		// Signed out however the connection is: a kept view's session waiting for its passkey, or left to the user to sign in.
+		expect(statusLabel(snapshot({ status: 'connected', held: true, signInNeeded: 'webauthn', error: 'Sign in with your passkey to continue.' }), false)).toBe('Signed out');
+		expect(statusLabel(snapshot({ status: 'connected', signInDeclined: true, error: 'Sign in with a passkey from the connect screen.' }), false)).toBe('Signed out');
+		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, signInDeclined: true }), true)).toBe('Signed out');
 		expect(statusLabel(snapshot({ status: 'reconnecting', disconnectedAt: 1, retryAfterMs: 90_000 }), false)).toBe('Connection limited. Retrying in 2m…');
 		// Counting down from when the wait ends, which the snapshot's time left gives as it arrives.
 		const limited = snapshot({ status: 'reconnecting', disconnectedAt: 1, retryAfterMs: 90_000 });

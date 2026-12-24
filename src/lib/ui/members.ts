@@ -17,14 +17,25 @@ export function userIdToAdd(typed: string): string | undefined {
 }
 
 /**
- * Whether `user` looks like a guest, which the protocol doesn't say outright: a `user_id` by the suggested convention
- * for guest sign-in, `guest_` and a counter (§3.2), or a `guest` label in `roles`, which some servers give though §3.3
- * names none. A guest who never signs in to an account keeps their `user_id` only as long as their session, and a
- * server may not let guests be added at all, so they aren't offered to add. A heuristic: a server that names lasting
- * accounts `guest_…` has them left out too.
+ * Whether `user` looks like a guest, which the protocol doesn't say outright: a `guest` label in `roles`, which a
+ * server with a lobby gives its guests (recipes/welcome_lobby.md) though §3.3 names none; without `roles` at all, as
+ * servers otherwise send a guest's user objects (an account's carry `roles`, `[]` for none), a `user_id` by the
+ * suggested convention for guest sign-in, `guest_` and a counter (§3.2). Roles given decide it: a server may keep a
+ * guest's `guest_…` ID for the account it signs up as, whose roles then leave `guest` out. A guest who never signs in
+ * to an account keeps their `user_id` only as long as their session, and a server may not let guests be added at all,
+ * so they aren't offered to add.
  */
 export function isGuest(user: Identity): boolean {
-	return user.user_id.startsWith('guest_') || (Array.isArray(user.roles) && user.roles.includes('guest'));
+	return Array.isArray(user.roles) ? user.roles.includes('guest') : user.user_id.startsWith('guest_');
+}
+
+/**
+ * Whether `user` waits in a lobby for an admin or moderator to let them in: the `waiting` role, which a server with a
+ * lobby gives the account a newcomer makes (recipes/welcome_lobby.md). Until then the server adds them to no room, so
+ * they're never offered to add, whether picked or mentioned.
+ */
+export function isWaiting(user: Identity): boolean {
+	return Array.isArray(user.roles) && user.roles.includes('waiting');
 }
 
 /**

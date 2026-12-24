@@ -438,6 +438,30 @@ describe('SessionView with no network', () => {
 		expect([session.offline, session.away]).toEqual([false, false]);
 		session.dispose();
 	});
+
+	it('is signed out, not away, while held or while its connection found no way to sign in by itself', () => {
+		const session = new SessionView();
+		session.apply(live(), client());
+		const you = session.you;
+		session.apply({ ...blankSnapshot(), status: 'reconnecting', disconnectedAt: 1, you }, client());
+		expect([session.signedOut, session.away]).toEqual([false, true]);
+		session.apply({ ...blankSnapshot(), status: 'reconnecting', disconnectedAt: 1, you, held: true }, client());
+		expect([session.signedOut, session.away]).toEqual([true, false]);
+		// Sign in reconnects, and the new connection, as a lobby closed to guests, offers no way in it takes by itself.
+		session.apply({ ...blankSnapshot(), status: 'connected', you, signInDeclined: true }, client());
+		expect([session.signedOut, session.away]).toEqual([true, false]);
+		// It stays so as that connection drops: Sign in is offered, nothing is asked of the server, and no network is still signed out.
+		session.apply(live(), client());
+		session.apply({ ...blankSnapshot(), status: 'reconnecting', disconnectedAt: 1, you, signInDeclined: true }, client());
+		expect([session.away, session.reachable, session.connectionInDoubt, session.reconnectNeedsAttention]).toEqual([false, false, false, true]);
+		session.networkOffline = true;
+		expect([session.offline, session.reconnectNeedsAttention]).toEqual([false, false]);
+		// A denial that left the session open (§1.1) signs nobody out.
+		session.networkOffline = false;
+		session.apply({ ...live(), held: true }, client());
+		expect([session.ready, session.signedOut, session.reconnectNeedsAttention]).toEqual([true, false, false]);
+		session.dispose();
+	});
 });
 
 describe('SessionView after a reconnect', () => {

@@ -3,7 +3,7 @@
 	import { isSystemId, type Identity } from '$lib/protocol/types';
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import { directory } from '$lib/ui/directory.svelte';
-	import { byLastWrote, lastWrote, memberSections } from '$lib/ui/members';
+	import { byLastWrote, isWaiting, lastWrote, memberSections } from '$lib/ui/members';
 	import { messageThem, START_FAILED } from '$lib/ui/private-rooms';
 	import { failure, Task } from '$lib/ui/task.svelte';
 	import { byName } from '$lib/ui/people';
@@ -158,7 +158,9 @@
 			statusLabel: (me ? ownStatusLabel(status) : undefined) ?? withLastSeen(presenceLabel(status), last),
 			handle: directory.sharesName(member),
 			you: me,
-			...(isSystemId(member.user_id) ? { system: true } : {})
+			...(isSystemId(member.user_id) ? { system: true } : {}),
+			// As its badges read them: the kept user object's roles, else the member's.
+			...(isWaiting(directory.person(member) ?? member) ? { waiting: true } : {})
 		};
 	}
 
@@ -240,5 +242,5 @@
 <!-- Gone as soon as adding is: the room left, or the server refusing member changes. -->
 {#if addOpen && changing && client && room && addMembersDialog.component}
 	{@const AddMembersDialog = addMembersDialog.component}
-	<AddMembersDialog {client} {session} {room} onclose={() => (addOpen = false)} />
+	<AddMembersDialog {client} {room} onclose={() => (addOpen = false)} />
 {/if}
