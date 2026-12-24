@@ -6,8 +6,8 @@
 	import { directory } from '$lib/ui/directory.svelte';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { matching, pickable } from '$lib/ui/people';
-	import { couldNotAdd } from '$lib/ui/members';
-	import { directRoomWith, privateRooms, quietestFirst, START_FAILED, startPrivateRoom } from '$lib/ui/private-rooms';
+	import { couldNotAdd, isWaiting } from '$lib/ui/members';
+	import { directRoomWith, keptWithout, privateRooms, quietestFirst, START_FAILED, startPrivateRoom } from '$lib/ui/private-rooms';
 	import { messageOf, Task } from '$lib/ui/task.svelte';
 	import type { SessionView } from '$lib/ui/session.svelte';
 	import { idSince } from '$lib/ui/time';
@@ -15,7 +15,8 @@
 	/**
 	 * The + beside Private: starts a private room (§4.2.4) with the people picked from those the session knows, in
 	 * the design system's PrivateRoomForm. One person you already talk to opens that conversation instead. At the
-	 * server's limit (`ext.settings.private_rooms`) it offers your private rooms to leave, the quietest first.
+	 * server's limit (`ext.settings.private_rooms`) it offers your private rooms to leave, the quietest first. An account
+	 * waiting in a server's lobby isn't offered: no room takes it until it's welcomed in.
 	 */
 	interface Props {
 		client: ChatClient;
@@ -48,8 +49,8 @@
 	let leaving = $state<string[]>([]);
 
 	let you = $derived(session.you?.user_id);
-	/** Everyone the session knows but you and the system identities, by name. */
-	let known = $derived(pickable(directory.known()));
+	/** Everyone the session knows but you, the system identities and accounts waiting in a lobby, by name. */
+	let known = $derived(pickable(directory.known().filter((user) => !isWaiting(user))));
 	/** Those whose name or `@user_id` holds what's typed. */
 	let people = $derived(matching(known, query, PEOPLE_SHOWN).map(pickPerson));
 	let chosen = $derived(chosenIds.map((id) => pickPerson(directory.person({ user_id: id }) ?? { user_id: id })));
@@ -114,6 +115,12 @@
 			started = await startPrivateRoom(client, ids, { ...(title ? { title } : {}), named: onnamed });
 		}, { failed: (cause) => messageOf(cause, START_FAILED) });
 		if (!worked || !started) return;
+		// No one could be added: the room holds only you. It's kept, as Message keeps one, but not opened: you stay
+		// where you were, and the form says why.
+		if (started.failed.length === ids.length) {
+			task.note = keptWithout(started.failed, (id) => directory.name({ user_id: id }));
+			return;
+		}
 		onopen(started.roomId, started.failed.length ? couldNotAdd(started.failed, (id) => directory.name({ user_id: id })) : undefined);
 		open = false;
 	}

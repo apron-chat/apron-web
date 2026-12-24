@@ -106,6 +106,16 @@ test('a lobby: a guest sees only it, shows as one to those there, signs up as th
 		await admin.openRoom('lobby');
 	});
 
+	await test.step('nor does New private conversation offer it, which would start a room it can’t be added to', async () => {
+		await admin.page.getByRole('button', { name: 'New private conversation', exact: true }).click();
+		const dialog = admin.page.getByRole('dialog', { name: 'New private conversation' });
+		const listed = dialog.getByTestId('private-people').getByRole('option');
+		await expect(listed.filter({ hasText: '@guest_9' })).toHaveCount(1);
+		await expect(listed.filter({ hasText: '@wanda' })).toHaveCount(0);
+		await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await expect(dialog).toHaveCount(0);
+	});
+
 	await test.step('an admin’s /welcome in reply to an introduction carries the reply, which names whom to welcome', async () => {
 		const intro = admin.message(INTRO.text);
 		await intro.hover();
