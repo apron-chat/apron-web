@@ -1619,7 +1619,8 @@ them is kept, and the note says who couldn't be added and why.
 
 The **+** beside Private opens **New private conversation**, a centered dialog:
 **To** holds the people picked as chips (each with its ×), over everyone the
-client knows but you and the system identities, sorted by name, each with
+client knows but you, the system identities and accounts waiting in a lobby
+(the `waiting` role, which no room takes until a `/welcome`), sorted by name, each with
 their avatar, status dot, name and `@user_id`, narrowed by a name or
 `@user_id` typed in the field. The field is a combobox and the people a
 listbox: the arrows move through them, Enter picks (or takes back) the one the
@@ -1631,6 +1632,9 @@ they join the chips instead, for a group. With two or more picked, an optional
 one person, else "Start conversation". It creates the room as Message does,
 then adds each person in turn; an add that fails doesn't stop the rest, the
 room is kept and opens, and a toast says who couldn't be added and why. Where
+no one could be added, the room, which holds only you, is kept as Message keeps
+one, but doesn't open: the dialog stays, saying who couldn't be added and why,
+and that the room is kept under Private. Where
 the server states a limit (`ext.settings.private_rooms`, [EXT.md §3.1](../EXT.md#31-apron-web)),
 the dialog's foot says how many private rooms you're in of it ("2 of 5"), and
 at the limit a warning takes the people's place, with your private rooms, the
