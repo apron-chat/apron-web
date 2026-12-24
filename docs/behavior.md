@@ -565,7 +565,7 @@ why. Those added show in the room's timeline as any join does ("Ada joined"),
 not in the panel. Pressing a member's row
 anywhere drops down its menu beneath it (a right-click, the context menu key or a
 long press opens it where that was): **Profile** opens their profile card;
-**Direct message** (not to a system identity) opens the private conversation you
+**Direct message** (not to a system identity, nor to an account waiting in a lobby, as the card's Message) opens the private conversation you
 have with them, or starts one, as a profile card's Message does; and **Remove from
 room** removes them
 (`room_leave` with their `user_id`, after a confirm): how members bring people
@@ -796,7 +796,9 @@ here, with a copy button beside it), role badges, "(you)", a warning when anothe
 the same name, their bio where the server keeps one (plain text with its
 line breaks, never markup; its `http(s)` links open in a new tab), and whether they're in the open room. **Message**, the
 first of the card's actions, opens a private conversation with them (below), for
-anyone but you and the system identities, while you're signed in to an account
+anyone but you, the system identities and accounts waiting in a lobby (the
+`waiting` role: no room takes them until a `/welcome`, so a room started for them
+would be kept with only you in it), while you're signed in to an account
 (not a guest) on a server with the `rooms` capability. **Mention** puts their
 chip in the composer, and **Add to
 room** appears where the member list would let you add them, with whether they're in the room under it. Escape, a press

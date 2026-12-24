@@ -413,6 +413,8 @@ export interface MemberListPerson {
 	you?: boolean;
 	/** A system identity (`~`, Appendix A.1): nothing is sent to it, so its menu offers no Direct message. */
 	system?: boolean;
+	/** An account waiting in a server's lobby, which no room takes until it's welcomed in: no Direct message either. */
+	waiting?: boolean;
 }
 
 /** One group of a MemberList: Online, Offline, or with key `members` the one list of a server without status (§4.5), which has no heading and never folds. */

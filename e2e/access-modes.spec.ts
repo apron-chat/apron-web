@@ -116,6 +116,26 @@ test('a lobby: a guest sees only it, shows as one to those there, signs up as th
 		await expect(dialog).toHaveCount(0);
 	});
 
+	await test.step('nor do its profile card’s Message and its row’s Direct message, as they do a guest’s', async () => {
+		const list = await admin.showMembers();
+		const card = admin.page.getByTestId('profile-card');
+		const offered = async (userId: string) => {
+			await admin.memberProfile(list, userId);
+			await expect(card).toBeVisible();
+			const message = await card.getByRole('button', { name: 'Message', exact: true }).count();
+			await admin.page.keyboard.press('Escape');
+			await expect(card).toHaveCount(0);
+			await list.locator(`li.ap-member[data-user="${userId}"]`).click({ button: 'right' });
+			const menu = admin.page.getByRole('menu');
+			const direct = await menu.getByRole('menuitem', { name: 'Direct message' }).count();
+			if (await menu.count()) await admin.page.keyboard.press('Escape');
+			await expect(menu).toHaveCount(0);
+			return { message, direct };
+		};
+		expect(await offered('guest_9'), 'the guest’s').toEqual({ message: 1, direct: 1 });
+		expect(await offered('wanda'), 'the waiting account’s').toEqual({ message: 0, direct: 0 });
+	});
+
 	await test.step('an admin’s /welcome in reply to an introduction carries the reply, which names whom to welcome', async () => {
 		const intro = admin.message(INTRO.text);
 		await intro.hover();

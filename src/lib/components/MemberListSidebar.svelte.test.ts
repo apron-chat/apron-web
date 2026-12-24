@@ -61,6 +61,26 @@ function sections() {
 }
 
 describe('MemberListSidebar', () => {
+	it('offers Direct message to members but an account waiting in a lobby, which a private room couldn’t take', () => {
+		const bo: Identity = { user_id: 'bo', name: 'Bo' }, wes: Identity = { user_id: 'wes', name: 'Wes', roles: ['waiting'] };
+		/** The choices of the menu a right-click on their row opens, in a list of its own: none where it would offer only Profile, which a click opens. */
+		const choicesFor = (user: Identity) => {
+			dom.unmount();
+			const snapshot = { ...blankSnapshot(), authenticated: true, you: ada, users: { ada, bo, wes } } as ClientSnapshot;
+			directory.apply(snapshot, undefined);
+			const room = { id: 'general', title: 'General', joined: true, members: [ada, bo, wes].map(({ user_id }) => ({ user_id })), timeline: { order: [], events: {} } } as unknown as RoomSnapshot;
+			const session = { snapshot, capabilities: snapshot.capabilities, canManageRooms: true } as unknown as SessionView;
+			dom.render(MemberListSidebar, { client: {} as never, session, room, open: true, canChange: false, canAdd: false, canMessage: true, onopenroom: vi.fn() });
+			flushSync();
+			document.querySelector(`li.ap-member[data-user="${user.user_id}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
+			flushSync();
+			const menu = dom.queryByRole('menu', user.name);
+			return menu ? [...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent) : [];
+		};
+		expect(choicesFor(bo)).toEqual(['Profile', 'Direct message']);
+		expect(choicesFor(wes)).toEqual([]);
+	});
+
 	it('lists members by status, then by name, under Online and Offline, each with their role badges', () => {
 		const rows = render([
 			{ user_id: 'zed', name: 'Zed' },

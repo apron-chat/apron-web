@@ -71,7 +71,7 @@
 	const unlisted = $derived(count !== undefined && count > listed ? count - listed : 0);
 
 	/**
-	 * A row's menu: Profile, then Direct message (not to a system identity) and Remove from room on everyone but you,
+	 * A row's menu: Profile, then Direct message (not to a system identity, nor an account waiting in a lobby) and Remove from room on everyone but you,
 	 * where offered, neither while a change is under way. A right-click, the context menu key or a long press opens it
 	 * where that was, and ↓ or ↑ on the name beneath the row; a click or tap opens their profile.
 	 */
@@ -87,7 +87,7 @@
 	function choicesFor(person: MemberListPerson): ContextMenuChoice[] {
 		const choices: ContextMenuChoice[] = [{ value: 'profile', label: 'Profile', icon: profileIcon }];
 		if (person.you || busy) return choices;
-		if (onmessage && !person.system) choices.push({ value: 'message', label: 'Direct message', icon: messageIcon });
+		if (onmessage && !person.system && !person.waiting) choices.push({ value: 'message', label: 'Direct message', icon: messageIcon });
 		if (onremove) choices.push({ value: 'remove', label: 'Remove from room', danger: true, icon: removeIcon });
 		return choices;
 	}
