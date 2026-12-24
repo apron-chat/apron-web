@@ -264,7 +264,8 @@ describe('MemberListSidebar', () => {
 
 	it('adds everyone with a role by @role, leaving guests out while Hide guests is ticked, the box shown only with guests to hide', async () => {
 		const joinRoom = vi.fn(() => ({ promise: Promise.resolve({}) }));
-		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['guest', 'mod'] }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }];
+		// Guests as a lobby sends them (the guest role) and as servers do otherwise (no roles, a guest_ user_id).
+		const known = [ada, { user_id: 'cy', name: 'Cy', roles: ['mod'] }, { user_id: 'guest_7', name: 'Visitor', roles: ['guest', 'mod'] }, { user_id: 'guest_8', name: 'Drop-in' }, { user_id: 'di', name: 'Di', roles: ['ops_team'] }];
 		render([ada], { users: Object.fromEntries(known.map((user) => [user.user_id, user])) }, true, { joinRoom });
 		document.querySelector<HTMLButtonElement>('.ap-memberlist-addtoggle')!.click();
 		flushSync();
@@ -285,7 +286,7 @@ describe('MemberListSidebar', () => {
 		// Shown again, the guest is offered, and picking the role again adds them after.
 		hide.click();
 		flushSync();
-		expect(names()).toEqual(['Cy', 'Di', 'Visitor']);
+		expect(names()).toEqual(['Cy', 'Di', 'Drop-in', 'Visitor']);
 		dom.type(field, '@mod');
 		dom.press(field, 'Enter');
 		flushSync();
