@@ -1052,11 +1052,6 @@
 	let people = $derived(peopleIn([...(activeThread ? timelineMessages(activeRoom) : []), ...messages], session.you, paneRoom?.members, paneRoom?.memberCount, paneRoom?.timeline.memberships));
 	/** Who isn't someone to mention or add: you, the system identities, guests. */
 	const notMentionable = (user: Identity): boolean => directory.isMe(user.user_id) || isSystemId(user.user_id) || isGuest(user);
-	/**
-	 * Who isn't someone to add for being mentioned: those, and accounts waiting in a lobby, whom the server adds nowhere
-	 * until they're welcomed, though a moderator may mention one anywhere, as `/welcome @…` does.
-	 */
-	const notAddable = (user: Identity): boolean => notMentionable(user) || isWaiting(user);
 	/** No one, the same each time, so what follows from it doesn't rerun. */
 	const NO_ONE_OUTSIDE: { id: string; role?: string }[] = [];
 	const NO_NAMES: string[] = [];
@@ -1148,7 +1143,7 @@
 		const room = { members, memberCount: paneMemberCount };
 		// Only a draft that starts with `/` may be a command: only then is its text read here, on each key.
 		if (drafts.slashed && composerAction(drafts.text, { command: session.capabilities.command, rooms: false }).kind !== 'message') return NO_ONE_OUTSIDE;
-		const skip = (userId: string) => notAddable(directory.person({ user_id: userId }) ?? { user_id: userId });
+		const skip = (userId: string) => notMentionable(directory.person({ user_id: userId }) ?? { user_id: userId });
 		const roleOf = new Map<string, string>();
 		if (draftRoles.length) {
 			const memberIds = new Set(members.map((member) => member.user_id));
@@ -1166,15 +1161,28 @@
 		lastOutside = next;
 		return next;
 	});
-	/** Those of them the line names, to add: while you may, and but for a live message, which adds no one. */
-	let mentionedOutside = $derived(outsideMentioned !== NO_ONE_OUTSIDE && mayAddMentioned() && !composingLive ? outsideMentioned : NO_ONE_OUTSIDE);
+	/**
+	 * Those of them the line names, to add: while you may, and but for a live message, which adds no one; never an account
+	 * waiting in a lobby (`isWaiting`), whom the server adds nowhere until they're welcomed, though a moderator may
+	 * mention one anywhere.
+	 */
+	let mentionedOutside = $derived.by((): { id: string; role?: string }[] => {
+		if (outsideMentioned === NO_ONE_OUTSIDE || !mayAddMentioned() || composingLive) return NO_ONE_OUTSIDE;
+		const waiting = ({ id }: { id: string }) => isWaiting(directory.person({ user_id: id }) ?? { user_id: id });
+		if (!outsideMentioned.some(waiting)) return outsideMentioned;
+		const addable = outsideMentioned.filter((entry) => !waiting(entry));
+		return addable.length ? addable : NO_ONE_OUTSIDE;
+	});
 	/**
 	 * The mentions that won't reach anyone as the draft would go, whose chips are greyed: those of whom isn't here, by
-	 * `user_id` and by `&role`, unless Send is to add them.
+	 * `user_id` and by `&role`, but those Send is to add (and a role one of them holds).
 	 */
 	let quietMentions = $derived.by((): ReadonlySet<string> => {
-		if (outsideMentioned === NO_ONE_OUTSIDE || (mentionedOutside !== NO_ONE_OUTSIDE && addMentioned)) return NO_QUIET;
-		return new Set(outsideMentioned.flatMap(({ id, role }) => (role ? [id, `&${role}`] : [id])));
+		if (outsideMentioned === NO_ONE_OUTSIDE) return NO_QUIET;
+		const adding = addMentioned ? mentionedOutside : NO_ONE_OUTSIDE;
+		const reached = new Set(adding.map(({ role }) => role));
+		const quiet = outsideMentioned.filter((entry) => !adding.includes(entry)).flatMap(({ id, role }) => (role && !reached.has(role) ? [id, `&${role}`] : [id]));
+		return quiet.length ? new Set(quiet) : NO_QUIET;
 	});
 	/** Send adding whom the line names, in the open pane. */
 	let paneMentionAdding = $derived(mentionAdding && mentionAdding.roomId === paneRoom?.id ? mentionAdding : undefined);
