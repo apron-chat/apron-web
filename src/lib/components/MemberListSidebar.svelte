@@ -240,5 +240,5 @@
 <!-- Gone as soon as adding is: the room left, or the server refusing member changes. -->
 {#if addOpen && changing && client && room && addMembersDialog.component}
 	{@const AddMembersDialog = addMembersDialog.component}
-	<AddMembersDialog {client} {session} {room} onclose={() => (addOpen = false)} />
+	<AddMembersDialog {client} {room} onclose={() => (addOpen = false)} />
 {/if}

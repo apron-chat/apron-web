@@ -466,7 +466,8 @@ becomes a new account: what the guest posted shows as the account's, under its
 name and roles (no `guest` badge), on the page that signed up too, which a
 server tells with the same notification after the `auth` result (a server that
 keeps the guest's `user_id` for the account sends none, and only the roles
-change). Signing in to an existing account isn't one: others
+change); the retired ID is no one else, so nothing offers it to mention, add or
+talk to. Signing in to an existing account isn't one: others
 see the guest leave (a membership leave, `offline`) and the account arrive,
 two people, the guest's messages staying the guest's, and the connection
 that signed in takes its own identity from the `auth` result or `you`. Message headers, the member list and the list of who reacted show the muted
