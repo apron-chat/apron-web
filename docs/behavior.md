@@ -2213,7 +2213,9 @@ wide; narrower, it docks
 to the screen's edges, the footer at its foot, so the form has the width.
 A server without the `guest` scheme opens this screen by itself once, since
 nothing works before signing in, and so does a session held for a sign-in
-(below) with nothing on screen yet. A connection that found no way to sign in
+(below) with nothing on screen yet. Where the server refused the kept session
+(it ended, or the server takes members only now), the screen says why, in the
+server's words, as it does from the banner's **Sign in**. A connection that found no way to sign in
 by itself (no `guest`, and no token to resume) leaves
 signing in to the user, on it and on the connections after it (a server may
 close one that doesn't sign in): a `server` frame that offers `guest` again (a
@@ -2594,7 +2596,9 @@ worked is a switch to another server remembered, and the server listed under
 Recent; on the same server the account signed in before is signed out of as
 **Sign out** does, so push goes off for it here. If it fails (expired, used,
 `denied`), nothing changes: the page stays on its server, and the connect
-screen opens on the link's scheme, set to the link's server, with the reason;
+screen opens on the link's scheme, set to the link's server, with the reason
+(drawn again with it where the screen was open already, as a server without
+guests opens it before the link is used);
 for a link of no proposal here, it adds that the link may have been sent to
 add a way of signing in, which works where that account is signed in. An
 addition's link waits for a kept session to resume (through retries after a

@@ -115,6 +115,7 @@ surprised that nobody told them. If neither, leave it out.
 - **Fixed:** When a server signs you out, the message box gives way to **Sign in** instead of staying and sending nothing. ([#297](https://github.com/apron-chat/apron-web/pull/297))
 - **Fixed:** On a server that keeps newcomers in a lobby, Apron no longer signs you in as a guest by itself when the lobby reopens while you're choosing how to sign in. ([#297](https://github.com/apron-chat/apron-web/pull/297))
 - **Fixed:** Add Members no longer hides someone who made an account after joining as a guest, or lists them twice, and doesn't offer accounts still waiting in a server's lobby, which it can't add. ([#297](https://github.com/apron-chat/apron-web/pull/297))
+- **Fixed:** When an invite or sign-in link doesn't work on a server that only takes members, or a server stops accepting your saved session (it ended, or the server became invite-only), the sign-in screen now says why instead of just asking you to sign in. ([#297](https://github.com/apron-chat/apron-web/pull/297))
 
 ## Week of 2026-12-14
 

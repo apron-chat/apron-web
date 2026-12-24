@@ -14,6 +14,10 @@ export const CLOSED = 'Public Lobby is closed. Ask an admin for an invite link';
 export const ADMIN_TOKEN = 'admin-token';
 /** An invite: signs in as Iris, a new member. */
 export const INVITE_TOKEN = 'apron_join_e2e';
+/** An invite someone already used, and what the server says of it. */
+export const USED_INVITE = { token: 'apron_join_used', reason: 'This invite link has already been used' };
+/** The session kept by the account a guest makes, and what the server says of it once closed: it lets no one in by it. */
+export const WAITING_SESSION = { token: 'wanda-token', refused: 'Server is invite-only. Ask an admin for an invite link' };
 
 const PROJECTS_ROOM = { room_id: 'projects', title: 'Projects', log_id: '3', latest_log_id: '3', history_log_id: null };
 /** Its `users` object names no one, as Go's don't: her name is her messages'. */
@@ -66,6 +70,15 @@ export class MockLobby {
 			this.#send(conn, { error: { code: -32001, message: CLOSED } });
 			this.#connections.delete(conn);
 			void conn.ws.close({ code: 1008, reason: 'The Public Lobby is closed' });
+		}
+	}
+
+	/** A restart: every connection drops, and the server comes back open or closed (`setOpen`). */
+	restart(open: boolean): void {
+		this.open = open;
+		for (const conn of [...this.#connections]) {
+			this.#connections.delete(conn);
+			void conn.ws.close({ code: 1012, reason: 'Restarting' });
 		}
 	}
 
@@ -163,6 +176,12 @@ export class MockLobby {
 				}
 				if (params.scheme === 'token' && params.token === ADMIN_TOKEN) return signIn({ user_id: 'ada', name: 'Ada', roles: ['admin'] }, ADMIN_TOKEN);
 				if (params.scheme === 'token' && params.token === INVITE_TOKEN) return signIn({ user_id: 'iris', name: 'Iris' }, 'iris-token');
+				if (params.scheme === 'token' && params.token === USED_INVITE.token) return this.#send(conn, { id: frame.id, error: { code: -32001, message: USED_INVITE.reason } });
+				if (params.scheme === 'token' && params.token === WAITING_SESSION.token) {
+					if (!this.open) return this.#send(conn, { id: frame.id, error: { code: -32001, message: WAITING_SESSION.refused } });
+					signIn({ user_id: 'wanda', name: 'Wanda', roles: ['waiting'] }, WAITING_SESSION.token);
+					return this.#arrived(conn);
+				}
 				if (params.scheme === 'webauthn' && params.action === 'register' && conn.you) {
 					if (params.step === 'begin') {
 						conn.signUpName = params.name;
@@ -172,7 +191,7 @@ export class MockLobby {
 						});
 					}
 					const guest = conn.you;
-					signIn({ user_id: 'wanda', name: conn.signUpName, roles: ['waiting'] }, 'wanda-token');
+					signIn({ user_id: 'wanda', name: conn.signUpName, roles: ['waiting'] }, WAITING_SESSION.token);
 					return this.#signedUp(conn, guest, conn.you);
 				}
 				return this.#send(conn, { id: frame.id, error: { code: -32001, message: 'Refused' } });

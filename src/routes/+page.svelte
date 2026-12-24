@@ -642,6 +642,13 @@
 	let connectChoosing = $state(false);
 	/** Opened from Connect to another server…: another server than this one opens in a new tab (`connectInNewTab`). */
 	let connectNewTab = $state(false);
+	/** Why the connect screen opened, said there to start with: the server's reason for refusing the kept session (`sessionRefused`). */
+	let connectError = $state<string | undefined>();
+	/**
+	 * Counts the times the connect screen opened again while it was up, as a sign-in link that failed behind it opens it
+	 * (`links.failed`): drawn afresh, with that server, scheme and reason, which it reads only as it opens.
+	 */
+	let connectReopened = $state(0);
 	let recentServers = $state<RecentServer[]>([]);
 	let passkeyUnavailable = $state<string | undefined>();
 	let highlightedId = $state<string | undefined>();
@@ -685,6 +692,8 @@
 			connectScheme = scheme;
 			connectChoosing = false;
 			connectNewTab = false;
+			// Up already (a server without guests opens it by itself), it opens again, with the reason.
+			if (connectOpen) connectReopened++;
 			connectOpen = true;
 		}
 	});
@@ -1780,7 +1789,8 @@
 
 	// A server without guests (and no kept session to resume) can only be used signed in, and so can a
 	// session held until its user signs in again with nothing on screen yet: the connect screen, with the
-	// server's welcome (§3.2), opens once by itself, rather than leaving an empty app and an error.
+	// server's welcome (§3.2), opens once by itself, rather than leaving an empty app and an error. A kept
+	// session the server refused says why there (`sessionRefused`).
 	// Not while a sign-in link waits for its answer or is being used: that is a sign-in already.
 	let promptedSignIn = false;
 	$effect(() => {
@@ -1789,7 +1799,8 @@
 		const needed = snapshot.signInNeeded && session.rooms.length === 0 ? snapshot.signInNeeded : undefined;
 		if (!needed && (server.auth.includes('guest') || server.signup?.includes('guest') || !snapshot.error)) return;
 		promptedSignIn = true;
-		untrack(() => openConnect(needed ? { scheme: needed } : { signIn: true }));
+		const error = snapshot.sessionRefused;
+		untrack(() => openConnect(needed ? { scheme: needed, error } : { signIn: true, error }));
 	});
 
 	/**
@@ -1799,7 +1810,7 @@
 	 */
 	function signInAgain(): void {
 		if (!client) return;
-		if (snapshot.signInNeeded) openConnect({ scheme: snapshot.signInNeeded });
+		if (snapshot.signInNeeded) openConnect({ scheme: snapshot.signInNeeded, error: snapshot.sessionRefused });
 		else if (snapshot.signInDeclined) openConnect({ signIn: true });
 		else {
 			promptedSignIn = false;
@@ -2101,15 +2112,16 @@
 	/**
 	 * The profile's "Sign in with a passkey" (or "with email") opens here too,
 	 * carrying the handle typed there. `signIn` asks for the sign-in the server
-	 * offers that this browser can use (signInScheme).
+	 * offers that this browser can use (signInScheme). `error`: why, said there to start with.
 	 */
-	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string; another?: boolean } = {}): void {
+	function openConnect(options: { scheme?: Scheme; signIn?: boolean; name?: string; another?: boolean; error?: string } = {}): void {
 		if (previewMode) return;
 		connectNewTab = Boolean(options.another);
 		connectScheme = options.scheme ?? (options.signIn ? signInScheme(session.server, passkeyUnavailable) : undefined);
 		// Asked to sign in here, it opens at signing in; otherwise at choosing the server (another, a link's, or this one again).
 		connectChoosing = !options.scheme && !options.signIn;
 		links.failure = undefined;
+		connectError = options.error;
 		if (options.name) displayName = options.name;
 		connectOpen = true;
 	}
@@ -5081,13 +5093,15 @@
 		</EmptyState>
 	</main>
 {:else if connectOpen}
-	<ConnectScreen
-		{client} {session} bind:serverInput bind:displayName {passkeyUnavailable} bind:recentServers
-		canCancel={!disconnected && (session.rooms.length > 0 || session.ready || offeringLink)} initialScheme={connectScheme}
-		initialError={links.failure?.error} initialChoosing={connectChoosing} linked={offeringLink && linked ? { server: linked.server, room: linked.room } : undefined}
-		onconnect={leaveBackend} onconnected={connected} oncancel={stayAfterOffer} onsignout={signedOut}
-		onnewtab={connectNewTab ? connectInNewTab : undefined}
-	/>
+	{#key connectReopened}
+		<ConnectScreen
+			{client} {session} bind:serverInput bind:displayName {passkeyUnavailable} bind:recentServers
+			canCancel={!disconnected && (session.rooms.length > 0 || session.ready || offeringLink)} initialScheme={connectScheme}
+			initialError={links.failure?.error ?? connectError} initialChoosing={connectChoosing} linked={offeringLink && linked ? { server: linked.server, room: linked.room } : undefined}
+			onconnect={leaveBackend} onconnected={connected} oncancel={stayAfterOffer} onsignout={signedOut}
+			onnewtab={connectNewTab ? connectInNewTab : undefined}
+		/>
+	{/key}
 {:else}
 <!-- A message row's embed, through the app's media gates. -->
 {#snippet messageEmbed(item: MessageEmbed)}{@const embed = sourceEmbed(item.embed)}{#if embed}<EmbedItem {embed} upload={item.upload} detail={item.detail} />{/if}{/snippet}

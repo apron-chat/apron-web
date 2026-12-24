@@ -442,6 +442,12 @@ export interface ClientSnapshot {
 	 */
 	signInNeeded?: 'webauthn' | 'email' | 'external' | 'token';
 	/**
+	 * Held so (`signInNeeded`) because the server refused the session kept to
+	 * resume: why, in its words (e.g. it takes members only now), for the
+	 * sign-in screen.
+	 */
+	sessionRefused?: string;
+	/**
 	 * When the transport dropped (or failed to open) while the client kept
 	 * running; cleared once a connection authenticates again. The protocol
 	 * state is rebuilt from the new connection, so a UI that wants to stay put

@@ -504,6 +504,8 @@ export class ChatClient {
 	 * sign-in screen rather than starting on its own. Cleared with the hold.
 	 */
 	private signInNeeded?: Exclude<SignInMethod, 'link'>;
+	/** Why the server refused the kept session (its own words), while held for signing in again. Cleared with the hold. */
+	private sessionRefused?: string;
 	/** The current socket carried an error about the connection; its message outlives the close. */
 	private connectionErrored = false;
 	/**
@@ -660,6 +662,7 @@ export class ChatClient {
 	private settleSignIn(): void {
 		this.reconnectHeld = false;
 		this.signInNeeded = undefined;
+		this.sessionRefused = undefined;
 		this.ownSignInDeclined = false;
 	}
 
@@ -904,6 +907,7 @@ export class ChatClient {
 			...(this.reconnectHeld ? { held: true } : {}),
 			...(this.ownSignInDeclined ? { signInDeclined: true } : {}),
 			...(this.reconnectHeld && this.signInNeeded ? { signInNeeded: this.signInNeeded } : {}),
+			...(this.reconnectHeld && this.signInNeeded && this.sessionRefused ? { sessionRefused: this.sessionRefused } : {}),
 			...(this.disconnectedAt !== undefined ? { disconnectedAt: this.disconnectedAt } : {}),
 			...(this.retryingSince !== undefined ? { retryingSince: this.retryingSince } : {}),
 			...(this.transport.checking ? { checkingConnection: true } : {})
@@ -3795,6 +3799,7 @@ export class ChatClient {
 					this.sessionToken = undefined;
 					this.storeSession(undefined);
 					this.reconnectHeld = true;
+					this.sessionRefused = cause.message;
 					this.signInNeeded = this.signedInWith === 'email' || this.signedInWith === 'external' || this.signedInWith === 'token' ? this.signedInWith
 						: this.signedInWith === 'link' ? PROPOSAL_SCHEMES.find((scheme) => this.server?.auth.includes(scheme)) ?? 'email' : 'webauthn';
 					// A passkey signs in again on this connection: it stays open for that tap.

@@ -774,6 +774,38 @@ describe('sign-in', () => {
 		expect(snapshot.error).toBe('Sign in again from the connect screen.');
 	});
 
+	it('keeps why the server refused the kept session for the sign-in screen while held, and not past the hold or for the client’s own advice', async () => {
+		storage.set(TOKEN_KEY, 'st_ada');
+		client.stop();
+		start();
+		const first = latest();
+		first.open();
+		first.receive({ method: 'server', params: { apron: 11, auth: ['webauthn', 'token'], capabilities: [] } });
+		first.receive({ id: first.request('auth').id, error: { code: -32001, message: 'Server is invite-only. Ask an admin for an invite link' } });
+		await settle();
+		expect(snapshot.held).toBe(true);
+		expect(snapshot.signInNeeded).toBe('webauthn');
+		expect(snapshot.sessionRefused).toBe('Server is invite-only. Ask an admin for an invite link');
+		// Starting again lets the hold go, and its reason: what the next connection finds is its own.
+		client.retryNow();
+		const next = latest();
+		next.open();
+		next.receive({ method: 'server', params: { apron: 11, auth: ['webauthn', 'token'], capabilities: [] } });
+		await settle();
+		expect(snapshot.sessionRefused).toBeUndefined();
+		// A limit isn't a refusal: the token is kept to resume with, and there's nothing to say on the sign-in screen.
+		storage.set(TOKEN_KEY, 'st_ada');
+		client.stop();
+		start();
+		const limited = latest();
+		limited.open();
+		limited.receive({ method: 'server', params: { apron: 11, auth: ['webauthn', 'token'], capabilities: [] } });
+		limited.receive({ id: limited.request('auth').id, error: { code: -32002, message: 'Slow down', data: { retry_after: 5 } } });
+		await settle();
+		expect(snapshot.held).toBeFalsy();
+		expect(snapshot.sessionRefused).toBeUndefined();
+	});
+
 	it('adds a confirmed link of no known addition on the signed-in connection, which the server alone can approve', async () => {
 		await latest().greet([], { auth: ['email', 'external', 'token', 'guest'], token: 'st_ada', you: { user_id: 'ada' } });
 		const socket = latest();
