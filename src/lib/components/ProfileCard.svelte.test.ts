@@ -144,6 +144,8 @@ describe('ProfileCard bio', () => {
 
 describe('ProfileCard Message', () => {
 	const bob: Identity = { user_id: 'bob', name: 'Bob' };
+	/** An account waiting in a server's lobby: no room takes it until a /welcome. */
+	const wes: Identity = { user_id: 'wes', name: 'Wes', roles: ['waiting'] };
 	const members = (...ids: string[]) => ids.map((user_id) => ({ user_id }));
 	const withBob = { id: 'p1', title: 'Bob', joined: true, private: true, namedForMembers: true, members: members('ada', 'bob') } as unknown as RoomSnapshot;
 
@@ -151,7 +153,7 @@ describe('ProfileCard Message', () => {
 	function card(userId: string, options: { canMessage?: boolean; rooms?: RoomSnapshot[]; you?: Identity } = {}) {
 		const you = options.you ?? ada;
 		const rooms = options.rooms ?? [];
-		const snapshot: ClientSnapshot = { ...blankSnapshot(), authenticated: true, you, rooms, users: { ada, bob, [you.user_id]: you } };
+		const snapshot: ClientSnapshot = { ...blankSnapshot(), authenticated: true, you, rooms, users: { ada, bob, wes, [you.user_id]: you } };
 		directory.apply(snapshot, undefined);
 		const session = { snapshot, rooms, you, canManageRooms: true, server: { apron: 11, auth: ['guest'], capabilities: ['rooms'] } } as unknown as SessionView;
 		const created = { room_id: 'p2' };
@@ -172,12 +174,15 @@ describe('ProfileCard Message', () => {
 		return { box: document.querySelector<HTMLElement>('[data-testid="profile-card"]')!, client, onopenroom };
 	}
 
-	it('is offered for someone else, signed in, but not on your own card, a system identity’s, or as a guest', () => {
+	it('is offered for someone else, signed in, but not on your own card, a system identity’s, an account waiting in a lobby’s, or as a guest', () => {
 		expect(dom.queryByRole('button', 'Message', card('bob').box)).not.toBeNull();
 		dom.unmount();
 		expect(dom.queryByRole('button', 'Message', card('ada').box)).toBeNull();
 		dom.unmount();
 		expect(dom.queryByRole('button', 'Message', card('~server').box)).toBeNull();
+		dom.unmount();
+		// The room it would start couldn't take them: it would be kept empty.
+		expect(dom.queryByRole('button', 'Message', card('wes').box)).toBeNull();
 		dom.unmount();
 		expect(dom.queryByRole('button', 'Message', card('bob', { canMessage: false }).box)).toBeNull();
 	});
