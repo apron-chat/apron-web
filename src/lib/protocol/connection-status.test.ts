@@ -51,13 +51,14 @@ describe('diagnoseHandshake', () => {
 		}
 	});
 
-	it('names the page’s origin', () => {
+	it('names the page’s site by its host', () => {
 		vi.stubGlobal('location', { origin: 'https://web.example' });
 		try {
-			expect(originRefused()).toContain('connections from https://web.example,');
+			expect(originRefused()).toBe('Connection refused by server: Check if web.example is an allowed origin.');
 		} finally {
 			vi.unstubAllGlobals();
 		}
-		expect(originRefused('null')).toContain('connections from this app,');
+		expect(originRefused('http://localhost:5173')).toContain('Check if localhost:5173 is');
+		expect(originRefused('null')).toContain('Check if this app is');
 	});
 });

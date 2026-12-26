@@ -21,9 +21,16 @@ export interface HandshakeRefusal {
  * so the client says this only of one it hasn't connected to.
  */
 export function originRefused(origin = globalThis.location?.origin): string {
-	// None outside a browser, or an opaque origin (`null`), as an app's own page may have.
-	const from = origin && origin !== 'null' ? `connections from ${origin}` : 'connections from this app';
-	return `The server answered but refused this connection. It may not allow ${from}, which its operator can add to the server’s allowed origins.`;
+	return `Connection refused by server: Check if ${hostOf(origin) ?? 'this app'} is an allowed origin.`;
+}
+
+/** The host of `origin`, as people know the site: none outside a browser, or for an opaque origin (`null`), as an app's own page may have. */
+function hostOf(origin: string | undefined): string | undefined {
+	try {
+		return origin && origin !== 'null' ? new URL(origin).host || undefined : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /**

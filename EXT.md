@@ -205,7 +205,7 @@ Access-Control-Expose-Headers: Apron-Connection-Status, Retry-After
 - Where the browser blocks the reply (no CORS headers), apron-web asks again in
   `no-cors` mode. An answer there, which it can't read, means the server is up
   but refused the handshake, most likely because it doesn't allow apron-web's
-  origin. apron-web then says so, naming the origin, for a server it hasn't
+  origin. apron-web then says so, naming its host, for a server it hasn't
   connected to at that address since the page opened. A server that refuses an
   origin should still answer this request as above, so that clients can say
   why for certain.
