@@ -1,0 +1,31 @@
+<!-- @dsCard group="Input" height=560 subtitle="PeopleForm adding people to a room or thread, as it starts a private room: Lee picked (a chip; Backspace takes it back), everyone with a role as one row, the people who aren't members yet below, Hide guests, and Add" -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>PeopleForm: adding to a room</title></head>
+<body>
+<div id="root"></div>
+<script>
+  var A = window.Apron, root = document.getElementById('root');
+  var noop = function () {};
+  var lee = { user_id: 'lee', name: 'Lee', hue: 30, status: 'online' };
+  A.render(A.PeopleForm, root, {
+    open: true,
+    title: 'Add people to Ops',
+    subtitle: 'Pick people by name or @user_id, or everyone with a role by @role.',
+    label: 'Add',
+    action: 'Add Lee',
+    empty: 'No one else to add yet',
+    guests: true,
+    hideGuests: true,
+    chosen: [lee],
+    people: [
+      { user_id: 'mod', name: '@mod', group: ['grace', 'lee'], detail: '2 people with this role' },
+      { user_id: 'grace', name: 'Grace', hue: 260, status: 'idle' },
+      lee,
+      { user_id: 'mira', name: 'Mira', hue: 80, status: 'offline' }
+    ],
+    onpick: noop, onpickgroup: noop, onremove: noop, onsubmit: noop
+  });
+</script>
+</body>
+</html>

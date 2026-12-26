@@ -446,7 +446,7 @@
 			</SidebarSection>
 			<!-- Shown with private rooms in it, or empty, for its +, where you could start one. -->
 			{#if privateRooms.length > 0 || onnewprivate}
-				<SidebarSection title="Private" folded={folds.has('private')} onfold={(shut) => fold('private', shut)} onadd={onnewprivate} addLabel="New private conversation" bodyTestid="private-list">
+				<SidebarSection title="Private" folded={folds.has('private')} onfold={(shut) => fold('private', shut)} onadd={onnewprivate} addLabel="New private room" bodyTestid="private-list">
 					{@render roomList('private', shown(privateRooms, 'private'), true)}
 				</SidebarSection>
 			{/if}

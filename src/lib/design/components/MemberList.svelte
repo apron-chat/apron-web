@@ -38,7 +38,7 @@
 		onmessage?: (userId: string) => void;
 		/** Offer removing members (`room_leave` with `user_id`, §4.2.2): Remove from room, in every row's menu but yours. */
 		onremove?: (userId: string) => void;
-		/** Offer adding people (`room_join` with `user_id`): a + after the count, which opens an <AddMembersForm>. */
+		/** Offer adding people (`room_join` with `user_id`): a + after the count, which opens a <PeopleForm>. */
 		onadd?: () => void;
 		/** A change is under way (a remove, or a direct message being started): the rows' menus offer only Profile. */
 		busy?: boolean;

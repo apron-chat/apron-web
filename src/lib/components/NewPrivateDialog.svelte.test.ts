@@ -16,7 +16,9 @@ const ada: Identity = { user_id: 'ada', name: 'Ada' };
 const people: Identity[] = [
 	ada, { user_id: 'bob', name: 'Bob' }, { user_id: 'carol', name: 'Carol' }, { user_id: '~server', name: 'Server' },
 	// An account waiting in a server's lobby: no room takes it until a /welcome.
-	{ user_id: 'wes', name: 'Wes', roles: ['waiting'] }
+	{ user_id: 'wes', name: 'Wes', roles: ['waiting'] },
+	// A guest, by its ID where the server gives no roles.
+	{ user_id: 'guest_4', name: 'Drop-in' }
 ];
 const members = (...ids: string[]) => ids.map((user_id) => ({ user_id }));
 const dm = (id: string, other: string, latestLogId?: string) =>
@@ -52,10 +54,16 @@ function pickNamed(list: Element, ...picked: string[]): void {
 const names = (list: Element) => [...list.querySelectorAll('.ap-pick-who-name')].map((name) => name.textContent);
 
 describe('NewPrivateDialog', () => {
-	it('lists the people the session knows but you and the system, narrowed by a name or @user_id typed', () => {
+	it('is New private room: the people the session knows but you and the system, narrowed by a name or @user_id typed, and guests once Hide guests is unticked, as Add people has it', () => {
 		const { list, field } = render();
-		// Not an account waiting in a lobby, whom no room takes yet.
+		expect(dom.byRole('heading', 'New private room')).toBeTruthy();
+		// Not an account waiting in a lobby, whom no room takes yet; nor, to start with, a guest.
 		expect(names(list())).toEqual(['Bob', 'Carol']);
+		const hide = byLabel<HTMLInputElement>('Hide guests');
+		expect(hide.checked).toBe(true);
+		hide.click();
+		flushSync();
+		expect(names(list())).toEqual(['Bob', 'Carol', 'Drop-in']);
 		dom.type(field, '@car');
 		expect(names(list())).toEqual(['Carol']);
 	});

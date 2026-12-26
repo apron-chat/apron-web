@@ -263,7 +263,7 @@ Reading the latest of what shows then moves your read position, as connected,
 and your read cursor goes to the server at the next sign-in. What needs the
 server's answer there and then says when it can be at once, rather than waiting
 for its request to give up: Join and Leave toast "Join once reconnected" (or
-"once you’re back online" offline), Create room and a new private conversation
+"once you’re back online" offline), Create room and New private room
 open with their form disabled and saying so, and editing a description waits.
 A pane whose members were never listed says "Members load once reconnected".
 
@@ -552,14 +552,15 @@ its header is the total, and the ones left out count as offline, after Offline's
 (of 18)**, whose tooltip says the server lists only the most recently active. With no Offline heading (no
 presence, or everyone listed online), only the header's count shows there are more. In a room you have
 joined, with the `rooms` capability, a small **+** after the header's count
-(**Add member**) opens **Add people to …**, a centered dialog with the same
-people picker as New private conversation (below): the people the client knows
+(**Add member**) opens **Add people to …**, a centered dialog, the same form
+as New private room (below): the people the client knows
 who aren't members yet, but you, the system identities and accounts waiting in
 a lobby (the `waiting` role, which the server adds nowhere until someone
 welcomes them), and guests only once **Hide guests** is unticked (the `guest`
 role, or, for a user without `roles`, a `guest_` ID), narrowed by a name
 or `@user_id` typed; when none of them matches, the `@user_id` typed is offered
-to add by it. **Add** sends `room_join` with each picked `user_id` in turn; one
+to add by it. Hide guests, at the start of the dialog's foot, is ticked each
+time it opens, and offered only where there are guests to hide. **Add** sends `room_join` with each picked `user_id` in turn; one
 the server refuses doesn't stop the rest, stays picked, and the dialog says
 why. Those added show in the room's timeline as any join does ("Ada joined"),
 not in the panel. Pressing a member's row
@@ -1619,10 +1620,12 @@ without `private: true` gets the same error as a room created private from
 Create a room, and no one is added to it. One that started but couldn't add
 them is kept, and the note says who couldn't be added and why.
 
-The **+** beside Private opens **New private conversation**, a centered dialog:
+The **+** beside Private opens **New private room**, a centered dialog, the
+same form as Add people (above):
 **To** holds the people picked as chips (each with its ×), over everyone the
 client knows but you, the system identities and accounts waiting in a lobby
-(the `waiting` role, which no room takes until a `/welcome`), sorted by name, each with
+(the `waiting` role, which no room takes until a `/welcome`), and guests only
+once **Hide guests** is unticked, as in Add people, sorted by name, each with
 their avatar, status dot, name and `@user_id`, narrowed by a name or
 `@user_id` typed in the field. The field is a combobox and the people a
 listbox: the arrows move through them, Enter picks (or takes back) the one the
@@ -1638,7 +1641,8 @@ no one could be added, the room, which holds only you, is kept as Message keeps
 one, but doesn't open: the dialog stays, saying who couldn't be added and why,
 and that the room is kept under Private. Where
 the server states a limit (`ext.settings.private_rooms`, [EXT.md §3.1](../EXT.md#31-apron-web)),
-the dialog's foot says how many private rooms you're in of it ("2 of 5"), and
+the dialog's foot says how many private rooms you're in of it ("2 of 5"),
+after Hide guests, and
 at the limit a warning takes the people's place, with your private rooms, the
 quietest first (five, and "and N more"), each with **Leave**, and the primary
 button can't be used.

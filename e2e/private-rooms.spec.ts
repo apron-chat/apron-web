@@ -113,8 +113,8 @@ test.describe('signed in to an account', () => {
 
 		await test.step('the + beside Private starts a named room with the people picked, one at a time', async () => {
 			await preview.fresh();
-			await page.getByRole('button', { name: 'New private conversation', exact: true }).click();
-			const dialog = page.getByRole('dialog', { name: 'New private conversation' });
+			await page.getByRole('button', { name: 'New private room', exact: true }).click();
+			const dialog = page.getByRole('dialog', { name: 'New private room' });
 			// The server's limit, counted: the two seeded private rooms of five.
 			await expect(dialog).toContainText('2 of 5');
 			const field = dialog.getByRole('combobox', { name: 'To' });
@@ -172,7 +172,7 @@ test.describe('signed in to an account', () => {
 			const list = page.getByTestId('private-list');
 			await expect(list.locator('button[data-room]')).toHaveCount(2);
 			for (const name of ['Grace Hopper', 'Launch plans']) await expect(list.getByRole('button', { name, exact: true })).toBeVisible();
-			await expect(page.getByRole('button', { name: 'New private conversation' })).toHaveCount(0);
+			await expect(page.getByRole('button', { name: 'New private room' })).toHaveCount(0);
 			await page.getByTestId('message-list').getByRole('button', { name: 'Linus', exact: true }).first().click();
 			await expect(page.getByTestId('profile-card').getByRole('button', { name: 'Message', exact: true })).toHaveCount(0);
 		});

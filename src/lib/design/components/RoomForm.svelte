@@ -140,7 +140,7 @@
 			</span>
 		{/if}
 		<!-- Together, so a footer too narrow for them all puts these on a line of their own. -->
-		<span class="ap-roomform-actions">
+		<span class="ap-dialog-actions">
 			<Button variant="ghost" size="sm" onclick={() => (open = false)} disabled={saving} label="Cancel" />
 			<Button type="submit" variant="primary" size="sm" disabled={saving || disabled} label={action} />
 		</span>

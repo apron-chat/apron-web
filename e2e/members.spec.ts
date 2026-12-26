@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { DEVICES, expect, test, type Preview } from './fixtures';
 
-/** Adding people to a room from the member list's + (§4.2.2), with the people picker New private conversation uses. */
+/** Adding people to a room from the member list's + (§4.2.2), with the people picker New private room uses. */
 
 test.use(DEVICES.desktop);
 

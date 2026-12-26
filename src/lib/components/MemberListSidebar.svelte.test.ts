@@ -298,7 +298,7 @@ describe('MemberListSidebar', () => {
 		const hide = byLabel('Hide guests') as HTMLInputElement;
 		expect(hide.checked).toBe(true);
 		// It sits at the footer's start, before Cancel and Add.
-		expect(hide.closest('.ap-dialog-foot')?.firstElementChild).toBe(hide.closest('label'));
+		expect(hide.closest('.ap-dialog-foot')?.firstElementChild?.firstElementChild).toBe(hide.closest('label'));
 		// @mod's row picks its holders but the guest, together.
 		dom.type(field, '@mod');
 		expect(names()).toEqual(['@mod']);

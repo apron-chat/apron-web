@@ -7,7 +7,7 @@
 	import type { PickPerson } from './types';
 
 	/**
-	 * Picking people, for a Dialog's form (PrivateRoomForm, AddMembersForm): a field holding them as chips, with the
+	 * Picking people, for a Dialog's form (PeopleForm): a field holding them as chips, with the
 	 * people who match what's typed below it as a listbox (↑ ↓ move, Enter picks, Backspace in an empty field takes the
 	 * last chip back). Enter with no option under the keyboard submits the form around it. A row can be a set of people
 	 * (`group`), such as everyone with a role: picking it is the form's to say, and it has a check once all of them are

@@ -1789,8 +1789,6 @@ a.ap-linkcard:hover :is(.ap-linkcard-known, .ap-linkcard-name) { color: var(--de
 .ap-roomform-adds { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-right: auto; margin-left: calc(-1 * var(--space-2)); }
 .ap-roomform-addbtn { padding: 0 var(--space-2); font-weight: 400; }
 .ap-roomform-addbtn:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
-.ap-roomform .ap-dialog-foot { flex-wrap: wrap; }
-.ap-roomform-actions { display: flex; gap: var(--space-2); margin-left: auto; }
 
 /* ConnectScreen — first run, or a new backend from the rail's + */
 .ap-connect { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: var(--space-8) var(--space-4); background: var(--bg-000); }
@@ -1969,7 +1967,10 @@ dialog:modal { overscroll-behavior: contain; }
 .ap-dialog-body-flush { padding: 0; gap: 0; overflow: hidden; }
 .ap-dialog-body .ap-fieldlabel { color: var(--ink); }
 .ap-dialog-body .ap-field { width: 100%; }
-.ap-dialog-foot { flex: none; display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-6); border-top: 1px solid var(--line); }
+/* A footer too narrow for all it holds wraps, rather than spill out of the dialog. */
+.ap-dialog-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-6); border-top: 1px solid var(--line); }
+/* Cancel and the action together at the footer's end (RoomForm, PeopleForm): a narrow one puts them on a line of their own. */
+.ap-dialog-actions { display: flex; gap: var(--space-2); margin-left: auto; }
 @media (max-width: 560px) {
 	.ap-dialog { width: calc(100vw - 24px); max-height: calc(100dvh - 24px - 2 * var(--corner-clear)); }
 	.ap-dialog-lg { height: min(600px, calc(100dvh - 24px - 2 * var(--corner-clear))); }
@@ -2633,7 +2634,7 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
 	.ap-addedbar .ap-btn { width: var(--control-md); padding: 0; justify-content: center; }
 	.ap-addedbar-word { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 }
-/* PeoplePicker (PrivateRoomForm, AddMembersForm) — the people picked, as chips in a field, then everyone who matches, as a listbox; at the limit, your
+/* PeoplePicker (PeopleForm) — the people picked, as chips in a field, then everyone who matches, as a listbox; at the limit, your
    private rooms to leave instead. */
 .ap-pick-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); height: auto; min-height: var(--control-lg); padding: 2px var(--space-1); cursor: text; }
 .ap-pick-chip { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; height: var(--chip-inline); padding: 0 2px; box-sizing: border-box; border-radius: var(--radius-full); background: var(--private-soft); color: var(--ink); font-size: var(--text-ui); line-height: var(--leading-ui); font-weight: 500; cursor: default; }
@@ -2646,7 +2647,9 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
 .ap-pick-list .ap-pick-row { cursor: pointer; }
 .ap-pick-row-active { background: var(--hover); }
 .ap-pick-check { flex: none; color: var(--private); }
-.ap-pick-guests { margin: 0; margin-inline-end: auto; }
+/* The footer's start, Hide guests and a private room's quota, before Cancel and the button (`ap-dialog-actions`): on a narrow screen, a line of its own. */
+.ap-pick-start { display: flex; align-items: center; gap: var(--space-4); margin-inline-end: auto; }
+.ap-pick-guests { margin: 0; }
 .ap-pick-group-glyph { display: inline-grid; place-items: center; flex: none; width: var(--avatar-md); height: var(--avatar-md); border-radius: var(--radius-md); background: var(--denim-soft); color: var(--denim); }
 .ap-pick-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ap-pick-who-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2731,7 +2734,7 @@ a.ap-linkchip-elsewhere:hover { background: var(--hover); }
 .ap-keys-combo { display: inline-flex; gap: 2px; font: inherit; }
 .ap-keys-key { min-width: 1.5em; box-sizing: border-box; padding: 0 var(--space-1_5); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--radius-sm); background: var(--bg-200); color: var(--ink); font-family: var(--font-sans); font-size: var(--text-sm); line-height: var(--leading-sm); text-align: center; white-space: nowrap; }
 /* How many private rooms you're in, of the most the server allows: a quiet line at the dialog's foot, until it runs out. */
-.ap-quota { display: flex; align-self: center; align-items: center; gap: var(--space-2); margin-inline-end: auto; color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); font-variant-numeric: tabular-nums; }
+.ap-quota { display: flex; align-self: center; align-items: center; gap: var(--space-2); color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); font-variant-numeric: tabular-nums; }
 .ap-quota-full { color: var(--ink); }
 .ap-quota-bar { display: inline-flex; gap: 2px; }
 .ap-quota-bar i { width: 10px; height: 6px; border-radius: var(--radius-sm); background: var(--bg-300); }

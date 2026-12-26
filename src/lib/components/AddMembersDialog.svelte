@@ -1,5 +1,5 @@
 <script lang="ts">
-	import AddMembersForm from '$lib/design/components/AddMembersForm.svelte';
+	import PeopleForm from '$lib/design/components/PeopleForm.svelte';
 	import type { PickPerson } from '$lib/design/components/types';
 	import type { ChatClient, RoomSnapshot } from '$lib/protocol/client';
 	import { isSystemId } from '$lib/protocol/types';
@@ -12,7 +12,7 @@
 
 	/**
 	 * The member list's +: adds the people picked to the open room or thread (`room_join` with each `user_id`, §4.2.2),
-	 * in the design system's AddMembersForm, from the people the session knows who aren't members yet, or by a
+	 * in the design system's PeopleForm, as New private room picks them, from the people the session knows who aren't members yet, or by a
 	 * `@user_id` typed whole, or everyone with a role by `@role`. Guests aren't offered unless Hide guests is unticked: a
 	 * guest's `user_id` may last only as long as their session, and a server may not let them be added at all, but which
 	 * users are guests is a guess (`isGuest`). An account waiting in a lobby (`isWaiting`) is never offered: the server
@@ -99,7 +99,9 @@
 	}
 </script>
 
-<AddMembersForm
-	bind:open bind:query bind:hideGuests {guests} room={room.title} {people} {chosen} status={task.busy ? 'saving' : 'idle'} error={task.note} listTestid="add-people"
+<PeopleForm
+	title={room.title ? `Add people to ${room.title}` : 'Add people'} subtitle="Pick people by name or @user_id, or everyone with a role by @role." label="Add" empty="No one else to add yet"
+	action={task.busy ? 'Adding…' : chosen.length === 1 ? `Add ${chosen[0].name || chosen[0].user_id}` : chosen.length ? `Add ${chosen.length} people` : 'Add'}
+	bind:open bind:query bind:hideGuests {guests} {people} {chosen} status={task.busy ? 'saving' : 'idle'} error={task.note} listTestid="add-people"
 	onpick={pick} onpickgroup={pickGroup} onremove={pick} onsubmit={add} {onclose}
 />
