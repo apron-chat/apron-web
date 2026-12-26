@@ -110,7 +110,7 @@ surprised that nobody told them. If neither, leave it out.
 ## Week of 2026-12-21
 
 - **Changed:** The connect screen gives its form more room: on a phone it now fills the screen edge to edge instead of floating in a card, and on a computer the card is wider. To leave it, use the × at its top instead of Cancel; a server's long welcome now starts folded to three lines, with **Read all**. ([#385](https://github.com/apron-chat/apron-web/pull/385))
-- **Improved:** Connecting to a server that doesn't let this web app in, such as a self-hosted one whose allowed origins leave it out, now says so and names the origin to add, instead of "Can’t reach the server". (PRNUM)
+- **Improved:** Connecting to a server that doesn't let this web app in, such as a self-hosted one whose allowed origins leave it out, now says so and names the origin to add, instead of "Can’t reach the server". ([#390](https://github.com/apron-chat/apron-web/pull/390))
 - **Fixed:** After you sign in with an emailed link, the tab that asked for it no longer keeps waiting for the code, and **Use here** there continues as your account, not as a guest. ([#387](https://github.com/apron-chat/apron-web/pull/387))
 - **Fixed:** A private conversation with someone the server leaves out of its member list, such as after a long absence, no longer passes for an empty room called "You" that ends when you leave: it's called "Private room", and Leave warns that only someone in it can add you back. One that everyone else has left is named after them, such as "Bob (left)". ([#388](https://github.com/apron-chat/apron-web/pull/388), [#389](https://github.com/apron-chat/apron-web/pull/389))
 
