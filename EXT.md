@@ -196,11 +196,19 @@ Access-Control-Expose-Headers: Apron-Connection-Status, Retry-After
 
 ### 5.1 apron-web
 
-- apron-web asks after each handshake that fails, and waits at most 4 seconds
-  for the reply before it reconnects.
+- apron-web asks after each handshake that fails, and on the connect screen
+  when a server's handshake fails, and waits at most 4 seconds for the reply
+  before it reconnects.
 - It shows `error`, cut to 300 characters, as the connection error.
 - Until `Retry-After` passes, up to a day, it holds back reconnects, manual
   retries included.
+- Where the browser blocks the reply (no CORS headers), apron-web asks again in
+  `no-cors` mode. An answer there, which it can't read, means the server is up
+  but refused the handshake, most likely because it doesn't allow apron-web's
+  origin. apron-web then says so, naming the origin, for a server it hasn't
+  connected to at that address since the page opened. A server that refuses an
+  origin should still answer this request as above, so that clients can say
+  why for certain.
 
 ---
 

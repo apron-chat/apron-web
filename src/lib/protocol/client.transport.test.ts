@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { capabilitiesOf, defaultWebSocketUrl, normalizeWebSocketUrl, sameServer, serverAddress, reconnectDelay, recoveryBufferFits, ChatClient, type ClientSnapshot } from './client';
 import type { MessageRecord } from './types';
+import { originRefused } from './connection-status';
 import { FakeSocket, nextSocket, quiet, settle, startClient, afterBackoff } from '$lib/test/client';
 
 /**
@@ -331,6 +332,26 @@ describe('failed handshake diagnostics', () => {
 		expect(latest().url).toBe('wss://other.test/');
 		expect(snapshot.error).toBeUndefined();
 		expect(snapshot.retryAfterMs).toBeUndefined();
+	});
+
+	it('guesses the origin was turned away by a server that answers without CORS, until it has greeted', async () => {
+		const blocked = () => Promise.reject(new TypeError('Failed to fetch'));
+		fetchStatus.mockImplementationOnce(blocked).mockResolvedValueOnce(new Response(null, { status: 200 }));
+		latest().drop();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fetchStatus.mock.calls[1][1]).toMatchObject({ mode: 'no-cors' });
+		expect(snapshot.error).toBe(originRefused());
+		// Once greeted, the same server's origin check let it in: a handshake failing later is likelier something else.
+		const greeted = await nextSocket(latest());
+		await greeted.greet();
+		expect(snapshot.error).toBeUndefined();
+		fetchStatus.mockReset();
+		fetchStatus.mockImplementation(blocked);
+		greeted.drop();
+		(await nextSocket(greeted)).drop();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fetchStatus).toHaveBeenCalledOnce();
+		expect(snapshot.error).not.toBe(originRefused());
 	});
 
 	it('times out an unavailable diagnostic service and resumes retries', async () => {

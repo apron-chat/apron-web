@@ -20,7 +20,6 @@ import {
 	PROBE_MS,
 	PROBE_PATIENT_FOR_MS,
 	PROBE_PATIENT_MS,
-	RETRY_AFTER_MAX_MS,
 	STABLE_CONNECTION_MS,
 	STANDBY_AFTER_MS,
 	STANDBY_OPENING_FOR_MS,
@@ -31,6 +30,7 @@ import {
 	UNENCRYPTED_WARNING
 } from './client-internals';
 import type { ChatClientOptions, WebSocketFactory } from './client-types';
+import { diagnoseHandshake } from './connection-status';
 import type { EarlyConnection } from './early-connection';
 import { isJsonObject } from './types';
 
@@ -109,6 +109,8 @@ export class Transport {
 	#reconnectAttempt = 0;
 	#isRunning = false;
 	#connectionProbe?: AbortController;
+	/** The server address a socket was last greeted on (`greeted`): one known to let this page connect. */
+	#greetedUrl?: string;
 	/**
 	 * The page shown or hidden, for as long as the client runs: a page shown again checks that its socket still
 	 * answers, and the client hears of it (`visibilityChanged`).
@@ -274,6 +276,7 @@ export class Transport {
 	 * authentication (§1); a replacing frame may change the interval (`pingChanged`).
 	 */
 	greeted(pingChanged: boolean): void {
+		this.#greetedUrl = this.#hooks.url();
 		this.#heard();
 		if (!this.#pingTimer || pingChanged) this.#startPing();
 	}
@@ -370,8 +373,11 @@ export class Transport {
 		socket.onerror = () => {
 			this.#hooks.errored(this.#isCurrentSocket(id, socket));
 		};
-		/** `handover`: the standby carries on as the next connection (`replaceQuiet`), so no reconnect is due. */
-		const closed = (handover = false): void => {
+		/**
+		 * `handover`: the standby carries on as the next connection (`replaceQuiet`), so no reconnect is due.
+		 * `abandoned`: dropped here, for outlasting its wait, rather than closed by the browser.
+		 */
+		const closed = (handover = false, abandoned = false): void => {
 			if (!this.#isCurrentSocket(id, socket)) return;
 			// Before the client ends the connection (`drop`), while it can still say it was signed in. Not with a
 			// reconnect already due, which the client asked for as it closed the socket: that one is counted.
@@ -379,7 +385,7 @@ export class Transport {
 			this.#hooks.closed();
 			if (this.#isRunning && !handover) {
 				if (opened) this.scheduleReconnect();
-				else void this.#diagnoseConnection(id);
+				else void this.#diagnoseConnection(id, !abandoned);
 			}
 			this.#hooks.emit();
 		};
@@ -394,7 +400,7 @@ export class Transport {
 		// carry on as if the close had arrived, without waiting for it.
 		this.#abandonSocket = (reason, handover) => {
 			try { socket.close(4000, reason); } catch { /* already closed */ }
-			closed(handover);
+			closed(handover, true);
 		};
 		// Until its `server` frame (§3.1): browsers put no limit on a handshake.
 		this.#waitFor(socket, true);
@@ -500,40 +506,20 @@ export class Transport {
 	}
 
 	/**
-	 * After a handshake that failed, asks the server why (EXT.md §5): `GET`
-	 * its URL over HTTP with `?apron_connection_status=1`. A reply marked
-	 * `Apron-Connection-Status: 1`, with status 403, 429 or 503 and a JSON
-	 * `{error}`, shows as the error and holds reconnects for its
-	 * `Retry-After`. Any other reply is ignored.
+	 * After a handshake that failed, asks the server why (`diagnoseHandshake`, EXT.md §5): its refusal shows as the
+	 * error, and holds reconnects for its `Retry-After`. Where the browser `refused` the handshake (rather than it
+	 * outlasting its wait), and this server hasn't greeted the client at this address, one that answers HTTP with no
+	 * word of why gets the client's guess (`originRefused`): one that greeted before has let this page in, and is
+	 * likelier restarting, or behind a proxy that lost its way.
 	 */
-	async #diagnoseConnection(id: number): Promise<void> {
+	async #diagnoseConnection(id: number, refused: boolean): Promise<void> {
 		const controller = new AbortController();
 		this.#connectionProbe = controller;
-		const timeout = setTimeout(() => controller.abort(), 4_000);
+		const url = this.#hooks.url();
 		try {
-			const url = new URL(this.#hooks.url());
-			url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
-			url.searchParams.set('apron_connection_status', '1');
-			const response = await fetch(url, {
-				credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal
-			});
-			// Any server answers the GET; only the marker says the reply is a connection status.
-			if (response.headers.get('Apron-Connection-Status') !== '1') return;
-			if (![403, 429, 503].includes(response.status) || !response.headers.get('content-type')?.includes('application/json')) return;
-			const body: unknown = await response.json();
-			if (!this.#isRunning || id !== this.#connectionId || controller.signal.aborted) return;
-			if (!isJsonObject(body) || typeof body.error !== 'string' || !body.error.trim()) return;
-			let until: number | undefined;
-			const retry = response.headers.get('Retry-After');
-			if (retry) {
-				const delay = /^\d+$/.test(retry) ? Number(retry) * 1_000 : Date.parse(retry) - Date.now();
-				if (Number.isFinite(delay) && delay > 0) until = Date.now() + Math.min(delay, RETRY_AFTER_MAX_MS);
-			}
-			this.#hooks.refused(body.error.slice(0, 300), until);
-		} catch {
-			// Servers without the status probe and network failures expose no HTTP diagnostics.
+			const refusal = await diagnoseHandshake(url, { signal: controller.signal, guess: refused && this.#greetedUrl !== url });
+			if (refusal && this.#isRunning && id === this.#connectionId && !controller.signal.aborted) this.#hooks.refused(refusal.message, refusal.until);
 		} finally {
-			clearTimeout(timeout);
 			if (this.#connectionProbe === controller) this.#connectionProbe = undefined;
 			if (this.#isRunning && id === this.#connectionId) {
 				this.scheduleReconnect();

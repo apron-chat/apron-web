@@ -35,6 +35,8 @@ export class SignInConnection {
 	closed?: Error;
 	/** Something arrived on it, a `server` frame or not: an address that answers but never greets isn't an Apron server. */
 	heard = false;
+	/** The socket opened: its handshake went through, whatever came of it. */
+	opened = false;
 	/** Called once, when it closes or is closed (not when detached). */
 	onClose?: () => void;
 	private readonly pending = new Map<string, { resolve: (result: JsonObject) => void; reject: (cause: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -65,6 +67,7 @@ export class SignInConnection {
 		});
 		// Nobody may be waiting on it by the time it fails.
 		this.ready.catch(() => undefined);
+		socket.onopen = () => (this.opened = true);
 		socket.onmessage = (event: MessageEvent) => this.receive(event.data);
 		socket.onclose = () => this.finish(new Error('The connection to the server closed; try again'));
 		socket.onerror = () => this.finish(new Error('Unable to reach the server'));

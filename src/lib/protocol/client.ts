@@ -150,6 +150,7 @@ import { reactionKey } from './custom-emoji';
 import { HistoryQueue } from './history-queue';
 import { toggleTask } from './task-list';
 import { Transport } from './transport';
+import { diagnoseHandshake } from './connection-status';
 
 export * from './client-types';
 export type { ReactionSummary, RoomRename, StoreChange, StoredRecords, TimelineState } from './reducer';
@@ -1381,8 +1382,12 @@ export class ChatClient {
 		} catch (cause) {
 			if (signal?.aborted) throw cause;
 			if (connection.heard) throw new Error(NOT_APRON);
-			// Opened and silent until the timeout, or never opened (an error, or closed before greeting).
-			throw new Error(cause instanceof Error && cause.message.includes('didn’t answer') ? NO_ANSWER : CANT_REACH);
+			// Opened and silent until the timeout.
+			if (cause instanceof Error && cause.message.includes('didn’t answer')) throw new Error(NO_ANSWER);
+			// Never opened (an error, or closed before greeting): the server may say why (EXT.md §5), or the client guess.
+			const refusal = connection.opened ? undefined : await diagnoseHandshake(url, { signal, guess: true });
+			signal?.throwIfAborted();
+			throw new Error(refusal?.message ?? CANT_REACH);
 		} finally {
 			signal?.removeEventListener('abort', abort);
 			connection.close();
