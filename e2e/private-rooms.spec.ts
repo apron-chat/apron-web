@@ -100,12 +100,9 @@ test.describe('signed in to an account', () => {
 				await expect(preview.heading()).toHaveText(/^Margaret Hamilton/);
 				await expect(page.getByTestId('added-banner')).toHaveCount(0);
 
-				// Added to another, where Linus asks something: replying puts it away too.
+				// Added to another: posting there puts it away too (who counts as posting is in postedSinceAdded's unit test).
 				const another = await page.evaluate(() => (window as any).__apronPreview.addYouToPrivate('linus', 'Launch prep') as string);
 				await page.getByTestId('private-list').locator(`button[data-room="${another}"]`).click();
-				await expect(banner).toBeVisible();
-				await preview.post(another, 'linus', 'Can you take the release notes?');
-				await expect(preview.message('Can you take the release notes?')).toBeVisible();
 				await expect(banner).toBeVisible();
 				await preview.composer().click();
 				await page.keyboard.type('on it');

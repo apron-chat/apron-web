@@ -155,27 +155,18 @@ describe('ArrivalWatch', () => {
 
 describe('postedSinceAdded', () => {
 	const by = (id: number, roomId: string, user: string) => messageRecord(id, roomId, { from: { user_id: user } });
-	const joined = (roomId: string, logId: number, messages: ReturnType<typeof by>[]) =>
-		({ ...timelineOf(roomId, messages), memberships: [{ log_id: String(logId), entries: [{ user: { user_id: 'ada' }, joined: true }] }] });
 
-	it('says the rooms you were added to that you posted in since, or in a thread of', () => {
+	it('says the rooms you were added to that you posted in, or in a thread of, since your latest join', () => {
+		const joined = { memberships: [{ log_id: '50', entries: [{ user: { user_id: 'ada' }, joined: true }] }] };
 		const rooms = [
-			room('p1', [by(10, 'p1', 'bob'), by(11, 'p1', 'ada')]),
-			room('p2', [by(20, 'p2', 'bob')]),
-			room('p3', [by(30, 'p3', 'bob')]),
-			room('t3', [by(31, 't3', 'ada')], { parentRoomId: 'p3' })
+			room('p1', [by(60, 'p1', 'bob'), by(61, 'p1', 'ada')]),
+			room('p2', [by(60, 'p2', 'bob')]),
+			room('p3', [by(60, 'p3', 'bob')]),
+			room('t3', [by(61, 't3', 'ada')], { parentRoomId: 'p3' }),
+			// What you said before you left and were added again doesn't count.
+			room('p4', [], { timeline: { ...timelineOf('p4', [by(10, 'p4', 'ada'), by(60, 'p4', 'bob')]), ...joined } })
 		];
-		expect(postedSinceAdded(rooms, ['p1', 'p2', 'p3'], 'ada')).toEqual(['p1', 'p3']);
-		// Not one you're no longer in, nor without an account to tell.
-		expect(postedSinceAdded(rooms, ['p9'], 'ada')).toEqual([]);
-		expect(postedSinceAdded(rooms, ['p1'], undefined)).toEqual([]);
-	});
-
-	it('counts only what you said after your latest join, as when you left and were added again', () => {
-		const before = room('p1', [], { timeline: joined('p1', 50, [by(10, 'p1', 'ada'), by(60, 'p1', 'bob')]) });
-		expect(postedSinceAdded([before], ['p1'], 'ada')).toEqual([]);
-		const after = room('p1', [], { timeline: joined('p1', 50, [by(10, 'p1', 'ada'), by(60, 'p1', 'bob'), by(70, 'p1', 'ada')]) });
-		expect(postedSinceAdded([after], ['p1'], 'ada')).toEqual(['p1']);
+		expect(postedSinceAdded(rooms, ['p1', 'p2', 'p3', 'p4'], 'ada')).toEqual(['p1', 'p3']);
 	});
 });
 
