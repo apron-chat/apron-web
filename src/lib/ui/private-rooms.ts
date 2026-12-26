@@ -204,6 +204,34 @@ export function addRoomMembers(
 	return addMembers(client, threadId, othersIn(room, you).map((member) => member.user_id));
 }
 
+/** The `log_id` of your latest join of the room among its loaded memberships (§4.2.2), if it is your latest membership. */
+export function joinOf(room: Pick<RoomSnapshot, 'timeline'>, userId: string): string | undefined {
+	const records = room.timeline.memberships;
+	for (let index = records.length - 1; index >= 0; index--) {
+		const entry = records[index].entries.find((candidate) => candidate.user.user_id === userId);
+		if (entry) return entry.joined ? records[index].log_id : undefined;
+	}
+	return undefined;
+}
+
+/**
+ * Of the rooms someone added you to (`added`), those you've posted in since: in the room itself or in a thread of it,
+ * after your latest join where it's loaded (§4.2.2), so what you said before you left and were added again doesn't
+ * count. A message counts once the server has it, so one sent from another device of yours counts too.
+ */
+export function postedSinceAdded(rooms: readonly Pick<RoomSnapshot, 'id' | 'parentRoomId' | 'timeline'>[], added: readonly string[], you: string | undefined): string[] {
+	if (you === undefined || added.length === 0) return [];
+	return added.filter((roomId) => {
+		const room = rooms.find((candidate) => candidate.id === roomId);
+		if (!room) return false;
+		const since = joinOf(room, you);
+		return rooms.some((where) => (where.id === roomId || where.parentRoomId === roomId) && where.timeline.order.some((id) => {
+			const event = where.timeline.events[id];
+			return event?.from?.user_id === you && (since === undefined || compareLogIds(event.message_id, since) > 0);
+		}));
+	});
+}
+
 /**
  * Watches the joined rooms for ones someone else added you to: a room that arrives once your rooms are listed, which
  * this page didn't ask for (no room creation, nor a request about it, in flight, and not one it started). `next` says

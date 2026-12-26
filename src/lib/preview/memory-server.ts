@@ -221,6 +221,8 @@ export class MemoryProtocolServer {
 	private sockets = new Set<MemorySocket>();
 	private rooms = new Map<string, PreviewRoom>();
 	private serial = 1710000000100;
+	/** The latest `log_id` given out, in any room (`nextLog`). */
+	private lastLog = 0;
 	private roomSerial = 1;
 	private people: Record<string, Person> = structuredClone(basePeople);
 	private knobs: PreviewKnobs;
@@ -942,11 +944,13 @@ export class MemoryProtocolServer {
 	}
 
 	/**
-	 * The next `log_id` in `room`, after every one before it: `byClock`, as a server's is (§2.2), for what a client
-	 * sends, so it groups and dates as it was sent; else the next of the demo's own.
+	 * The next `log_id` in `room`, after every one before it in any room, as the server's log is one sequence (§2.1):
+	 * `byClock`, as a server's is, for what a client sends, so it groups and dates as it was sent; else the next of the
+	 * demo's own. Where the clock stands still (a test's), two rooms' first messages would otherwise share a `log_id`,
+	 * and so a `message_id`, and the second would replace the first.
 	 */
 	private nextLog(room: PreviewRoom, byClock = false): string {
-		room.log_id = Math.max(room.log_id + 1, ++this.serial, byClock ? Date.now() : 0);
+		room.log_id = this.lastLog = Math.max(room.log_id + 1, this.lastLog + 1, ++this.serial, byClock ? Date.now() : 0);
 		return String(room.log_id);
 	}
 	private broadcast(frame: WireFrame, room?: PreviewRoom): void {

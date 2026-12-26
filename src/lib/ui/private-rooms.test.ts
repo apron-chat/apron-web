@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientSnapshot, OperationHandle, RoomSnapshot } from '$lib/protocol/client';
-import { roomSnapshot as room } from '$lib/test/builders';
-import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, privateRoomLine, privateRooms, quietestFirst, recentFirst, startPrivateRoom } from './private-rooms';
+import { messageRecord, roomSnapshot as room, timelineOf } from '$lib/test/builders';
+import { addRoomMembers, aloneIn, ArrivalWatch, directRoomWith, messageUser, NO_PRIVATE_ROOMS, othersIn, postedSinceAdded, privateRoomLine, privateRooms, quietestFirst, recentFirst, startPrivateRoom } from './private-rooms';
 
 const members = (...ids: string[]) => ids.map((user_id) => ({ user_id }));
 const dm = (id: string, ...ids: string[]) => room(id, [], { private: true, namedForMembers: true, members: members('ada', ...ids) });
@@ -150,6 +150,32 @@ describe('ArrivalWatch', () => {
 		watch.reset();
 		expect(watch.next(snapshot([room('lobby'), dm('p7', 'carol')]))).toEqual([]);
 		expect(watch.added).toEqual([]);
+	});
+});
+
+describe('postedSinceAdded', () => {
+	const by = (id: number, roomId: string, user: string) => messageRecord(id, roomId, { from: { user_id: user } });
+	const joined = (roomId: string, logId: number, messages: ReturnType<typeof by>[]) =>
+		({ ...timelineOf(roomId, messages), memberships: [{ log_id: String(logId), entries: [{ user: { user_id: 'ada' }, joined: true }] }] });
+
+	it('says the rooms you were added to that you posted in since, or in a thread of', () => {
+		const rooms = [
+			room('p1', [by(10, 'p1', 'bob'), by(11, 'p1', 'ada')]),
+			room('p2', [by(20, 'p2', 'bob')]),
+			room('p3', [by(30, 'p3', 'bob')]),
+			room('t3', [by(31, 't3', 'ada')], { parentRoomId: 'p3' })
+		];
+		expect(postedSinceAdded(rooms, ['p1', 'p2', 'p3'], 'ada')).toEqual(['p1', 'p3']);
+		// Not one you're no longer in, nor without an account to tell.
+		expect(postedSinceAdded(rooms, ['p9'], 'ada')).toEqual([]);
+		expect(postedSinceAdded(rooms, ['p1'], undefined)).toEqual([]);
+	});
+
+	it('counts only what you said after your latest join, as when you left and were added again', () => {
+		const before = room('p1', [], { timeline: joined('p1', 50, [by(10, 'p1', 'ada'), by(60, 'p1', 'bob')]) });
+		expect(postedSinceAdded([before], ['p1'], 'ada')).toEqual([]);
+		const after = room('p1', [], { timeline: joined('p1', 50, [by(10, 'p1', 'ada'), by(60, 'p1', 'bob'), by(70, 'p1', 'ada')]) });
+		expect(postedSinceAdded([after], ['p1'], 'ada')).toEqual(['p1']);
 	});
 });
 

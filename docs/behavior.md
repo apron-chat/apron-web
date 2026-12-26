@@ -1633,12 +1633,13 @@ messages are kept: that is the server's.
 
 A private room that arrives in a `room_update` `joined` without this page
 having asked for it (no room creation or join of it in flight, and not one
-it started) is one someone else added you to: until its × puts it away, it
-shows "You were added to this private room." under its header, with
+it started) is one someone else added you to: until its × puts it away, or
+you post in it or in one of its threads (after your latest join, from any
+device), it shows "You were added to this private room." under its header, with
 **Mute** (the room's own mute, `status` with its `room_id`, where the server
 has the `status` capability and you're signed in to an account; **Unmute**
 once muted), **Leave** and the ×. Which rooms still show it is kept on this
-device, per account, until it's put away or you leave. In a private room the
+device, per account, until it's put away, you post there or you leave. In a private room the
 member list's **+** and a profile card's **Add to room** are offered even
 without `add_members` ([EXT.md §7](../EXT.md#7-extpermissions)), and moving
 messages into one of its threads adds their authors, since members of a

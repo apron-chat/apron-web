@@ -2,6 +2,7 @@ import type { RoomSnapshot } from '$lib/protocol/client';
 import { compareLogIds, type TimelineState } from '$lib/protocol/reducer';
 import type { Identity } from '$lib/protocol/types';
 import { isOwn } from './messages';
+import { joinOf } from './private-rooms';
 
 /**
  * Messages from others you haven't read yet, across every room and thread:
@@ -147,16 +148,6 @@ export class UnreadTracker {
 		this.before.set(room.id, { timeline: room.timeline, watermark, read, ...(floor !== undefined ? { floor } : {}), count });
 		return count;
 	}
-}
-
-/** The `log_id` of your latest join of the room among its loaded memberships (§4.2.2), if it is your latest membership. */
-function joinOf(room: RoomSnapshot, userId: string): string | undefined {
-	const records = room.timeline.memberships;
-	for (let index = records.length - 1; index >= 0; index--) {
-		const entry = records[index].entries.find((candidate) => candidate.user.user_id === userId);
-		if (entry) return entry.joined ? records[index].log_id : undefined;
-	}
-	return undefined;
 }
 
 /** A per-room count added up over every room but those you muted (§4.5), and threads of them, and those apart. */

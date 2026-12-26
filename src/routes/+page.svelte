@@ -63,7 +63,7 @@
 	import MembershipLine from '$lib/components/MembershipLine.svelte';
 	import PrivateIntro from '$lib/design/components/PrivateIntro.svelte';
 	import AddedBanner from '$lib/design/components/AddedBanner.svelte';
-	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn } from '$lib/ui/private-rooms';
+	import { ArrivalWatch, addRoomMembers, aloneIn, othersIn, postedSinceAdded } from '$lib/ui/private-rooms';
 	import { absentInMessages, absentMentions, absentMentionsCss, addMembers, knownMemberIds, noteAbsentMention, couldNotAdd, isGuest, unheldRoleHolders, outsidersOf } from '$lib/ui/members';
 	import { faceOf, roomFaces } from '$lib/ui/faces';
 	import { receiptsByMessage, steadyReceipts } from '$lib/ui/receipts';
@@ -1479,6 +1479,12 @@
 		untrack(() => {
 			if (addedRooms.some((id) => !joined.has(id))) keepAdded(addedRooms.filter((id) => joined.has(id)));
 		});
+	});
+	// Once you've posted in a room you were added to, or in a thread of it, its banner has said what it needed to.
+	$effect(() => {
+		if (!addedRooms.length) return;
+		const posted = postedSinceAdded(session.rooms, addedRooms, session.you?.user_id);
+		if (posted.length) untrack(() => keepAdded(addedRooms.filter((id) => !posted.includes(id))));
 	});
 	/** The open room is private, and someone else added you to it: its banner shows under the header. */
 	let addedHere = $derived(Boolean(activeRoom && !activeThread && activeRoom.private && activeRoom.parentRoomId === undefined && addedRooms.includes(activeRoom.id)));

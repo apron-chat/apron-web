@@ -87,7 +87,7 @@ test.describe('signed in to an account', () => {
 				await expect(page.getByTestId('profile-card')).toBeVisible();
 			});
 
-			await test.step('a private room someone else added you to says so under its header, until put away', async () => {
+			await test.step('a private room someone else added you to says so under its header, until put away or you post in it', async () => {
 				const roomId = await page.evaluate(() => (window as any).__apronPreview.addYouToPrivate('margaret') as string);
 				const row = page.getByTestId('private-list').locator(`button[data-room="${roomId}"]`);
 				await expect(row).toHaveAccessibleName('Margaret Hamilton');
@@ -99,6 +99,18 @@ test.describe('signed in to an account', () => {
 				await row.click();
 				await expect(preview.heading()).toHaveText(/^Margaret Hamilton/);
 				await expect(page.getByTestId('added-banner')).toHaveCount(0);
+
+				// Added to another, where Linus asks something: replying puts it away too.
+				const another = await page.evaluate(() => (window as any).__apronPreview.addYouToPrivate('linus', 'Launch prep') as string);
+				await page.getByTestId('private-list').locator(`button[data-room="${another}"]`).click();
+				await expect(banner).toBeVisible();
+				await preview.post(another, 'linus', 'Can you take the release notes?');
+				await expect(preview.message('Can you take the release notes?')).toBeVisible();
+				await expect(banner).toBeVisible();
+				await preview.composer().click();
+				await page.keyboard.type('on it');
+				await page.keyboard.press('Enter');
+				await expect(banner).toHaveCount(0);
 			});
 		});
 
