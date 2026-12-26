@@ -225,11 +225,19 @@ export function postedSinceAdded(rooms: readonly Pick<RoomSnapshot, 'id' | 'pare
 		const room = rooms.find((candidate) => candidate.id === roomId);
 		if (!room) return false;
 		const since = joinOf(room, you);
-		return rooms.some((where) => (where.id === roomId || where.parentRoomId === roomId) && where.timeline.order.some((id) => {
-			const event = where.timeline.events[id];
-			return event?.from?.user_id === you && (since === undefined || compareLogIds(event.message_id, since) > 0);
-		}));
+		return rooms.some((where) => (where.id === roomId || where.parentRoomId === roomId) && postedAfter(where.timeline, you, since));
 	});
+}
+
+/** Whether the timeline has a message of yours created after `since`, scanning from its newest back to `since` only. */
+function postedAfter(timeline: RoomSnapshot['timeline'], you: string, since: string | undefined): boolean {
+	for (let index = timeline.order.length - 1; index >= 0; index--) {
+		const event = timeline.events[timeline.order[index]];
+		if (!event) continue;
+		if (since !== undefined && compareLogIds(event.message_id, since) <= 0) return false;
+		if (event.from?.user_id === you) return true;
+	}
+	return false;
 }
 
 /**

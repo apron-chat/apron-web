@@ -944,7 +944,7 @@ export class MemoryProtocolServer {
 	}
 
 	/**
-	 * The next `log_id` in `room`, after every one before it in any room, as the server's log is one sequence (§2.1):
+	 * The next `log_id` in `room`, after every one this server gave out before it, in any room (§2.1: one sequence):
 	 * `byClock`, as a server's is, for what a client sends, so it groups and dates as it was sent; else the next of the
 	 * demo's own. Where the clock stands still (a test's), two rooms' first messages would otherwise share a `log_id`,
 	 * and so a `message_id`, and the second would replace the first.
