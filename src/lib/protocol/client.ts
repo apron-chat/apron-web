@@ -535,6 +535,7 @@ export class ChatClient {
 		this.webSocketFactory = webSocketFactory;
 		this.transport = new Transport({
 			url: () => this.serverUrl,
+			known: () => this.sessionToken !== undefined,
 			held: () => this.reconnectHeld,
 			retryAfter: () => this.retryAfterRemaining(),
 			ping: () => this.server?.ping,
@@ -1382,7 +1383,7 @@ export class ChatClient {
 		} catch (cause) {
 			if (signal?.aborted) throw cause;
 			if (connection.heard) throw new Error(NOT_APRON);
-			// Opened and silent until the timeout.
+			// Opened and silent, or never opened, until the timeout.
 			if (cause instanceof Error && cause.message.includes('didn’t answer')) throw new Error(NO_ANSWER);
 			// Never opened (an error, or closed before greeting): the server may say why (EXT.md §5), or the client guess.
 			const refusal = connection.opened ? undefined : await diagnoseHandshake(url, { signal, guess: true });

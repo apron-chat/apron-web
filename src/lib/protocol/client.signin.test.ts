@@ -1263,16 +1263,16 @@ describe('greet', () => {
 		const fetchStatus = vi.fn<typeof fetch>();
 		vi.stubGlobal('fetch', fetchStatus);
 		fetchStatus.mockResolvedValueOnce(Response.json({ error: 'Origin not allowed' }, { status: 403, headers: { 'Apron-Connection-Status': '1' } }));
-		const refused = client.greet('wss://other.test/');
+		const refused = client.greet('wss://other.test/ws');
 		latest().onerror?.();
 		await expect(refused).rejects.toThrow('Origin not allowed');
 		fetchStatus.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(new Response(null, { status: 200 }));
-		const guessed = client.greet('wss://other.test/');
+		const guessed = client.greet('wss://other.test/ws');
 		latest().onerror?.();
 		await expect(guessed).rejects.toThrow(originRefused());
 		// A handshake that went through and closed after says nothing of the origin: nothing is asked.
 		fetchStatus.mockClear();
-		const closed = client.greet('wss://other.test/');
+		const closed = client.greet('wss://other.test/ws');
 		latest().open();
 		latest().drop();
 		await expect(closed).rejects.toThrow('Can’t reach the server');

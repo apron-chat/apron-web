@@ -17,8 +17,9 @@ export interface HandshakeRefusal {
 /**
  * What the client says when the server answered over HTTP but its handshake failed, and the server's answers can't
  * be read from this page (no CORS headers): most often, the server doesn't let web clients from this page's origin
- * connect. Its other causes (a proxy that drops the upgrade, a wrong path) are rarer for a server that once worked,
- * so the client says this only of one it hasn't connected to.
+ * connect. Its other causes look the same from here (a proxy that drops the upgrade or answers for a backend that is
+ * down, a redirect the socket can't follow, a wrong path), so the client says this only where they are less likely:
+ * of a server it hasn't connected to, at an address with a path (`diagnoseHandshake`).
  */
 export function originRefused(origin = globalThis.location?.origin): string {
 	return `Connection refused by server: Check if ${hostOf(origin) ?? 'this app'} is an allowed origin.`;
@@ -40,7 +41,8 @@ function hostOf(origin: string | undefined): string | undefined {
  *
  * With `guess`, a request the browser blocked (it answered without CORS headers, or not at all) is asked again
  * without CORS: an answer there, which the page can't read, means something answers at the address, and the guess
- * is that it turns this page's origin away (`originRefused`).
+ * is that it turns this page's origin away (`originRefused`). Not at a server's root: a bare host typed for a server
+ * reads as its root, which, where the server is elsewhere (such as aprond's `/ws`), is likely a website that answers.
  *
  * Resolves undefined when nothing can be said, `signal` aborted, or the questions outlast `DIAGNOSE_MS`.
  */
@@ -62,7 +64,7 @@ export async function diagnoseHandshake(wsUrl: string, { signal, guess = false, 
 	if (signal?.aborted) abort();
 	signal?.addEventListener('abort', abort, { once: true });
 	try {
-		return await ask(url, controller.signal, guess, fetcher);
+		return await ask(url, controller.signal, guess && url.pathname !== '/', fetcher);
 	} finally {
 		clearTimeout(timer);
 		signal?.removeEventListener('abort', abort);

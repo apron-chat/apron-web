@@ -354,6 +354,20 @@ describe('failed handshake diagnostics', () => {
 		expect(snapshot.error).not.toBe(originRefused());
 	});
 
+	it('makes no guess where nothing answers, nor for a handshake that only outlasted its wait', async () => {
+		fetchStatus.mockRejectedValue(new TypeError('Failed to fetch'));
+		latest().drop();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(fetchStatus).toHaveBeenCalledTimes(2);
+		expect(snapshot.error).not.toBe(originRefused());
+		// Hung rather than refused (a network that's slow or gone): asked why, but no second guess.
+		const hung = await nextSocket(latest());
+		fetchStatus.mockClear();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(hung.readyState).toBe(FakeSocket.CLOSED);
+		expect(fetchStatus).toHaveBeenCalledOnce();
+	});
+
 	it('times out an unavailable diagnostic service and resumes retries', async () => {
 		fetchStatus.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
 			options?.signal?.addEventListener('abort', () => reject(new Error('aborted')));

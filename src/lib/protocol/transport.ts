@@ -38,6 +38,8 @@ import { isJsonObject } from './types';
 export interface TransportHooks {
 	/** The server's address, to connect to. */
 	url: () => string;
+	/** This browser has signed in to the server before (a session kept for its address): it let this page in then. */
+	known: () => boolean;
 	/** The server holds reconnecting (`denied`, or a sign-in that waits for the user): nothing reconnects on its own. */
 	held: () => boolean;
 	/** What is left of a wait the server asked for (`retry_after`, §1.1), if one is on. */
@@ -508,16 +510,16 @@ export class Transport {
 	/**
 	 * After a handshake that failed, asks the server why (`diagnoseHandshake`, EXT.md §5): its refusal shows as the
 	 * error, and holds reconnects for its `Retry-After`. Where the browser `refused` the handshake (rather than it
-	 * outlasting its wait), and this server hasn't greeted the client at this address, one that answers HTTP with no
-	 * word of why gets the client's guess (`originRefused`): one that greeted before has let this page in, and is
-	 * likelier restarting, or behind a proxy that lost its way.
+	 * outlasting its wait), and this server hasn't greeted the client at this address nor kept it a session (`known`),
+	 * one that answers HTTP with no word of why gets the client's guess (`originRefused`): one that let this page in
+	 * before is likelier restarting, or behind a proxy that answers for it while it's down.
 	 */
 	async #diagnoseConnection(id: number, refused: boolean): Promise<void> {
 		const controller = new AbortController();
 		this.#connectionProbe = controller;
 		const url = this.#hooks.url();
 		try {
-			const refusal = await diagnoseHandshake(url, { signal: controller.signal, guess: refused && this.#greetedUrl !== url });
+			const refusal = await diagnoseHandshake(url, { signal: controller.signal, guess: refused && this.#greetedUrl !== url && !this.#hooks.known() });
 			if (refusal && this.#isRunning && id === this.#connectionId && !controller.signal.aborted) this.#hooks.refused(refusal.message, refusal.until);
 		} finally {
 			if (this.#connectionProbe === controller) this.#connectionProbe = undefined;

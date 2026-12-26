@@ -26,6 +26,7 @@ function harness(factory: (url: string) => WebSocket = (url) => new FakeSocket(u
 	const state: Harness['state'] = { held: false };
 	const hooks: TransportHooks = {
 		url: () => URL,
+		known: () => false,
 		held: () => state.held,
 		retryAfter: () => state.retryAfter,
 		ping: () => state.ping,

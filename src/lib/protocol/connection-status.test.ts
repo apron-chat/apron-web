@@ -18,18 +18,22 @@ describe('diagnoseHandshake', () => {
 
 	it('guesses the origin was turned away where a request the browser blocked answers without CORS', async () => {
 		const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(blocked).mockImplementationOnce(opaque);
-		await expect(diagnoseHandshake('wss://chat.test/', { fetcher, guess: true })).resolves.toEqual({ message: originRefused() });
+		await expect(diagnoseHandshake('wss://chat.test/ws', { fetcher, guess: true })).resolves.toEqual({ message: originRefused() });
 		expect(fetcher.mock.calls[1][0]).toEqual(fetcher.mock.calls[0][0]);
 		expect(fetcher.mock.calls[1][1]).toMatchObject({ mode: 'no-cors', credentials: 'omit' });
 	});
 
-	it('says nothing where nothing answers, or without guess', async () => {
+	it('says nothing where nothing answers, without guess, or at a server’s root', async () => {
 		const down = vi.fn<typeof fetch>().mockImplementation(blocked);
-		await expect(diagnoseHandshake('wss://chat.test/', { fetcher: down, guess: true })).resolves.toBeUndefined();
+		await expect(diagnoseHandshake('wss://chat.test/ws', { fetcher: down, guess: true })).resolves.toBeUndefined();
 		expect(down).toHaveBeenCalledTimes(2);
 		const unguessed = vi.fn<typeof fetch>().mockImplementationOnce(blocked).mockImplementationOnce(opaque);
-		await expect(diagnoseHandshake('wss://chat.test/', { fetcher: unguessed })).resolves.toBeUndefined();
+		await expect(diagnoseHandshake('wss://chat.test/ws', { fetcher: unguessed })).resolves.toBeUndefined();
 		expect(unguessed).toHaveBeenCalledOnce();
+		// A bare host reads as the root, likely a website where the server is elsewhere (`/ws`): no guess there.
+		const root = vi.fn<typeof fetch>().mockImplementationOnce(blocked).mockImplementationOnce(opaque);
+		await expect(diagnoseHandshake('wss://chat.test/', { fetcher: root, guess: true })).resolves.toBeUndefined();
+		expect(root).toHaveBeenCalledOnce();
 	});
 
 	it('gives up, without guessing, once its time runs out or it is cancelled', async () => {
