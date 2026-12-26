@@ -3,6 +3,7 @@ import type { ChatClient, ClientSnapshot } from './client';
 import { REQUEST_TIMEOUT_MS } from './client-internals';
 import { PROPOSAL_MS } from './signin-connection';
 import { findProposal } from './proposals';
+import { originRefused } from './connection-status';
 import { requestPasskey } from './webauthn';
 import { FakeSocket, nextSocket, settle, startClient, afterBackoff } from '$lib/test/client';
 
@@ -1247,6 +1248,7 @@ describe('greet', () => {
 	});
 
 	it('says an address that can’t be reached, or never answers, so', async () => {
+		vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
 		const unreachable = client.greet('wss://down.test/');
 		latest().onerror?.();
 		await expect(unreachable).rejects.toThrow('Can’t reach the server');
@@ -1255,6 +1257,26 @@ describe('greet', () => {
 		const failed = expect(silent).rejects.toThrow('The server didn’t answer');
 		await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
 		await failed;
+	});
+
+	it('says why a handshake failed where the server says, or guesses its origin check where it answers without CORS', async () => {
+		const fetchStatus = vi.fn<typeof fetch>();
+		vi.stubGlobal('fetch', fetchStatus);
+		fetchStatus.mockResolvedValueOnce(Response.json({ error: 'Origin not allowed' }, { status: 403, headers: { 'Apron-Connection-Status': '1' } }));
+		const refused = client.greet('wss://other.test/');
+		latest().onerror?.();
+		await expect(refused).rejects.toThrow('Origin not allowed');
+		fetchStatus.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(new Response(null, { status: 200 }));
+		const guessed = client.greet('wss://other.test/');
+		latest().onerror?.();
+		await expect(guessed).rejects.toThrow(originRefused());
+		// A handshake that went through and closed after says nothing of the origin: nothing is asked.
+		fetchStatus.mockClear();
+		const closed = client.greet('wss://other.test/');
+		latest().open();
+		latest().drop();
+		await expect(closed).rejects.toThrow('Can’t reach the server');
+		expect(fetchStatus).not.toHaveBeenCalled();
 	});
 
 	it('closes its connection when cancelled', async () => {
