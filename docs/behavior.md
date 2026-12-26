@@ -1634,7 +1634,7 @@ While no one is picked, someone you already have a conversation with says
 "Already talking · Open", and picking them opens it; once someone is picked,
 they join the chips instead, for a group. With two or more picked, an optional
 **Name** sets the room's `title`. The primary button reads "Message Bob" for
-one person, else "Start conversation". It creates the room as Message does,
+one person, else "Create room". It creates the room as Message does,
 then adds each person in turn; an add that fails doesn't stop the rest, the
 room is kept and opens, and a toast says who couldn't be added and why. Where
 no one could be added, the room, which holds only you, is kept as Message keeps

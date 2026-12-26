@@ -129,7 +129,7 @@ test.describe('signed in to an account', () => {
 			await field.fill('marg');
 			await field.press('Enter');
 			await dialog.getByRole('textbox', { name: 'Name' }).fill('Release crew');
-			await dialog.getByRole('button', { name: 'Start conversation' }).click();
+			await dialog.getByRole('button', { name: 'Create room' }).click();
 
 			await preview.waitForSent('room_set', (p) => p.private === true && p.title === 'Release crew');
 			await expect(dialog).toBeHidden();

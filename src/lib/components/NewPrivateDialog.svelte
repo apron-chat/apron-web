@@ -134,8 +134,8 @@
 </script>
 
 <PeopleForm
-	title="New private room" subtitle="A private room that only the people you pick can see." label="To" empty="No one to talk to yet"
-	action={task.busy ? 'Starting…' : chosen.length === 1 ? `Message ${chosen[0].name || chosen[0].user_id}` : 'Start conversation'}
+	title="New private room" subtitle="A private room that only the people you pick can see." label="To" empty="No one to add yet"
+	action={task.busy ? 'Creating…' : chosen.length === 1 ? `Message ${chosen[0].name || chosen[0].user_id}` : 'Create room'}
 	bind:open bind:query bind:name bind:hideGuests {guests} {people} {chosen} {quota} {full} fullMore={atLimit ? Math.max(0, mine.length - FULL_SHOWN) : 0}
 	status={task.busy ? 'saving' : 'idle'} error={task.note ?? waiting} disabled={!enabled} listTestid="private-people"
 	onpick={pick} onremove={pick} onopen={openExisting} onleaveroom={leave} onsubmit={start} {onclose}

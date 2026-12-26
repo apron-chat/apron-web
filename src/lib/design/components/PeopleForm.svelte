@@ -28,7 +28,7 @@
 		label: string;
 		/** The button's words, for who is picked and while it works: "Message Bob", "Add 2 people", "Adding…". */
 		action: string;
-		/** In the list, with nothing typed and no one to list: "No one to talk to yet". */
+		/** In the list, with nothing typed and no one to list: "No one to add yet". */
 		empty?: string;
 		/** Everyone who matches `query`, picked or not: a picked person's row has a check. */
 		people: PickPerson[];

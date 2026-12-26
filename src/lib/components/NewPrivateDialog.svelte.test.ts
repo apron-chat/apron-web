@@ -79,7 +79,7 @@ describe('NewPrivateDialog', () => {
 	it('opens the room it started with whoever could be added, saying who couldn’t; one no one could be added to stays shut, kept, and says why', async () => {
 		const some = render();
 		pickNamed(some.list(), 'Bob', 'Carol');
-		dom.button('Start conversation').click();
+		dom.button('Create room').click();
 		await vi.waitFor(() => expect(some.onopen).toHaveBeenCalledWith('p9', 'Unable to add Carol: carol is limited to other rooms.'));
 		dom.cleanup();
 

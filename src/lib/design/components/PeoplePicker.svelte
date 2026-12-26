@@ -25,7 +25,7 @@
 		placeholder?: string;
 		/** The list of people shows; without it, only the field (such as when something else takes the list's place). */
 		listed?: boolean;
-		/** In the list, with nothing typed and no one to list: "No one to talk to yet". */
+		/** In the list, with nothing typed and no one to list: "No one to add yet". */
 		empty?: string;
 		/** The field takes no typing, such as while nothing can be picked. */
 		disabled?: boolean;

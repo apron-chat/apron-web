@@ -110,7 +110,7 @@ surprised that nobody told them. If neither, leave it out.
 ## Week of 2026-12-21
 
 - **Changed:** The connect screen gives its form more room: on a phone it now fills the screen edge to edge instead of floating in a card, and on a computer the card is wider. To leave it, use the × at its top instead of Cancel; a server's long welcome now starts folded to three lines, with **Read all**. ([#385](https://github.com/apron-chat/apron-web/pull/385))
-- **Changed:** **New private room**, formerly New private conversation, now hides guests until you untick **Hide guests**, as Add people does. ([#297](https://github.com/apron-chat/apron-web/pull/297))
+- **Changed:** **New private room**, formerly New private conversation, now hides guests until you untick **Hide guests**, as Add people does, and its button reads **Create room** for two or more people. ([#297](https://github.com/apron-chat/apron-web/pull/297))
 - **Improved:** Connecting to a server that doesn't let this web app in, such as a self-hosted one whose allowed origins leave it out, now says to check its allowed origins, instead of "Can’t reach the server". ([#390](https://github.com/apron-chat/apron-web/pull/390))
 - **Improved:** "You were added to this room." no longer stays under a private room's header after you've posted there, or in one of its threads. ([#391](https://github.com/apron-chat/apron-web/pull/391))
 - **Fixed:** After you sign in with an emailed link, the tab that asked for it no longer keeps waiting for the code, and **Use here** there continues as your account, not as a guest. ([#387](https://github.com/apron-chat/apron-web/pull/387))
