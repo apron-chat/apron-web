@@ -251,9 +251,28 @@ describe('reactions', () => {
 			react(store, 4, '1', 'bob', ['🎉', '👍']);
 			react(store, 5, '1', 'ada', ['😀', '👍']);
 			expect(order(store)).toEqual([['👍', 'ada bob'], ['🎉', 'bob'], ['😀', 'ada']]);
-			// The first to react takes theirs away: the entry stays where it first appeared.
+			// The first to react takes theirs away: the entry goes where the next one's began, as the log read from
+			// the start (or compacted) shows it.
 			react(store, 6, '1', 'ada', ['😀']);
-			expect(order(store)).toEqual([['👍', 'bob'], ['🎉', 'bob'], ['😀', 'ada']]);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'bob'], ['😀', 'ada']]);
+			// Back again, she reacts anew: last among those holding it.
+			react(store, 7, '1', 'ada', ['😀', '👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'bob ada'], ['😀', 'ada']]);
+		});
+
+		it('from where each user\'s run of holding an entry began, older records arriving later included', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 10, '1', 'bob', ['🎉']);
+			react(store, 12, '1', 'ada', ['👍']);
+			// An older page, in log order: Ada reacted, took it away, then reacted again at 12.
+			react(store, 2, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['👍', 'ada'], ['🎉', 'bob']]);
+			react(store, 3, '1', 'ada', []);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
+			// Sets no run reaches are dropped, but one older still can't join a run that a kept set ended.
+			react(store, 1, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
 		});
 
 		it('by log_id when older records arrive later, as an earlier history page does', () => {
