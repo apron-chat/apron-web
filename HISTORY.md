@@ -109,7 +109,7 @@ surprised that nobody told them. If neither, leave it out.
 
 ## Week of 2026-12-28
 
-- **Improved:** Reactions under a message stay in the order they were added, so a new one goes last instead of reshuffling the others, and who reacted lists people in the order they did. ([#393](https://github.com/apron-chat/apron-web/pull/393))
+- **Improved:** Reactions under a message show in the order they were added, so a new one goes last instead of reshuffling the others, and who reacted lists you first, then everyone else in the order they reacted. ([#393](https://github.com/apron-chat/apron-web/pull/393))
 
 ## Week of 2026-12-21
 

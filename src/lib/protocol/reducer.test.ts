@@ -270,7 +270,7 @@ describe('reactions', () => {
 			expect(order(store)).toEqual([['👍', 'ada'], ['🎉', 'bob']]);
 			react(store, 3, '1', 'ada', []);
 			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
-			// Sets no run reaches are dropped, but one older still can't join a run that a kept set ended.
+			// One older still can't join a run that a later set ended.
 			react(store, 1, '1', 'ada', ['👍']);
 			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
 		});
@@ -310,6 +310,21 @@ describe('reactions', () => {
 			react(store, 4, '1', 'carol', ['👍']);
 			store.removeUser('ada');
 			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'carol']]);
+			// An ID used again starts anew.
+			react(store, 5, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'carol ada']]);
+		});
+
+		it('forgets the sets of a room rebuilt', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 2, '1', 'ada', ['👍']);
+			react(store, 3, '1', 'bob', ['🎉']);
+			store.clearRoom('general');
+			install(store, snapshot(1));
+			react(store, 3, '1', 'bob', ['🎉']);
+			react(store, 4, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
 		});
 	});
 });

@@ -122,6 +122,19 @@ describe('kept and recorded users', () => {
 		expect(reactions('50')).toBeUndefined();
 	});
 
+	it('keeps a person\'s place in reactions across a merge of their accounts, and a server republishing the sets (§4.7)', async () => {
+		await connect();
+		const reactions = () => snapshot.rooms.find((room) => room.id === 'general')!.timeline.reactions['70']?.map(({ emoji, user_ids }) => [emoji, user_ids.join(' ')]);
+		socket.receive({ method: 'message', params: { message_id: '70', log_id: '70', room_id: 'general', from: { user_id: 'bob' }, body: { text: 'one' } } });
+		socket.receive({ method: 'reactions', params: { log_id: '71', message_id: '70', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: ['👍'] }] } });
+		socket.receive({ method: 'reactions', params: { log_id: '72', message_id: '70', room_id: 'general', reactions: [{ from: { user_id: 'bob' }, emojis: ['🎉', '👍'] }] } });
+		expect(reactions()).toEqual([['👍', 'old_me bob'], ['🎉', 'bob']]);
+		socket.receive({ method: 'user', params: { new: { user_id: 'guest_1' }, old: { user_id: 'old_me' } } });
+		expect(reactions()).toEqual([['👍', 'guest_1 bob'], ['🎉', 'bob']]);
+		socket.receive({ method: 'reactions', params: { log_id: '73', message_id: '70', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: [] }, { from: { user_id: 'guest_1' }, emojis: ['👍'] }] } });
+		expect(reactions()).toEqual([['👍', 'guest_1 bob'], ['🎉', 'bob']]);
+	});
+
 	it('keeps, of two IDs\' sets in one record, the one the server keeps after each change', async () => {
 		await connect();
 		const emojis = (id: string) => snapshot.rooms.find((room) => room.id === 'general')!.timeline.reactions[id]?.map(({ emoji, user_ids }) => ({ emoji, user_ids }));
