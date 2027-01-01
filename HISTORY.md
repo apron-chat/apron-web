@@ -107,6 +107,10 @@ When unsure, ask whether a regular user reading it would be glad to know, or
 surprised that nobody told them. If neither, leave it out.
 -->
 
+## Week of 2026-12-28
+
+- **Improved:** Reactions under a message show in the order they were added, so a new one goes last instead of reshuffling the others, and who reacted lists you first, then everyone else in the order they reacted. ([#393](https://github.com/apron-chat/apron-web/pull/393))
+
 ## Week of 2026-12-21
 
 - **Changed:** The connect screen gives its form more room: on a phone it now fills the screen edge to edge instead of floating in a card, and on a computer the card is wider. To leave it, use the × at its top instead of Cancel; a server's long welcome now starts folded to three lines, with **Read all**. ([#385](https://github.com/apron-chat/apron-web/pull/385))

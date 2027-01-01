@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CountedMap, KeptUsers } from './client-internals';
+import { CountedMap, KeptUsers, withOwnReactions } from './client-internals';
+import type { ReactionSummary } from './reducer';
 
 describe('KeptUsers', () => {
 	it('counts a change to what is kept of a user, but not to their status or seen', () => {
@@ -29,5 +30,15 @@ describe('CountedMap', () => {
 		aliases.delete('nobody');
 		aliases.clear();
 		expect(aliases.revision).toBe(3);
+	});
+});
+
+describe('withOwnReactions', () => {
+	const you = { user_id: 'me' };
+	const summary = (emoji: string, user_ids: string[]): ReactionSummary => ({ emoji, count: user_ids.length, user_ids, users: user_ids.map((user_id) => ({ user_id })), mine: user_ids.includes('me') });
+
+	it('counts you in last, and a new entry after the rest, as first appearance orders them (§4.7)', () => {
+		const shown = withOwnReactions([summary('👍', ['zoe', 'bob']), summary('🎉', ['ada'])], you, ['🎉', '😀']);
+		expect(shown.map(({ emoji, user_ids }) => [emoji, user_ids])).toEqual([['👍', ['zoe', 'bob']], ['🎉', ['ada', 'me']], ['😀', ['me']]]);
 	});
 });

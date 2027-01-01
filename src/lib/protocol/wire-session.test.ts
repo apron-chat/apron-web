@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ROOM_ID, userIn, type ChatClient, type ClientSnapshot, type RoomSnapshot } from './client';
+import { compareCodePoints, type ReactionSummary } from './reducer';
 import type { Identity } from './types';
 import { FakeSocket, startClient } from '$lib/test/client';
 
@@ -302,7 +303,7 @@ function projectRoom(client: ChatClient, room: RoomSnapshot): ObjectValue {
 			return {
 				// The record as logged (README "Room projection"), not as a timeline shows its sender (`ChatClient.recorded`).
 				...client.recorded(room.timeline.events[id]),
-				...(reactions ? { reactions: reactions.map(({ emoji, user_ids }) => ({ emoji, user_ids })) } : {})
+				...(reactions ? { reactions: projectReactions(reactions) } : {})
 			};
 		})
 	};
@@ -399,4 +400,14 @@ function isObject(value: unknown): value is ObjectValue {
 
 function paramsOf(frame: ObjectValue): ObjectValue | undefined {
 	return isObject(frame.params) ? frame.params : undefined;
+}
+
+/**
+ * Reactions as the fixtures project them (README "Message projection"): emoji in code point order, users in string
+ * order. A normalization for comparing, not the order the app shows (first appearance, §4.7).
+ */
+function projectReactions(summaries: readonly ReactionSummary[]): { emoji: string; user_ids: string[] }[] {
+	return summaries
+		.map(({ emoji, user_ids }) => ({ emoji, user_ids: [...user_ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }))
+		.sort((a, b) => compareCodePoints(a.emoji, b.emoji));
 }

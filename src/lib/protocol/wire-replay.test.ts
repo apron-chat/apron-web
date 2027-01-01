@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProtocolStore, applyRecords, decodeHistoryRecords, emptyRecords, type DecodedRecords } from './reducer';
+import { ProtocolStore, applyRecords, compareCodePoints, decodeHistoryRecords, emptyRecords, type DecodedRecords, type ReactionSummary } from './reducer';
 import { decodeMembership, decodeMessage, decodeNotice, decodeReactions, decodeRoom, type MessageRecord } from './types';
 
 type WireRecord = Record<string, unknown>;
@@ -171,7 +171,7 @@ function projectMessage(message: MessageRecord, store: ProtocolStore): unknown {
 	const reactions = store.reactions(message.message_id);
 	return {
 		...message,
-		...(reactions ? { reactions: reactions.map(({ emoji, user_ids }) => ({ emoji, user_ids })) } : {})
+		...(reactions ? { reactions: projectReactions(reactions) } : {})
 	};
 }
 
@@ -188,4 +188,14 @@ function withJsonRpc(frame: WireRecord): WireRecord {
 /** Convert null-prototype store objects to plain logical wire JSON for comparison. */
 function normalizeJson<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/**
+ * Reactions as the fixtures project them (README "Message projection"): emoji in code point order, users in string
+ * order. A normalization for comparing, not the order the app shows (first appearance, §4.7).
+ */
+function projectReactions(summaries: readonly ReactionSummary[]): { emoji: string; user_ids: string[] }[] {
+	return summaries
+		.map(({ emoji, user_ids }) => ({ emoji, user_ids: [...user_ids].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }))
+		.sort((a, b) => compareCodePoints(a.emoji, b.emoji));
 }

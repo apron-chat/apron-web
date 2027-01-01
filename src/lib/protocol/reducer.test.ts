@@ -188,8 +188,8 @@ describe('reactions', () => {
 		react(store, 2, '1', 'bob', ['👍']);
 		react(store, 3, '1', 'carol', ['👍', '🎉', '👍']);
 		expect(store.reactions('1', 'carol')).toEqual([
-			{ emoji: '🎉', count: 1, user_ids: ['carol'], users: [{ user_id: 'carol', name: 'CAROL' }], mine: true },
-			{ emoji: '👍', count: 2, user_ids: ['bob', 'carol'], users: [{ user_id: 'bob', name: 'BOB' }, { user_id: 'carol', name: 'CAROL' }], mine: true }
+			{ emoji: '👍', count: 2, user_ids: ['bob', 'carol'], users: [{ user_id: 'bob', name: 'BOB' }, { user_id: 'carol', name: 'CAROL' }], mine: true },
+			{ emoji: '🎉', count: 1, user_ids: ['carol'], users: [{ user_id: 'carol', name: 'CAROL' }], mine: true }
 		]);
 		expect(store.reactions('1', 'dave')?.every((entry) => !entry.mine)).toBe(true);
 	});
@@ -212,20 +212,120 @@ describe('reactions', () => {
 		react(store, 3, '1', 'carol', ['\u2764\uFE0F', ':partyparrot:']);
 		react(store, 4, '1', 'dave', ['\u2764', '\u2764\uFE0F']);
 		expect(store.reactions('1', 'bob')?.map(({ emoji, user_ids, mine }) => [emoji, user_ids, mine])).toEqual([
-			[':partyparrot:', ['carol'], false],
-			['\u2764\uFE0F', ['bob', 'carol', 'dave'], true]
+			['\u2764\uFE0F', ['bob', 'carol', 'dave'], true],
+			[':partyparrot:', ['carol'], false]
 		]);
 	});
 
-	it('hides reactions on tombstones and sorts emoji by code point', () => {
+	it('hides reactions on tombstones', () => {
 		const store = new ProtocolStore();
 		install(store, snapshot(1));
 		react(store, 2, '1', 'bob', ['👍', '！']);
-		expect(store.reactions('1')?.map((entry) => entry.emoji)).toEqual(['！', '👍']);
-		expect(compareCodePoints('！', '👍')).toBe(-1);
+		expect(store.reactions('1')?.map((entry) => entry.emoji)).toEqual(['👍', '！']);
 		install(store, { ...snapshot(3, 1, { deleted: true }), body: undefined });
 		expect(store.reactions('1')).toBeUndefined();
 		expect(store.reactionSet('1', 'bob')?.emojis).toEqual(['👍', '！']);
+	});
+
+	it('compares in code point order, not UTF-16 unit order', () => {
+		expect(compareCodePoints('！', '👍')).toBe(-1);
+	});
+
+	describe('in the order they first appeared on the message (§4.7)', () => {
+		const order = (store: ProtocolStore) => store.reactions('1')?.map(({ emoji, user_ids }) => [emoji, user_ids.join(' ')]);
+
+		it('by log_id, not code point or user_id order', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 2, '1', 'zoe', ['😀']);
+			react(store, 3, '1', 'bob', ['！', '👍']);
+			react(store, 4, '1', 'ada', ['👍', '😀']);
+			expect(order(store)).toEqual([['😀', 'zoe ada'], ['！', 'bob'], ['👍', 'bob ada']]);
+		});
+
+		it('keeps each place when a user adds to or takes from their set', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 2, '1', 'ada', ['👍']);
+			react(store, 3, '1', 'bob', ['🎉']);
+			react(store, 4, '1', 'bob', ['🎉', '👍']);
+			react(store, 5, '1', 'ada', ['😀', '👍']);
+			expect(order(store)).toEqual([['👍', 'ada bob'], ['🎉', 'bob'], ['😀', 'ada']]);
+			// The first to react takes theirs away: the entry goes where the next one's began, as the log read from
+			// the start (or compacted) shows it.
+			react(store, 6, '1', 'ada', ['😀']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'bob'], ['😀', 'ada']]);
+			// Back again, she reacts anew: last among those holding it.
+			react(store, 7, '1', 'ada', ['😀', '👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'bob ada'], ['😀', 'ada']]);
+		});
+
+		it('from where each user\'s run of holding an entry began, older records arriving later included', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 10, '1', 'bob', ['🎉']);
+			react(store, 12, '1', 'ada', ['👍']);
+			// An older page, in log order: Ada reacted, took it away, then reacted again at 12.
+			react(store, 2, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['👍', 'ada'], ['🎉', 'bob']]);
+			react(store, 3, '1', 'ada', []);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
+			// One older still can't join a run that a later set ended.
+			react(store, 1, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
+		});
+
+		it('by log_id when older records arrive later, as an earlier history page does', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 20, '1', 'bob', ['🎉']);
+			react(store, 21, '1', 'ada', ['👍', '😀']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada'], ['😀', 'ada']]);
+			store.takeTouched();
+			// Ada's older set is superseded, but says her 👍 came first.
+			react(store, 5, '1', 'ada', ['👍']);
+			expect(store.takeTouched()).toEqual(new Set(['general']));
+			expect(order(store)).toEqual([['👍', 'ada'], ['🎉', 'bob'], ['😀', 'ada']]);
+			expect(store.reactionSet('1', 'ada')?.log_id).toBe('21');
+			// A record seen again changes nothing.
+			react(store, 5, '1', 'ada', ['👍']);
+			expect(store.takeTouched().size).toBe(0);
+		});
+
+		it('in element order within one record, as a folded record holds them (§4.3.4)', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			applyRecords(store, decodeHistoryRecords({
+				reactions: [{ log_id: '9', message_id: '1', room_id: 'general', reactions: [{ from: { user_id: 'zoe' }, emojis: ['🎉', '👍'] }, { from: { user_id: 'ada' }, emojis: ['👍', '😀'] }] }],
+				more: false, latest_log_id: '9', history_log_id: '1'
+			}));
+			expect(order(store)).toEqual([['🎉', 'zoe'], ['👍', 'zoe ada'], ['😀', 'ada']]);
+		});
+
+		it('forgets a removed user\'s sets (§3.3.3)', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 2, '1', 'ada', ['👍']);
+			react(store, 3, '1', 'bob', ['🎉']);
+			react(store, 4, '1', 'carol', ['👍']);
+			store.removeUser('ada');
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'carol']]);
+			// An ID used again starts anew.
+			react(store, 5, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'carol ada']]);
+		});
+
+		it('forgets the sets of a room rebuilt', () => {
+			const store = new ProtocolStore();
+			install(store, snapshot(1));
+			react(store, 2, '1', 'ada', ['👍']);
+			react(store, 3, '1', 'bob', ['🎉']);
+			store.clearRoom('general');
+			install(store, snapshot(1));
+			react(store, 3, '1', 'bob', ['🎉']);
+			react(store, 4, '1', 'ada', ['👍']);
+			expect(order(store)).toEqual([['🎉', 'bob'], ['👍', 'ada']]);
+		});
 	});
 });
 

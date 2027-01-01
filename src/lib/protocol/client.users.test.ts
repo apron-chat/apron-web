@@ -102,16 +102,16 @@ describe('kept and recorded users', () => {
 		socket.receive({ method: 'reactions', params: { log_id: '22', message_id: '20', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['🎉'] }] } });
 		socket.receive({ method: 'reactions', params: { log_id: '31', message_id: '30', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['👍'] }] } });
 		socket.receive({ method: 'reactions', params: { log_id: '32', message_id: '30', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: ['👍', '🎉'] }] } });
-		expect(reactions('30')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['old_me'], mine: false }, { emoji: '👍', count: 2, user_ids: ['guest_1', 'old_me'], mine: true }]);
+		expect(reactions('30')).toEqual([{ emoji: '👍', count: 2, user_ids: ['guest_1', 'old_me'], mine: true }, { emoji: '🎉', count: 1, user_ids: ['old_me'], mine: false }]);
 		// The old account is merged into yours (§3.3.3): each message shows one set of yours, the later one.
 		socket.receive({ method: 'user', params: { new: { user_id: 'guest_1' }, old: { user_id: 'old_me' } } });
 		expect(reactions('20')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }]);
-		expect(reactions('30')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }, { emoji: '👍', count: 1, user_ids: ['guest_1'], mine: true }]);
+		expect(reactions('30')).toEqual([{ emoji: '👍', count: 1, user_ids: ['guest_1'], mine: true }, { emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }]);
 		expect(client.ownReactions('20')).toEqual(['🎉']);
 		expect(client.ownReactions('30')).toEqual(['👍', '🎉']);
 		// A server that republishes the sets (one record clearing the old ID's, giving yours) leaves the same.
 		socket.receive({ method: 'reactions', params: { log_id: '40', message_id: '30', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: [] }, { from: { user_id: 'guest_1' }, emojis: ['👍', '🎉'] }] } });
-		expect(reactions('30')).toEqual([{ emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }, { emoji: '👍', count: 1, user_ids: ['guest_1'], mine: true }]);
+		expect(reactions('30')).toEqual([{ emoji: '👍', count: 1, user_ids: ['guest_1'], mine: true }, { emoji: '🎉', count: 1, user_ids: ['guest_1'], mine: true }]);
 		expect(client.ownReactions('30')).toEqual(['👍', '🎉']);
 		// One record holding two IDs' sets, the newer one's cleared: the newer one's stands, through a later change too.
 		socket.receive({ method: 'message', params: { message_id: '50', log_id: '50', room_id: 'general', from: { user_id: 'bob' }, body: { text: 'three' } } });
@@ -120,6 +120,19 @@ describe('kept and recorded users', () => {
 		expect(reactions('50')).toBeUndefined();
 		socket.receive({ method: 'user', params: { new: { user_id: 'cy_new' }, old: { user_id: 'cy' } } });
 		expect(reactions('50')).toBeUndefined();
+	});
+
+	it('keeps a person\'s place in reactions across a merge of their accounts, and a server republishing the sets (§4.7)', async () => {
+		await connect();
+		const reactions = () => snapshot.rooms.find((room) => room.id === 'general')!.timeline.reactions['70']?.map(({ emoji, user_ids }) => [emoji, user_ids.join(' ')]);
+		socket.receive({ method: 'message', params: { message_id: '70', log_id: '70', room_id: 'general', from: { user_id: 'bob' }, body: { text: 'one' } } });
+		socket.receive({ method: 'reactions', params: { log_id: '71', message_id: '70', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: ['👍'] }] } });
+		socket.receive({ method: 'reactions', params: { log_id: '72', message_id: '70', room_id: 'general', reactions: [{ from: { user_id: 'bob' }, emojis: ['🎉', '👍'] }] } });
+		expect(reactions()).toEqual([['👍', 'old_me bob'], ['🎉', 'bob']]);
+		socket.receive({ method: 'user', params: { new: { user_id: 'guest_1' }, old: { user_id: 'old_me' } } });
+		expect(reactions()).toEqual([['👍', 'guest_1 bob'], ['🎉', 'bob']]);
+		socket.receive({ method: 'reactions', params: { log_id: '73', message_id: '70', room_id: 'general', reactions: [{ from: { user_id: 'old_me' }, emojis: [] }, { from: { user_id: 'guest_1' }, emojis: ['👍'] }] } });
+		expect(reactions()).toEqual([['👍', 'guest_1 bob'], ['🎉', 'bob']]);
 	});
 
 	it('keeps, of two IDs\' sets in one record, the one the server keeps after each change', async () => {

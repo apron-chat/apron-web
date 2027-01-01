@@ -410,7 +410,7 @@ describe('moves and reactions', () => {
 		// Your set holds the unqualified heart; a chip shows the qualified one, and tapping it takes yours away.
 		socket.receive({ method: 'reactions', params: { log_id: '101', message_id: '100', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['\u2764', ':partyparrot:'] }] } });
 		socket.receive({ method: 'reactions', params: { log_id: '102', message_id: '100', room_id: 'general', reactions: [{ from: { user_id: 'bob' }, emojis: ['\u2764\uFE0F'] }] } });
-		expect(room('general').timeline.reactions['100']?.map((entry) => [entry.emoji, entry.count, entry.mine])).toEqual([[':partyparrot:', 1, true], ['\u2764\uFE0F', 2, true]]);
+		expect(room('general').timeline.reactions['100']?.map((entry) => [entry.emoji, entry.count, entry.mine])).toEqual([['\u2764\uFE0F', 2, true], [':partyparrot:', 1, true]]);
 		quiet(client.toggleReaction('100', '\u2764\uFE0F'));
 		expect(socket.request('reactions').params).toEqual({ message_id: '100', emojis: [':partyparrot:'] });
 		await socket.reply('reactions', {});
@@ -435,7 +435,7 @@ describe('moves and reactions', () => {
 		socket.receive({ method: 'reactions', params: { log_id: '101', message_id: '100', room_id: 'general', reactions: [{ from: { user_id: 'guest_1' }, emojis: ['👍', '🎉'] }] } });
 		await socket.reply('reactions', {});
 		expect(client.ownReactions('100')).toEqual(['👍', '🎉']);
-		expect(room('general').timeline.reactions['100']?.map((entry) => [entry.emoji, entry.mine])).toEqual([['🎉', true], ['👍', true]]);
+		expect(room('general').timeline.reactions['100']?.map((entry) => [entry.emoji, entry.mine])).toEqual([['👍', true], ['🎉', true]]);
 		quiet(client.toggleReaction('100', '👍'));
 		expect(socket.request('reactions').params).toEqual({ message_id: '100', emojis: ['🎉'] });
 		socket.receive({ method: 'message', params: { ...message('100', { deleted: true }, '103'), body: undefined } });
