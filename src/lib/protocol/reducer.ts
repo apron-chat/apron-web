@@ -46,7 +46,7 @@ export interface MembershipRecord {
 export interface ReactionSummary {
 	emoji: string;
 	count: number;
-	/** Sorted by string order. */
+	/** In the order each first reacted with the emoji (§4.7). */
 	user_ids: string[];
 	/** Identities as last seen in each user's reaction set, in `user_ids` order. */
 	users: Identity[];
@@ -70,7 +70,7 @@ export function compareLogIds(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Unicode code point order, as the reaction projection requires (not UTF-16 unit order). */
+/** Unicode code point order (not UTF-16 unit order), as the wire fixtures' reaction projection sorts. */
 export function compareCodePoints(a: string, b: string): number {
 	const left = [...a], right = [...b];
 	for (let index = 0; index < Math.min(left.length, right.length); index++) {
@@ -85,8 +85,23 @@ function moreQualified(a: string, b: string): boolean {
 	return a.length !== b.length ? a.length > b.length : compareCodePoints(a, b) < 0;
 }
 
-function compareStrings(a: string, b: string): number {
-	return a < b ? -1 : a > b ? 1 : 0;
+/**
+ * Where a user's reaction entry was seen: its record's `log_id`, then the order its set arrived in, which within one
+ * record is the order of its elements (a folded record's, §4.3.4), then the entry's place in the set.
+ */
+interface Sighting {
+	log_id: string;
+	arrival: number;
+	index: number;
+}
+
+function compareSightings(a: Sighting, b: Sighting): number {
+	return compareLogIds(a.log_id, b.log_id) || a.arrival - b.arrival || a.index - b.index;
+}
+
+/** `compareSightings`, with none (not expected: every set held was seen) last. */
+function compareFirst(a: Sighting | undefined, b: Sighting | undefined): number {
+	return a && b ? compareSightings(a, b) : a ? -1 : b ? 1 : 0;
 }
 
 /** A room record that changed the room's title (`''` when cleared), at that record's `log_id`. */
@@ -161,6 +176,14 @@ export class ProtocolStore {
 	private readonly roomTitles = new Map<string, Map<string, string>>();
 	private readonly messageRecords = new Map<string, MessageRecord>();
 	private readonly reactionSets = new Map<string, Map<string, ReactionSet>>();
+	/**
+	 * Where each entry first appeared on each message (§4.7), by message, then entry (`reactionKey`), then the
+	 * `user_id` the set was held under: from every set seen, the superseded and the late ones too, as history pages
+	 * load older records after newer ones. What reactions show in.
+	 */
+	private readonly reactionFirsts = new Map<string, Map<string, Map<string, Sighting>>>();
+	/** How many reaction sets have arrived, for `Sighting.arrival`. */
+	private reactionArrivals = 0;
 	private readonly homes = new Map<string, Set<string>>();
 	private readonly memberships = new Map<string, MemberState>();
 	private readonly membershipLogs = new Map<string, MembershipLog>();
@@ -357,8 +380,10 @@ export class ProtocolStore {
 	 * Aggregated reactions for a message: undefined for tombstones, for
 	 * messages without a non-empty set, and (by default) for messages that are
 	 * not loaded. Entries that differ only in U+FE0F are one (§4.7), shown as
-	 * the form with the most U+FE0F, the fully-qualified one. Emoji sort in
-	 * code point order; users in string order.
+	 * the form with the most U+FE0F, the fully-qualified one. Entries show in
+	 * the order they first appeared on the message, and each entry's users in
+	 * the order they first reacted with it (§4.7), by the records seen
+	 * (`reactionFirsts`): by `log_id`, not by when each arrived.
 	 */
 	reactions(messageId: string, you?: string): ReactionSummary[] | undefined {
 		const message = this.messageRecords.get(messageId);
@@ -376,8 +401,11 @@ export class ProtocolStore {
 			}
 		}
 		if (!byEntry.size) return undefined;
-		return [...byEntry.values()].sort((a, b) => compareCodePoints(a.emoji, b.emoji)).map(({ emoji, users }) => {
-			const userIds = [...users.keys()].sort(compareStrings);
+		const firsts = this.reactionFirsts.get(messageId);
+		const entries = Array.from(byEntry, ([key, entry]) => ({ ...entry, ...this.firstSightings(firsts?.get(key)) }));
+		entries.sort((a, b) => compareFirst(a.first, b.first));
+		return entries.map(({ emoji, users, byUser }) => {
+			const userIds = [...users.keys()].sort((a, b) => compareFirst(byUser.get(a), byUser.get(b)));
 			return {
 				emoji,
 				count: userIds.length,
@@ -386,6 +414,22 @@ export class ProtocolStore {
 				mine: you !== undefined && users.has(you)
 			};
 		});
+	}
+
+	/**
+	 * When an entry first appeared on a message (`first`), and when each user first reacted with it (`byUser`), by
+	 * who they are now (aliasSenders): the earliest of a person's IDs.
+	 */
+	private firstSightings(sightings: ReadonlyMap<string, Sighting> | undefined): { first?: Sighting; byUser: Map<string, Sighting> } {
+		const byUser = new Map<string, Sighting>();
+		let first: Sighting | undefined;
+		for (const [held, sighting] of sightings ?? []) {
+			const userId = this.senderAliases.get(held) ?? held;
+			const kept = byUser.get(userId);
+			if (!kept || compareSightings(sighting, kept) < 0) byUser.set(userId, sighting);
+			if (!first || compareSightings(sighting, first) < 0) first = sighting;
+		}
+		return { ...(first ? { first } : {}), byUser };
 	}
 
 	/** Install a room record by the replay rule. Returns whether it replaced the stored one. */
@@ -453,17 +497,55 @@ export class ProtocolStore {
 		return true;
 	}
 
-	/** Install one user's reaction set by the replay rule. */
+	/**
+	 * Install one user's reaction set by the replay rule. A set that doesn't replace the stored one still counts
+	 * for where its entries first appeared (`reactionFirsts`).
+	 */
 	putReaction(set: ReactionSet): boolean {
 		let sets = this.reactionSets.get(set.message_id);
 		const current = sets?.get(set.from.user_id);
-		if (current && compareLogIds(set.log_id, current.log_id) <= 0) return false;
+		const earlier = this.noteSightings(set);
+		if (current && compareLogIds(set.log_id, current.log_id) <= 0) {
+			const home = this.messageRecords.get(set.message_id)?.room_id;
+			if (earlier && home !== undefined) this.touched.add(home);
+			return false;
+		}
 		if (!sets) this.reactionSets.set(set.message_id, (sets = new Map()));
 		sets.set(set.from.user_id, set);
 		const home = this.messageRecords.get(set.message_id)?.room_id;
 		if (home !== undefined) this.touched.add(home);
 		this.changed({ kind: 'reaction', set });
 		return true;
+	}
+
+	/** Notes where the set's entries were seen (`reactionFirsts`). Returns whether any was seen earlier than before. */
+	private noteSightings(set: ReactionSet): boolean {
+		const arrival = this.reactionArrivals++;
+		let firsts = this.reactionFirsts.get(set.message_id);
+		let earlier = false;
+		set.emojis.forEach((emoji, index) => {
+			if (!firsts) this.reactionFirsts.set(set.message_id, (firsts = new Map()));
+			const key = reactionKey(emoji);
+			let byUser = firsts.get(key);
+			if (!byUser) firsts.set(key, (byUser = new Map()));
+			const seen = byUser.get(set.from.user_id);
+			const sighting = { log_id: set.log_id, arrival, index };
+			if (seen && compareSightings(seen, sighting) <= 0) return;
+			byUser.set(set.from.user_id, sighting);
+			earlier = true;
+		});
+		return earlier;
+	}
+
+	/** Forgets where a user's entries on a message were seen (`reactionFirsts`): every user's without `userId`. */
+	private forgetSightings(messageId: string, userId?: string): void {
+		const firsts = this.reactionFirsts.get(messageId);
+		if (!firsts || userId === undefined) {
+			this.reactionFirsts.delete(messageId);
+			return;
+		}
+		for (const [key, byUser] of firsts) if (byUser.delete(userId) && !byUser.size) firsts.delete(key);
+		if (!firsts.size) this.reactionFirsts.delete(messageId);
 	}
 
 	/**
@@ -587,6 +669,7 @@ export class ProtocolStore {
 			if (compareLogIds(message.log_id, floor) >= 0) continue;
 			this.messageRecords.delete(id);
 			this.reactionSets.delete(id);
+			this.forgetSightings(id);
 			this.unhome(roomId, id);
 		}
 	}
@@ -603,11 +686,16 @@ export class ProtocolStore {
 		for (const id of [...(this.homes.get(roomId) ?? [])]) {
 			this.messageRecords.delete(id);
 			this.reactionSets.delete(id);
+			this.forgetSightings(id);
 			this.unhome(roomId, id);
 		}
 		for (const [messageId, sets] of this.reactionSets) {
 			if (this.messageRecords.has(messageId)) continue;
-			for (const [userId, set] of sets) if (set.room_id === roomId) sets.delete(userId);
+			for (const [userId, set] of sets) {
+				if (set.room_id !== roomId) continue;
+				sets.delete(userId);
+				this.forgetSightings(messageId, userId);
+			}
 			if (!sets.size) this.reactionSets.delete(messageId);
 		}
 		this.touched.add(roomId);
@@ -626,8 +714,10 @@ export class ProtocolStore {
 			removed.add(id);
 			this.messageRecords.delete(id);
 			this.reactionSets.delete(id);
+			this.forgetSightings(id);
 			this.unhome(message.room_id, id);
 		}
+		for (const messageId of this.reactionFirsts.keys()) this.forgetSightings(messageId, userId);
 		for (const [messageId, sets] of this.reactionSets) {
 			const set = sets.get(userId);
 			if (!set) continue;
@@ -663,6 +753,7 @@ export class ProtocolStore {
 		this.roomTitles.clear();
 		this.messageRecords.clear();
 		this.reactionSets.clear();
+		this.reactionFirsts.clear();
 		this.homes.clear();
 		this.memberships.clear();
 		this.membershipLogs.clear();

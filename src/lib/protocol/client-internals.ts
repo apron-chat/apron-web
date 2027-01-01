@@ -549,8 +549,7 @@ export function withOwnReactions(summaries: readonly ReactionSummary[] | undefin
 		const want = wanted.delete(key);
 		if (want === summary.mine) shown.push(summary);
 		else if (want) {
-			const at = [...summary.user_ids, you.user_id].sort().indexOf(you.user_id);
-			shown.push({ ...summary, count: summary.count + 1, mine: true, user_ids: summary.user_ids.toSpliced(at, 0, you.user_id), users: summary.users.toSpliced(at, 0, you) });
+			shown.push({ ...summary, count: summary.count + 1, mine: true, user_ids: [...summary.user_ids, you.user_id], users: [...summary.users, you] });
 		} else if (summary.count > 1) {
 			const at = summary.user_ids.indexOf(you.user_id);
 			shown.push({ ...summary, count: summary.count - 1, mine: false, user_ids: at < 0 ? summary.user_ids : summary.user_ids.toSpliced(at, 1), users: at < 0 ? summary.users : summary.users.toSpliced(at, 1) });
