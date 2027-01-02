@@ -515,10 +515,9 @@ a.ap-embed-card:hover { background-image: linear-gradient(var(--hover), var(--ho
 .ap-thread-moved { background: transparent; padding-inline-start: 0; cursor: default; color: var(--ink-muted); font-size: var(--text-sm); line-height: var(--leading-sm); font-style: italic; }
 .ap-thread-moved:hover { background: transparent; }
 .ap-thread-moved .ap-link { font-style: normal; }
-/* On a row of its own in the timeline, lined up with the message text (on phones, with the timeline's edge). */
-.ap-thread-row { margin: var(--space-2) var(--space-4) 0 calc(var(--space-4) + var(--avatar-md) + var(--space-3)); }
+/* On a row of its own in the timeline, at a post's indent: its edge on the messages' avatars, as a message's own is. */
+.ap-thread-row { margin: var(--space-2) var(--space-4) 0; }
 .ap-thread-row > .ap-thread { margin-top: 0; }
-@media (max-width: 719px) { .ap-thread-row { margin-inline-start: var(--space-4); } }
 
 /* TimelineDivider */
 .ap-divider { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-6) var(--space-4) var(--space-2); font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: 500; color: var(--ink-muted); }
