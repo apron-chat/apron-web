@@ -33,7 +33,7 @@
 		latest?: { sender: Sender | string; text: string };
 		/** Render the "Moved to …" marker where a moved message used to be. */
 		moved?: boolean;
-		/** On a row of its own in the timeline, rather than under a message: lined up with the message text. */
+		/** On a row of its own in the timeline, rather than under a message: at a post's indent, on the messages' avatars. */
 		row?: boolean;
 		/** A `data-testid` for the unread bubble. */
 		unreadTestid?: string;
